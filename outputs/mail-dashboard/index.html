@@ -27,7 +27,10 @@
     .calendar-nav { display: flex; gap: 6px; }
     .calendar-nav button { padding: 6px 11px; background: #edf1f8; color: #26354d; }
     .calendar-layout { display: grid; grid-template-columns: minmax(250px, 1.2fr) minmax(150px, .8fr); gap: 14px; align-items: start; }
+    .calendar-months { display: grid; gap: 16px; min-width: 0; }
     .calendar-month { min-width: 0; }
+    .next-month { padding-top: 14px; border-top: 1px solid #e8edf5; }
+    .next-month h3 { margin: 0 0 12px; font-size: 16px; }
     .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
     .calendar-weekday { padding: 6px 0; text-align: center; color: #7a8799; font-size: 12px; }
     .calendar-cell { position: relative; display: grid; min-height: 38px; place-items: center; }
@@ -129,6 +132,7 @@
       .progress-track { background: #303d52; }
       .progress-stat { border-color: #35435b; background: #ffffff08; }
       .calendar { background: #1c2636; border-color: #303b4e; }
+      .next-month { border-color: #303b4e; }
       .calendar-events { background: #172131; border-color: #303b4e; }
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
@@ -192,11 +196,20 @@
           <div class="calendar-nav"><button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><button id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div>
         </div>
         <div class="calendar-layout">
-          <div class="calendar-month">
-            <div class="calendar-grid" aria-hidden="true">
-              <span class="calendar-weekday">Пн</span><span class="calendar-weekday">Вт</span><span class="calendar-weekday">Ср</span><span class="calendar-weekday">Чт</span><span class="calendar-weekday">Пт</span><span class="calendar-weekday">Сб</span><span class="calendar-weekday">Вс</span>
-            </div>
-            <div class="calendar-grid" id="calendar-days"></div>
+          <div class="calendar-months">
+            <section class="calendar-month" aria-label="Текущий месяц">
+              <div class="calendar-grid" aria-hidden="true">
+                <span class="calendar-weekday">Пн</span><span class="calendar-weekday">Вт</span><span class="calendar-weekday">Ср</span><span class="calendar-weekday">Чт</span><span class="calendar-weekday">Пт</span><span class="calendar-weekday">Сб</span><span class="calendar-weekday">Вс</span>
+              </div>
+              <div class="calendar-grid" id="calendar-days"></div>
+            </section>
+            <section class="calendar-month next-month" aria-label="Следующий месяц">
+              <h3 id="next-calendar-title"></h3>
+              <div class="calendar-grid" aria-hidden="true">
+                <span class="calendar-weekday">Пн</span><span class="calendar-weekday">Вт</span><span class="calendar-weekday">Ср</span><span class="calendar-weekday">Чт</span><span class="calendar-weekday">Пт</span><span class="calendar-weekday">Сб</span><span class="calendar-weekday">Вс</span>
+              </div>
+              <div class="calendar-grid" id="next-calendar-days"></div>
+            </section>
           </div>
           <div class="calendar-events" id="calendar-events" aria-live="polite"></div>
         </div>

@@ -50,8 +50,6 @@ function escapeText(value) {
 }
 
 function renderCalendar() {
-  const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(calendarMonth);
-  $('#calendar-title').textContent = monthLabel[0].toLocaleUpperCase('ru-RU') + monthLabel.slice(1);
   const eventsByDate = new Map();
   for (const mail of [...allMessages, ...hiddenMessages.map(item => ({ ...item, hidden: true }))]) {
     for (const event of mail.events || []) {
@@ -59,46 +57,57 @@ function renderCalendar() {
       eventsByDate.get(event.date).push({ ...event, mail, hidden: Boolean(mail.hidden) });
     }
   }
-  const days = $('#calendar-days');
-  days.replaceChildren();
-  const year = calendarMonth.getFullYear();
-  const month = calendarMonth.getMonth();
-  const first = new Date(year, month, 1);
-  const offset = (first.getDay() + 6) % 7;
-  const count = new Date(year, month + 1, 0).getDate();
-  const total = Math.ceil((offset + count) / 7) * 7;
-  for (let index = 0; index < total; index++) {
-    const day = index - offset + 1;
-    const cell = document.createElement('div');
-    cell.className = 'calendar-cell';
-    if (day < 1 || day > count) {
-      cell.classList.add('outside');
+  const firstMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const nextMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
+  const afterSecondMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 2, 1);
+  const selectedTime = selectedCalendarDate ? new Date(`${selectedCalendarDate}T00:00:00`).getTime() : 0;
+  if (selectedTime && (selectedTime < firstMonth.getTime() || selectedTime >= afterSecondMonth.getTime())) selectedCalendarDate = '';
+
+  function renderMonth(monthStart, title, days) {
+    const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(monthStart);
+    title.textContent = monthLabel[0].toLocaleUpperCase('ru-RU') + monthLabel.slice(1);
+    days.replaceChildren();
+    const year = monthStart.getFullYear();
+    const month = monthStart.getMonth();
+    const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+    const count = new Date(year, month + 1, 0).getDate();
+    const total = Math.ceil((offset + count) / 7) * 7;
+    for (let index = 0; index < total; index++) {
+      const day = index - offset + 1;
+      const cell = document.createElement('div');
+      cell.className = 'calendar-cell';
+      if (day < 1 || day > count) {
+        cell.classList.add('outside');
+        days.append(cell);
+        continue;
+      }
+      const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const events = eventsByDate.get(date) || [];
+      const hasVisibleEvents = events.some(event => !event.hidden);
+      const onlyHiddenEvents = events.length > 0 && !hasVisibleEvents;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `calendar-day${hasVisibleEvents ? ' has-events' : ''}${onlyHiddenEvents ? ' hidden-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+      button.textContent = String(day);
+      button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
+      const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
+      button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}${event.hidden ? ' · письмо скрыто' : ''}`).join('\n');
+      button.addEventListener('click', () => {
+        selectedCalendarDate = selectedCalendarDate === date ? '' : date;
+        renderCalendar();
+      });
+      cell.append(button);
+      if (hasVisibleEvents) {
+        const marker = document.createElement('span');
+        marker.className = 'calendar-dot';
+        cell.append(marker);
+      }
       days.append(cell);
-      continue;
     }
-    const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const events = eventsByDate.get(date) || [];
-    const hasVisibleEvents = events.some(event => !event.hidden);
-    const onlyHiddenEvents = events.length > 0 && !hasVisibleEvents;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `calendar-day${hasVisibleEvents ? ' has-events' : ''}${onlyHiddenEvents ? ' hidden-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
-    button.textContent = String(day);
-    button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
-    const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
-    button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}${event.hidden ? ' · письмо скрыто' : ''}`).join('\n');
-    button.addEventListener('click', () => {
-      selectedCalendarDate = selectedCalendarDate === date ? '' : date;
-      renderCalendar();
-    });
-    cell.append(button);
-    if (hasVisibleEvents) {
-      const marker = document.createElement('span');
-      marker.className = 'calendar-dot';
-      cell.append(marker);
-    }
-    days.append(cell);
   }
+
+  renderMonth(firstMonth, $('#calendar-title'), $('#calendar-days'));
+  renderMonth(nextMonth, $('#next-calendar-title'), $('#next-calendar-days'));
   const detail = $('#calendar-events');
   detail.replaceChildren();
   const selectedEvents = eventsByDate.get(selectedCalendarDate) || [];
