@@ -3,6 +3,7 @@ const cards = $('#cards');
 const message = $('#message');
 let allMessages = [];
 let hiddenMessages = [];
+let archiveOpen = false;
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
 
@@ -179,38 +180,54 @@ async function updateStatus() {
   else if (!status.modelReady) setMessage(`Выполните в Terminal: ollama run ${status.modelName}`);
 }
 
+function renderMailCard(item, archived = false) {
+  const card = document.createElement('article');
+  card.className = `card${archived ? ' archived-mail' : ''}`;
+  card.innerHTML = `<h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>
+    <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
+    <div class="ai-summary">${escapeText(item.summary || '')}</div>
+    <div class="actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer">Открыть в Gmail</a><button type="button" class="secondary mail-action">${archived ? 'Вернуть в список' : 'В архив'}</button></div>`;
+  card.querySelector('.mail-action').addEventListener('click', async event => {
+    event.currentTarget.disabled = true;
+    try {
+      const action = archived ? 'restore' : 'hide';
+      const result = await api(`/api/messages/${encodeURIComponent(item.id)}/${action}`, { method: 'POST' });
+      allMessages = result.messages || (archived ? [...allMessages, item] : allMessages.filter(mail => mail.id !== item.id));
+      hiddenMessages = result.hiddenMessages || (archived ? hiddenMessages.filter(mail => mail.id !== item.id) : [...hiddenMessages, item]);
+      render();
+    } catch (error) {
+      setMessage(error.message, 'error');
+      event.currentTarget.disabled = false;
+    }
+  });
+  return card;
+}
+
 function render() {
   const visible = allMessages;
+  const archive = $('#archive-cards');
   $('#summary').textContent = visible.length ? `Важных писем: ${visible.length}` : '';
+  $('#archive-count').textContent = String(hiddenMessages.length);
+  $('#archive-toggle').setAttribute('aria-expanded', String(archiveOpen));
+  $('#archive-panel').classList.toggle('hidden', !archiveOpen);
   renderCalendar();
   cards.replaceChildren();
+  archive.replaceChildren();
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'За выбранный период важных писем не найдено.';
+    empty.textContent = 'Важных писем не найдено.';
     cards.append(empty);
-    return;
+  } else {
+    for (const item of visible) cards.append(renderMailCard(item));
   }
-  for (const item of visible) {
-    const card = document.createElement('article');
-    card.className = 'card';
-    card.innerHTML = `<h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>
-      <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
-      <div class="ai-summary">${escapeText(item.summary)}</div>
-      <div class="actions"><a href="${escapeText(item.viewUrl)}" target="_blank" rel="noreferrer">Открыть в Gmail</a><button type="button" class="secondary hide-mail">Скрыть</button></div>`;
-    card.querySelector('.hide-mail').addEventListener('click', async event => {
-      event.currentTarget.disabled = true;
-      try {
-        const result = await api(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
-        hiddenMessages = result.hiddenMessages || [...hiddenMessages, item];
-        allMessages = allMessages.filter(mail => mail.id !== item.id);
-        render();
-      } catch (error) {
-        setMessage(error.message, 'error');
-        event.currentTarget.disabled = false;
-      }
-    });
-    cards.append(card);
+  if (!hiddenMessages.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'В архиве писем пока нет.';
+    archive.append(empty);
+  } else {
+    for (const item of hiddenMessages) archive.append(renderMailCard(item, true));
   }
 }
 
@@ -240,6 +257,10 @@ async function refresh() {
 }
 
 $('#refresh').addEventListener('click', refresh);
+$('#archive-toggle').addEventListener('click', () => {
+  archiveOpen = !archiveOpen;
+  render();
+});
 $('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); });
 $('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); });
 $('#setup').addEventListener('submit', async event => {

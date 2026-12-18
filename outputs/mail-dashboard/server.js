@@ -294,7 +294,8 @@ async function refreshImportantMail() {
     await saveCheckpoint();
     const messages = currentMessages();
     const hiddenMessages = [...hiddenMessagesById.values()];
-    updateRefreshProgress({ active: false, phase: 'complete', status: `Готово: проверено ${selected.length} писем, прочитано тел ${bodyLoaded}, сохранено важных ${messages.length}`, percent: 100, analyzed: selected.length, saved: messages.length, lastUpdated: lastRefreshAt });
+    const savedCount = messages.length + hiddenMessages.length;
+    updateRefreshProgress({ active: false, phase: 'complete', status: `Готово: проверено ${selected.length} писем, прочитано тел ${bodyLoaded}, сохранено важных ${savedCount}`, percent: 100, analyzed: selected.length, saved: savedCount, lastUpdated: lastRefreshAt });
     return { messages, hiddenMessages, truncated: false, lastRefreshAt };
   })();
   try { return await refreshInProgress; }
@@ -517,6 +518,7 @@ async function route(req, res) {
       if (knownHiddenIds.has(id) || Date.parse(date) < cutoff || !decision?.important || !decision.events?.length) continue;
       hiddenMessages.push({ id, date, senderName: '', headline: decision.headline, summary: decision.summary, events: decision.events, viewUrl: `https://mail.google.com/mail/u/0/#all/${id}` });
     }
+    hiddenMessages.sort((a, b) => b.date.localeCompare(a.date));
     return json(res, 200, { messages, hiddenMessages, lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
@@ -537,6 +539,25 @@ async function route(req, res) {
     if (hiddenMessage && !hiddenMessages.some(item => item.id === id)) hiddenMessages.push(hiddenMessage);
     await saveImportantMail({ ...saved, messages: (saved.messages || []).filter(item => item.id !== id), hiddenById, hiddenMessages });
     return json(res, 200, { hidden: true, hiddenMessages });
+  }
+  const restoreMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/restore$/);
+  if (restoreMatch) {
+    const id = decodeURIComponent(restoreMatch[1]);
+    const saved = await loadImportantMail();
+    let hiddenMessage = (saved.hiddenMessages || []).find(item => item.id === id);
+    if (!hiddenMessage && saved.hiddenById?.[id]) {
+      const decision = (await loadSummaryCache())[id];
+      if (decision?.important) hiddenMessage = { id, threadId: decision.threadId || id, senderName: decision.senderName || '', subject: decision.subject || decision.headline, date: saved.hiddenById[id], headline: decision.headline, summary: decision.summary, events: decision.events || [], viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || id}` };
+    }
+    if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - 7 * 24 * 60 * 60 * 1000) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
+    const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
+    messagesById.set(id, hiddenMessage);
+    const hiddenMessages = (saved.hiddenMessages || []).filter(item => item.id !== id && Date.parse(item.date) >= Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const messages = [...messagesById.values()].filter(item => Date.parse(item.date) >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
+    const hiddenById = Object.fromEntries(Object.entries(saved.hiddenById || {}).filter(([hiddenId, date]) => hiddenId !== id && Date.parse(date) >= cutoff));
+    await saveImportantMail({ ...saved, messages, hiddenMessages, hiddenById });
+    return json(res, 200, { messages, hiddenMessages });
   }
   return json(res, 404, { error: 'Не найдено.' });
 }
