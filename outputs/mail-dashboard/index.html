@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Важная почта</title>
+  <script>
+    if (location.protocol === 'file:') location.replace('http://localhost:8765/');
+  </script>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172033; background: #f3f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 18px; }
+    main { max-width: 920px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 30px; letter-spacing: -.03em; }
+    .sub { margin: 7px 0 0; color: #687386; }
+    .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+    .status { display: flex; align-items: center; min-height: 42px; font-size: 13px; color: #5e6b7d; padding: 8px 11px; background: white; border: 1px solid #e1e6ef; border-radius: 999px; white-space: nowrap; }
+    .panel, .card { background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
+    .calendar { width: min(100%, 410px); margin: 0 0 18px; padding: 14px; background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
+    .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .calendar-head h2 { margin: 0; font-size: 18px; }
+    .calendar-nav { display: flex; gap: 6px; }
+    .calendar-nav button { padding: 6px 11px; background: #edf1f8; color: #26354d; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .calendar-weekday { padding: 6px 0; text-align: center; color: #7a8799; font-size: 12px; }
+    .calendar-cell { position: relative; display: grid; min-height: 38px; place-items: center; }
+    .calendar-cell.outside { pointer-events: none; }
+    .calendar-day { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; color: #344158; font-size: 13px; }
+    .calendar-day:hover, .calendar-day.selected { background: #e8eefb; }
+    .calendar-day.has-events { background: #ffebeb; color: #c62828; font-weight: 700; }
+    .calendar-dot { position: absolute; bottom: 1px; width: 5px; height: 5px; background: #d32f2f; border-radius: 50%; pointer-events: none; }
+    .calendar-events { display: grid; gap: 8px; margin-top: 12px; color: #687386; font-size: 13px; }
+    .calendar-event-date { color: #bd2525; }
+    .calendar-event { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px; background: #fff6f6; border-radius: 9px; color: #3d495b; }
+    .calendar-event a { color: #2457c5; text-decoration: none; font-weight: 600; }
+    .panel { padding: 18px; margin-bottom: 18px; }
+    .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 4px; }
+    .setup input { min-height: 42px; padding: 9px 10px; border: 1px solid #ccd4e0; border-radius: 9px; color: #172033; background: white; font: inherit; }
+    .setup button { justify-self: start; }
+    .setup-help { grid-column: 1 / -1; color: #687386; font-size: 13px; margin: 0; }
+    .controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+    .auto-refresh { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 8px; }
+    .auto-refresh .check { padding-bottom: 0; white-space: nowrap; }
+    .interval-control { display: flex; align-items: center; gap: 6px; color: #596579; font-size: 13px; }
+    .interval-control input, .interval-control select { min-height: 36px; border: 1px solid #ccd4e0; border-radius: 8px; color: #172033; background: white; font: inherit; }
+    .interval-control input { width: 68px; padding: 6px 8px; }
+    .interval-control select { padding: 6px 8px; }
+    label { display: grid; gap: 6px; color: #596579; font-size: 13px; }
+    input[type=date] { min-height: 42px; padding: 8px 10px; border: 1px solid #ccd4e0; border-radius: 9px; color: #172033; background: white; font: inherit; }
+    button, .button { border: 0; border-radius: 9px; padding: 11px 15px; font: inherit; font-size: 14px; font-weight: 600; background: #2457c5; color: white; cursor: pointer; text-decoration: none; }
+    button.secondary { background: #edf1f8; color: #26354d; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .check { display: flex; align-items: center; gap: 8px; padding-bottom: 11px; }
+    .message { color: #596579; min-height: 20px; margin: 12px 0 0; font-size: 14px; }
+    .summary { color: #596579; font-size: 14px; margin: 0 0 10px; }
+    .cards { display: grid; gap: 12px; }
+    .card { padding: 18px; }
+    .row { display: flex; justify-content: space-between; gap: 16px; }
+    h2 { margin: 0 0 5px; font-size: 17px; }
+    .from { display: grid; gap: 3px; color: #687386; font-size: 13px; }
+    .from strong { color: #253148; font-size: 14px; font-weight: 650; }
+    .email { color: #7a8799; font-size: 12px; }
+    .snippet { white-space: pre-wrap; overflow-wrap: anywhere; color: #3d495b; line-height: 1.5; margin: 12px 0; }
+    .ai-summary { white-space: pre-wrap; overflow-wrap: anywhere; color: #3d495b; line-height: 1.55; margin: 12px 0; }
+    .badge { display: inline-block; font-size: 12px; border-radius: 999px; padding: 4px 8px; color: #855100; background: #fff1d2; margin-right: 6px; }
+    .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+    .actions a { color: #2457c5; text-decoration: none; font-weight: 600; }
+    .body { display: none; border-top: 1px solid #e8ebf1; margin-top: 13px; padding-top: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 380px; overflow: auto; color: #394558; line-height: 1.5; font-size: 14px; }
+    .body.open { display: block; }
+    .empty { color: #687386; padding: 30px; text-align: center; border: 1px dashed #cbd3df; border-radius: 14px; }
+    #connect { margin-top: 14px; }
+    .hidden { display: none !important; }
+    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } }
+    @media (prefers-color-scheme: dark) {
+      :root { color: #e8edf7; background: #111827; }
+      .panel, .card, .status { background: #1c2636; border-color: #303b4e; }
+      .calendar { background: #1c2636; border-color: #303b4e; }
+      .calendar-day { color: #d3dae6; }
+      .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
+      .calendar-day.has-events { background: #512b35; color: #ff8a80; }
+      .calendar-event { background: #33232a; color: #e8edf7; }
+      .interval-control input, .interval-control select { background: #111827; color: #e8edf7; border-color: #46536a; }
+      .sub, .status, label, .message, .summary, .from, time, .snippet, .body, .email { color: #b7c1d1; }
+      .from strong { color: #e8edf7; }
+      .ai-summary { color: #d3dae6; }
+      input[type=date] { background: #111827; color: #e8edf7; border-color: #46536a; }
+      button.secondary { background: #2b374b; color: #e8edf7; }
+      .empty { border-color: #46536a; color: #b7c1d1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>Важная почта</h1><p class="sub">Русские саммари создаются локально на вашем компьютере</p></div>
+      <div class="header-actions"><div class="status" id="status">Проверяю подключение…</div><button class="secondary hidden" id="disconnect">Отключить Gmail</button></div>
+    </header>
+
+    <section class="calendar" aria-label="Календарь событий из писем">
+      <div class="calendar-head">
+        <h2 id="calendar-title">Календарь</h2>
+        <div class="calendar-nav"><button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><button id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div>
+      </div>
+      <div class="calendar-grid" aria-hidden="true">
+        <span class="calendar-weekday">Пн</span><span class="calendar-weekday">Вт</span><span class="calendar-weekday">Ср</span><span class="calendar-weekday">Чт</span><span class="calendar-weekday">Пт</span><span class="calendar-weekday">Сб</span><span class="calendar-weekday">Вс</span>
+      </div>
+      <div class="calendar-grid" id="calendar-days"></div>
+      <div class="calendar-events" id="calendar-events" aria-live="polite"></div>
+    </section>
+
+    <section class="panel">
+      <div class="controls">
+        <label>С даты <input id="start" type="date"></label>
+        <label>По дату <input id="end" type="date"></label>
+        <button id="refresh">Обновить</button>
+        <label class="check"><input id="onlyImportant" type="checkbox"> Только важные</label>
+        <div class="auto-refresh">
+          <label class="check"><input id="autoRefresh" type="checkbox"> Автообновление</label>
+          <label class="interval-control">Каждые <input id="refreshAmount" type="number" min="1" max="1000" value="5" aria-label="Количество интервала" title="Количество интервала"><select id="refreshUnit" aria-label="Единица интервала"><option value="minutes">минут</option><option value="hours">часов</option><option value="days">дней</option><option value="weeks">недель</option></select></label>
+        </div>
+      </div>
+      <p class="message" id="message" role="status"></p>
+      <form class="setup hidden" id="setup">
+        <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
+        <label>Client secret<input id="clientSecret" type="password" autocomplete="new-password" required></label>
+        <p class="setup-help">Вставьте значения из Google Cloud. Они сохранятся только на этом компьютере; не отправляйте secret в чат.</p>
+        <button type="submit">Сохранить настройки</button>
+      </form>
+      <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
+    </section>
+
+    <p class="summary" id="summary"></p>
+    <section class="cards" id="cards"></section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
