@@ -9,10 +9,15 @@ const port = Number(process.env.PORT || 8765);
 const redirectUri = `http://localhost:${port}/oauth2callback`;
 const tokenPath = path.join(root, '.data', 'token.json');
 const summaryCachePath = path.join(root, '.data', 'summary-cache.json');
+const importantMailPath = path.join(root, '.data', 'important-mail.json');
 const ollamaUrl = 'http://127.0.0.1:11434';
 const modelName = 'qwen3.5:4b';
-const scopes = ['https://www.googleapis.com/auth/gmail.modify'];
+const scopes = ['https://www.googleapis.com/auth/gmail.readonly'];
 const states = new Map();
+const refreshInterval = 60 * 60 * 1000;
+const refreshLimit = 30;
+let lastRefreshAt = 0;
+let refreshInProgress;
 
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
@@ -103,6 +108,107 @@ async function saveSummaryCache(cache) {
   await fs.mkdir(path.dirname(summaryCachePath), { recursive: true, mode: 0o700 });
   await fs.writeFile(summaryCachePath, JSON.stringify(cache), { mode: 0o600 });
   await fs.chmod(summaryCachePath, 0o600);
+}
+
+async function loadImportantMail() {
+  try { return JSON.parse(await fs.readFile(importantMailPath, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return { messages: [], hiddenById: {} }; throw error; }
+}
+
+async function saveImportantMail(data) {
+  await fs.mkdir(path.dirname(importantMailPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(importantMailPath, JSON.stringify(data, null, 2), { mode: 0o600 });
+  await fs.chmod(importantMailPath, 0o600);
+}
+
+async function refreshImportantMail() {
+  if (refreshInProgress) return refreshInProgress;
+  refreshInProgress = (async () => {
+    const token = await accessToken();
+    const end = Date.now();
+    const start = end - 7 * 24 * 60 * 60 * 1000;
+    const queryStart = new Date(start).toISOString().slice(0, 10).replace(/-/g, '/');
+    const query = `after:${queryStart} -in:sent`;
+    const saved = await loadImportantMail();
+    const params = new URLSearchParams({ q: query, maxResults: String(refreshLimit) });
+    if (saved.pageQuery === query && saved.nextPageToken) params.set('pageToken', saved.nextPageToken);
+    const list = await gmail(`threads?${params}`, token);
+    const threads = list.threads || [];
+    const cache = await loadSummaryCache();
+    const latestByThread = await mapWithLimit(threads, 4, async thread => {
+      const metadataParams = new URLSearchParams({ format: 'metadata' });
+      for (const name of ['From', 'Subject', 'Date']) metadataParams.append('metadataHeaders', name);
+      const full = await gmail(`threads/${encodeURIComponent(thread.id)}?${metadataParams}`, token);
+      const candidates = (full.messages || []).filter(item => {
+        const timestamp = Number(item.internalDate || 0);
+        return timestamp >= start && timestamp < end && !(item.labelIds || []).includes('SENT');
+      });
+      candidates.sort((a, b) => Number(b.internalDate || 0) - Number(a.internalDate || 0));
+      const item = candidates[0];
+      if (!item) return null;
+      const sender = header(item, 'From');
+      return {
+        id: item.id,
+        threadId: full.id,
+        ...parseSender(sender),
+        subject: header(item, 'Subject') || '(без темы)',
+        date: new Date(Number(item.internalDate)).toISOString(),
+        snippet: item.snippet || '',
+        viewUrl: `https://mail.google.com/mail/u/0/#all/${full.id}`
+      };
+    });
+    const candidates = latestByThread.filter(Boolean);
+    const uncached = candidates.filter(item => !cache[item.id]?.date || !Array.isArray(cache[item.id].events));
+    const withBodies = await mapWithLimit(uncached, 4, async item => {
+      const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
+      return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
+    });
+    for (const item of withBodies) {
+      const result = await summarizeWithOllama({ sender: `${item.senderName} <${item.senderEmail}>`, subject: item.subject, emailDate: item.date, body: item.body });
+      if (typeof result.important !== 'boolean' || typeof result.summary !== 'string' || !result.summary.trim() || !Array.isArray(result.events)) throw new Error('Локальная модель вернула некорректный ответ.');
+      const events = result.events.filter(event => event && typeof event.title === 'string' && event.title.trim() && typeof event.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(event.date) && ['appointment', 'meeting', 'reminder', 'deadline'].includes(event.kind)).map(event => ({ date: event.date, title: event.title.trim().slice(0, 160), kind: event.kind }));
+      cache[item.id] = { date: item.date, important: result.important || events.length > 0, summary: result.summary.trim().slice(0, 1_500), events };
+      await saveSummaryCache(cache);
+    }
+    const hiddenById = saved.hiddenById || {};
+    const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
+    for (const item of candidates) {
+      const decision = cache[item.id];
+      if (!decision?.important || hiddenById[item.id]) continue;
+      messagesById.set(item.id, {
+        id: item.id,
+        threadId: item.threadId,
+        senderName: item.senderName,
+        senderEmail: item.senderEmail,
+        subject: item.subject,
+        date: item.date,
+        summary: decision.summary,
+        events: decision.events || [],
+        viewUrl: item.viewUrl
+      });
+    }
+    const cutoff = start;
+    const messages = [...messagesById.values()].filter(item => Date.parse(item.date) >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
+    const nextHiddenById = Object.fromEntries(Object.entries(hiddenById).filter(([, date]) => Date.parse(date) >= cutoff));
+    for (const [id, decision] of Object.entries(cache)) if (!decision.date || Date.parse(decision.date) < cutoff) delete cache[id];
+    await saveSummaryCache(cache);
+    lastRefreshAt = Date.now();
+    await saveImportantMail({ messages, hiddenById: nextHiddenById, lastRefreshAt, pageQuery: query, nextPageToken: list.nextPageToken || '' });
+    return { messages, truncated: Boolean(list.nextPageToken), lastRefreshAt };
+  })();
+  try { return await refreshInProgress; }
+  finally { refreshInProgress = null; }
+}
+
+async function runBackgroundRefresh() {
+  try {
+    if (!configured() || !await loadToken()) return;
+    const model = await ollamaStatus();
+    if (!model.available || !model.modelReady) return;
+    await refreshImportantMail();
+  } catch (error) {
+    console.error(`Почасовое обновление не выполнено: ${error.message}`);
+  }
 }
 
 async function summarizeWithOllama(email) {
@@ -206,11 +312,12 @@ async function route(req, res) {
     if (!response.ok) return htmlError(res, 400, token.error_description || token.error || 'Google не выдал токен.');
     const previous = await loadToken();
     await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000 });
+    setTimeout(runBackgroundRefresh, 0);
     return send(res, 302, '', { Location: '/', 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaStatus();
-    return json(res, 200, { configured: configured(), connected: Boolean(await loadToken()), ...model, modelName });
+    return json(res, 200, { configured: configured(), connected: Boolean(await loadToken()), ...model, modelName, lastRefreshAt });
   }
   if (req.method === 'POST' && url.pathname === '/api/setup') {
     const origin = req.headers.origin;
@@ -242,72 +349,24 @@ async function route(req, res) {
     return json(res, 200, { connected: false });
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') {
-    const start = Number(url.searchParams.get('start'));
-    const end = Number(url.searchParams.get('end'));
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end - start > 366 * 24 * 60 * 60 * 1000) return json(res, 400, { error: 'Выберите корректный период не длиннее года.' });
+    const saved = await loadImportantMail();
+    return json(res, 200, { messages: saved.messages || [], lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/refresh') {
     const localModel = await ollamaStatus();
     if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и нажмите «Обновить» ещё раз.' });
     if (!localModel.modelReady) return json(res, 503, { error: `В Ollama не найдена модель ${modelName}. Выполните команду: ollama run ${modelName}` });
-    const token = await accessToken();
-    const query = `is:important after:${Math.floor(start / 1000) - 1} before:${Math.floor(end / 1000)}`;
-    const list = await gmail(`threads?${new URLSearchParams({ q: query, maxResults: '100' })}`, token);
-    const threads = list.threads || [];
-    const cache = await loadSummaryCache();
-    const latestByThread = await mapWithLimit(threads, 4, async thread => {
-      const metadataParams = new URLSearchParams({ format: 'metadata' });
-      for (const name of ['From', 'Subject', 'Date']) metadataParams.append('metadataHeaders', name);
-      const full = await gmail(`threads/${encodeURIComponent(thread.id)}?${metadataParams}`, token);
-      const candidates = (full.messages || []).filter(item => {
-        const timestamp = Number(item.internalDate || 0);
-        return timestamp >= start && timestamp < end && !(item.labelIds || []).includes('SENT') && (item.labelIds || []).includes('IMPORTANT');
-      });
-      candidates.sort((a, b) => Number(b.internalDate || 0) - Number(a.internalDate || 0));
-      const item = candidates[0];
-      if (!item) return null;
-      const sender = header(item, 'From');
-      return {
-        id: item.id,
-        threadId: full.id,
-        ...parseSender(sender),
-        subject: header(item, 'Subject') || '(без темы)',
-        date: new Date(Number(item.internalDate)).toISOString(),
-        snippet: item.snippet || '',
-        labels: item.labelIds || [],
-        viewUrl: `https://mail.google.com/mail/u/0/#all/${full.id}`
-      };
-    });
-    const selected = latestByThread.filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
-    const uncached = selected.filter(item => !cache[item.id] || !Array.isArray(cache[item.id].events));
-    const withBodies = await mapWithLimit(uncached, 4, async item => {
-      const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
-      return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
-    });
-    for (const item of withBodies) {
-      const result = await summarizeWithOllama({ sender: `${item.senderName} <${item.senderEmail}>`, subject: item.subject, emailDate: item.date, body: item.body });
-      if (typeof result.important !== 'boolean' || typeof result.summary !== 'string' || !result.summary.trim() || !Array.isArray(result.events)) throw new Error('Локальная модель вернула некорректный ответ. Нажмите «Обновить» ещё раз.');
-      const events = result.events.filter(event => event && typeof event.title === 'string' && event.title.trim() && typeof event.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(event.date) && ['appointment', 'meeting', 'reminder', 'deadline'].includes(event.kind)).map(event => ({ date: event.date, title: event.title.trim().slice(0, 160), kind: event.kind }));
-      cache[item.id] = { important: result.important || events.length > 0, summary: result.summary.trim().slice(0, 1_500), events };
-      await saveSummaryCache(cache);
-    }
-    const messages = selected.map(item => ({
-      id: item.id,
-      senderName: item.senderName,
-      senderEmail: item.senderEmail,
-      date: item.date,
-      important: Boolean(cache[item.id]?.important),
-      summary: cache[item.id]?.summary || '',
-      events: (cache[item.id]?.events || []).map(event => ({ ...event, senderName: item.senderName, senderEmail: item.senderEmail, viewUrl: item.viewUrl })),
-      viewUrl: item.viewUrl
-    }));
-    return json(res, 200, { messages, truncated: Boolean(list.nextPageToken) });
+    return json(res, 200, await refreshImportantMail());
   }
-  const markMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/important$/);
-  if (markMatch) {
-    const token = await accessToken();
-    await gmail(`messages/${encodeURIComponent(decodeURIComponent(markMatch[1]))}/modify`, token, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ addLabelIds: ['IMPORTANT'] })
-    });
-    return json(res, 200, { important: true });
+  const hideMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/hide$/);
+  if (hideMatch) {
+    const id = decodeURIComponent(hideMatch[1]);
+    const saved = await loadImportantMail();
+    const hiddenById = saved.hiddenById || {};
+    const hiddenMessage = (saved.messages || []).find(item => item.id === id);
+    if (hiddenMessage) hiddenById[id] = hiddenMessage.date;
+    await saveImportantMail({ messages: (saved.messages || []).filter(item => item.id !== id), hiddenById });
+    return json(res, 200, { hidden: true });
   }
   return json(res, 404, { error: 'Не найдено.' });
 }
@@ -322,4 +381,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, '127.0.0.1', () => {
   console.log(`Локальная страница почты: http://localhost:${port}`);
+  setInterval(runBackgroundRefresh, refreshInterval);
+  runBackgroundRefresh();
 });

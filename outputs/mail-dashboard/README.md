@@ -1,6 +1,6 @@
 # Local Gmail dashboard
 
-This app runs on `http://localhost:8765`. It reads Gmail messages for a selected date range, uses the local Ollama model to classify importance and write Russian summaries, and applies Gmail's `IMPORTANT` label to messages the model flags. The page can refresh manually or every five minutes.
+This app runs on `http://localhost:8765`. While the local server is running, it checks up to 30 received Gmail conversations from the last seven days every hour, uses a local Ollama model to classify them and write Russian summaries, and saves important messages locally. You can also refresh manually or hide a saved message from the app; hiding never changes the Gmail message.
 
 Requires Node.js 22 or later. No npm packages are required.
 
@@ -17,6 +17,6 @@ The Gmail connector in Codex is not available to a local web server, so this app
 
 Install and open Ollama, then run `ollama run qwen3.5:4b` once to download the model. Keep Ollama running while using the dashboard. The app sends email text only to Ollama at `127.0.0.1:11434`; it does not call Gemini or another hosted model. Only summaries and importance decisions are cached locally in `.data/summary-cache.json`, not original email bodies.
 
-The app requests the `gmail.modify` scope so it can add the Gmail **Important** label. OAuth tokens are stored in `.data/token.json` with owner-only file permissions. The server binds to `127.0.0.1` and does not expose a public network listener. Use **Disconnect** through the app or delete `.data/token.json` to remove the local token.
+The app requests the read-only `gmail.readonly` scope. OAuth tokens are stored in `.data/token.json` with owner-only file permissions. The server binds to `127.0.0.1` and does not expose a public network listener. Use **Disconnect** through the app or delete `.data/token.json` to remove the local token.
 
-The date range is interpreted in the browser's local time zone. The dashboard only loads threads marked IMPORTANT by Gmail, analyzes the newest received important message in each thread, and processes up to 100 threads per refresh. It never requests message bodies for mail without Gmail's IMPORTANT label. Russian summaries and event extraction run locally with Ollama.
+The server analyzes the newest received message in each of up to 30 conversations returned for the last seven days. The local model marks appointments, meetings, invitations, reminders, tasks, deadlines, and other concrete significant actions as important; ordinary advertisements and newsletters are unimportant unless they contain such an action. A discovered event also makes its message important. Important messages and extracted event dates are saved locally in `.data/important-mail.json`; message bodies are not retained, and local summaries are discarded after seven days. Dates from saved important messages appear on the site calendar, with event names and types shown on hover. **Hide** removes a message from the app for the rest of the seven-day retention window and leaves it in Gmail.
