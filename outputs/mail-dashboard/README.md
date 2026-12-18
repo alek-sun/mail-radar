@@ -1,6 +1,6 @@
 # Local Gmail dashboard
 
-This app runs on `http://localhost:8765`. While the local server is running, it checks up to 30 received Gmail conversations from the last seven days every hour, uses a local Ollama model to classify them and write Russian summaries, and saves important messages locally. You can also refresh manually or hide a saved message from the app; hiding never changes the Gmail message.
+This app runs on `http://localhost:8765`. While the local server is running, it checks up to 30 received Gmail conversations from the last seven days every hour, with a pause between Gmail API requests to stay under request quotas. It uses a local Ollama model to classify conversations and write Russian summaries, then saves important messages locally. You can also refresh manually or hide a saved message from the app; hiding never changes the Gmail message.
 
 Requires Node.js 22 or later. No npm packages are required.
 

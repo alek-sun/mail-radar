@@ -18,6 +18,8 @@ const refreshInterval = 60 * 60 * 1000;
 const refreshLimit = 30;
 let lastRefreshAt = 0;
 let refreshInProgress;
+let gmailRequestQueue = Promise.resolve();
+let lastGmailRequestAt = 0;
 
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
@@ -57,13 +59,24 @@ async function accessToken() {
 }
 
 async function gmail(pathname, token, options = {}) {
-  const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${pathname}`, {
-    ...options,
-    headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) }
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message || `Gmail API вернул ${response.status}.`);
-  return result;
+  let release;
+  const previous = gmailRequestQueue;
+  gmailRequestQueue = new Promise(resolve => { release = resolve; });
+  await previous;
+  try {
+    const delay = Math.max(0, 4_000 - (Date.now() - lastGmailRequestAt));
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${pathname}`, {
+      ...options,
+      headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error?.message || `Gmail API вернул ${response.status}.`);
+    return result;
+  } finally {
+    lastGmailRequestAt = Date.now();
+    release();
+  }
 }
 
 function header(message, name) {
