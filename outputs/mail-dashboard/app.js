@@ -13,6 +13,12 @@ function showLastUpdated(value) {
   $('#lastUpdated').textContent = value ? `Последнее обновление: ${formatDate(value)}` : 'Последнее обновление: ещё не выполнялось';
 }
 
+function setMessage(text, kind = '') {
+  message.textContent = text;
+  message.classList.remove('error', 'success', 'loading');
+  if (kind) message.classList.add(kind);
+}
+
 function escapeText(value) {
   return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
@@ -115,10 +121,10 @@ async function updateStatus() {
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
   $('#disconnect').classList.toggle('hidden', !status.connected);
   $('#refresh').disabled = !status.connected || !status.modelReady;
-  if (!status.configured) message.textContent = 'Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.';
-  else if (!status.connected) message.textContent = 'Подключите почту через Google, чтобы загружать письма.';
-  else if (!status.available) message.textContent = 'Откройте приложение Ollama, чтобы анализировать письма локально.';
-  else if (!status.modelReady) message.textContent = `Выполните в Terminal: ollama run ${status.modelName}`;
+  if (!status.configured) setMessage('Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.');
+  else if (!status.connected) setMessage('Подключите почту через Google, чтобы загружать письма.');
+  else if (!status.available) setMessage('Откройте приложение Ollama, чтобы анализировать письма локально.');
+  else if (!status.modelReady) setMessage(`Выполните в Terminal: ollama run ${status.modelName}`);
 }
 
 function render() {
@@ -147,7 +153,7 @@ function render() {
         allMessages = allMessages.filter(mail => mail.id !== item.id);
         render();
       } catch (error) {
-        message.textContent = error.message;
+        setMessage(error.message, 'error');
         event.currentTarget.disabled = false;
       }
     });
@@ -157,15 +163,15 @@ function render() {
 
 async function refresh() {
   $('#refresh').disabled = true;
-  message.textContent = 'Проверяю 30 последних входящих писем и анализирую их локально…';
+  setMessage('Проверяю 30 последних входящих писем и анализирую их локально…', 'loading');
   try {
     const data = await api('/api/refresh', { method: 'POST' });
     allMessages = data.messages;
     showLastUpdated(data.lastRefreshAt);
     render();
-    message.textContent = `Обновлено ${formatDate(new Date())}.`;
+    setMessage(`Обновлено ${formatDate(new Date())}.`, 'success');
   } catch (error) {
-    message.textContent = error.message;
+    setMessage(error.message, 'error');
   } finally {
     $('#refresh').disabled = false;
   }
@@ -181,10 +187,10 @@ $('#setup').addEventListener('submit', async event => {
   try {
     await api('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: $('#clientId').value, clientSecret: $('#clientSecret').value }) });
     $('#clientSecret').value = '';
-    message.textContent = 'Настройки сохранены локально. Теперь подключите Gmail через Google.';
+    setMessage('Настройки сохранены локально. Теперь подключите Gmail через Google.', 'success');
     await updateStatus();
   } catch (error) {
-    message.textContent = error.message;
+    setMessage(error.message, 'error');
   } finally {
     button.disabled = false;
   }
@@ -194,15 +200,15 @@ $('#disconnect').addEventListener('click', async () => {
   allMessages = [];
   cards.replaceChildren();
   await updateStatus();
-  message.textContent = 'Локальное подключение Gmail удалено.';
+  setMessage('Локальное подключение Gmail удалено.');
 });
 renderCalendar();
 updateStatus().catch(error => {
   $('#status').textContent = 'Нет связи с локальным приложением';
   $('#refresh').disabled = true;
-  message.textContent = location.protocol === 'file:'
+  setMessage(location.protocol === 'file:'
     ? 'Откройте страницу через http://localhost:8765, а не как файл.'
-    : `Не удалось подключиться к серверу. Проверьте http://localhost:8765 и повторите загрузку. (${error.message})`;
+    : `Не удалось подключиться к серверу. Проверьте http://localhost:8765 и повторите загрузку. (${error.message})`, 'error');
 });
 
 async function loadSavedMessages() {
@@ -212,7 +218,7 @@ async function loadSavedMessages() {
     showLastUpdated(data.lastRefreshAt);
     render();
   } catch (error) {
-    message.textContent = error.message;
+    setMessage(error.message, 'error');
   }
 }
 

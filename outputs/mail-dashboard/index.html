@@ -36,12 +36,15 @@
     .calendar-event-date { color: #bd2525; }
     .calendar-event { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px; background: #fff6f6; border-radius: 9px; color: #3d495b; }
     .calendar-event a { color: #2457c5; text-decoration: none; font-weight: 600; }
-    .panel { padding: 18px; margin-bottom: 18px; }
+    .panel { padding: 22px; margin-bottom: 18px; }
     .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 4px; }
     .setup input { min-height: 42px; padding: 9px 10px; border: 1px solid #ccd4e0; border-radius: 9px; color: #172033; background: white; font: inherit; }
     .setup button { justify-self: start; }
     .setup-help { grid-column: 1 / -1; color: #687386; font-size: 13px; margin: 0; }
-    .controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+    .controls { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding: 18px; border: 1px solid #dfe8f7; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #edf3ff); }
+    .refresh-info { display: grid; gap: 4px; color: #273750; }
+    .refresh-info strong { font-size: 15px; font-weight: 650; }
+    .refresh-info span { color: #6a7890; font-size: 13px; line-height: 1.45; }
     .auto-refresh { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 8px; }
     .auto-refresh .check { padding-bottom: 0; white-space: nowrap; }
     .interval-control { display: flex; align-items: center; gap: 6px; color: #596579; font-size: 13px; }
@@ -54,8 +57,14 @@
     button.secondary { background: #edf1f8; color: #26354d; }
     button:disabled { opacity: .55; cursor: wait; }
     .check { display: flex; align-items: center; gap: 8px; padding-bottom: 11px; }
-    .message { color: #596579; min-height: 20px; margin: 12px 0 0; font-size: 14px; }
+    .message { color: #596579; min-height: 20px; margin: 14px 0 0; font-size: 14px; line-height: 1.5; }
+    .message.error, .message.success, .message.loading { padding: 11px 14px; border-radius: 10px; }
+    .message.error { color: #9c2f35; border: 1px solid #f1c6c8; background: #fff1f1; }
+    .message.success { color: #246746; border: 1px solid #bfe4cd; background: #effaf2; }
+    .message.loading { color: #385b9a; border: 1px solid #c9d8f6; background: #f1f6ff; }
     .summary { color: #596579; font-size: 14px; margin: 0 0 10px; }
+    .last-updated { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 7px 11px; border-radius: 999px; background: #f3f5f9; color: #687386; font-size: 12px; }
+    .last-updated::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4aa876; }
     .cards { display: grid; gap: 12px; }
     .card { padding: 18px; }
     .row { display: flex; justify-content: space-between; gap: 16px; }
@@ -75,10 +84,17 @@
     .empty { color: #687386; padding: 30px; text-align: center; border: 1px dashed #cbd3df; border-radius: 14px; }
     #connect { margin-top: 14px; }
     .hidden { display: none !important; }
-    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } }
+    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .controls { grid-template-columns: 1fr; gap: 12px; padding: 14px; } .controls button { justify-self: start; } }
     @media (prefers-color-scheme: dark) {
       :root { color: #e8edf7; background: #111827; }
       .panel, .card, .status { background: #1c2636; border-color: #303b4e; }
+      .controls { background: linear-gradient(135deg, #202d41, #1a2639); border-color: #35435b; }
+      .refresh-info { color: #e8edf7; }
+      .refresh-info span { color: #b7c1d1; }
+      .last-updated { background: #202b3d; color: #b7c1d1; }
+      .message.error { color: #ffb5b5; border-color: #693b47; background: #35232d; }
+      .message.success { color: #a7e2bb; border-color: #315645; background: #1d342e; }
+      .message.loading { color: #b5cfff; border-color: #344b70; background: #202e45; }
       .calendar { background: #1c2636; border-color: #303b4e; }
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
@@ -116,9 +132,9 @@
     <section class="panel">
       <div class="controls">
         <button id="refresh">Обновить</button>
-        <span class="sub">Каждый час проверяются 30 последних входящих писем; важные хранятся неделю.</span>
+        <div class="refresh-info"><strong>Автоматическая проверка каждый час</strong><span>Последние 30 входящих писем · важные хранятся 7 дней</span></div>
       </div>
-      <p class="summary" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
+      <p class="last-updated" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
       <p class="message" id="message" role="status"></p>
       <form class="setup hidden" id="setup">
         <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
