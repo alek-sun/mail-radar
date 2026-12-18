@@ -2,6 +2,7 @@ const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
 const message = $('#message');
 let allMessages = [];
+let hiddenMessages = [];
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
 
@@ -52,10 +53,10 @@ function renderCalendar() {
   const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(calendarMonth);
   $('#calendar-title').textContent = monthLabel[0].toLocaleUpperCase('ru-RU') + monthLabel.slice(1);
   const eventsByDate = new Map();
-  for (const mail of allMessages) {
+  for (const mail of [...allMessages, ...hiddenMessages.map(item => ({ ...item, hidden: true }))]) {
     for (const event of mail.events || []) {
       if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
-      eventsByDate.get(event.date).push({ ...event, mail });
+      eventsByDate.get(event.date).push({ ...event, mail, hidden: Boolean(mail.hidden) });
     }
   }
   const days = $('#calendar-days');
@@ -77,19 +78,21 @@ function renderCalendar() {
     }
     const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const events = eventsByDate.get(date) || [];
+    const hasVisibleEvents = events.some(event => !event.hidden);
+    const onlyHiddenEvents = events.length > 0 && !hasVisibleEvents;
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `calendar-day${events.length ? ' has-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+    button.className = `calendar-day${hasVisibleEvents ? ' has-events' : ''}${onlyHiddenEvents ? ' hidden-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
     button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
     const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
-    button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
+    button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}${event.hidden ? ' · письмо скрыто' : ''}`).join('\n');
     button.addEventListener('click', () => {
       selectedCalendarDate = selectedCalendarDate === date ? '' : date;
       renderCalendar();
     });
     cell.append(button);
-    if (events.length) {
+    if (hasVisibleEvents) {
       const marker = document.createElement('span');
       marker.className = 'calendar-dot';
       cell.append(marker);
@@ -100,7 +103,7 @@ function renderCalendar() {
   detail.replaceChildren();
   const selectedEvents = eventsByDate.get(selectedCalendarDate) || [];
   if (!selectedCalendarDate || !selectedEvents.length) {
-    detail.textContent = 'Красным отмечены даты встреч, напоминаний и сроков из писем.';
+    detail.textContent = 'Выберите дату. Новые события отмечены точкой, скрытые письма — бледным цветом.';
     return;
   }
   const heading = document.createElement('strong');
@@ -109,9 +112,9 @@ function renderCalendar() {
   detail.append(heading);
   for (const event of selectedEvents) {
     const row = document.createElement('div');
-    row.className = 'calendar-event';
+    row.className = `calendar-event${event.hidden ? ' hidden-event' : ''}`;
     const description = document.createElement('span');
-    description.textContent = `${event.title} · ${event.mail.senderName}`;
+    description.textContent = event.mail.senderName ? `${event.title} · ${event.mail.senderName}` : event.title;
     row.append(description);
     if (event.mail.viewUrl) {
       const link = document.createElement('a');
@@ -120,6 +123,15 @@ function renderCalendar() {
       link.rel = 'noreferrer';
       link.textContent = 'Открыть письмо';
       row.append(link);
+    }
+    if (event.location) {
+      const mapLink = document.createElement('a');
+      mapLink.className = 'calendar-event-location';
+      mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`;
+      mapLink.target = '_blank';
+      mapLink.rel = 'noreferrer';
+      mapLink.textContent = `Открыть на карте · ${event.location}`;
+      row.append(mapLink);
     }
     detail.append(row);
   }
@@ -181,7 +193,8 @@ function render() {
     card.querySelector('.hide-mail').addEventListener('click', async event => {
       event.currentTarget.disabled = true;
       try {
-        await api(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
+        const result = await api(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
+        hiddenMessages = result.hiddenMessages || [...hiddenMessages, item];
         allMessages = allMessages.filter(mail => mail.id !== item.id);
         render();
       } catch (error) {
@@ -199,6 +212,7 @@ async function refresh() {
   try {
     const data = await api('/api/refresh', { method: 'POST' });
     allMessages = data.messages;
+    hiddenMessages = data.hiddenMessages || [];
     showLastUpdated(data.lastRefreshAt);
     render();
     setMessage(`Обновлено ${formatDate(new Date())}.`, 'success');
@@ -247,6 +261,7 @@ async function loadSavedMessages() {
   try {
     const data = await api('/api/messages');
     allMessages = data.messages;
+    hiddenMessages = data.hiddenMessages || [];
     showLastUpdated(data.lastRefreshAt);
     render();
     clearConnectionNotice();
