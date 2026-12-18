@@ -62,6 +62,24 @@
     .message.error { color: #9c2f35; border: 1px solid #f1c6c8; background: #fff1f1; }
     .message.success { color: #246746; border: 1px solid #bfe4cd; background: #effaf2; }
     .message.loading { color: #385b9a; border: 1px solid #c9d8f6; background: #f1f6ff; }
+    .progress { margin-top: 16px; padding: 16px; border: 1px solid #dfe8f7; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #f0f5ff); }
+    .progress.error { border-color: #efc3c6; background: #fff5f5; }
+    .progress.complete { border-color: #c4e6d1; background: #f2fbf5; }
+    .progress-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .progress-copy { display: grid; gap: 4px; min-width: 0; }
+    .progress-kicker { color: #71809a; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .progress-status { color: #273750; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+    .progress-percent { flex: 0 0 auto; color: #2457c5; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .progress-track { height: 9px; overflow: hidden; border-radius: 999px; background: #dfe7f5; }
+    .progress-fill { position: relative; display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3974df, #61a3f8); transition: width .35s ease; }
+    .progress.active .progress-fill::after { position: absolute; inset: 0; content: ""; background: linear-gradient(100deg, transparent 20%, #ffffff80 50%, transparent 80%); transform: translateX(-100%); animation: progress-shimmer 1.5s infinite; }
+    @keyframes progress-shimmer { to { transform: translateX(100%); } }
+    .progress.error .progress-fill { background: linear-gradient(90deg, #cf5159, #ea8589); }
+    .progress.complete .progress-fill { background: linear-gradient(90deg, #369b6e, #6ac394); }
+    .progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .progress-stat { display: grid; gap: 3px; min-width: 0; padding: 9px 10px; border: 1px solid #e6ecf6; border-radius: 9px; background: #ffffffb8; }
+    .progress-stat span { color: #77849a; font-size: 11px; }
+    .progress-stat strong { color: #2c3b55; font-size: 13px; font-variant-numeric: tabular-nums; }
     .summary { color: #596579; font-size: 14px; margin: 0 0 10px; }
     .last-updated { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 7px 11px; border-radius: 999px; background: #f3f5f9; color: #687386; font-size: 12px; }
     .last-updated::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4aa876; }
@@ -84,7 +102,7 @@
     .empty { color: #687386; padding: 30px; text-align: center; border: 1px dashed #cbd3df; border-radius: 14px; }
     #connect { margin-top: 14px; }
     .hidden { display: none !important; }
-    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .controls { grid-template-columns: 1fr; gap: 12px; padding: 14px; } .controls button { justify-self: start; } }
+    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .controls { grid-template-columns: 1fr; gap: 12px; padding: 14px; } .controls button { justify-self: start; } .progress { padding: 13px; } .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (prefers-color-scheme: dark) {
       :root { color: #e8edf7; background: #111827; }
       .panel, .card, .status { background: #1c2636; border-color: #303b4e; }
@@ -95,6 +113,13 @@
       .message.error { color: #ffb5b5; border-color: #693b47; background: #35232d; }
       .message.success { color: #a7e2bb; border-color: #315645; background: #1d342e; }
       .message.loading { color: #b5cfff; border-color: #344b70; background: #202e45; }
+      .progress { border-color: #35435b; background: linear-gradient(135deg, #202d41, #1a2639); }
+      .progress.error { border-color: #693b47; background: #35232d; }
+      .progress.complete { border-color: #315645; background: #1d342e; }
+      .progress-status, .progress-stat strong { color: #e8edf7; }
+      .progress-kicker, .progress-stat span { color: #aab8cd; }
+      .progress-track { background: #303d52; }
+      .progress-stat { border-color: #35435b; background: #ffffff08; }
       .calendar { background: #1c2636; border-color: #303b4e; }
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
@@ -135,6 +160,19 @@
         <div class="refresh-info"><strong>Автоматическая проверка каждый час</strong><span>Последние 30 входящих писем · важные хранятся 7 дней</span></div>
       </div>
       <p class="last-updated" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
+      <section class="progress hidden" id="progress" aria-live="polite">
+        <div class="progress-head">
+          <div class="progress-copy"><span class="progress-kicker">Обновление почты</span><strong class="progress-status" id="progressStatus">Ожидает обновления</strong></div>
+          <span class="progress-percent" id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track" id="progressBar" role="progressbar" aria-label="Прогресс обновления почты" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="progress-fill" id="progressFill"></span></div>
+        <div class="progress-stats">
+          <div class="progress-stat"><span>Загружено</span><strong id="progressLoaded">0 / 0</strong></div>
+          <div class="progress-stat"><span>Тексты писем</span><strong id="progressBodies">0 / 0</strong></div>
+          <div class="progress-stat"><span>Обработано</span><strong id="progressAnalyzed">0 / 0</strong></div>
+          <div class="progress-stat"><span>Сохранено важных</span><strong id="progressSaved">0</strong></div>
+        </div>
+      </section>
       <p class="message" id="message" role="status"></p>
       <form class="setup hidden" id="setup">
         <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>

@@ -20,6 +20,23 @@ let lastRefreshAt = 0;
 let refreshInProgress;
 let gmailRequestQueue = Promise.resolve();
 let lastGmailRequestAt = 0;
+let refreshProgress = {
+  active: false,
+  phase: 'idle',
+  status: 'Ожидает обновления',
+  percent: 0,
+  total: 0,
+  loaded: 0,
+  bodyTotal: 0,
+  bodyLoaded: 0,
+  analyzed: 0,
+  saved: 0,
+  updatedAt: Date.now()
+};
+
+function updateRefreshProgress(update) {
+  refreshProgress = { ...refreshProgress, ...update, updatedAt: Date.now() };
+}
 
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
@@ -136,6 +153,7 @@ async function saveImportantMail(data) {
 
 async function refreshImportantMail() {
   if (refreshInProgress) return refreshInProgress;
+  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу 30 последних входящих писем…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, analyzed: 0, saved: 0, error: '' });
   refreshInProgress = (async () => {
     const token = await accessToken();
     const end = Date.now();
@@ -144,11 +162,18 @@ async function refreshImportantMail() {
     const saved = await loadImportantMail();
     const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(refreshLimit) })}`, token);
     const listedMessages = list.messages || [];
+    updateRefreshProgress({ phase: 'metadata', status: 'Загружаю сведения о письмах…', total: listedMessages.length, percent: 5 });
     const cache = await loadSummaryCache();
+    let loaded = 0;
+    let metadataRequested = 0;
     const candidates = await mapWithLimit(listedMessages, 4, async listed => {
+      const position = ++metadataRequested;
+      updateRefreshProgress({ status: `Загружаю данные письма ${position} из ${listedMessages.length}…` });
       const metadataParams = new URLSearchParams({ format: 'metadata' });
       for (const name of ['From', 'Subject', 'Date']) metadataParams.append('metadataHeaders', name);
       const item = await gmail(`messages/${encodeURIComponent(listed.id)}?${metadataParams}`, token);
+      loaded++;
+      updateRefreshProgress({ loaded, percent: 5 + Math.round(25 * loaded / Math.max(listedMessages.length, 1)) });
       if ((item.labelIds || []).includes('SENT')) return null;
       const sender = header(item, 'From');
       return {
@@ -163,16 +188,26 @@ async function refreshImportantMail() {
     });
     const selected = candidates.filter(Boolean);
     const uncached = selected.filter(item => !cache[item.id]?.date || !cache[item.id]?.headline || !Array.isArray(cache[item.id].events));
+    updateRefreshProgress({ phase: 'bodies', status: uncached.length ? 'Загружаю содержимое новых писем…' : 'Все письма уже есть в кэше, проверяю результаты…', total: selected.length, loaded, bodyTotal: uncached.length, bodyLoaded: 0, analyzed: selected.length - uncached.length, percent: 30 });
+    let bodyLoaded = 0;
     const withBodies = await mapWithLimit(uncached, 4, async item => {
+      updateRefreshProgress({ status: `Загружаю текст письма: ${item.subject}` });
       const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
+      bodyLoaded++;
+      updateRefreshProgress({ bodyLoaded, percent: 30 + Math.round(20 * bodyLoaded / Math.max(uncached.length, 1)) });
       return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
     });
+    updateRefreshProgress({ phase: 'analyze', status: uncached.length ? 'Локальная модель анализирует письма…' : 'Проверяю сохранённые результаты…', percent: 50 + Math.round(40 * (selected.length - uncached.length) / Math.max(selected.length, 1)) });
+    let analyzed = selected.length - uncached.length;
     for (const item of withBodies) {
+      updateRefreshProgress({ status: `Модель анализирует: ${item.subject}` });
       const result = await summarizeWithOllama({ sender: `${item.senderName} <${item.senderEmail}>`, subject: item.subject, emailDate: item.date, body: item.body });
       if (typeof result.important !== 'boolean' || typeof result.headline !== 'string' || !result.headline.trim() || typeof result.summary !== 'string' || !result.summary.trim() || !Array.isArray(result.events)) throw new Error('Локальная модель вернула некорректный ответ.');
       const events = result.events.filter(event => event && typeof event.title === 'string' && event.title.trim() && typeof event.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(event.date) && ['appointment', 'meeting', 'reminder', 'deadline'].includes(event.kind)).map(event => ({ date: event.date, title: event.title.trim().slice(0, 160), kind: event.kind }));
       cache[item.id] = { date: item.date, headline: result.headline.trim().slice(0, 100), important: result.important || events.length > 0, summary: result.summary.trim().slice(0, 1_500), events };
       await saveSummaryCache(cache);
+      analyzed++;
+      updateRefreshProgress({ analyzed, status: `Локальная модель обработала ${analyzed} из ${selected.length} писем`, percent: 50 + Math.round(40 * analyzed / Math.max(selected.length, 1)) });
     }
     const hiddenById = saved.hiddenById || {};
     const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
@@ -196,12 +231,18 @@ async function refreshImportantMail() {
     const nextHiddenById = Object.fromEntries(Object.entries(hiddenById).filter(([, date]) => Date.parse(date) >= cutoff));
     const candidateIds = new Set(selected.map(item => item.id));
     for (const id of Object.keys(cache)) if (!candidateIds.has(id)) delete cache[id];
+    updateRefreshProgress({ phase: 'save', status: 'Сохраняю важные письма и даты для календаря…', percent: 95 });
     await saveSummaryCache(cache);
     lastRefreshAt = Date.now();
     await saveImportantMail({ messages, hiddenById: nextHiddenById, lastRefreshAt });
+    updateRefreshProgress({ active: false, phase: 'complete', status: `Готово: проверено ${selected.length} писем, сохранено важных ${messages.length}`, percent: 100, analyzed: selected.length, saved: messages.length, lastUpdated: lastRefreshAt });
     return { messages, truncated: false, lastRefreshAt };
   })();
   try { return await refreshInProgress; }
+  catch (error) {
+    updateRefreshProgress({ active: false, phase: 'error', status: error.message, error: error.message });
+    throw error;
+  }
   finally { refreshInProgress = null; }
 }
 
@@ -295,6 +336,9 @@ async function route(req, res) {
   if (req.method === 'GET' && url.pathname === '/app.js') {
     const script = await fs.readFile(path.join(root, 'app.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/progress') {
+    return json(res, 200, refreshProgress);
   }
   if (req.method === 'GET' && url.pathname === '/auth/start') {
     if (!configured()) return htmlError(res, 503, 'Сначала добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в файл .env.');

@@ -19,6 +19,26 @@ function setMessage(text, kind = '') {
   if (kind) message.classList.add(kind);
 }
 
+function renderProgress(progress) {
+  const panel = $('#progress');
+  if (!progress || progress.phase === 'idle') {
+    panel.classList.add('hidden');
+    return;
+  }
+  panel.classList.remove('hidden', 'active', 'error', 'complete');
+  panel.classList.add(progress.active ? 'active' : progress.phase);
+  const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+  $('#progressStatus').textContent = progress.status || 'Обрабатываю письма…';
+  $('#progressPercent').textContent = `${percent}%`;
+  $('#progressFill').style.width = `${percent}%`;
+  $('#progressBar').setAttribute('aria-valuenow', String(percent));
+  $('#progressLoaded').textContent = `${progress.loaded || 0} / ${progress.total || 0}`;
+  $('#progressBodies').textContent = `${progress.bodyLoaded || 0} / ${progress.bodyTotal || 0}`;
+  $('#progressAnalyzed').textContent = `${progress.analyzed || 0} / ${progress.total || 0}`;
+  $('#progressSaved').textContent = String(progress.saved || 0);
+  if (progress.lastUpdated) showLastUpdated(progress.lastUpdated);
+}
+
 function escapeText(value) {
   return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
@@ -224,3 +244,11 @@ async function loadSavedMessages() {
 
 loadSavedMessages();
 setInterval(loadSavedMessages, 60_000);
+
+async function loadProgress() {
+  try { renderProgress(await api('/api/progress')); }
+  catch { }
+}
+
+loadProgress();
+setInterval(loadProgress, 1_500);
