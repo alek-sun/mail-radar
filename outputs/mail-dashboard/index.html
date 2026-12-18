@@ -35,12 +35,12 @@
     .calendar-day { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; color: #344158; font-size: 13px; }
     .calendar-day:hover, .calendar-day.selected { background: #e8eefb; }
     .calendar-day.has-events { background: #ffebeb; color: #c62828; font-weight: 700; }
-    .calendar-day.hidden-events { background: #f0f2f5; color: #9aa3b0; }
+    .calendar-day.hidden-events { background: #fff0f0; color: #c97c83; }
     .calendar-dot { position: absolute; bottom: 1px; width: 5px; height: 5px; background: #d32f2f; border-radius: 50%; pointer-events: none; }
     .calendar-events { display: grid; align-content: start; gap: 8px; min-width: 0; min-height: 120px; padding: 10px; border: 1px solid #e8edf5; border-radius: 12px; background: #f8faff; color: #687386; font-size: 12px; }
     .calendar-event-date { color: #bd2525; }
     .calendar-event { display: grid; gap: 6px; padding: 9px; background: #fff6f6; border-radius: 9px; color: #3d495b; }
-    .calendar-event.hidden-event { opacity: .48; background: #f1f3f6; }
+    .calendar-event.hidden-event { background: #fff0f0; color: #3d495b; }
     .calendar-event a { color: #2457c5; text-decoration: none; font-weight: 600; }
     .calendar-event-location { color: #2457c5; text-decoration: none; font-weight: 600; }
     .panel { padding: 22px; margin-bottom: 18px; }
@@ -133,9 +133,9 @@
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
       .calendar-day.has-events { background: #512b35; color: #ff8a80; }
-      .calendar-day.hidden-events { background: #252d3b; color: #7e899b; }
+      .calendar-day.hidden-events { background: #392a31; color: #d7969e; }
       .calendar-event { background: #33232a; color: #e8edf7; }
-      .calendar-event.hidden-event { background: #242a35; }
+      .calendar-event.hidden-event { background: #30252b; color: #e8edf7; }
       .interval-control input, .interval-control select { background: #111827; color: #e8edf7; border-color: #46536a; }
       .sub, .status, label, .message, .summary, .from, time, .snippet, .body, .email, .mail-meta { color: #b7c1d1; }
       .from strong { color: #e8edf7; }
