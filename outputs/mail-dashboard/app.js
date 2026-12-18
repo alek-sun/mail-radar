@@ -157,13 +157,13 @@ function render() {
 
 async function refresh() {
   $('#refresh').disabled = true;
-  message.textContent = 'Проверяю до 30 переписок за неделю и анализирую их локально…';
+  message.textContent = 'Проверяю 30 последних входящих писем и анализирую их локально…';
   try {
     const data = await api('/api/refresh', { method: 'POST' });
     allMessages = data.messages;
     showLastUpdated(data.lastRefreshAt);
     render();
-    message.textContent = data.truncated ? 'Обработаны первые 30 переписок за неделю. Остальные проверятся при следующих обновлениях.' : `Обновлено ${formatDate(new Date())}.`;
+    message.textContent = `Обновлено ${formatDate(new Date())}.`;
   } catch (error) {
     message.textContent = error.message;
   } finally {

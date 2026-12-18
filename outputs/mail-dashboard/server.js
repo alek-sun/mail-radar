@@ -140,38 +140,29 @@ async function refreshImportantMail() {
     const token = await accessToken();
     const end = Date.now();
     const start = end - 7 * 24 * 60 * 60 * 1000;
-    const queryStart = new Date(start).toISOString().slice(0, 10).replace(/-/g, '/');
-    const query = `after:${queryStart} -in:sent`;
+    const query = '-in:sent';
     const saved = await loadImportantMail();
-    const params = new URLSearchParams({ q: query, maxResults: String(refreshLimit) });
-    if (saved.pageQuery === query && saved.nextPageToken) params.set('pageToken', saved.nextPageToken);
-    const list = await gmail(`threads?${params}`, token);
-    const threads = list.threads || [];
+    const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(refreshLimit) })}`, token);
+    const listedMessages = list.messages || [];
     const cache = await loadSummaryCache();
-    const latestByThread = await mapWithLimit(threads, 4, async thread => {
+    const candidates = await mapWithLimit(listedMessages, 4, async listed => {
       const metadataParams = new URLSearchParams({ format: 'metadata' });
       for (const name of ['From', 'Subject', 'Date']) metadataParams.append('metadataHeaders', name);
-      const full = await gmail(`threads/${encodeURIComponent(thread.id)}?${metadataParams}`, token);
-      const candidates = (full.messages || []).filter(item => {
-        const timestamp = Number(item.internalDate || 0);
-        return timestamp >= start && timestamp < end && !(item.labelIds || []).includes('SENT');
-      });
-      candidates.sort((a, b) => Number(b.internalDate || 0) - Number(a.internalDate || 0));
-      const item = candidates[0];
-      if (!item) return null;
+      const item = await gmail(`messages/${encodeURIComponent(listed.id)}?${metadataParams}`, token);
+      if ((item.labelIds || []).includes('SENT')) return null;
       const sender = header(item, 'From');
       return {
         id: item.id,
-        threadId: full.id,
+        threadId: item.threadId,
         ...parseSender(sender),
         subject: header(item, 'Subject') || '(без темы)',
         date: new Date(Number(item.internalDate)).toISOString(),
         snippet: item.snippet || '',
-        viewUrl: `https://mail.google.com/mail/u/0/#all/${full.id}`
+        viewUrl: `https://mail.google.com/mail/u/0/#all/${item.threadId}`
       };
     });
-    const candidates = latestByThread.filter(Boolean);
-    const uncached = candidates.filter(item => !cache[item.id]?.date || !cache[item.id]?.headline || !Array.isArray(cache[item.id].events));
+    const selected = candidates.filter(Boolean);
+    const uncached = selected.filter(item => !cache[item.id]?.date || !cache[item.id]?.headline || !Array.isArray(cache[item.id].events));
     const withBodies = await mapWithLimit(uncached, 4, async item => {
       const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
       return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
@@ -185,9 +176,9 @@ async function refreshImportantMail() {
     }
     const hiddenById = saved.hiddenById || {};
     const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
-    for (const item of candidates) {
+    for (const item of selected) {
       const decision = cache[item.id];
-      if (!decision?.important || hiddenById[item.id]) continue;
+      if (!decision?.important || hiddenById[item.id] || Date.parse(item.date) < start) continue;
       messagesById.set(item.id, {
         id: item.id,
         threadId: item.threadId,
@@ -203,11 +194,12 @@ async function refreshImportantMail() {
     const cutoff = start;
     const messages = [...messagesById.values()].filter(item => Date.parse(item.date) >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
     const nextHiddenById = Object.fromEntries(Object.entries(hiddenById).filter(([, date]) => Date.parse(date) >= cutoff));
-    for (const [id, decision] of Object.entries(cache)) if (!decision.date || Date.parse(decision.date) < cutoff) delete cache[id];
+    const candidateIds = new Set(selected.map(item => item.id));
+    for (const id of Object.keys(cache)) if (!candidateIds.has(id)) delete cache[id];
     await saveSummaryCache(cache);
     lastRefreshAt = Date.now();
-    await saveImportantMail({ messages, hiddenById: nextHiddenById, lastRefreshAt, pageQuery: query, nextPageToken: list.nextPageToken || '' });
-    return { messages, truncated: Boolean(list.nextPageToken), lastRefreshAt };
+    await saveImportantMail({ messages, hiddenById: nextHiddenById, lastRefreshAt });
+    return { messages, truncated: false, lastRefreshAt };
   })();
   try { return await refreshInProgress; }
   finally { refreshInProgress = null; }
