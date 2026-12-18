@@ -9,6 +9,10 @@ function formatDate(value) {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
+function showLastUpdated(value) {
+  $('#lastUpdated').textContent = value ? `Последнее обновление: ${formatDate(value)}` : 'Последнее обновление: ещё не выполнялось';
+}
+
 function escapeText(value) {
   return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
@@ -76,7 +80,7 @@ function renderCalendar() {
     const row = document.createElement('div');
     row.className = 'calendar-event';
     const description = document.createElement('span');
-    description.textContent = `${event.title} · ${event.mail.senderName} <${event.mail.senderEmail}>`;
+    description.textContent = `${event.title} · ${event.mail.senderName}`;
     row.append(description);
     if (event.mail.viewUrl) {
       const link = document.createElement('a');
@@ -132,17 +136,16 @@ function render() {
   for (const item of visible) {
     const card = document.createElement('article');
     card.className = 'card';
-    card.innerHTML = `<div class="row"><div class="from"><strong>${escapeText(item.senderName)}</strong><span class="email">${escapeText(item.senderEmail)}</span></div><time datetime="${escapeText(item.date)}">${escapeText(formatDate(item.date))}</time></div>
-      <h2>${escapeText(item.subject || '')}</h2>
+    card.innerHTML = `<h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>
+      <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
       <div class="ai-summary">${escapeText(item.summary)}</div>
-      <div class="actions"><span class="badge">Важное</span><a href="${escapeText(item.viewUrl)}" target="_blank" rel="noreferrer">Открыть в Gmail</a><button type="button" class="secondary hide-mail">Скрыть</button></div>`;
+      <div class="actions"><a href="${escapeText(item.viewUrl)}" target="_blank" rel="noreferrer">Открыть в Gmail</a><button type="button" class="secondary hide-mail">Скрыть</button></div>`;
     card.querySelector('.hide-mail').addEventListener('click', async event => {
       event.currentTarget.disabled = true;
       try {
         await api(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
         allMessages = allMessages.filter(mail => mail.id !== item.id);
         render();
-        message.textContent = 'Письмо скрыто из приложения. В Gmail оно осталось.';
       } catch (error) {
         message.textContent = error.message;
         event.currentTarget.disabled = false;
@@ -158,6 +161,7 @@ async function refresh() {
   try {
     const data = await api('/api/refresh', { method: 'POST' });
     allMessages = data.messages;
+    showLastUpdated(data.lastRefreshAt);
     render();
     message.textContent = data.truncated ? 'Обработаны первые 30 переписок за неделю. Остальные проверятся при следующих обновлениях.' : `Обновлено ${formatDate(new Date())}.`;
   } catch (error) {
@@ -205,6 +209,7 @@ async function loadSavedMessages() {
   try {
     const data = await api('/api/messages');
     allMessages = data.messages;
+    showLastUpdated(data.lastRefreshAt);
     render();
   } catch (error) {
     message.textContent = error.message;

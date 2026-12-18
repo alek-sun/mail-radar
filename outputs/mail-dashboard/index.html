@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Важная почта</title>
+  <title>Почтовый радар</title>
   <script>
     if (location.protocol === 'file:') location.replace('http://localhost:8765/');
   </script>
@@ -62,6 +62,8 @@
     h2 { margin: 0 0 5px; font-size: 17px; }
     .from { display: grid; gap: 3px; color: #687386; font-size: 13px; }
     .from strong { color: #253148; font-size: 14px; font-weight: 650; }
+    .mail-headline { margin: 0 0 6px; font-size: 19px; line-height: 1.35; letter-spacing: -.015em; }
+    .mail-meta { margin: 0 0 10px; color: #7a8799; font-size: 12px; }
     .email { color: #7a8799; font-size: 12px; }
     .snippet { white-space: pre-wrap; overflow-wrap: anywhere; color: #3d495b; line-height: 1.5; margin: 12px 0; }
     .ai-summary { white-space: pre-wrap; overflow-wrap: anywhere; color: #3d495b; line-height: 1.55; margin: 12px 0; }
@@ -83,7 +85,7 @@
       .calendar-day.has-events { background: #512b35; color: #ff8a80; }
       .calendar-event { background: #33232a; color: #e8edf7; }
       .interval-control input, .interval-control select { background: #111827; color: #e8edf7; border-color: #46536a; }
-      .sub, .status, label, .message, .summary, .from, time, .snippet, .body, .email { color: #b7c1d1; }
+      .sub, .status, label, .message, .summary, .from, time, .snippet, .body, .email, .mail-meta { color: #b7c1d1; }
       .from strong { color: #e8edf7; }
       .ai-summary { color: #d3dae6; }
       input[type=date] { background: #111827; color: #e8edf7; border-color: #46536a; }
@@ -95,7 +97,7 @@
 <body>
   <main>
     <header>
-      <div><h1>Важная почта</h1><p class="sub">Русские саммари создаются локально на вашем компьютере</p></div>
+      <div><h1>Почтовый радар</h1></div>
       <div class="header-actions"><div class="status" id="status">Проверяю подключение…</div><button class="secondary hidden" id="disconnect">Отключить Gmail</button></div>
     </header>
 
@@ -116,6 +118,7 @@
         <button id="refresh">Обновить</button>
         <span class="sub">Автоматическая проверка каждый час: до 30 переписок за последнюю неделю.</span>
       </div>
+      <p class="summary" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
       <p class="message" id="message" role="status"></p>
       <form class="setup hidden" id="setup">
         <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
