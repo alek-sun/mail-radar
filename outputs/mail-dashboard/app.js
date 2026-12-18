@@ -147,10 +147,9 @@ function renderCalendar() {
 }
 
 async function api(url, options) {
-  const timeoutMs = url === '/api/refresh' ? 1_800_000 : 5_000;
   let response;
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), ...options });
+    response = await fetch(url, { signal: AbortSignal.timeout(5_000), ...options });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
     if (error instanceof TypeError) throw new Error('Нет связи с локальным сервером. Повторяю подключение…');
@@ -217,14 +216,22 @@ function render() {
 
 async function refresh() {
   $('#refresh').disabled = true;
-  setMessage('Проверяю 30 последних входящих писем и анализирую их локально…', 'loading');
+  setMessage('Запускаю проверку последних 30 писем…', 'loading');
   try {
-    const data = await api('/api/refresh', { method: 'POST' });
+    await api('/api/refresh', { method: 'POST' });
+    let progress;
+    do {
+      progress = await api('/api/progress');
+      renderProgress(progress);
+      if (progress.phase === 'error') throw new Error(progress.error || progress.status || 'Не удалось обновить почту.');
+      if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
+    } while (progress.active);
+    const data = await api('/api/messages');
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
     showLastUpdated(data.lastRefreshAt);
     render();
-    setMessage(`Обновлено ${formatDate(new Date())}.`, 'success');
+    setMessage(`Обновлено ${formatDate(data.lastRefreshAt || new Date())}.`, 'success');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
