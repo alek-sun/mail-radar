@@ -19,6 +19,11 @@ function setMessage(text, kind = '') {
   if (kind) message.classList.add(kind);
 }
 
+function clearConnectionNotice() {
+  const text = message.textContent;
+  if (text === 'Failed to fetch' || text.startsWith('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
+}
+
 function renderProgress(progress) {
   const panel = $('#progress');
   if (!progress || progress.phase === 'idle') {
@@ -122,7 +127,14 @@ function renderCalendar() {
 
 async function api(url, options) {
   const timeoutMs = url === '/api/refresh' ? 1_800_000 : 5_000;
-  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), ...options });
+  let response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), ...options });
+  } catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
+    if (error instanceof TypeError) throw new Error('Нет связи с локальным сервером. Повторяю подключение…');
+    throw error;
+  }
   const data = await response.json();
   if (!response.ok) {
     const error = data.error || `Ошибка ${response.status}`;
@@ -237,6 +249,7 @@ async function loadSavedMessages() {
     allMessages = data.messages;
     showLastUpdated(data.lastRefreshAt);
     render();
+    clearConnectionNotice();
   } catch (error) {
     setMessage(error.message, 'error');
   }
@@ -246,7 +259,10 @@ loadSavedMessages();
 setInterval(loadSavedMessages, 60_000);
 
 async function loadProgress() {
-  try { renderProgress(await api('/api/progress')); }
+  try {
+    renderProgress(await api('/api/progress'));
+    clearConnectionNotice();
+  }
   catch { }
 }
 
