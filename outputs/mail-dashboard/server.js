@@ -15,7 +15,7 @@ const modelName = 'qwen3.5:4b';
 const scopes = ['https://www.googleapis.com/auth/gmail.readonly'];
 const states = new Map();
 const refreshInterval = 60 * 60 * 1000;
-const refreshLimit = 30;
+const refreshLimit = 100;
 let lastRefreshAt = 0;
 let refreshInProgress;
 let refreshProgress = {
@@ -158,7 +158,7 @@ function hasCachedDecision(item) {
 
 async function refreshImportantMail() {
   if (refreshInProgress) return refreshInProgress;
-  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу 30 последних входящих писем…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, analyzed: 0, saved: 0, error: '' });
+  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу 100 последних входящих писем…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, analyzed: 0, saved: 0, error: '' });
   refreshInProgress = (async () => {
     const token = await accessToken();
     const end = Date.now();

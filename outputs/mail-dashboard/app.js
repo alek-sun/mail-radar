@@ -233,7 +233,7 @@ function render() {
 
 async function refresh() {
   $('#refresh').disabled = true;
-  setMessage('Запускаю проверку последних 30 писем…', 'loading');
+  setMessage('Запускаю проверку последних 100 писем…', 'loading');
   try {
     await api('/api/refresh', { method: 'POST' });
     let progress;
