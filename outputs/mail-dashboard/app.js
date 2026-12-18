@@ -146,14 +146,14 @@ async function updateStatus() {
 }
 
 function render() {
-  const visible = $('#onlyImportant').checked ? allMessages.filter(item => item.important) : allMessages;
-  $('#summary').textContent = allMessages.length ? `Писем: ${allMessages.length} · важных: ${allMessages.filter(item => item.important).length}` : '';
+  const visible = allMessages;
+  $('#summary').textContent = visible.length ? `Важных писем: ${visible.length}` : '';
   renderCalendar();
   cards.replaceChildren();
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = allMessages.length ? 'За этот период писем с ярлыком «Важное» нет.' : 'За выбранный период писем не найдено.';
+    empty.textContent = 'За выбранный период важных писем не найдено.';
     cards.append(empty);
     return;
   }
@@ -192,7 +192,7 @@ async function refresh() {
     const data = await api(`/api/messages?start=${start}&end=${end}`);
     allMessages = data.messages;
     render();
-    message.textContent = data.labelWarning || (data.truncated ? 'Показаны первые 100 переписок; сузьте период для полного списка.' : `Обновлено ${formatDate(new Date())}.`);
+    message.textContent = data.truncated ? 'Показаны первые 100 важных переписок; сузьте период для полного списка.' : `Обновлено ${formatDate(new Date())}.`;
   } catch (error) {
     message.textContent = error.message;
   } finally {
@@ -225,7 +225,6 @@ $('#disconnect').addEventListener('click', async () => {
   await updateStatus();
   message.textContent = 'Локальное подключение Gmail удалено.';
 });
-$('#onlyImportant').addEventListener('change', render);
 function saveAutoRefreshSettings() {
   try {
     localStorage.setItem('mailAutoRefresh', JSON.stringify({

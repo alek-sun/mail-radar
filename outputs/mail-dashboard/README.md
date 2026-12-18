@@ -19,4 +19,4 @@ Install and open Ollama, then run `ollama run qwen3.5:4b` once to download the m
 
 The app requests the `gmail.modify` scope so it can add the Gmail **Important** label. OAuth tokens are stored in `.data/token.json` with owner-only file permissions. The server binds to `127.0.0.1` and does not expose a public network listener. Use **Disconnect** through the app or delete `.data/token.json` to remove the local token.
 
-The date range is interpreted in the browser's local time zone. The dashboard analyzes the newest received message in each Gmail thread in the selected range, up to 100 threads per refresh. Messages judged important are labeled automatically.
+The date range is interpreted in the browser's local time zone. The dashboard only loads threads marked IMPORTANT by Gmail, analyzes the newest received important message in each thread, and processes up to 100 threads per refresh. It never requests message bodies for mail without Gmail's IMPORTANT label. Russian summaries and event extraction run locally with Ollama.

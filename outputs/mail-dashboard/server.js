@@ -249,7 +249,7 @@ async function route(req, res) {
     if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и нажмите «Обновить» ещё раз.' });
     if (!localModel.modelReady) return json(res, 503, { error: `В Ollama не найдена модель ${modelName}. Выполните команду: ollama run ${modelName}` });
     const token = await accessToken();
-    const query = `after:${Math.floor(start / 1000) - 1} before:${Math.floor(end / 1000)}`;
+    const query = `is:important after:${Math.floor(start / 1000) - 1} before:${Math.floor(end / 1000)}`;
     const list = await gmail(`threads?${new URLSearchParams({ q: query, maxResults: '100' })}`, token);
     const threads = list.threads || [];
     const cache = await loadSummaryCache();
@@ -259,7 +259,7 @@ async function route(req, res) {
       const full = await gmail(`threads/${encodeURIComponent(thread.id)}?${metadataParams}`, token);
       const candidates = (full.messages || []).filter(item => {
         const timestamp = Number(item.internalDate || 0);
-        return timestamp >= start && timestamp < end && !(item.labelIds || []).includes('SENT');
+        return timestamp >= start && timestamp < end && !(item.labelIds || []).includes('SENT') && (item.labelIds || []).includes('IMPORTANT');
       });
       candidates.sort((a, b) => Number(b.internalDate || 0) - Number(a.internalDate || 0));
       const item = candidates[0];
@@ -299,17 +299,7 @@ async function route(req, res) {
       events: (cache[item.id]?.events || []).map(event => ({ ...event, senderName: item.senderName, senderEmail: item.senderEmail, viewUrl: item.viewUrl })),
       viewUrl: item.viewUrl
     }));
-    const toLabel = selected.filter(item => cache[item.id]?.important && !item.labels.includes('IMPORTANT')).map(item => item.id);
-    let labelWarning = '';
-    if (toLabel.length) {
-      try {
-        await gmail('messages/batchModify', token, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: toLabel, addLabelIds: ['IMPORTANT'] })
-        });
-      } catch (error) { labelWarning = `Саммари готовы, но не удалось добавить ярлык Gmail: ${error.message}`; }
-    }
-    return json(res, 200, { messages, truncated: Boolean(list.nextPageToken), labelWarning });
+    return json(res, 200, { messages, truncated: Boolean(list.nextPageToken) });
   }
   const markMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/important$/);
   if (markMatch) {
