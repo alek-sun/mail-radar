@@ -20,6 +20,7 @@ const states = new Map();
 const supportedRefreshHours = [1, 3, 6, 12, 24, 72];
 const refreshLimit = 100;
 const mailCategories = ['security', 'appointments', 'finance', 'other'];
+const testSubjectPrefix = '[Mail Radar тест]';
 const mailCategoryVersion = 2;
 let lastRefreshAt = 0;
 let refreshInProgress;
@@ -294,9 +295,10 @@ async function refreshImportantMail() {
   updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '' });
   refreshInProgress = (async () => {
     const token = await accessToken();
+    const accountEmail = (await getGmailAccountEmail()).toLowerCase();
     const end = Date.now();
     const start = end - 7 * 24 * 60 * 60 * 1000;
-    const query = '-in:sent';
+    const query = accountEmail ? `-in:sent OR (in:sent to:${accountEmail} subject:"Mail Radar тест")` : '-in:sent';
     const saved = await loadImportantMail();
     const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(refreshLimit) })}`, token);
     const listedMessages = list.messages || [];
@@ -312,6 +314,8 @@ async function refreshImportantMail() {
     const needsMetadata = listedMessages.filter(listed => {
       const cached = cache[listed.id];
       const persisted = savedById.get(listed.id);
+      const hasTestMarker = [cached?.subject, persisted?.subject].some(subject => typeof subject === 'string' && subject.toLowerCase().includes('mail radar тест'));
+      if (hasTestMarker) return true;
       if (!hasCachedDecision(cached)) return true;
       return cached.important && Date.parse(cached.date) >= start && !persisted;
     });
@@ -320,17 +324,21 @@ async function refreshImportantMail() {
     const metadata = await mapWithLimit(needsMetadata, 3, async listed => {
       updateRefreshProgress({ status: 'Получаю заголовки писем…' });
       const metadataParams = new URLSearchParams({ format: 'metadata' });
-      for (const name of ['From', 'Subject', 'Date']) metadataParams.append('metadataHeaders', name);
+      for (const name of ['From', 'To', 'Subject', 'Date']) metadataParams.append('metadataHeaders', name);
       const item = await gmail(`messages/${encodeURIComponent(listed.id)}?${metadataParams}`, token);
       loaded++;
       updateRefreshProgress({ loaded, percent: 4 + Math.round(24 * loaded / Math.max(listedMessages.length, 1)) });
-      if ((item.labelIds || []).includes('SENT')) return { id: listed.id, sent: true };
+      const subject = header(item, 'Subject') || '(без темы)';
+      const isSent = (item.labelIds || []).includes('SENT');
+      const recipients = (header(item, 'To').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig) || []).map(address => address.toLowerCase());
+      const isSelfSentTest = isSent && subject.startsWith(testSubjectPrefix) && accountEmail && recipients.includes(accountEmail);
+      if (isSent && !isSelfSentTest) return { id: listed.id, sent: true };
       const sender = header(item, 'From');
       return {
         id: item.id,
         threadId: item.threadId || listed.threadId,
         ...parseSender(sender),
-        subject: header(item, 'Subject') || '(без темы)',
+        subject,
         date: new Date(Number(item.internalDate)).toISOString(),
         snippet: item.snippet || '',
         viewUrl: `https://mail.google.com/mail/u/0/#all/${item.threadId || listed.threadId || item.id}`
