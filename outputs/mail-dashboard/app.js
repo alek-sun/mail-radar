@@ -2694,7 +2694,7 @@ $('.owlet').addEventListener('click', event => {
   void mouse.offsetWidth;
   mouse.classList.add('is-jumping');
   clearTimeout(mouse.jumpTimer);
-  mouse.jumpTimer = setTimeout(() => mouse.classList.remove('is-jumping'), 550);
+  mouse.jumpTimer = setTimeout(() => mouse.classList.remove('is-jumping'), 420);
 });
 
 // A click on the owl plays a little trick; clicking again restarts it.

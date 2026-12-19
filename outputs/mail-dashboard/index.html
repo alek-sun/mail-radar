@@ -405,8 +405,9 @@
     .progress-marker { position: absolute; bottom: -3px; left: 0; width: 2px; height: 13px; margin-left: -1px; background: var(--accent-bg); transition: left 1.5s linear; pointer-events: none; }
     .owlet { position: absolute; bottom: 11px; left: -16px; display: block; width: 28px; height: 20px; pointer-events: auto; cursor: pointer; }
     /* Click on the mouse: a short hop. */
-    .owlet.is-jumping svg { animation: mouse-jump .5s cubic-bezier(.3, 0, .4, 1); }
-    @keyframes mouse-jump { 0%, 100% { transform: none; } 45% { transform: translateY(-20px); } }
+    /* Up with a slowing push, down with gravity: the fall is quick. */
+    .owlet.is-jumping svg { animation: mouse-jump .38s linear; }
+    @keyframes mouse-jump { 0% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 50% { transform: translateY(-20px); animation-timing-function: cubic-bezier(.6, 0, 1, .5); } 100% { transform: none; } }
     .mouse-o { fill: var(--mouse-line); } .mouse-f { fill: var(--mouse-fur); } .mouse-p { fill: var(--mouse-pink); } .mouse-k { fill: var(--owl-pupil); }
     /* Two running frames: legs apart, legs together; the tail flicks in step. */
     .feet-a, .tail-up { opacity: 0; }
