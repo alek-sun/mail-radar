@@ -337,7 +337,13 @@ function renderCalendarEvent(event) {
   body.className = 'calendar-event-body';
   const title = document.createElement('p');
   title.className = 'calendar-event-title';
-  title.textContent = event.title;
+  const titleButton = document.createElement('button');
+  titleButton.type = 'button';
+  titleButton.className = 'calendar-event-open';
+  titleButton.textContent = event.title;
+  titleButton.title = 'Показать письмо в списке';
+  titleButton.addEventListener('click', () => openMailCard(event.mail.id));
+  title.append(titleButton);
   const meta = document.createElement('p');
   meta.className = 'calendar-event-meta';
   if (countdown) {
@@ -525,6 +531,7 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
     const hasSoonEvents = events.length > 0 && Boolean(eventCountdown(date)?.soon);
     const button = document.createElement('button');
     button.type = 'button';
+    button.dataset.date = date;
     button.className = `calendar-day${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
     button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
@@ -795,6 +802,74 @@ function renderMailCard(item, archived = false) {
   return card;
 }
 
+const mapsUrl = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+
+// Quick navigation from a mail's details: every event with calendar, Google Calendar and map links, then the places.
+function renderDetailsNavigation(item) {
+  const events = [...(item?.events || [])].sort((a, b) => a.date.localeCompare(b.date));
+  const eventLocations = new Set(events.map(event => (event.location || '').toLowerCase()).filter(Boolean));
+  const eventRows = events.map(event => {
+    const date = new Date(`${event.date}T12:00:00`);
+    const countdown = eventCountdown(event.date);
+    const meta = [countdown ? capitalize(countdown.label) : '', new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(date), event.location].filter(Boolean).join(' · ');
+    const calendarUrl = googleCalendarUrl(event, { details: [item.headline, item.summary, item.viewUrl ? `Письмо: ${gmailUrl(item.viewUrl)}` : ''].filter(Boolean).join('\n\n') });
+    return `<div class="details-event${countdown?.soon ? ' is-soon' : ''}">
+      <span class="details-event-date"><strong>${date.getDate()}</strong><span>${escapeText(new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(date).replace('.', ''))}</span></span>
+      <div class="details-event-body"><p class="details-event-title">${escapeText(event.title)}</p><p class="details-event-meta">${escapeText(meta)}</p>
+        <div class="details-links">
+          <button type="button" class="details-link" data-calendar-date="${escapeText(event.date)}">Показать в календаре</button>
+          ${calendarUrl ? `<a class="details-link is-primary" href="${escapeText(calendarUrl)}" target="_blank" rel="noreferrer">В Google Календарь</a>` : ''}
+          ${event.location ? `<a class="details-link" href="${escapeText(mapsUrl(event.location))}" target="_blank" rel="noreferrer">На карте</a>` : ''}
+        </div></div></div>`;
+  }).join('');
+  const places = (detailsById.get(item?.id)?.data?.places || []).filter(place => !eventLocations.has(place.toLowerCase()));
+  const placeList = places.map(place => `<li><a href="${escapeText(mapsUrl(place))}" target="_blank" rel="noreferrer">${escapeText(place)}</a></li>`).join('');
+  return `${eventRows ? `<section class="details-events"><h4>${events.length === 1 ? 'Событие' : 'События'}</h4>${eventRows}</section>` : ''}
+    ${placeList ? `<section class="details-places"><h4>Где</h4><ul>${placeList}</ul></section>` : ''}
+    ${item?.viewUrl ? `<div class="details-footer"><a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a></div>` : ''}`;
+}
+
+// Selects the day in the page calendar, paging to its month only when it is not already shown.
+function showInCalendar(date) {
+  const target = new Date(`${date}T12:00:00`);
+  const shown = calendarExpanded ? 3 : 1;
+  const diff = (target.getFullYear() - calendarMonth.getFullYear()) * 12 + target.getMonth() - calendarMonth.getMonth();
+  if (diff < 0 || diff >= shown) {
+    calendarMonth = new Date(target.getFullYear(), target.getMonth(), 1);
+    selectedCalendarDate = date;
+    renderCalendar();
+    slideCalendar(Math.sign(diff));
+  } else {
+    selectedCalendarDate = date;
+    renderCalendar();
+  }
+  const day = document.querySelector(`.calendar-day[data-date="${date}"]`);
+  if (!day) return;
+  day.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  day.focus({ preventScroll: true });
+  day.classList.add('is-located');
+  day.addEventListener('animationend', () => day.classList.remove('is-located'), { once: true });
+}
+
+// From the calendar back to the list: show the mail, open its details and highlight the card.
+function openMailCard(id) {
+  if (!allMessages.some(item => item.id === id)) return;
+  let card = findCard(id);
+  if (!card) {
+    activeCategory = 'all';
+    searchQuery = '';
+    $('#mail-search').value = '';
+    render();
+    card = findCard(id);
+  }
+  if (!card) return;
+  if (!expandedIds.has(id)) toggleCardDetails(card);
+  card.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  card.focus({ preventScroll: true });
+  card.classList.add('is-located');
+  card.addEventListener('animationend', event => { if (event.animationName === 'card-located') card.classList.remove('is-located'); });
+}
+
 const expandedIds = new Set();
 const detailsById = new Map();
 
@@ -811,19 +886,20 @@ function fillDetails(card) {
   const id = card.dataset.messageId;
   const state = detailsById.get(id);
   const inner = card.querySelector('.mail-details-inner');
+  const navigation = renderDetailsNavigation(getMailById(id));
   if (!state || state.status === 'loading') {
-    inner.innerHTML = `<div class="details-box details-loading" role="status"><span class="skeleton-line"></span><span class="skeleton-line is-short"></span><span class="skeleton-line is-meta"></span><span class="details-note">Читаю письмо целиком…</span></div>`;
+    inner.innerHTML = `<div class="details-box"><div class="details-loading" role="status"><span class="skeleton-line"></span><span class="skeleton-line is-short"></span><span class="skeleton-line is-meta"></span><span class="details-note">Читаю письмо целиком…</span></div>${navigation}</div>`;
     return;
   }
   if (state.status === 'error') {
-    inner.innerHTML = `<div class="details-box details-error"><span>${escapeText(state.error)}</span><button type="button" class="details-retry">Повторить</button></div>`;
+    inner.innerHTML = `<div class="details-box"><div class="details-error"><span>${escapeText(state.error)}</span><button type="button" class="details-retry">Повторить</button></div>${navigation}</div>`;
     inner.querySelector('.details-retry').addEventListener('click', () => loadDetails(id, { retry: true }));
     return;
   }
   const { summary, points, actions } = state.data;
   const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${escapeText(text.trim())}</p>`).join('');
   const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${escapeText(text)}</li>`).join('')}</ul></section>` : '';
-  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}</div>`;
+  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${navigation}</div>`;
 }
 
 async function loadDetails(id, { retry = false } = {}) {
@@ -856,6 +932,8 @@ cards.addEventListener('click', event => {
   const card = event.target.closest('.card[data-message-id]');
   if (!card) return;
   if (event.target.closest('.mail-expand')) return toggleCardDetails(card);
+  const calendarButton = event.target.closest('[data-calendar-date]');
+  if (calendarButton) return showInCalendar(calendarButton.dataset.calendarDate);
   if (event.target.closest('a, button, input, .mail-details')) return;
   if (String(getSelection?.() || '').trim()) return;
   toggleCardDetails(card);
