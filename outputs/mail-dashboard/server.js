@@ -34,9 +34,6 @@ let refreshProgress = {
   loaded: 0,
   bodyTotal: 0,
   bodyLoaded: 0,
-  newMailTotal: 0,
-  headerOnly: 0,
-  fullText: 0,
   analyzed: 0,
   saved: 0,
   updatedAt: Date.now()
@@ -276,7 +273,7 @@ function hasCachedDecision(item) {
 
 async function refreshImportantMail() {
   if (refreshInProgress) return refreshInProgress;
-  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '' });
+  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, analyzed: 0, saved: 0, error: '' });
   refreshInProgress = (async () => {
     const token = await accessToken();
     const end = Date.now();
@@ -292,7 +289,6 @@ async function refreshImportantMail() {
       ...Object.keys(saved.hiddenById || {}),
       ...Object.keys(cache)
     ]);
-    const listedNewIds = new Set(listedMessages.filter(item => !previouslyKnownIds.has(item.id)).map(item => item.id));
     const savedById = new Map([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => [item.id, item]));
     const needsMetadata = listedMessages.filter(listed => {
       const cached = cache[listed.id];
@@ -301,7 +297,7 @@ async function refreshImportantMail() {
       return cached.important && Date.parse(cached.date) >= start && !persisted;
     });
     let loaded = listedMessages.length - needsMetadata.length;
-    updateRefreshProgress({ phase: 'metadata', status: needsMetadata.length ? 'Загружаю заголовки писем…' : 'Использую сохранённые результаты…', total: listedMessages.length, loaded, newMailTotal: listedNewIds.size, headerOnly: 0, fullText: 0, percent: 4 + Math.round(24 * loaded / Math.max(listedMessages.length, 1)) });
+    updateRefreshProgress({ phase: 'metadata', status: needsMetadata.length ? 'Загружаю заголовки писем…' : 'Использую сохранённые результаты…', total: listedMessages.length, loaded, percent: 4 + Math.round(24 * loaded / Math.max(listedMessages.length, 1)) });
     const metadata = await mapWithLimit(needsMetadata, 3, async listed => {
       updateRefreshProgress({ status: 'Получаю заголовки писем…' });
       const metadataParams = new URLSearchParams({ format: 'metadata' });
@@ -339,10 +335,6 @@ async function refreshImportantMail() {
         viewUrl: fetched.viewUrl || persisted.viewUrl || `https://mail.google.com/mail/u/0/#all/${threadId}`
       };
     });
-    const newEmailIds = new Set(selected.filter(item => !previouslyKnownIds.has(item.id)).map(item => item.id));
-    let headerOnlyCount = 0;
-    let fullTextCount = 0;
-    updateRefreshProgress({ newMailTotal: newEmailIds.size, headerOnly: 0, fullText: 0 });
     const hiddenById = saved.hiddenById || {};
     const hiddenMessagesById = new Map((saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= start).map(item => [item.id, item]));
     const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
@@ -441,16 +433,15 @@ async function refreshImportantMail() {
           candidateItems.push(item);
         } else {
           cache[item.id] = { ...cacheMetadata(item), stage: 'triage', candidate: false, important: false, headline: '', summary: '', events: [] };
-          if (newEmailIds.has(item.id)) headerOnlyCount++;
           analyzed++;
         }
       }
       await saveSummaryCache(cache);
-      updateRefreshProgress({ analyzed, headerOnly: headerOnlyCount, status: 'Проверяю заголовки писем…', percent: 30 + Math.round(15 * (analyzed / Math.max(selected.length, 1))) });
+      updateRefreshProgress({ analyzed, status: 'Проверяю заголовки писем…', percent: 30 + Math.round(15 * (analyzed / Math.max(selected.length, 1))) });
     }
     const cachedCandidates = selected.filter(item => cache[item.id]?.stage === 'triage' && cache[item.id]?.candidate === true);
     for (const item of cachedCandidates) if (!candidateItems.some(candidate => candidate.id === item.id)) candidateItems.push(item);
-    updateRefreshProgress({ phase: 'bodies', status: candidateItems.length ? 'Загружаю полные тексты писем-кандидатов…' : 'Обработка по заголовкам завершена', bodyTotal: candidateItems.length, bodyLoaded: 0, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed, percent: 45 });
+    updateRefreshProgress({ phase: 'bodies', status: candidateItems.length ? 'Загружаю полные тексты писем-кандидатов…' : 'Обработка по заголовкам завершена', bodyTotal: candidateItems.length, bodyLoaded: 0, analyzed, percent: 45 });
     let bodyLoaded = 0;
     for (const batch of chunks(candidateItems, 3)) {
       const withBodies = await mapWithLimit(batch, 3, async item => {
@@ -459,8 +450,7 @@ async function refreshImportantMail() {
         return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
       });
       bodyLoaded += withBodies.length;
-      fullTextCount += withBodies.filter(item => newEmailIds.has(item.id)).length;
-      updateRefreshProgress({ phase: 'analyze', bodyLoaded, fullText: fullTextCount, status: 'Анализирую полные тексты писем…', percent: 45 + Math.round(20 * bodyLoaded / Math.max(candidateItems.length, 1)) });
+      updateRefreshProgress({ phase: 'analyze', bodyLoaded, status: 'Анализирую полные тексты писем…', percent: 45 + Math.round(20 * bodyLoaded / Math.max(candidateItems.length, 1)) });
       const decisions = await summarizeBatchWithOllama(withBodies);
       for (const item of withBodies) {
         const result = decisions.get(item.id);
@@ -470,7 +460,7 @@ async function refreshImportantMail() {
       }
       await saveSummaryCache(cache);
       await saveCheckpoint();
-      updateRefreshProgress({ analyzed, headerOnly: headerOnlyCount, fullText: fullTextCount, status: 'Сохраняю результаты обработки…', percent: 65 + Math.round(27 * analyzed / Math.max(selected.length, 1)) });
+      updateRefreshProgress({ analyzed, status: 'Сохраняю результаты обработки…', percent: 65 + Math.round(27 * analyzed / Math.max(selected.length, 1)) });
     }
     const candidateIds = new Set(selected.map(item => item.id));
     for (const id of Object.keys(cache)) if (!candidateIds.has(id)) delete cache[id];
@@ -482,7 +472,7 @@ async function refreshImportantMail() {
     const newMessageIds = discoveredNewMessageIds();
     await saveCheckpoint({ newMessageIds, lastRefreshAt });
     const savedCount = messages.length + hiddenMessages.length;
-    updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: lastRefreshAt });
+    updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, analyzed: selected.length, saved: savedCount, lastUpdated: lastRefreshAt });
     return { messages, hiddenMessages, truncated: false, lastRefreshAt };
   })();
   try { return await refreshInProgress; }

@@ -52,6 +52,7 @@ function clearConnectionNotice() {
 
 function renderProgress(progress) {
   const panel = $('#progress');
+  $('#refresh').classList.toggle('is-refreshing', Boolean(progress?.active));
   if (!progress || progress.phase === 'idle') {
     panel.classList.add('hidden');
     return;
@@ -63,9 +64,6 @@ function renderProgress(progress) {
   $('#progressPercent').textContent = `${percent}%`;
   $('#progressFill').style.width = `${percent}%`;
   $('#progressBar').setAttribute('aria-valuenow', String(percent));
-  $('#progressNewMail').textContent = String(progress.newMailTotal || 0);
-  $('#progressHeadersOnly').textContent = String(progress.headerOnly || 0);
-  $('#progressFullText').textContent = String(progress.fullText || 0);
   if (progress.lastUpdated) showLastUpdated(progress.lastUpdated);
 }
 
