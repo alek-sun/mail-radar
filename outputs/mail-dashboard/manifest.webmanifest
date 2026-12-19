@@ -1,0 +1,14 @@
+{
+  "name": "Mail Radar",
+  "short_name": "Mail Radar",
+  "description": "Важные письма Gmail, разобранные локальной моделью",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5f9",
+  "theme_color": "#2457c5",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

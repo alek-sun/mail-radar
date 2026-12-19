@@ -2284,7 +2284,7 @@ async function ensureNotificationPermission() {
 
 function sampleNotification(body) {
   // If this does not show up, notifications for the browser are off in the system settings.
-  try { new Notification('Mail Radar', { body, icon: '/favicon.svg?v=2', tag: 'mail-radar-test' }); } catch { }
+  try { new Notification('Mail Radar', { body, icon: '/icon-192.png', tag: 'mail-radar-test' }); } catch { }
 }
 
 async function setAccountNotifications(account, enabled) {
@@ -2347,7 +2347,7 @@ function notifyAboutNewMail(items, account = null) {
   const title = accounts.length > 1 ? `${count} · ${account?.email || currentEmail}` : count;
   const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
   try {
-    const notification = new Notification(title, { body, icon: '/favicon.svg?v=2', tag: `mail-radar-${first.id}` });
+    const notification = new Notification(title, { body, icon: '/icon-192.png', tag: `mail-radar-${first.id}` });
     notification.addEventListener('click', () => {
       window.focus();
       notification.close();

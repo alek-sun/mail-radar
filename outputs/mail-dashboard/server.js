@@ -1249,6 +1249,13 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  // Installable app: Chrome then shows notifications from «Mail Radar» instead of the page address.
+  if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
+    return send(res, 200, await fs.readFile(path.join(root, 'manifest.webmanifest')), { 'Content-Type': 'application/manifest+json; charset=utf-8' });
+  }
+  if (req.method === 'GET' && (url.pathname === '/icon-192.png' || url.pathname === '/icon-512.png')) {
+    return send(res, 200, await fs.readFile(path.join(root, url.pathname.slice(1))), { 'Content-Type': 'image/png' });
+  }
   if (req.method === 'GET' && url.pathname === '/favicon.svg') {
     const icon = await fs.readFile(path.join(root, 'favicon.svg'));
     return send(res, 200, icon, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
