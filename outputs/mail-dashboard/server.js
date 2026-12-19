@@ -19,7 +19,8 @@ const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 const scopes = [gmailModifyScope];
 const states = new Map();
 const supportedRefreshHours = [1, 3, 6, 12, 24, 72];
-const refreshLimit = 100;
+const supportedMailLimits = [50, 100, 200, 300];
+let mailLimit = 100;
 const mailCategories = ['security', 'appointments', 'finance', 'other'];
 const testSubjectPrefix = '[Mail Radar тест]';
 const mailCategoryVersion = 2;
@@ -70,14 +71,17 @@ async function loadRefreshSettings() {
   try {
     const settings = JSON.parse(await fs.readFile(refreshSettingsPath, 'utf8'));
     if (supportedRefreshHours.includes(settings.intervalHours)) refreshIntervalHours = settings.intervalHours;
+    if (supportedMailLimits.includes(settings.mailLimit)) mailLimit = settings.mailLimit;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
+const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailLimit, supportedMailLimits });
+
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailLimit }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -347,7 +351,7 @@ async function refreshImportantMail() {
     const start = end - 7 * 24 * 60 * 60 * 1000;
     const query = accountEmail ? `-in:sent OR (in:sent to:${accountEmail} subject:"Mail Radar тест")` : '-in:sent';
     const saved = await loadImportantMail();
-    const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(refreshLimit) })}`, token);
+    const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(mailLimit) })}`, token);
     const listedMessages = list.messages || [];
     const cache = await loadSummaryCache();
     const previouslyKnownIds = new Set([
@@ -746,7 +750,7 @@ async function route(req, res) {
     return json(res, 200, refreshProgress);
   }
   if (req.method === 'GET' && url.pathname === '/api/settings') {
-    return json(res, 200, { intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt });
+    return json(res, 200, settingsResponse());
   }
   if (req.method === 'GET' && url.pathname === '/auth/start') {
     if (!configured()) return htmlError(res, 503, 'Сначала добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в файл .env.');
@@ -831,14 +835,18 @@ async function route(req, res) {
     let values;
     try { values = JSON.parse(Buffer.concat(requestChunks).toString('utf8')); }
     catch { return json(res, 400, { error: 'Не удалось прочитать частоту обновления.' }); }
-    const intervalHours = Number(values?.intervalHours);
+    const intervalHours = values?.intervalHours === undefined ? refreshIntervalHours : Number(values.intervalHours);
+    const nextMailLimit = values?.mailLimit === undefined ? mailLimit : Number(values.mailLimit);
     if (!supportedRefreshHours.includes(intervalHours)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
-    const previousIntervalHours = refreshIntervalHours;
+    if (!supportedMailLimits.includes(nextMailLimit)) return json(res, 400, { error: 'Выберите одно из доступных количеств писем.' });
+    const previous = { refreshIntervalHours, mailLimit };
+    const intervalChanged = intervalHours !== refreshIntervalHours;
     refreshIntervalHours = intervalHours;
+    mailLimit = nextMailLimit;
     try { await saveRefreshSettings(); }
-    catch (error) { refreshIntervalHours = previousIntervalHours; throw error; }
-    scheduleBackgroundRefresh();
-    return json(res, 200, { intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt });
+    catch (error) { ({ refreshIntervalHours, mailLimit } = previous); throw error; }
+    if (intervalChanged) scheduleBackgroundRefresh();
+    return json(res, 200, settingsResponse());
   }
   if (req.method === 'POST' && url.pathname === '/api/setup') {
     const origin = req.headers.origin;

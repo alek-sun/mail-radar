@@ -30,8 +30,9 @@ const notificationsKey = 'mailRadar.notifications';
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
 
-function renderRefreshSettings({ intervalHours, nextRefreshAt: next }) {
+function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailLimit }) {
   refreshIntervalHours = Number(intervalHours);
+  if (mailLimit) $('#mail-limit').value = String(mailLimit);
   nextRefreshAt = Number(next) || 0;
   showLastUpdated();
   for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
@@ -804,7 +805,7 @@ $('#restart-server').addEventListener('click', async () => {
   button.disabled = true;
   try {
     await api('/api/restart', { method: 'POST' });
-    setMessage('Загружаются сообщения…', 'loading');
+    setMessage('Перезапускаю сервер…', 'loading');
     await new Promise(resolve => setTimeout(resolve, 900));
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
@@ -979,7 +980,33 @@ $('#toggle-notifications').addEventListener('click', async () => {
 });
 renderNotificationToggle();
 $('#show-shortcuts').addEventListener('click', () => {
-  showToast('R — обновить · J / K — следующее и предыдущее письмо · E — в архив · / — поиск · Esc — очистить поиск');
+  setShortcutBarVisible(true);
+});
+
+const shortcutBarKey = 'mailRadar.shortcutBar';
+function setShortcutBarVisible(visible) {
+  $('#shortcut-bar').classList.toggle('hidden', !visible);
+  try { localStorage.setItem(shortcutBarKey, visible ? '1' : '0'); } catch { }
+}
+$('#shortcut-close').addEventListener('click', () => setShortcutBarVisible(false));
+try { setShortcutBarVisible(localStorage.getItem(shortcutBarKey) !== '0'); } catch { setShortcutBarVisible(true); }
+
+$('#mail-limit').addEventListener('change', async event => {
+  const select = event.target;
+  select.disabled = true;
+  try {
+    renderRefreshSettings(await api('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mailLimit: Number(select.value) })
+    }));
+    showToast(`При следующей проверке будет просмотрено до ${select.value} писем.`);
+  } catch (error) {
+    setMessage(error.message, 'error');
+    loadRefreshSettings().catch(() => {});
+  } finally {
+    select.disabled = false;
+  }
 });
 
 const searchInput = $('#mail-search');
