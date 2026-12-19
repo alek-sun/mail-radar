@@ -34,6 +34,7 @@ function createSlidingIndicator(container, selector) {
   return { element, move };
 }
 let clearCachePending = false;
+let customCategories = [];
 const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
@@ -1028,9 +1029,16 @@ cards.addEventListener('click', event => {
   toggleCardDetails(card);
 });
 
+const isCustomCategory = category => category.startsWith('custom:');
+const customCategoryFor = category => customCategories.find(item => `custom:${item.id}` === category);
+const customIds = category => new Set(customCategoryFor(category)?.ids || []);
+
 function categoryMessages() {
+  const custom = isCustomCategory(activeCategory) ? customIds(activeCategory) : null;
   const list = activeCategory === 'archive' ? hiddenMessages
-    : activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
+    : activeCategory === 'all' ? allMessages
+    : custom ? allMessages.filter(item => custom.has(item.id))
+    : allMessages.filter(item => categoryOf(item) === activeCategory);
   return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
@@ -1070,6 +1078,96 @@ function renderSkeletons(count) {
   return [status, ...skeletons];
 }
 
+// User categories: tabs before the archive, a quiet rule line with delete, polling while the model works.
+function setCustomCategories(list, { rerender = true } = {}) {
+  customCategories = list;
+  const archiveTab = $('#category-tab-archive');
+  const existing = new Map([...categoryTabs.querySelectorAll('.custom-tab')].map(tab => [tab.dataset.category, tab]));
+  for (const category of customCategories) {
+    const key = `custom:${category.id}`;
+    let tab = existing.get(key);
+    if (!tab) {
+      tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'category-tab custom-tab';
+      tab.dataset.category = key;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', 'cards');
+      tab.innerHTML = '<span class="custom-tab-name"></span><span class="category-count">0</span>';
+      categoryTabs.insertBefore(tab, archiveTab);
+    }
+    existing.delete(key);
+    tab.querySelector('.custom-tab-name').textContent = category.name;
+    tab.classList.toggle('is-sorting', category.status === 'rule' || category.status === 'sorting');
+    tab.title = category.status === 'error' ? `Не удалось: ${category.error}` : category.description ? `Модель отбирает: ${category.description}` : 'Модель придумывает правило…';
+  }
+  for (const tab of existing.values()) tab.remove();
+  if (isCustomCategory(activeCategory) && !customCategoryFor(activeCategory)) activeCategory = 'all';
+  scheduleCustomPoll();
+  if (rerender) render();
+}
+
+function renderCustomRule() {
+  const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
+  $('#custom-rule').classList.toggle('hidden', !category);
+  if (!category) return;
+  $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}`
+    : category.status === 'rule' ? 'Модель придумывает правило…'
+    : `${category.status === 'sorting' ? 'Раскладываю письма. ' : ''}Модель отбирает: ${category.description}`;
+}
+
+let customPollTimer = 0;
+function scheduleCustomPoll() {
+  clearTimeout(customPollTimer);
+  if (!customCategories.some(category => category.status === 'rule' || category.status === 'sorting')) return;
+  customPollTimer = setTimeout(async () => {
+    try {
+      const data = await api('/api/custom-categories');
+      if (JSON.stringify(data.customCategories) !== JSON.stringify(customCategories)) setCustomCategories(data.customCategories);
+      else scheduleCustomPoll();
+    } catch { scheduleCustomPoll(); }
+  }, 2_500);
+}
+
+function toggleCustomForm(open = $('#custom-form').classList.contains('hidden')) {
+  $('#custom-form').classList.toggle('hidden', !open);
+  $('#category-add').setAttribute('aria-expanded', String(open));
+  if (open) { $('#custom-keyword').value = ''; $('#custom-keyword').focus(); }
+}
+$('#category-add').addEventListener('click', () => toggleCustomForm());
+$('#custom-cancel').addEventListener('click', () => toggleCustomForm(false));
+$('#custom-keyword').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleCustomForm(false); } });
+$('#custom-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const keyword = $('#custom-keyword').value.trim();
+  if (!keyword) return;
+  const submit = event.currentTarget.querySelector('button[type=submit]');
+  submit.disabled = true;
+  try {
+    const category = await api('/api/custom-categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyword }) });
+    toggleCustomForm(false);
+    setCustomCategories([...customCategories, category], { rerender: false });
+    switchCategory(`custom:${category.id}`);
+    showToast('Модель придумывает правило и раскладывает письма.');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  } finally {
+    submit.disabled = false;
+  }
+});
+$('#custom-delete').addEventListener('click', async () => {
+  const category = customCategoryFor(activeCategory);
+  if (!category || !window.confirm(`Удалить категорию «${category.name}»? Письма останутся на месте.`)) return;
+  try {
+    await api(`/api/custom-categories/${encodeURIComponent(category.id)}/delete`, { method: 'POST' });
+    activeCategory = 'all';
+    setCustomCategories(customCategories.filter(item => item.id !== category.id));
+    showToast(`Категория «${category.name}» удалена.`);
+  } catch (error) {
+    setMessage(error.message, 'error');
+  }
+});
+
 let animateListSwitch = false;
 // Last count per day group, so a re-rendered heading rolls from the old number.
 const groupCounts = new Map();
@@ -1091,11 +1189,14 @@ function render() {
     const category = tab.dataset.category;
     tab.setAttribute('aria-selected', String(category === activeCategory));
     tab.tabIndex = category === activeCategory ? 0 : -1;
+    const custom = isCustomCategory(category) ? customIds(category) : null;
     const count = category === 'archive' ? hiddenMessages.length
       : category === 'all' ? allMessages.length
+      : custom ? allMessages.filter(item => custom.has(item.id)).length
       : allMessages.filter(item => categoryOf(item) === category).length;
-    setOdometer($(`#category-count-${category}`), count);
+    setOdometer(tab.querySelector('.category-count'), count);
   }
+  renderCustomRule();
   moveTabIndicator();
   const switching = animateListSwitch;
   animateListSwitch = false;
@@ -1117,7 +1218,7 @@ function render() {
     empty.className = 'empty';
     empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
       : showingArchive ? 'В архиве писем пока нет.'
-      : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory]}» пока нет важных писем.`;
+      : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory] || customCategoryFor(activeCategory)?.name || ''}» пока нет ${isCustomCategory(activeCategory) && customCategoryFor(activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
     cards.append(empty);
   } else {
     const animateNew = knownMessageIds && !reducedMotion.matches;
@@ -1412,6 +1513,7 @@ let pinnedNewIds = null;
 let resetPinnedNew = false;
 
 function applyMailData(data) {
+  if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   const previousIds = knownMessageIds;
   allMessages = data.messages || [];
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
