@@ -461,15 +461,14 @@ function renderMailCard(item, archived = false) {
   const isRead = item.isRead === true;
   card.className = `card${archived ? ' archived-mail' : ''}${!isRead ? ' unread-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
-  const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
   const category = categoryOf(item);
   const viewUrl = escapeText(item.viewUrl || '#');
   card.dataset.category = category;
-  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><span class="unread-dot" aria-hidden="true"></span><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions"><a href="${viewUrl}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
+  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><span class="unread-dot" aria-hidden="true"></span><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
+    <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta"><span class="category-badge">${categoryIcon(category)}${escapeText(categoryLabels[category])}</span><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time></p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
   card.querySelector('.mail-action').addEventListener('click', async event => {
