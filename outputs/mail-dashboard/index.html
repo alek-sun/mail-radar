@@ -52,6 +52,10 @@
       --owl-lens-rim: #4b5567;
       --owl-glint: #ffffff;
       --owl-shelf: #9b7451;
+      --bunny-fur: #ffffff;
+      --bunny-belly: #f3ecf1;
+      --bunny-line: #8d8597;
+      --bunny-pink: #f29cb6;
       --pixel-mail: #ffffff;
       --pixel-mail-line: #8d9ab0;
       --info-line: #c9d8f6;
@@ -121,6 +125,10 @@
         --owl-lens-rim: #aab6c8;
         --owl-glint: #ffffff;
         --owl-shelf: #8c6a4b;
+        --bunny-fur: #eef0f5;
+        --bunny-belly: #d9d2dc;
+        --bunny-line: #6c6578;
+        --bunny-pink: #f08cab;
         --pixel-mail: #dfe6f2;
         --pixel-mail-line: #6d7a91;
         --info-line: #3a4f78;
@@ -304,9 +312,10 @@
     .progress-bar { position: absolute; right: 8px; bottom: 5px; left: 8px; height: 5px; background: repeating-linear-gradient(90deg, var(--border) 0 5px, transparent 5px 7px); }
     #progress-bar-fill { display: block; width: 0; height: 100%; background: repeating-linear-gradient(90deg, var(--accent-bg) 0 5px, transparent 5px 7px); transition: width 700ms steps(6), opacity var(--dur) steps(2); }
     .toolbar-progress { padding-bottom: 18px; }
-    /* The cut-off mark at the end of the filled cells, with a pixel owlet riding it. */
+    /* The cut-off mark at the end of the filled cells, with a pixel bunny hopping on it (class names kept from the owlet). */
     .progress-marker { position: absolute; bottom: -3px; left: 0; width: 2px; height: 13px; margin-left: -1px; background: var(--owl-iris); transition: left 700ms steps(6); pointer-events: none; }
-    .owlet { position: absolute; bottom: 13px; left: -8px; display: block; width: 18px; height: 23px; }
+    .owlet { position: absolute; bottom: 13px; left: -8px; display: block; width: 18px; height: 25px; }
+    .bun-o { fill: var(--bunny-line); } .bun-f { fill: var(--bunny-fur); } .bun-t { fill: var(--bunny-belly); } .bun-p { fill: var(--bunny-pink); } .bun-k { fill: var(--owl-pupil); }
     .owlet svg { display: block; width: 100%; height: 100%; }
     .toolbar-progress.is-active .owlet { animation: owlet-hop .6s steps(1) infinite; }
     @keyframes owlet-hop { 50% { transform: translateY(-3px); } }
@@ -945,7 +954,7 @@
           <span class="progress-stat" title="Новые письма, которые модель разобрала только по отправителю и теме"><span class="odometer" id="stat-headers"></span><span>по теме</span></span>
           <span class="progress-stat" title="Новые письма, которые модель прочитала целиком"><span class="odometer" id="stat-full"></span><span>целиком</span></span>
         </div>
-        <span class="progress-bar" aria-hidden="true"><span id="progress-bar-fill"></span><span class="progress-marker" id="progress-marker"><span class="owlet"><svg viewBox="0 0 7 9" shape-rendering="crispEdges"><path class="owl-d" d="M1 0h1v1h-1zM5 0h1v1h-1zM1 1h1v1h-1zM5 1h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM0 6h1v1h-1zM6 6h1v1h-1z"/><path class="owl-b" d="M2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM1 5h1v1h-1zM5 5h1v1h-1zM1 6h1v1h-1zM5 6h1v1h-1zM1 7h1v1h-1zM5 7h1v1h-1z"/><path class="owl-l" d="M2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1z"/><path class="owl-ld" d="M3 6h1v1h-1z"/><path class="owl-w" d="M1 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1z"/><path class="owl-p" d="M2 3h1v1h-1zM5 3h1v1h-1z"/><path class="owl-y" d="M3 4h1v1h-1z"/><path class="owl-f" d="M2 8h1v1h-1zM4 8h1v1h-1z"/></svg></span></span></span>
+        <span class="progress-bar" aria-hidden="true"><span id="progress-bar-fill"></span><span class="progress-marker" id="progress-marker"><span class="owlet"><svg viewBox="0 0 8 11" shape-rendering="crispEdges"><path class="bun-o" d="M1 0h1v1h-1zM2 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM1 1h1v1h-1zM6 1h1v1h-1zM1 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1zM1 8h1v1h-1zM6 8h1v1h-1zM2 9h1v1h-1zM5 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1z"/><path class="bun-f" d="M1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1zM2 8h1v1h-1zM5 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1z"/><path class="bun-t" d="M3 7h1v1h-1zM4 7h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1z"/><path class="bun-p" d="M2 1h1v1h-1zM5 1h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM4 6h1v1h-1z"/><path class="bun-k" d="M2 5h1v1h-1zM5 5h1v1h-1z"/></svg></span></span></span>
       </div>
     </section>
     <p class="message" id="message" role="status"></p>
