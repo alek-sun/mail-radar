@@ -1259,6 +1259,36 @@ function updateListSummary() {
 function updateDocumentTitle() {
   const unread = allMessages.filter(item => item.isRead !== true).length;
   document.title = unread ? `(${unread}) Mail Radar` : 'Mail Radar';
+  void setFaviconBadge(unread > 0);
+}
+
+// Red dot on the tab icon while there is unread important mail; works without notification permission.
+let faviconBadgeShown = null;
+let faviconImage = null;
+async function setFaviconBadge(show) {
+  if (show === faviconBadgeShown) return;
+  faviconBadgeShown = show;
+  const link = document.querySelector('link[rel="icon"]');
+  if (!show) { link.type = 'image/svg+xml'; link.href = '/favicon.svg?v=2'; return; }
+  try {
+    if (!faviconImage) {
+      faviconImage = new Image();
+      faviconImage.src = '/favicon.svg?v=2';
+      await faviconImage.decode();
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d');
+    context.drawImage(faviconImage, 0, 0, 64, 64);
+    context.beginPath();
+    context.arc(50, 14, 13, 0, Math.PI * 2);
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
+    context.fill();
+    context.lineWidth = 4;
+    context.strokeStyle = '#ffffff';
+    context.stroke();
+    if (faviconBadgeShown) { link.type = 'image/png'; link.href = canvas.toDataURL('image/png'); }
+  } catch { }
 }
 
 function renderSkeletons(count) {
@@ -1612,23 +1642,27 @@ const pullIndicator = $('#pull-indicator');
 const pullThreshold = 72;
 let pullDistance = 0;
 let pullLoading = false;
+const pageRoot = document.documentElement;
 function showPull(distance) {
   pullDistance = Math.max(0, Math.min(distance, 120));
   const ready = pullDistance >= pullThreshold;
-  pullIndicator.classList.remove('is-settling');
-  pullIndicator.style.setProperty('--pull', `${pullDistance}px`);
+  pageRoot.classList.remove('is-pull-settling');
+  pageRoot.classList.toggle('is-pulling', pullDistance > 0);
+  pageRoot.style.setProperty('--pull', `${pullDistance}px`);
   pullIndicator.style.setProperty('--pull-turn', String(pullDistance / pullThreshold * 0.75));
   pullIndicator.style.opacity = String(Math.min(1, pullDistance / 40));
   pullIndicator.classList.toggle('is-ready', ready);
   $('#pull-label').textContent = ready ? 'Отпустите, чтобы проверить' : 'Потяните, чтобы проверить почту';
 }
 function settlePull(loading) {
-  pullIndicator.classList.add('is-settling');
+  pageRoot.classList.add('is-pull-settling', 'is-pulling');
   pullIndicator.classList.toggle('is-loading', loading);
   pullIndicator.classList.toggle('is-ready', loading);
-  pullIndicator.style.setProperty('--pull', loading ? '64px' : '0px');
+  pageRoot.style.setProperty('--pull', loading ? '48px' : '0px');
   pullIndicator.style.opacity = loading ? '1' : '0';
   if (loading) $('#pull-label').textContent = 'Проверяю почту…';
+  // Drop the transform once the page is back, so sticky and fixed parts behave as usual.
+  else setTimeout(() => { if (!pullDistance && !pullLoading) pageRoot.classList.remove('is-pulling', 'is-pull-settling'); }, 450);
 }
 async function releasePull() {
   if (pullLoading) return;
@@ -2149,7 +2183,8 @@ function renderNotificationToggle() {
 }
 
 function notifyAboutNewMail(items) {
-  if (!items.length || !notificationsEnabled() || document.visibilityState === 'visible') return;
+  // A visible tab in a window behind another app still counts as "away": only skip when the page has focus.
+  if (!items.length || !notificationsEnabled() || (document.visibilityState === 'visible' && document.hasFocus())) return;
   const [first] = items;
   const title = items.length === 1 ? 'Новое важное письмо' : `${items.length} ${plural(items.length, 'новое важное письмо', 'новых важных письма', 'новых важных писем')}`;
   const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
@@ -2172,7 +2207,9 @@ $('#toggle-notifications').addEventListener('click', async () => {
   const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
   if (permission === 'granted') {
     localStorage.setItem(notificationsKey, '1');
-    showToast('Уведомления включены: сообщу о новом важном письме, пока вкладка в фоне.');
+    showToast('Уведомления включены: сообщу о новом важном письме, когда вы не смотрите на Mail Radar.');
+    // A sample right away: if it does not show up, notifications for the browser are off in the system settings.
+    try { new Notification('Mail Radar', { body: 'Уведомления включены. Так будут приходить новые важные письма.', icon: '/favicon.svg?v=2', tag: 'mail-radar-test' }); } catch { }
   } else setMessage('Браузер запретил уведомления для этой страницы. Разрешите их в настройках сайта и попробуйте снова.', 'error');
   renderNotificationToggle();
 });
