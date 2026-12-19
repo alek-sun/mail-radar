@@ -67,9 +67,8 @@ function renderProgress(progress) {
     panel.classList.add('hidden');
     return;
   }
-  panel.classList.remove('hidden', 'active', 'error', 'complete');
-  panel.classList.add(progress.active ? 'active' : progress.phase);
-  $('#progressStatus').textContent = progress.phase === 'complete' ? '' : progress.status || 'Обрабатываю письма…';
+  panel.classList.remove('hidden', 'active');
+  if (progress.active) panel.classList.add('active');
   $('#progressCounts').textContent = `Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}`;
 }
 
@@ -300,7 +299,6 @@ function render() {
 
 async function refresh() {
   $('#refresh').disabled = true;
-  setMessage('Запускаю проверку почты…', 'loading');
   try {
     await api('/api/refresh', { method: 'POST' });
     let progress;
@@ -448,7 +446,10 @@ loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
 async function loadProgress() {
   try {
-    renderProgress(await api('/api/progress'));
+    const progress = await api('/api/progress');
+    renderProgress(progress);
+    const error = progress.phase === 'error' ? progress.error || progress.status : '';
+    if (error && message.textContent !== error) setMessage(error, 'error');
     clearConnectionNotice();
   }
   catch { }
