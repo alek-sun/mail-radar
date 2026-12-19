@@ -11,7 +11,6 @@ let readVisibilityObserver;
 let readStatusQueue = Promise.resolve();
 let mailRefreshActive = false;
 const pendingReadTimers = new Map();
-const readBorderRemovalTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
 let refreshIntervalHours = 1;
@@ -41,6 +40,14 @@ function categoryOf(item) {
 
 function formatDate(value) {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+}
+
+function updateCurrentDateTime() {
+  const now = new Date();
+  const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' }).format(now);
+  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  $('#current-date-time').textContent = `Сегодня · ${date} · ${time} · ${timeZone}`;
 }
 
 function showLastUpdated(value) {
@@ -92,6 +99,7 @@ function escapeText(value) {
 }
 
 function renderCalendar() {
+  updateCurrentDateTime();
   const eventsByDate = new Map();
   for (const mail of allMessages) {
     for (const event of mail.events || []) {
@@ -272,31 +280,6 @@ function clearReadTimer(id) {
   pendingReadTimers.delete(id);
 }
 
-function clearReadBorderRemoval(id) {
-  const timer = readBorderRemovalTimers.get(id);
-  if (timer) clearTimeout(timer);
-  readBorderRemovalTimers.delete(id);
-}
-
-function scheduleReadBorderRemoval(id) {
-  clearReadBorderRemoval(id);
-  const timer = setTimeout(() => {
-    readBorderRemovalTimers.delete(id);
-    if (getMailById(id)?.isRead !== true) return;
-    for (const card of document.querySelectorAll('.card[data-message-id]')) {
-      if (card.dataset.messageId === id) card.classList.remove('unread-mail');
-    }
-  }, 3_000);
-  readBorderRemovalTimers.set(id, timer);
-}
-
-function scheduleReadBorderTransitions(nextMessages, nextHiddenMessages = []) {
-  const previous = new Map([...allMessages, ...hiddenMessages].map(item => [item.id, item]));
-  for (const item of [...nextMessages, ...nextHiddenMessages]) {
-    if (previous.get(item.id)?.isRead === false && item.isRead === true) scheduleReadBorderRemoval(item.id);
-  }
-}
-
 function updateReadStateLocally(id, isRead) {
   allMessages = allMessages.map(item => item.id === id ? { ...item, isRead } : item);
   hiddenMessages = hiddenMessages.map(item => item.id === id ? { ...item, isRead } : item);
@@ -308,11 +291,9 @@ function updateReadStateLocally(id, isRead) {
     suppressAutoReadUntilExit.add(id);
   }
   clearReadTimer(id);
-  if (isRead) scheduleReadBorderRemoval(id);
-  else clearReadBorderRemoval(id);
   for (const card of document.querySelectorAll('.card[data-message-id]')) {
     if (card.dataset.messageId !== id) continue;
-    card.classList.toggle('unread-mail', !isRead || readBorderRemovalTimers.has(id));
+    card.classList.toggle('unread-mail', !isRead);
   }
   renderCalendar();
 }
@@ -338,6 +319,22 @@ async function syncReadStatusWithGmail(id, isRead) {
   }
 }
 
+function isCardVisibleInViewport(card) {
+  const rect = card.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight;
+}
+
+function startReadTimer(card, id) {
+  const item = getMailById(id);
+  if (!item || item.isRead || mailRefreshActive || suppressAutoReadUntilExit.has(id) || readStatusInFlight.has(id) || pendingReadTimers.has(id)) return;
+  const timer = setTimeout(() => {
+    pendingReadTimers.delete(id);
+    if (!card.isConnected || document.visibilityState !== 'visible' || mailRefreshActive || !isCardVisibleInViewport(card) || getMailById(id)?.isRead) return;
+    void syncReadStatusWithGmail(id, true);
+  }, 1_000);
+  pendingReadTimers.set(id, timer);
+}
+
 function observeUnreadCards() {
   readVisibilityObserver?.disconnect();
   for (const id of pendingReadTimers.keys()) clearReadTimer(id);
@@ -347,22 +344,20 @@ function observeUnreadCards() {
       const card = entry.target;
       const id = card.dataset.messageId;
       const item = getMailById(id);
-      const visible = entry.isIntersecting && entry.intersectionRatio >= 0.5;
+      const visible = entry.isIntersecting && entry.intersectionRatio > 0;
       if (!visible || document.visibilityState !== 'visible') {
         clearReadTimer(id);
-        if (!entry.isIntersecting || entry.intersectionRatio < 0.5) suppressAutoReadUntilExit.delete(id);
+        if (!visible) suppressAutoReadUntilExit.delete(id);
         continue;
       }
-      if (!item || item.isRead || mailRefreshActive || suppressAutoReadUntilExit.has(id) || readStatusInFlight.has(id) || pendingReadTimers.has(id)) continue;
-      const timer = setTimeout(() => {
-        pendingReadTimers.delete(id);
-        if (!card.isConnected || document.visibilityState !== 'visible' || mailRefreshActive || getMailById(id)?.isRead) return;
-        void syncReadStatusWithGmail(id, true);
-      }, 1_000);
-      pendingReadTimers.set(id, timer);
+      if (!item || item.isRead) continue;
+      startReadTimer(card, id);
     }
-  }, { threshold: [0, 0.5] });
-  document.querySelectorAll('.card[data-message-id]').forEach(card => readVisibilityObserver.observe(card));
+  }, { threshold: [0] });
+  document.querySelectorAll('.card[data-message-id]').forEach(card => {
+    readVisibilityObserver.observe(card);
+    if (isCardVisibleInViewport(card)) startReadTimer(card, card.dataset.messageId);
+  });
 }
 
 function getVisibleMailIds() {
@@ -388,8 +383,7 @@ function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
   const isRead = item.isRead === true;
-  const showUnreadBorder = !isRead || readBorderRemovalTimers.has(item.id);
-  card.className = `card${archived ? ' archived-mail' : ''}${showUnreadBorder ? ' unread-mail' : ''}`;
+  card.className = `card${archived ? ' archived-mail' : ''}${!isRead ? ' unread-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
   const archiveIcon = archived
@@ -506,7 +500,6 @@ async function refresh() {
       if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
     } while (progress.active);
     const data = await api('/api/messages');
-    scheduleReadBorderTransitions(data.messages, data.hiddenMessages || []);
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
     newMessageIds = new Set(data.newMessageIds || []);
@@ -554,7 +547,6 @@ $('#clear-new-cache').addEventListener('click', async () => {
     const data = await api('/api/messages');
     newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
     const resetUnreadIds = new Set(result.newMessageIds || []);
-    for (const id of resetUnreadIds) clearReadBorderRemoval(id);
     allMessages = data.messages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
     hiddenMessages = (data.hiddenMessages || []).map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
     suppressAutoReadUntilExit.clear();
@@ -639,11 +631,11 @@ $('#disconnect').addEventListener('click', async () => {
   setMessage('Локальное подключение Gmail удалено.');
 });
 renderCalendar();
+setInterval(updateCurrentDateTime, 60_000);
 
 async function loadSavedMessages() {
   try {
     const data = await api('/api/messages');
-    scheduleReadBorderTransitions(data.messages, data.hiddenMessages || []);
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
     newMessageIds = new Set(data.newMessageIds || []);

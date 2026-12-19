@@ -34,6 +34,7 @@
     .restart-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .panel, .card { background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
     .calendar { width: 100%; margin: 0; padding: 16px; background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
+    .current-date-time { margin: 10px 0 0; color: #78859a; font-size: 12px; font-variant-numeric: tabular-nums; }
     .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .calendar-head h2 { margin: 0; font-size: 18px; }
     .calendar-nav { display: flex; gap: 6px; }
@@ -126,7 +127,7 @@
     .bulk-archive-button:hover { border-color: #b9c5d8; background: #f0f3f8; color: #3f4e67; }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button svg { width: 14px; height: 14px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .card { padding: 18px; transition: border-color .4s ease, border-width .4s ease; }
+    .card { padding: 18px; transition: border-color 1.2s ease-out, border-width 1.2s ease-out; }
     .card.unread-mail { border: 2px solid #82c991; }
     .mail-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
     .mail-heading .mail-headline { margin: 0; }
@@ -262,6 +263,7 @@
         <button type="submit">Сохранить настройки</button>
       </form>
       <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
+      <p class="current-date-time" id="current-date-time"></p>
     </section>
 
     <div class="dashboard-layout">
