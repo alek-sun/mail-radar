@@ -42,7 +42,7 @@ function showLastUpdated(value) {
 function showCurrentEmail(emailAddress) {
   const element = $('#current-email');
   const visible = Boolean(emailAddress);
-  const value = visible ? `Проверяется: ${emailAddress}` : '';
+  const value = visible ? emailAddress : '';
   element.textContent = value;
   element.title = value;
   element.classList.toggle('hidden', !visible);
