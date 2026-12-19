@@ -63,6 +63,7 @@ function clearConnectionNotice() {
 
 function renderProgress(progress) {
   const panel = $('#progress');
+  $('#header-refresh-indicator').classList.toggle('is-active', Boolean(progress?.active));
   if (!progress || progress.phase === 'idle') {
     panel.classList.add('hidden');
     return;
