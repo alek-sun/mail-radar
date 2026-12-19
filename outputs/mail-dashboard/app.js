@@ -2546,6 +2546,16 @@ $('#calendar-today').addEventListener('click', () => {
   renderCalendar();
   slideCalendar(direction);
 });
+// A click on the owl plays a little trick; clicking again restarts it.
+$('.owl-scene').addEventListener('click', event => {
+  const scene = event.currentTarget;
+  scene.classList.remove('is-tricking');
+  void scene.offsetWidth;
+  scene.classList.add('is-tricking');
+  clearTimeout(scene.trickTimer);
+  scene.trickTimer = setTimeout(() => scene.classList.remove('is-tricking'), 1_900);
+});
+
 // The month title and the clock block bring the calendar back to today (the «Сегодня» button is hidden on desktop).
 $('#calendar-title').addEventListener('click', () => $('#calendar-today').click());
 $('#today-block').addEventListener('click', () => $('#calendar-today').click());
