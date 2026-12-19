@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c121c" media="(prefers-color-scheme: dark)">
-  <script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; const style = localStorage.getItem('mailRadar.styleVariant'); if (style === 'pixel' || style === 'bit8') document.documentElement.dataset.style = style; } catch { }</script>
+  <script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; const style = localStorage.getItem('mailRadar.styleVariant'); if (['pixel', 'bit8', 'gameboy', 'terminal'].includes(style)) document.documentElement.dataset.style = style; } catch { }</script>
   <script>
     if (location.protocol === 'file:') location.replace('http://localhost:8765/');
   </script>
@@ -1055,6 +1055,23 @@
     :root[data-style="bit8"] .card:focus { border-color: var(--accent) !important; }
     :root[data-style="bit8"] .card.unread-mail { border-left: 6px solid var(--accent) !important; }
     :root[data-style="bit8"] .today-block { box-shadow: inset 0 0 0 2px var(--pixel-edge); background: var(--accent-soft); }
+    /* Icons of the variants: pixel sets are filled shapes, not strokes. */
+    svg.icon-pixel, svg.icon-chunky, svg.icon-tile, svg.icon-glyph { fill: currentColor !important; stroke: none !important; shape-rendering: crispEdges; }
+    svg.icon-tile .tile-bg { fill: currentColor; }
+    svg.icon-tile .tile-fg { fill: var(--surface); }
+    svg.icon-glyph text { font: 11px var(--pixel-font, ui-monospace); }
+    /* «Game Boy»: the four greens of the DMG screen, 8-bit borders and reversed tile icons. */
+    :root[data-style="gameboy"] { color-scheme: light; --bg: #9bbc0f; --surface: #8bac0f; --surface-2: #9bbc0f; --surface-3: #8bac0f; --border: #306230; --border-soft: #306230; --border-strong: #0f380f; --text: #0f380f; --text-2: #0f380f; --text-body: #0f380f; --text-muted: #306230; --accent: #0f380f; --accent-bg: #306230; --accent-soft: #8bac0f; --focus: #0f380f; --success: #0f380f; --success-soft: #8bac0f; --success-line: #306230; --danger: #0f380f; --danger-soft: #8bac0f; --danger-line: #306230; --info-line: #306230; --cat-security: #0f380f; --cat-security-soft: #8bac0f; --cat-appointments: #0f380f; --cat-appointments-soft: #8bac0f; --cat-finance: #0f380f; --cat-finance-soft: #8bac0f; --cat-other: #0f380f; --cat-other-soft: #8bac0f; --soon: #0f380f; --soon-soft: #8bac0f; --soon-line: #306230; --skeleton: #8bac0f; --skeleton-shine: #9bbc0f; --dot-grid: #8bac0f; --pixel-edge: #0f380f; --pixel-shadow: #306230; --badge-dot: #0f380f; --book-1: #306230; --book-2: #0f380f; --book-3: #306230; --book-4: #0f380f; --shadow: none; --shadow-hover: none; }
+    :root[data-style="gameboy"] :is(.card, .calendar, .toolbar, .category-tabs, .list-search, .menu-list, .day-popover, .header-button, .status-chip, .model-menu > summary, .account-tabs, .toast) { border: 2px solid var(--pixel-edge) !important; box-shadow: 3px 3px 0 var(--pixel-shadow) !important; }
+    :root[data-style="gameboy"] .card.unread-mail { border-left: 6px solid var(--text) !important; }
+    /* «Терминал»: green phosphor on black, the pixel font everywhere, faint scanlines and glow. */
+    :root[data-style="terminal"] { color-scheme: dark; --bg: #040904; --surface: #081208; --surface-2: #0b180b; --surface-3: #102210; --border: #1d4a1d; --border-soft: #143514; --border-strong: #2e7a2e; --text: #8dff8d; --text-2: #6ff06f; --text-body: #7cf77c; --text-muted: #45a845; --accent: #c3ff5a; --accent-bg: #2f8a2f; --accent-soft: #0f2c0f; --focus: #c3ff5a; --success: #8dff8d; --success-soft: #0f2c0f; --success-line: #2e7a2e; --danger: #ff7a5c; --danger-soft: #2a0f0a; --danger-line: #7a2a1d; --info-line: #2e7a2e; --cat-security: #ff7a5c; --cat-security-soft: #2a0f0a; --cat-appointments: #8dff8d; --cat-appointments-soft: #0f2c0f; --cat-finance: #ffd166; --cat-finance-soft: #2a210a; --cat-other: #6ff06f; --cat-other-soft: #0f2c0f; --soon: #ffd166; --soon-soft: #2a210a; --soon-line: #a8862a; --skeleton: #0f2c0f; --skeleton-shine: #143514; --dot-grid: #0a170a; --pixel-edge: #2e7a2e; --pixel-shadow: #000000; --badge-dot: #ff7a5c; --shadow: none; --shadow-hover: 0 0 0 1px var(--border-strong); }
+    :root[data-style="terminal"] body, :root[data-style="terminal"] :is(.mail-headline, .ai-summary, .details-body p, .mail-details li, .calendar-event-title, .calendar-event-open, input) { font-family: var(--pixel-font); -webkit-font-smoothing: none; }
+    :root[data-style="terminal"] :is(.mail-headline, .calendar-event-title) { font-size: 15px; font-weight: 400; }
+    :root[data-style="terminal"] :is(.ai-summary, .details-body p) { font-size: 13px; }
+    :root[data-style="terminal"] body { text-shadow: 0 0 6px #39ff1433; }
+    :root[data-style="terminal"] body::after { content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none; background: repeating-linear-gradient(0deg, #00000033 0 1px, transparent 1px 3px); }
+    :root[data-style="terminal"] :is(.card, .calendar, .toolbar, .category-tabs, .list-search, .menu-list, .day-popover) { border: 1px solid var(--border-strong) !important; }
     /* The switcher itself. */
     .style-switcher { position: fixed; bottom: 12px; left: 12px; z-index: 60; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-hover); color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .style-switcher button { min-height: 0; padding: 4px 9px; border: 1px solid transparent; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; }
@@ -1225,7 +1242,7 @@
   <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><svg class="pull-ring" viewBox="0 0 32 32"><circle class="pull-track" cx="16" cy="16" r="12"/><circle class="pull-arc" cx="16" cy="16" r="12"/><path class="pull-check" d="m11 16.5 3.5 3.5 6.5-7"/></svg><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
-  <div class="style-switcher" id="style-switcher" role="group" aria-label="Вариант стиля (временно)"><span>Стиль</span><button type="button" data-style-choice="minimal">Минимал</button><button type="button" data-style-choice="pixel">Пиксель-шрифт</button><button type="button" data-style-choice="bit8">8-бит</button></div>
+  <div class="style-switcher" id="style-switcher" role="group" aria-label="Вариант стиля (временно)"><span>Стиль</span><button type="button" data-style-choice="minimal">Минимал</button><button type="button" data-style-choice="pixel">Пиксель-шрифт</button><button type="button" data-style-choice="bit8">8-бит</button><button type="button" data-style-choice="gameboy">Game Boy</button><button type="button" data-style-choice="terminal">Терминал</button></div>
   <dialog class="dialog" id="add-user-dialog" aria-labelledby="add-user-title">
     <h2 id="add-user-title">Добавить пользователя Google</h2>
     <p>Пока OAuth-приложение Mail Radar в режиме тестирования, войти могут только адреса из списка тестовых пользователей.</p>
