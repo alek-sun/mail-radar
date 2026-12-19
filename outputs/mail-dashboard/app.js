@@ -269,7 +269,7 @@ function updateCurrentDateTime() {
   $('#today-time').dateTime = now.toISOString();
   $('#today-weekday').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
   setRollingText($('#today-date'), new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, ''));
-  $('#today-block').title = `Часовой пояс: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+  $('#today-block').title = `Что было в этот день · часовой пояс: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 }
 
 let clockDate = isoDate(new Date());
@@ -937,6 +937,7 @@ function renderDayPopover() {
   if (!dayPopover) return;
   const date = dayPopover.dataset.date;
   const items = dayEvents(date);
+  if (!items.length) return closeDayPopover();
   const heading = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
   dayPopover.replaceChildren();
   const title = document.createElement('p');
@@ -1025,12 +1026,26 @@ function renderDayPopover() {
     row.append(name, trash, controls);
     dayPopover.append(row);
   }
-  dayPopover.append(dayFactsBlock(date));
   placeDayPopover();
 }
 
-// «Этот день»: Dutch and world holidays and a few facts about the date (/api/day-facts), kept for the session.
+// «Этот день» (today only): Dutch and world holidays and a few facts (/api/day-facts), kept for the session.
+// The first time the facts appear in an opened popover they play in: chips pop, lines slide in, years spin like a slot machine.
 const dayFactsCache = new Map();
+let dayFactsShown = false;
+function spinYear(element, year) {
+  const target = String(year);
+  element.textContent = target;
+  if (reducedMotion.matches) return;
+  const started = performance.now();
+  const settle = index => 380 + index * 140;
+  const frame = now => {
+    const elapsed = now - started;
+    element.textContent = [...target].map((digit, index) => (elapsed >= settle(index) ? digit : String(Math.floor(Math.random() * 10)))).join('');
+    if (elapsed < settle(target.length - 1)) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
 function loadDayFacts(date) {
   if (dayFactsCache.has(date)) return;
   dayFactsCache.set(date, { status: 'loading' });
@@ -1046,8 +1061,8 @@ function loadDayFacts(date) {
     })
     .finally(() => {
       // Swap only this block, so a time being edited in the popover stays as it is.
-      const block = dayPopover?.dataset.date === date && dayPopover.querySelector('.day-facts');
-      if (block) { block.replaceWith(dayFactsBlock(date)); placeDayPopover(); }
+      const block = todaySheet?.dataset.date === date && todaySheet.querySelector('.day-facts');
+      if (block) block.replaceWith(dayFactsBlock(date));
     });
 }
 function dayFactsBlock(date) {
@@ -1056,10 +1071,6 @@ function dayFactsBlock(date) {
   const section = document.createElement('section');
   section.className = 'day-facts';
   section.setAttribute('aria-label', 'Этот день');
-  const head = document.createElement('p');
-  head.className = 'day-facts-head';
-  head.textContent = 'Этот день';
-  section.append(head);
   if (entry?.status === 'loading') {
     section.setAttribute('aria-busy', 'true');
     for (const width of ['92%', '76%', '84%']) {
@@ -1078,15 +1089,20 @@ function dayFactsBlock(date) {
     section.append(note);
     return section;
   }
-  const holidays = [...data.dutchHolidays.map(name => ({ name, dutch: true })), ...data.holidays.map(name => ({ name, dutch: false }))];
+  const animate = !dayFactsShown;
+  dayFactsShown = true;
+  if (animate) section.classList.add('is-playing');
+  const flags = { nl: '🇳🇱', ru: '🇷🇺' };
+  const holidays = [...data.dutchHolidays.map(name => ({ name, country: 'nl' })), ...(data.russianHolidays || []).map(name => ({ name, country: 'ru' })), ...data.holidays.map(name => ({ name, country: '' }))];
   if (holidays.length) {
     const list = document.createElement('div');
     list.className = 'day-holidays';
     for (const holiday of holidays) {
       const chip = document.createElement('span');
-      chip.className = `day-holiday${holiday.dutch ? ' is-dutch' : ''}`;
-      chip.textContent = holiday.name;
-      if (holiday.dutch) chip.title = 'Праздник в Нидерландах';
+      chip.className = `day-holiday${holiday.country ? ` is-${holiday.country}` : ''}`;
+      chip.textContent = `${flags[holiday.country] ? `${flags[holiday.country]} ` : '🎉 '}${holiday.name}`;
+      chip.style.setProperty('--i', String(list.children.length));
+      chip.title = { nl: 'Праздник в Нидерландах', ru: 'Праздник в России' }[holiday.country] || 'Праздник в мире';
       list.append(chip);
     }
     section.append(list);
@@ -1096,13 +1112,15 @@ function dayFactsBlock(date) {
     list.className = 'day-facts-list';
     for (const fact of data.facts) {
       const item = document.createElement('li');
-      item.className = `day-fact${fact.dutch ? ' is-dutch' : ''}`;
+      const country = fact.country || (fact.dutch ? 'nl' : '');
+      item.className = `day-fact${country ? ` is-${country}` : ''}`;
       const year = document.createElement('span');
       year.className = 'day-fact-year';
-      year.textContent = fact.year ? String(fact.year) : '';
-      if (fact.dutch) year.title = 'Связано с Нидерландами';
+      if (fact.year && animate) setTimeout(() => spinYear(year, fact.year), 120 * (list.children.length + holidays.length));
+      else year.textContent = fact.year ? String(fact.year) : '';
+      item.style.setProperty('--i', String(list.children.length + holidays.length));
       const text = document.createElement('span');
-      text.textContent = fact.text;
+      text.textContent = `${flags[country] ? `${flags[country]} ` : ''}${fact.text}`;
       item.append(year, text);
       list.append(item);
     }
@@ -1231,7 +1249,7 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
       clickEvent.stopPropagation();
       selectedCalendarDate = selectedCalendarDate === date ? '' : date;
       renderCalendar();
-      if (selectedCalendarDate) openDayPopover(date);
+      if (selectedCalendarDate && events.length) openDayPopover(date);
       else closeDayPopover();
     });
     cell.append(button);
@@ -2809,7 +2827,64 @@ $('.owl-scene').addEventListener('click', event => {
 
 // The month title and the clock block bring the calendar back to today (the «Сегодня» button is hidden on desktop).
 $('#calendar-title').addEventListener('click', () => $('#calendar-today').click());
-$('#today-block').addEventListener('click', () => $('#calendar-today').click());
+// A tear-off calendar sheet under the today block: big date, holidays (NL, RU, world) and facts about the day.
+let todaySheet = null;
+function closeTodaySheet() {
+  const sheet = todaySheet;
+  if (!sheet) return;
+  todaySheet = null;
+  $('#today-block').setAttribute('aria-expanded', 'false');
+  if (reducedMotion.matches) return sheet.remove();
+  sheet.classList.add('is-torn');
+  sheet.addEventListener('animationend', () => sheet.remove(), { once: true });
+}
+function openTodaySheet() {
+  const now = new Date();
+  const date = isoDate(now);
+  dayFactsShown = false;
+  const sheet = document.createElement('div');
+  sheet.className = 'today-sheet';
+  sheet.dataset.date = date;
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', 'Этот день');
+  sheet.addEventListener('click', event => event.stopPropagation());
+  const head = document.createElement('div');
+  head.className = 'today-sheet-head';
+  const day = document.createElement('strong');
+  day.className = 'today-sheet-day';
+  day.textContent = String(now.getDate());
+  const label = document.createElement('span');
+  label.className = 'today-sheet-label';
+  label.innerHTML = '<b></b><span></span>';
+  label.querySelector('b').textContent = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(now).replace(/^\d+\s*/, '');
+  label.querySelector('span').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
+  const title = document.createElement('span');
+  title.className = 'today-sheet-title';
+  title.textContent = 'Этот день';
+  head.append(day, label, title);
+  sheet.append(head, dayFactsBlock(date));
+  const block = $('#today-block');
+  block.after(sheet);
+  block.setAttribute('aria-expanded', 'true');
+  todaySheet = sheet;
+}
+$('#today-block').setAttribute('role', 'button');
+$('#today-block').setAttribute('tabindex', '0');
+$('#today-block').setAttribute('aria-expanded', 'false');
+$('#today-block').setAttribute('aria-label', 'Что было в этот день');
+$('#today-block').addEventListener('click', event => {
+  event.stopPropagation();
+  if (todaySheet) return closeTodaySheet();
+  $('#calendar-today').click();
+  openTodaySheet();
+});
+$('#today-block').addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  event.currentTarget.click();
+});
+document.addEventListener('click', () => closeTodaySheet());
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeTodaySheet(); });
 $('#calendar-title').title = 'Вернуться к текущему месяцу';
 $('#setup').addEventListener('submit', async event => {
   event.preventDefault();

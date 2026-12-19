@@ -86,6 +86,20 @@ sprite("reach", `
   DwDwDwDD.....
   DDwDwDD......
   .DDDD........`)
+// Half-lowered wing, for the lens on its way between the eye and the letter.
+sprite("wing_mid", `
+  .DDD......
+  DwwwD.....
+  DwBwwD....
+  DwBBwwD...
+  .DwwwwwD..
+  .DwBwwBwD.
+  ..DwBBwwD.
+  ..DwwwwwwD
+  ...DwDwDwD
+  ...DwDwDwD
+  ....DDwDD.
+  ......DD..`)
 // The magnifier in the owl's own coordinates: rim around (14,11), handle down-right towards the chest.
 sprite("lens", { w: 26, h: 27 },
   (c) => { for (let y = 0; y < 27; y++) for (let x = 0; x < 26; x++) { const r = Math.hypot(x - 14, y - 11); if (r > 7.6 && r <= 9.4) c.px(x, y, "L"); else if (r <= 7.6) c.px(x, y, "s"); } },
@@ -97,3 +111,5 @@ scene("at_letter", { w: 72, h: 46, bg: "#f4f6fa" },
   stamp("base", 20, 4), stamp("wing_r", 55, 24), stamp("lens", -4, 16), stamp("reach", 15, 26))
 scene("resting", { w: 72, h: 46, bg: "#f4f6fa" },
   stamp("base", 20, 4), stamp("wing_l", 24, 24), stamp("wing_r", 55, 24))
+scene("halfway", { w: 72, h: 46, bg: "#f4f6fa" },
+  stamp("base", 20, 4), stamp("wing_r", 55, 24), stamp("lens", 8, 10), stamp("wing_mid", 22, 25))
