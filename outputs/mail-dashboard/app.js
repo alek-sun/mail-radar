@@ -2853,9 +2853,22 @@ $('.owlet').addEventListener('click', event => {
 
 // A click on the owl plays a little trick; clicking again restarts it.
 $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
+// Pokes a prop: replays a short CSS effect class on the element.
+function replayPoke(element, name, ms) {
+  element.classList.remove(name);
+  void element.getBoundingClientRect();
+  element.classList.add(name);
+  clearTimeout(element[`${name}Timer`]);
+  element[`${name}Timer`] = setTimeout(() => element.classList.remove(name), ms);
+}
+$('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); });
 $('.owl-scene').addEventListener('click', event => {
   lastOwlPoke = Date.now();
   const scene = event.currentTarget;
+  // The pile and the shelf have their own little shows; only the owl herself does the trick.
+  if (event.target.closest('.px-pile2')) return replayPoke(scene, 'is-poke-pile', 900);
+  if (event.target.closest('.owl-shelf, .px-sorted')) return replayPoke(scene, 'is-poke-shelf', 1_000);
+  if (!event.target.closest('.owl, .owl-lens')) return;
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
   scene.classList.add('is-tricking');
