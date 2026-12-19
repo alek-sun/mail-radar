@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Mail Radar</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+  <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
   <script>
     if (location.protocol === 'file:') location.replace('http://localhost:8765/');
   </script>
@@ -297,7 +299,7 @@
 <body>
   <main>
     <header>
-      <div class="brand"><img class="brand-logo" src="/favicon.svg" alt="" width="32" height="32"><h1>Mail Radar</h1><span class="header-current-mail hidden" id="current-email"></span></div>
+      <div class="brand"><img class="brand-logo" src="/favicon.svg?v=2" alt="" width="32" height="32"><h1>Mail Radar</h1><span class="header-current-mail hidden" id="current-email"></span></div>
       <div class="header-actions">
         <div class="status-chip">
           <a class="status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" title="Gmail: проверяю подключение. Открыть Google Cloud"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></a>
