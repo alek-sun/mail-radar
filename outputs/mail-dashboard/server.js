@@ -1543,6 +1543,11 @@ async function route(req, res) {
     const font = await fs.readFile(path.join(root, 'fonts', 'DepartureMono-Regular.woff2'));
     return send(res, 200, font, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
   }
+  // Owl hoot for the check progress (sounds/CREDITS.txt: CC BY-SA 3.0, Guido Gerding, Wikimedia Commons).
+  if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.ogg') {
+    const sound = await fs.readFile(path.join(root, 'sounds', 'owl-hoot.ogg'));
+    return send(res, 200, sound, { 'Content-Type': 'audio/ogg', 'Cache-Control': 'public, max-age=604800' });
+  }
   if (req.method === 'GET' && url.pathname === '/favicon.svg') {
     const icon = await fs.readFile(path.join(root, 'favicon.svg'));
     return send(res, 200, icon, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
