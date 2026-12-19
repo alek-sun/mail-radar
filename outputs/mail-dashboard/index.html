@@ -802,7 +802,8 @@
     .day-popover-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .details-loading { display: grid; gap: 9px; }
     .details-events, .details-places { margin-top: 16px; }
-    .details-event { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-soft); }
+    .details-event { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-soft); cursor: pointer; }
+    .details-event:hover .details-event-title { color: var(--accent); }
     .details-event:first-of-type { border-top: 0; padding-top: 2px; }
     .details-event-date { display: grid; justify-items: center; align-self: start; padding: 4px 0; border-radius: 9px; background: var(--success-soft); color: var(--success); line-height: 1.1; }
     .details-event.is-soon .details-event-date { background: var(--soon-soft); color: var(--soon); }

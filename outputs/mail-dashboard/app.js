@@ -1532,11 +1532,10 @@ function renderDetailsNavigation(item) {
     const date = new Date(`${event.date}T12:00:00`);
     const countdown = eventCountdown(event.date);
     const meta = [countdown ? capitalize(countdown.label) : '', new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(date), event.location].filter(Boolean).join(' · ');
-    return `<div class="details-event${countdown?.soon ? ' is-soon' : ''}">
+    return `<div class="details-event${countdown?.soon ? ' is-soon' : ''}" data-calendar-date="${escapeText(event.date)}" title="Показать этот день в календаре">
       <span class="details-event-date"><strong>${date.getDate()}</strong><span>${escapeText(new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(date).replace('.', ''))}</span></span>
       <div class="details-event-body"><p class="details-event-title">${escapeText(event.title)}</p><p class="details-event-meta">${escapeText(meta)}</p>
         <div class="details-links">
-          <button type="button" class="details-link" data-calendar-date="${escapeText(event.date)}">Показать в календаре</button>
           <span class="calendar-action-slot" data-event-index="${index}"></span>
           ${event.location ? `<a class="details-link" href="${escapeText(mapsUrl(event.location))}" target="_blank" rel="noreferrer">На карте</a>` : ''}
         </div></div></div>`;
@@ -1680,8 +1679,9 @@ cards.addEventListener('click', event => {
   if (event.target.closest('.mail-expand')) return toggleCardDetails(card);
   const detailsAction = event.target.closest('[data-details-action]');
   if (detailsAction) return void runDetailsAction(card, detailsAction);
-  const calendarButton = event.target.closest('[data-calendar-date]');
-  if (calendarButton) return showInCalendar(calendarButton.dataset.calendarDate);
+  // A click on an event row in the details opens its day in the page calendar; its own links and buttons keep working.
+  const calendarRow = event.target.closest('[data-calendar-date]');
+  if (calendarRow && !event.target.closest('a, button, input, form')) return showInCalendar(calendarRow.dataset.calendarDate);
   if (event.target.closest('a, button, input, .mail-details')) return;
   if (String(getSelection?.() || '').trim()) return;
   // A marketing card opens the offer itself (its headline link: the site, or the mail when no link was found).
