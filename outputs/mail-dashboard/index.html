@@ -34,6 +34,8 @@
       --success-line: #35a45c;
       --danger: #a53d43;
       --danger-soft: #fce8e8;
+      --danger-line: #f1c6c8;
+      --info-line: #c9d8f6;
       --cat-security: #b23a48;
       --cat-security-soft: #fdecef;
       --cat-appointments: #287648;
@@ -83,7 +85,9 @@
         --success-soft: #1d3a2a;
         --success-line: #62c77f;
         --danger: #ffb6ba;
-        --danger-soft: #473036;
+        --danger-soft: #3a2228;
+        --danger-line: #6b3a43;
+        --info-line: #3a4f78;
         --cat-security: #ffb3bd;
         --cat-security-soft: #3d2229;
         --cat-appointments: #a3dfb4;
@@ -214,8 +218,8 @@
     .frequency-option[aria-pressed="true"] { border-color: var(--border); background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
     .message { margin: 0 0 14px; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text-2); font-size: 14px; line-height: 1.5; }
     .message:empty { display: none; }
-    .message.error { color: #9c2f35; border-color: #f1c6c8; background: #fff1f1; }
-    .message.loading { color: #385b9a; border-color: #c9d8f6; background: #f1f6ff; }
+    .message.error { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+    .message.loading { color: var(--accent); border-color: var(--info-line); background: var(--accent-soft); }
     .setup-panel:not(:has(> :not(.hidden))) { display: none; }
     .toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: #1f2a3d; color: #f1f5fb; font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px #17203340; opacity: 0; pointer-events: none; transform: translate(-50%, 16px) scale(.97); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
     .toast.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity var(--dur) var(--ease), transform var(--dur-slow) var(--ease-spring); }

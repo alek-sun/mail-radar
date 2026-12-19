@@ -12,6 +12,7 @@ let gmailModifyEnabled = false;
 let readVisibilityObserver;
 let readStatusQueue = Promise.resolve();
 let mailRefreshActive = false;
+let clearCachePending = false;
 const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
@@ -259,7 +260,8 @@ function renderProgress(progress) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
     // Прочитанные письма уходят из секции «Новые» в свои дни только сейчас.
     resetPinnedNew = true;
-    void loadSavedMessages();
+    if (clearCachePending) void loadSavedMessages().then(clearCache);
+    else void loadSavedMessages();
     loadRefreshSettings().catch(() => {});
   }
   $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
@@ -686,7 +688,7 @@ async function updateStatus() {
   const canModifyGmail = Boolean(status.canModifyGmail);
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
   gmailModifyEnabled = canModifyGmail;
-  $('#clear-new-cache').disabled = !gmailModifyEnabled;
+  $('#clear-new-cache').disabled = !gmailModifyEnabled || clearCachePending;
   $('#clear-new-cache').title = gmailModifyEnabled ? 'Вернуть архивные письма в категории и пометить сохранённые непрочитанными' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
   if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
   $('#refresh').disabled = !status.connected || !status.modelReady;
@@ -1229,13 +1231,35 @@ $('#restart-server').addEventListener('click', async () => {
     button.classList.remove('is-busy');
   }
 });
-$('#clear-new-cache').addEventListener('click', async () => {
+// Clearing rewrites the whole list, so it cannot run inside a mail check; it waits for the check to end instead.
+function deferClearCache() {
+  if (!clearCachePending) showToast('Очищу кэш, как только закончится проверка почты.');
+  clearCachePending = true;
+  $('#clear-new-cache').disabled = true;
+}
+
+$('#clear-new-cache').addEventListener('click', () => {
   if (!window.confirm('Очистить кэш и вернуть письма из архива в категории? Все сохранённые письма будут помечены непрочитанными в Gmail и в Mail Radar.')) return;
+  if (mailRefreshActive) return deferClearCache();
+  void clearCache();
+});
+
+async function clearCache() {
+  clearCachePending = false;
   const visibleIdsBeforeReset = getVisibleMailIds();
   const button = $('#clear-new-cache');
   button.disabled = true;
   try {
-    const result = await api('/api/new-marks/mark-all', { method: 'POST' });
+    let result;
+    try {
+      result = await api('/api/new-marks/mark-all', { method: 'POST' });
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      // A check started a moment ago, or a short operation is running: wait instead of failing.
+      if (mailRefreshActive) deferClearCache();
+      else setTimeout(() => { if (mailRefreshActive) deferClearCache(); else void clearCache(); }, 1_500);
+      return;
+    }
     const data = await api('/api/messages');
     newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
     const resetUnreadIds = new Set(result.newMessageIds || []);
@@ -1248,9 +1272,9 @@ $('#clear-new-cache').addEventListener('click', async () => {
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
-    button.disabled = false;
+    button.disabled = clearCachePending || !gmailModifyEnabled;
   }
-});
+}
 refreshFrequencyOptions.addEventListener('click', async event => {
   const option = event.target.closest('[data-interval-hours]');
   if (!option) return;
