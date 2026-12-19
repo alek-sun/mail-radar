@@ -15,7 +15,8 @@ const importantMailPath = path.join(root, '.data', 'important-mail.json');
 const refreshSettingsPath = path.join(root, '.data', 'refresh-settings.json');
 const ollamaUrl = 'http://127.0.0.1:11434';
 const modelName = 'qwen3.5:4b';
-const scopes = ['https://www.googleapis.com/auth/gmail.readonly'];
+const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
+const scopes = [gmailModifyScope];
 const states = new Map();
 const supportedRefreshHours = [1, 3, 6, 12, 24, 72];
 const refreshLimit = 100;
@@ -28,6 +29,7 @@ let refreshInProgress;
 let updatingMailState = false;
 let restartScheduled = false;
 let gmailAccountEmail = null;
+let unreadStatusCache = { expiresAt: 0, ids: new Set() };
 let refreshIntervalHours = 1;
 let backgroundRefreshTimer;
 let nextBackgroundRefreshAt = 0;
@@ -123,6 +125,8 @@ async function accessToken() {
   await saveToken(token);
   return token.access_token;
 }
+
+const hasGmailModifyScope = token => String(token?.scope || '').split(/\s+/).includes(gmailModifyScope);
 
 async function getGmailAccountEmail() {
   if (gmailAccountEmail !== null) return gmailAccountEmail;
@@ -246,17 +250,28 @@ async function archiveImportantMessage(id) {
   return { messages: updatedMessages, hiddenMessages: updatedHiddenMessages };
 }
 
-async function getReadMessageIds(token) {
+async function getUnreadMessageIds(token) {
+  if (Date.now() < unreadStatusCache.expiresAt) return unreadStatusCache.ids;
   const ids = new Set();
   let pageToken = '';
   do {
-    const params = new URLSearchParams({ q: 'is:read newer_than:7d', maxResults: '500' });
+    const params = new URLSearchParams({ q: 'is:unread newer_than:7d', maxResults: '500' });
     if (pageToken) params.set('pageToken', pageToken);
     const page = await gmail(`messages?${params}`, token);
     for (const message of page.messages || []) if (message.id) ids.add(message.id);
     pageToken = page.nextPageToken || '';
   } while (pageToken);
+  unreadStatusCache = { expiresAt: Date.now() + 30_000, ids };
   return ids;
+}
+
+async function setGmailReadStatus(id, isRead, token) {
+  const body = isRead ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] };
+  return gmail(`messages/${encodeURIComponent(id)}/modify`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
 }
 
 async function archiveMessagesWithRemovedEvents() {
@@ -732,15 +747,17 @@ async function route(req, res) {
     const previous = await loadToken();
     await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000 });
     gmailAccountEmail = null;
+    unreadStatusCache = { expiresAt: 0, ids: new Set() };
     setTimeout(runBackgroundRefresh, 0);
     return send(res, 302, '', { Location: '/', 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaStatus();
-    const connected = Boolean(await loadToken());
+    const token = await loadToken();
+    const connected = Boolean(token);
     if (!connected) gmailAccountEmail = null;
     const emailAddress = connected ? await getGmailAccountEmail() : '';
-    return json(res, 200, { configured: configured(), connected, emailAddress, ...model, modelName, lastRefreshAt });
+    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), emailAddress, ...model, modelName, lastRefreshAt });
   }
   if (req.method === 'POST' && url.pathname === '/api/restart') {
     const origin = req.headers.origin;
@@ -824,24 +841,35 @@ async function route(req, res) {
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     await fs.rm(tokenPath, { force: true });
     gmailAccountEmail = null;
+    unreadStatusCache = { expiresAt: 0, ids: new Set() };
     return json(res, 200, { connected: false });
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') {
     const saved = await loadImportantMail();
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
     const cache = await loadSummaryCache();
-    const newMessageIds = new Set(saved.newMessageIds || []);
-    const withCategory = item => ({ ...item, category: isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other', isNew: newMessageIds.has(item.id) });
+    const storedNewIds = new Set(saved.newMessageIds || []);
+    let unreadIds = null;
+    try {
+      if (await loadToken()) unreadIds = await getUnreadMessageIds(await accessToken());
+    } catch (error) {
+      console.error(`Не удалось синхронизировать прочитанность писем: ${error.message}`);
+    }
+    const withCategory = item => {
+      const isRead = unreadIds ? !unreadIds.has(item.id) : typeof item.isRead === 'boolean' ? item.isRead : !storedNewIds.has(item.id);
+      return { ...item, category: isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other', isRead, isNew: storedNewIds.has(item.id) };
+    };
     const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
     const hiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
     const knownHiddenIds = new Set(hiddenMessages.map(item => item.id));
     for (const [id, date] of Object.entries(saved.hiddenById || {})) {
       const decision = cache[id];
       if (knownHiddenIds.has(id) || Date.parse(date) < cutoff || !decision?.important || !decision.events?.length) continue;
-      hiddenMessages.push({ id, date, senderName: '', headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', isNew: newMessageIds.has(id), events: filterExcludedEvents(decision.events, saved.calendarEventExclusions?.[id] || []), viewUrl: `https://mail.google.com/mail/u/0/#all/${id}` });
+      hiddenMessages.push(withCategory({ id, date, senderName: '', headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: filterExcludedEvents(decision.events, saved.calendarEventExclusions?.[id] || []), viewUrl: `https://mail.google.com/mail/u/0/#all/${id}` }));
     }
     hiddenMessages.sort((a, b) => b.date.localeCompare(a.date));
-    return json(res, 200, { messages, hiddenMessages, newMessageIds: [...newMessageIds], lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
+    const newMessageIds = [...new Set([...messages, ...hiddenMessages].filter(item => item.isNew).map(item => item.id))];
+    return json(res, 200, { messages, hiddenMessages, newMessageIds, lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
     const origin = req.headers.origin;
@@ -850,6 +878,8 @@ async function route(req, res) {
     updatingMailState = true;
     try {
       const saved = await loadImportantMail();
+      const tokenInfo = await loadToken();
+      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
       const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
       const messageIds = new Set([
         ...(saved.messages || []).filter(item => Date.parse(item.date) >= cutoff).map(item => item.id),
@@ -857,8 +887,46 @@ async function route(req, res) {
         ...Object.entries(saved.hiddenById || {}).filter(([, date]) => Date.parse(date) >= cutoff).map(([id]) => id)
       ].filter(Boolean));
       const newMessageIds = [...messageIds];
+      const token = await accessToken();
+      for (const batch of chunks(newMessageIds, 1_000)) {
+        await gmail('messages/batchModify', token, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: batch, addLabelIds: ['UNREAD'] })
+        });
+      }
+      unreadStatusCache = { expiresAt: 0, ids: new Set(newMessageIds) };
       await saveImportantMail({ ...saved, newMessageIds });
       return json(res, 200, { marked: newMessageIds.length, newMessageIds });
+    } finally {
+      updatingMailState = false;
+    }
+  }
+  const readStatusMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/read-status$/);
+  if (readStatusMatch) {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Смена статуса разрешена только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать новый статус письма.' }); }
+    if (typeof values?.isRead !== 'boolean') return json(res, 400, { error: 'Укажите статус прочтения письма.' });
+    if (refreshInProgress || updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    updatingMailState = true;
+    try {
+      const id = decodeURIComponent(readStatusMatch[1]);
+      const saved = await loadImportantMail();
+      const exists = [...(saved.messages || []), ...(saved.hiddenMessages || [])].some(item => item.id === id) || Object.hasOwn(saved.hiddenById || {}, id);
+      if (!exists) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
+      const tokenInfo = await loadToken();
+      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
+      const token = await accessToken();
+      await setGmailReadStatus(id, values.isRead, token);
+      const newMessageIds = new Set(saved.newMessageIds || []);
+      if (values.isRead) newMessageIds.delete(id);
+      else newMessageIds.add(id);
+      await saveImportantMail({ ...saved, newMessageIds: [...newMessageIds] });
+      unreadStatusCache = { expiresAt: 0, ids: new Set() };
+      return json(res, 200, { isRead: values.isRead });
     } finally {
       updatingMailState = false;
     }
@@ -882,8 +950,8 @@ async function route(req, res) {
       const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
       const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
       if (!eligible.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
-      const readIds = await getReadMessageIds(await accessToken());
-      const archivedMessages = eligible.filter(item => readIds.has(item.id));
+      const unreadIds = await getUnreadMessageIds(await accessToken());
+      const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));
       if (!archivedMessages.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const archivedIds = new Set(archivedMessages.map(item => item.id));
       const updatedMessages = (saved.messages || []).filter(item => !archivedIds.has(item.id));

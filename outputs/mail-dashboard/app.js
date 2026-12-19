@@ -6,6 +6,7 @@ const refreshFrequencyOptions = $('#refresh-frequency-options');
 let allMessages = [];
 let hiddenMessages = [];
 let newMessageIds = new Set();
+let gmailModifyEnabled = false;
 let refreshIntervalHours = 1;
 let archiveOpen = false;
 let activeCategory = 'all';
@@ -231,7 +232,14 @@ async function updateStatus() {
   showCurrentEmail(status.connected ? status.emailAddress : '');
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
+  $('#reauthorize').classList.toggle('hidden', !status.connected || status.canModifyGmail);
   $('#disconnect').classList.toggle('hidden', !status.connected);
+  const canModifyGmail = Boolean(status.canModifyGmail);
+  const permissionChanged = gmailModifyEnabled !== canModifyGmail;
+  gmailModifyEnabled = canModifyGmail;
+  $('#clear-new-cache').disabled = !gmailModifyEnabled;
+  $('#clear-new-cache').title = gmailModifyEnabled ? 'Пометить сохранённые письма непрочитанными в Gmail и очистить отметки' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
+  if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
   $('#refresh').disabled = !status.connected || !status.modelReady;
   if (!status.configured) setMessage('Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.');
   else if (!status.connected) setMessage('Подключите почту через Google, чтобы загружать письма.');
@@ -242,16 +250,42 @@ async function updateStatus() {
 function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
   const isNew = newMessageIds.has(item.id);
+  const isRead = item.isRead === true;
   card.className = `card${archived ? ' archived-mail' : ''}${isNew ? ' new-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
+  const readIcon = isRead
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10V6h18v4"/><path d="m3 10 5 6m13-6-5 6"/><path d="m3 10 9 5 9-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+  const readActionLabel = isRead ? 'Отметить непрочитанным' : 'Отметить прочитанным';
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
   card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>${isNew ? '<span class="new-mail-badge">Новое</span>' : ''}</div>
-    <div class="mail-title-actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
+    <div class="mail-title-actions"><button type="button" class="mail-read-action${isRead ? '' : ' is-unread'}" aria-label="${readActionLabel}" title="${gmailModifyEnabled ? readActionLabel : 'Обновите доступ Gmail, чтобы менять статус письма'}"${gmailModifyEnabled ? '' : ' disabled'}>${readIcon}</button><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
+  card.querySelector('.mail-read-action').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const nextIsRead = !isRead;
+      const result = await api(`/api/messages/${encodeURIComponent(item.id)}/read-status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isRead: nextIsRead })
+      });
+      allMessages = allMessages.map(mail => mail.id === item.id ? { ...mail, isRead: result.isRead } : mail);
+      hiddenMessages = hiddenMessages.map(mail => mail.id === item.id ? { ...mail, isRead: result.isRead } : mail);
+      if (result.isRead) newMessageIds.delete(item.id);
+      else newMessageIds.add(item.id);
+      render();
+      setMessage(result.isRead ? 'Письмо отмечено прочитанным в Gmail.' : 'Письмо отмечено непрочитанным в Gmail.', 'success');
+    } catch (error) {
+      setMessage(error.message, 'error');
+      button.disabled = false;
+    }
+  });
   card.querySelector('.mail-action').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
     try {
@@ -394,14 +428,17 @@ $('#restart-server').addEventListener('click', async () => {
   }
 });
 $('#clear-new-cache').addEventListener('click', async () => {
-  if (!window.confirm('Очистить кэш отметок «Новое»? Все сохранённые письма и события будут помечены новыми.')) return;
+  if (!window.confirm('Очистить кэш отметок «Новое»? Все сохранённые письма будут помечены непрочитанными в Gmail и появятся как новые.')) return;
   const button = $('#clear-new-cache');
   button.disabled = true;
   try {
     const result = await api('/api/new-marks/mark-all', { method: 'POST' });
-    newMessageIds = new Set(result.newMessageIds || []);
+    const data = await api('/api/messages');
+    allMessages = data.messages;
+    hiddenMessages = data.hiddenMessages || [];
+    newMessageIds = new Set(data.newMessageIds || result.newMessageIds || []);
     render();
-    setMessage(result.marked ? `Помечено новых писем: ${result.marked}. События отмечены зелёным.` : 'Сохранённых писем для отметки нет.', 'success');
+    setMessage(result.marked ? `Непрочитанные в Gmail: ${result.marked} писем. Отметки «Новое» очищены.` : 'Сохранённых писем для отметки нет.', 'success');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
