@@ -2624,6 +2624,16 @@ $('#calendar-today').addEventListener('click', () => {
   renderCalendar();
   slideCalendar(direction);
 });
+// A click on the progress mouse makes her jump.
+$('.owlet').addEventListener('click', event => {
+  const mouse = event.currentTarget;
+  mouse.classList.remove('is-jumping');
+  void mouse.offsetWidth;
+  mouse.classList.add('is-jumping');
+  clearTimeout(mouse.jumpTimer);
+  mouse.jumpTimer = setTimeout(() => mouse.classList.remove('is-jumping'), 750);
+});
+
 // A click on the owl plays a little trick; clicking again restarts it.
 $('.owl-scene').addEventListener('click', event => {
   const scene = event.currentTarget;

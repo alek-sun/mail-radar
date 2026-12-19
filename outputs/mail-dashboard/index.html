@@ -423,7 +423,10 @@
     .toolbar-progress { padding-bottom: 36px; }
     /* The cut-off mark at the end of the filled cells, with a pixel mouse in profile running on it (class names kept from the owlet). */
     .progress-marker { position: absolute; bottom: -3px; left: 0; width: 2px; height: 13px; margin-left: -1px; background: var(--accent-bg); transition: left 1.5s linear; pointer-events: none; }
-    .owlet { position: absolute; bottom: 11px; left: -16px; display: block; width: 28px; height: 20px; }
+    .owlet { position: absolute; bottom: 11px; left: -16px; display: block; width: 28px; height: 20px; pointer-events: auto; cursor: pointer; }
+    /* Click on the mouse: a high hop with a flip. */
+    .owlet.is-jumping svg { animation: mouse-jump .7s cubic-bezier(.3, 0, .4, 1); }
+    @keyframes mouse-jump { 0% { transform: none; } 30% { transform: translateY(-18px) rotate(-20deg); } 55% { transform: translateY(-22px) rotate(-200deg); } 80% { transform: translateY(-6px) rotate(-360deg); } 100% { transform: rotate(-360deg); } }
     .mouse-o { fill: var(--mouse-line); } .mouse-f { fill: var(--mouse-fur); } .mouse-p { fill: var(--mouse-pink); } .mouse-k { fill: var(--owl-pupil); }
     /* Two running frames: legs apart, legs together; the tail flicks in step. */
     .feet-a, .tail-up { opacity: 0; }
