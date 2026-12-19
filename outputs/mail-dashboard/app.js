@@ -372,11 +372,27 @@ let lastHootedCheck = null;
 // Bump when sounds/owl-hoot.m4a changes: old copies may sit in the browser cache (the file used to be cached for a week).
 const owlHootVersion = 4;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
+// «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
+const owlPrefsKey = 'mailRadar.owl';
+const owlPrefs = { hoot: true, squeak: true, volume: 70, scene: true };
+try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
+function applyOwlPrefs() {
+  if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
+  for (const button of document.querySelectorAll('[data-owl-pref]')) button.setAttribute('aria-pressed', String((owlPrefs[button.dataset.owlPref] ? 'on' : 'off') === button.dataset.value));
+  const volume = document.querySelector('#owl-volume');
+  if (volume) volume.value = String(owlPrefs.volume);
+  if (owlHootAudio) owlHootAudio.volume = owlPrefs.volume / 100;
+}
+function saveOwlPrefs() {
+  try { localStorage.setItem(owlPrefsKey, JSON.stringify(owlPrefs)); } catch { }
+  applyOwlPrefs();
+}
 function playOwlHoot() {
-  // «Классический» has no owl.
-  if (document.documentElement.dataset.style !== 'mono') return;
+  // «Классический» and the plain bar have no owl; the hoot can be switched off.
+  if (document.documentElement.dataset.style !== 'mono' || !owlPrefs.scene || !owlPrefs.hoot) return;
   try {
     const audio = owlHoot();
+    audio.volume = owlPrefs.volume / 100;
     audio.currentTime = 0;
     void audio.play().catch(() => {});
   } catch { }
@@ -2848,8 +2864,10 @@ $('#calendar-today').addEventListener('click', () => {
 let mouseSqueakVersion = 1;
 let mouseSqueakAudio = null;
 function playMouseSqueak() {
+  if (!owlPrefs.squeak) return;
   try {
     mouseSqueakAudio ??= Object.assign(new Audio(`/sounds/mouse-squeak.m4a?v=${mouseSqueakVersion}`), { volume: 0.6 });
+    mouseSqueakAudio.volume = Math.min(1, owlPrefs.volume / 100 * 0.85);
     mouseSqueakAudio.currentTime = 0;
     void mouseSqueakAudio.play().catch(() => {});
   } catch { }
@@ -3433,3 +3451,19 @@ setInterval(loadProgress, 1_500);
   });
   document.body.append(wrap);
 })();
+
+document.querySelector('.menu-owl')?.addEventListener('click', event => {
+  event.stopPropagation();
+  const button = event.target.closest('[data-owl-pref]');
+  if (!button) return;
+  owlPrefs[button.dataset.owlPref] = button.dataset.value === 'on';
+  saveOwlPrefs();
+  // Let the new layout settle, then re-measure the sliding indicators.
+  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+});
+document.querySelector('#owl-volume')?.addEventListener('input', event => {
+  owlPrefs.volume = Number(event.target.value);
+  saveOwlPrefs();
+});
+document.querySelector('#owl-volume')?.addEventListener('change', () => playOwlHoot());
+applyOwlPrefs();
