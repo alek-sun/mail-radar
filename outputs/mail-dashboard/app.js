@@ -22,15 +22,15 @@ function createSlidingIndicator(container, selector) {
   element.setAttribute('aria-hidden', 'true');
   container.prepend(element);
   container.classList.add('has-indicator');
-  const move = () => {
+  const move = (extraX = 0) => {
     const target = container.querySelector(selector);
     if (!target || !target.offsetWidth) return;
     element.style.width = `${target.offsetWidth}px`;
     element.style.height = `${target.offsetHeight}px`;
-    element.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`;
+    element.style.transform = `translate(${target.offsetLeft + (Number(extraX) || 0)}px, ${target.offsetTop}px)`;
     if (!element.classList.contains('is-ready')) requestAnimationFrame(() => element.classList.add('is-ready'));
   };
-  new ResizeObserver(move).observe(container);
+  new ResizeObserver(() => move()).observe(container);
   return { element, move };
 }
 let clearCachePending = false;
@@ -152,9 +152,10 @@ function showPeriodStart(days) {
   monthElement.classList.add('is-changing');
 }
 
-function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden }) {
+function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order }) {
   refreshIntervalHours = Number(intervalHours);
   if (Array.isArray(hidden)) applyHiddenCategories(hidden);
+  if (Array.isArray(order)) applyTabOrder(order);
   if (period) {
     mailPeriodDays = Number(period);
     if (!$('#mail-period').matches(':active')) showPeriod(mailPeriodDays);
@@ -1103,6 +1104,7 @@ function setCustomCategories(list, { rerender = true } = {}) {
     tab.title = category.status === 'error' ? `Не удалось: ${category.error}` : category.description ? `Модель отбирает: ${category.description}` : 'Модель придумывает правило…';
   }
   for (const tab of existing.values()) tab.remove();
+  applyTabOrder();
   if (isCustomCategory(activeCategory) && !customCategoryFor(activeCategory)) activeCategory = 'all';
   scheduleCustomPoll();
   if (rerender) render();
@@ -1197,23 +1199,25 @@ async function saveHiddenCategories(list, toast) {
   }
 }
 
-$('#custom-delete').addEventListener('click', async () => {
-  if (messageCategories.includes(activeCategory)) {
-    const label = categoryLabels[activeCategory];
+$('#custom-delete').addEventListener('click', () => deleteCategory(activeCategory));
+
+async function deleteCategory(key) {
+  if (messageCategories.includes(key)) {
+    const label = categoryLabels[key];
     if (!window.confirm(`Удалить категорию «${label}»? Письма останутся во «Все», вернуть её можно через «+».`)) return;
-    return saveHiddenCategories([...hiddenCategories, activeCategory], `Категория «${label}» удалена.`);
+    return saveHiddenCategories([...hiddenCategories, key], `Категория «${label}» удалена.`);
   }
-  const category = customCategoryFor(activeCategory);
+  const category = customCategoryFor(key);
   if (!category || !window.confirm(`Удалить категорию «${category.name}»? Письма останутся на месте.`)) return;
   try {
     await api(`/api/custom-categories/${encodeURIComponent(category.id)}/delete`, { method: 'POST' });
-    activeCategory = 'all';
+    if (activeCategory === key) activeCategory = 'all';
     setCustomCategories(customCategories.filter(item => item.id !== category.id));
     showToast(`Категория «${category.name}» удалена.`);
   } catch (error) {
     setMessage(error.message, 'error');
   }
-});
+}
 
 let animateListSwitch = false;
 // Last count per day group, so a re-rendered heading rolls from the old number.
@@ -1511,13 +1515,126 @@ refreshFrequencyOptions.addEventListener('click', async event => {
 });
 
 categoryTabs.addEventListener('click', event => {
+  const remove = event.target.closest('.tab-remove');
+  if (remove) {
+    event.stopPropagation();
+    return void deleteCategory(remove.closest('.category-tab').dataset.category);
+  }
   const tab = event.target.closest('.category-tab');
-  if (!tab) return;
+  if (!tab || suppressTabClick) { suppressTabClick = false; return; }
   switchCategory(tab.dataset.category);
 });
+
+// Reordering: every tab except «Все» and «Архив» can be dragged with the mouse or moved with Alt+arrows.
+const isMovableTab = tab => tab?.classList.contains('category-tab') && !['all', 'archive'].includes(tab.dataset.category);
+const movableTabs = () => [...categoryTabs.querySelectorAll('.category-tab')].filter(isMovableTab);
+let tabOrder = [];
+let suppressTabClick = false;
+
+function decorateTab(tab) {
+  if (!isMovableTab(tab) || tab.querySelector('.tab-remove')) return;
+  const remove = document.createElement('span');
+  remove.className = 'tab-remove';
+  remove.setAttribute('role', 'button');
+  remove.setAttribute('aria-label', 'Удалить категорию');
+  remove.title = 'Удалить категорию';
+  remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8M16 8l-8 8"/></svg>';
+  tab.append(remove);
+}
+
+function applyTabOrder(order = tabOrder) {
+  tabOrder = order;
+  const archive = $('#category-tab-archive');
+  const tabs = movableTabs();
+  const position = key => { const index = tabOrder.indexOf(key); return index < 0 ? tabOrder.length + tabs.findIndex(tab => tab.dataset.category === key) : index; };
+  tabs.sort((a, b) => position(a.dataset.category) - position(b.dataset.category)).forEach(tab => categoryTabs.insertBefore(tab, archive));
+  categoryTabs.querySelectorAll('.category-tab').forEach(decorateTab);
+  moveTabIndicator();
+}
+
+async function saveTabOrder() {
+  tabOrder = movableTabs().map(tab => tab.dataset.category);
+  try { await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categoryOrder: tabOrder }) }); }
+  catch (error) { setMessage(error.message, 'error'); }
+}
+
+// Neighbours glide to their new places instead of jumping (FLIP).
+function flipTabs(change, skip) {
+  const tabs = movableTabs().filter(tab => tab !== skip);
+  const before = new Map(tabs.map(tab => [tab, tab.offsetLeft]));
+  change();
+  if (reducedMotion.matches) return;
+  for (const tab of tabs) {
+    const delta = before.get(tab) - tab.offsetLeft;
+    if (!delta) continue;
+    tab.style.transition = 'none';
+    tab.style.transform = `translateX(${delta}px)`;
+    requestAnimationFrame(() => { tab.style.transition = ''; tab.style.transform = ''; });
+  }
+}
+
+let tabDrag = null;
+categoryTabs.addEventListener('pointerdown', event => {
+  const tab = event.target.closest('.category-tab');
+  if (event.pointerType !== 'mouse' || event.button !== 0 || !isMovableTab(tab) || event.target.closest('.tab-remove')) return;
+  tabDrag = { tab, pointerId: event.pointerId, startX: event.clientX, active: false };
+});
+document.addEventListener('pointermove', event => {
+  if (!tabDrag || event.pointerId !== tabDrag.pointerId) return;
+  const dx = event.clientX - tabDrag.startX;
+  const { tab } = tabDrag;
+  if (!tabDrag.active) {
+    if (Math.abs(dx) < 6) return;
+    tabDrag.active = true;
+    tabDrag.originLeft = tab.offsetLeft;
+    tab.classList.add('is-dragging');
+    categoryTabs.classList.add('is-reordering');
+  }
+  const left = tabDrag.originLeft + dx;
+  const center = left + tab.offsetWidth / 2;
+  const tabs = movableTabs();
+  const index = tabs.indexOf(tab);
+  const next = tabs[index + 1];
+  const previous = tabs[index - 1];
+  if (next && center > next.offsetLeft + next.offsetWidth / 2) flipTabs(() => next.after(tab), tab);
+  else if (previous && center < previous.offsetLeft + previous.offsetWidth / 2) flipTabs(() => previous.before(tab), tab);
+  const offset = left - tab.offsetLeft;
+  tab.style.transform = `translateX(${offset}px)`;
+  if (tab.getAttribute('aria-selected') === 'true') moveTabIndicator(offset);
+});
+const endTabDrag = event => {
+  if (!tabDrag || (event && event.pointerId !== tabDrag.pointerId)) return;
+  const { tab, active } = tabDrag;
+  tabDrag = null;
+  if (!active) return;
+  suppressTabClick = true;
+  setTimeout(() => { suppressTabClick = false; }, 0);
+  tab.classList.remove('is-dragging');
+  categoryTabs.classList.remove('is-reordering');
+  tab.style.transform = '';
+  moveTabIndicator();
+  const order = movableTabs().map(item => item.dataset.category);
+  if (order.join() !== tabOrder.join()) void saveTabOrder();
+};
+document.addEventListener('pointerup', endTabDrag);
+document.addEventListener('pointercancel', endTabDrag);
 categoryTabs.addEventListener('keydown', event => {
   const tab = event.target.closest('.category-tab');
   if (!tab) return;
+  if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && isMovableTab(tab)) {
+    event.preventDefault();
+    const movable = movableTabs();
+    const neighbour = movable[movable.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : -1)];
+    if (!neighbour) return;
+    flipTabs(() => (event.key === 'ArrowRight' ? neighbour.after(tab) : neighbour.before(tab)));
+    moveTabIndicator();
+    tab.focus();
+    return void saveTabOrder();
+  }
+  if ((event.key === 'Delete' || event.key === 'Backspace') && isMovableTab(tab)) {
+    event.preventDefault();
+    return void deleteCategory(tab.dataset.category);
+  }
   const tabs = [...categoryTabs.querySelectorAll('.category-tab:not([hidden])')];
   const index = tabs.indexOf(tab);
   let nextIndex = index;

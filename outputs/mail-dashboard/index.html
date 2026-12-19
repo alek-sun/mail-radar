@@ -475,6 +475,16 @@
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; margin-left: 4px; }
     .custom-tab { flex: 0 0 auto; }
+    .tab-remove { position: absolute; z-index: 2; top: -3px; right: -3px; display: grid; width: 16px; height: 16px; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text-muted); box-shadow: 0 0 0 1px var(--border), 0 1px 2px #1720331f; opacity: 0; transform: scale(.7); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+    .tab-remove svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+    .category-tab:hover .tab-remove, .category-tab:focus-visible .tab-remove { opacity: 1; transform: scale(1); }
+    .tab-remove:hover { background: var(--danger-soft); color: var(--danger); }
+    @media (hover: none) { .tab-remove { opacity: .8; transform: scale(1); } }
+    .is-reordering .category-tab:not(.is-dragging) { transition: transform var(--dur) var(--ease); }
+    .category-tab.is-dragging { z-index: 3; cursor: grabbing; transition: none; }
+    .category-tab.is-dragging:not([aria-selected="true"]) { background: var(--surface); box-shadow: 0 6px 16px #17203329; }
+    .is-reordering .tab-remove, .is-reordering .slide-indicator { transition: none; }
+    .is-reordering .category-tab:hover .tab-remove { opacity: 0; }
     .custom-tab.is-sorting::after { content: ""; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin .8s linear infinite; }
     .category-add { position: relative; z-index: 1; display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; margin: auto 2px auto 4px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); opacity: .55; }
     .category-add:hover, .category-add[aria-expanded="true"] { background: var(--surface); color: var(--accent); opacity: 1; }

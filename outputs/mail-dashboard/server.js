@@ -19,6 +19,9 @@ const defaultModelName = 'qwen3.5:4b';
 let modelName = defaultModelName;
 // Built-in category tabs the user removed; mail stays categorized, only the tab is hidden.
 let hiddenCategories = [];
+// Tab order chosen by dragging: built-in keys and custom:<id>.
+let categoryOrder = [];
+const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 const scopes = [gmailModifyScope];
 const states = new Map();
@@ -150,16 +153,17 @@ async function loadRefreshSettings() {
     if (isPeriodDays(settings.mailPeriodDays)) mailPeriodDays = settings.mailPeriodDays;
     if (typeof settings.modelName === 'string' && settings.modelName.trim()) modelName = settings.modelName.trim();
     if (Array.isArray(settings.hiddenCategories)) hiddenCategories = settings.hiddenCategories.filter(isMailCategory);
+    if (Array.isArray(settings.categoryOrder)) categoryOrder = settings.categoryOrder.filter(isTabKey);
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories });
+const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories, categoryOrder }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -1569,14 +1573,20 @@ async function globalRoute(req, res, url) {
       if (!Array.isArray(values.hiddenCategories) || !values.hiddenCategories.every(isMailCategory)) return json(res, 400, { error: 'Неизвестная категория.' });
       nextHidden = [...new Set(values.hiddenCategories)];
     }
-    const previous = { refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories };
+    let nextOrder = categoryOrder;
+    if (values?.categoryOrder !== undefined) {
+      if (!Array.isArray(values.categoryOrder) || values.categoryOrder.length > 32 || !values.categoryOrder.every(isTabKey)) return json(res, 400, { error: 'Не удалось сохранить порядок категорий.' });
+      nextOrder = [...new Set(values.categoryOrder)];
+    }
+    const previous = { refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories, categoryOrder };
     hiddenCategories = nextHidden;
+    categoryOrder = nextOrder;
     const intervalChanged = intervalHours !== refreshIntervalHours;
     refreshIntervalHours = intervalHours;
     mailPeriodDays = nextPeriodDays;
     modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories } = previous); throw error; }
+    catch (error) { ({ refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories, categoryOrder } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());
