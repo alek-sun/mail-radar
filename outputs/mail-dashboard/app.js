@@ -152,8 +152,9 @@ function showPeriodStart(days) {
   monthElement.classList.add('is-changing');
 }
 
-function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period }) {
+function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden }) {
   refreshIntervalHours = Number(intervalHours);
+  if (Array.isArray(hidden)) applyHiddenCategories(hidden);
   if (period) {
     mailPeriodDays = Number(period);
     if (!$('#mail-period').matches(':active')) showPeriod(mailPeriodDays);
@@ -1108,8 +1109,13 @@ function setCustomCategories(list, { rerender = true } = {}) {
 }
 
 function renderCustomRule() {
+  const builtIn = messageCategories.includes(activeCategory);
   const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
-  $('#custom-rule').classList.toggle('hidden', !category);
+  $('#custom-rule').classList.toggle('hidden', !category && !builtIn);
+  if (builtIn) {
+    $('#custom-rule-text').textContent = 'Категорию определяет модель при разборе писем.';
+    return;
+  }
   if (!category) return;
   $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}`
     : category.status === 'rule' ? 'Модель придумывает правило…'
@@ -1155,7 +1161,48 @@ $('#custom-form').addEventListener('submit', async event => {
     submit.disabled = false;
   }
 });
+// Built-in categories are only hidden: the model still assigns them, the mail stays in «Все».
+let hiddenCategories = new Set();
+function applyHiddenCategories(list) {
+  hiddenCategories = new Set(list);
+  for (const category of messageCategories) $(`#category-tab-${category}`).hidden = hiddenCategories.has(category);
+  if (hiddenCategories.has(activeCategory)) activeCategory = 'all';
+  renderRestoreChips();
+  render();
+}
+
+function renderRestoreChips() {
+  const box = $('#custom-restore');
+  box.replaceChildren();
+  if (!hiddenCategories.size) return;
+  const label = document.createElement('span');
+  label.textContent = 'Удалённые категории:';
+  box.append(label, ...[...hiddenCategories].map(category => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'restore-chip';
+    chip.textContent = `↺ ${categoryLabels[category]}`;
+    chip.title = 'Вернуть вкладку';
+    chip.addEventListener('click', () => saveHiddenCategories([...hiddenCategories].filter(item => item !== category), `Категория «${categoryLabels[category]}» возвращена.`));
+    return chip;
+  }));
+}
+
+async function saveHiddenCategories(list, toast) {
+  try {
+    renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hiddenCategories: list }) }));
+    showToast(toast);
+  } catch (error) {
+    setMessage(error.message, 'error');
+  }
+}
+
 $('#custom-delete').addEventListener('click', async () => {
+  if (messageCategories.includes(activeCategory)) {
+    const label = categoryLabels[activeCategory];
+    if (!window.confirm(`Удалить категорию «${label}»? Письма останутся во «Все», вернуть её можно через «+».`)) return;
+    return saveHiddenCategories([...hiddenCategories, activeCategory], `Категория «${label}» удалена.`);
+  }
   const category = customCategoryFor(activeCategory);
   if (!category || !window.confirm(`Удалить категорию «${category.name}»? Письма останутся на месте.`)) return;
   try {
@@ -1471,7 +1518,7 @@ categoryTabs.addEventListener('click', event => {
 categoryTabs.addEventListener('keydown', event => {
   const tab = event.target.closest('.category-tab');
   if (!tab) return;
-  const tabs = [...categoryTabs.querySelectorAll('.category-tab')];
+  const tabs = [...categoryTabs.querySelectorAll('.category-tab:not([hidden])')];
   const index = tabs.indexOf(tab);
   let nextIndex = index;
   if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
