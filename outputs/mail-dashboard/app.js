@@ -357,6 +357,17 @@ function clearConnectionNotice() {
   if (text === 'Failed to fetch' || text.startsWith('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
 }
 
+// A 3×5 pixel font for the progress strip: each glyph is 15 bits, row by row.
+const pixelGlyphs = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111', '%': '101001010100101' };
+function setPixelNumber(element, value) {
+  const text = String(value);
+  if (element.dataset.value === text) return;
+  element.dataset.value = text;
+  const glyphs = [...text].filter(char => pixelGlyphs[char]);
+  const cells = glyphs.flatMap((char, index) => [...pixelGlyphs[char]].map((bit, i) => bit === '1' ? `M${index * 4 + i % 3} ${Math.floor(i / 3)}h1v1h-1z` : '')).join('');
+  element.innerHTML = `<svg viewBox="0 0 ${Math.max(1, glyphs.length * 4 - 1)} 5" shape-rendering="crispEdges" aria-hidden="true"><path d="${cells}"/></svg><span class="visually-hidden">${text}</span>`;
+}
+
 function renderProgress(progress) {
   const wasActive = mailRefreshActive;
   mailRefreshActive = Boolean(progress?.active);
@@ -388,10 +399,10 @@ function renderProgress(progress) {
   $('#progress-phase').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
     : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`
     : progress.phase === 'cancelled' ? 'Проверка остановлена.' : `Проверка завершена.${note}`;
-  setOdometer($('#progress-percent'), Math.round(progress.percent || 0));
-  setOdometer($('#stat-new'), progress.newMailTotal || 0);
-  setOdometer($('#stat-headers'), progress.headerOnly || 0);
-  setOdometer($('#stat-full'), progress.fullText || 0);
+  setPixelNumber($('#progress-percent'), `${Math.round(progress.percent || 0)}%`);
+  setPixelNumber($('#stat-new'), progress.newMailTotal || 0);
+  setPixelNumber($('#stat-headers'), progress.headerOnly || 0);
+  setPixelNumber($('#stat-full'), progress.fullText || 0);
   const fill = Math.max(2, Math.min(100, progress.percent || 0));
   $('#progress-bar-fill').style.width = `${fill}%`;
   // The mouse stops with its nose at the cheese that lies at the end of the bar.
