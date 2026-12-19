@@ -21,7 +21,7 @@ const scopes = [gmailModifyScope];
 const states = new Map();
 const supportedRefreshHours = [1, 3, 6, 12, 24, 72];
 const minPeriodDays = 1;
-const maxPeriodDays = 14;
+const maxPeriodDays = 30;
 // Safety cap so a long period on a busy inbox does not keep the local model busy for hours.
 const maxMessagesPerCheck = 500;
 let mailPeriodDays = 7;

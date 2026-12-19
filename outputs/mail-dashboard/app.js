@@ -19,6 +19,8 @@ let refreshIntervalHours = 1;
 let activeCategory = 'all';
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
+const calendarExpandedKey = 'mailRadar.calendarMonths';
+let calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
 let messagesLoaded = false;
 let searchQuery = '';
 let knownMessageIds = null;
@@ -472,15 +474,39 @@ function renderCalendar() {
       eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
     }
   }
-  const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const monthCount = calendarExpanded ? 3 : 1;
+  const months = Array.from({ length: monthCount }, (_, index) => new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + index, 1));
+  const todayDate = isoDate(new Date());
+  const monthKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-`;
+  if (selectedCalendarDate && !months.some(date => selectedCalendarDate.startsWith(monthKey(date)))) selectedCalendarDate = '';
+
+  const monthName = (date, withYear) => new Intl.DateTimeFormat('ru-RU', withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }).format(date);
+  const first = months[0];
+  const last = months.at(-1);
+  $('#calendar-title').textContent = monthCount === 1 ? capitalize(monthName(first, true))
+    : first.getFullYear() === last.getFullYear() ? `${capitalize(monthName(first))} – ${monthName(last, true)}`
+    : `${capitalize(monthName(first, true))} – ${monthName(last, true)}`;
+  const container = $('#calendar-days');
+  container.classList.toggle('is-multi', monthCount > 1);
+  container.replaceChildren(...months.map(date => renderCalendarMonth(date, eventsByDate, todayDate)));
+  renderCalendarEvents(eventsByDate, todayDate);
+}
+
+function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
   const year = monthStart.getFullYear();
   const month = monthStart.getMonth();
-  const todayDate = isoDate(new Date());
-  if (selectedCalendarDate && !selectedCalendarDate.startsWith(`${year}-${String(month + 1).padStart(2, '0')}-`)) selectedCalendarDate = '';
-
-  $('#calendar-title').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(monthStart));
-  const days = $('#calendar-days');
-  days.replaceChildren();
+  const block = document.createElement('section');
+  block.className = 'calendar-month';
+  const title = document.createElement('h3');
+  title.className = 'calendar-month-title';
+  title.textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(monthStart));
+  const weekdays = document.createElement('div');
+  weekdays.className = 'calendar-grid calendar-weekdays';
+  weekdays.setAttribute('aria-hidden', 'true');
+  weekdays.innerHTML = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((name, index) => `<span class="calendar-weekday${index >= 5 ? ' weekend' : ''}">${name}</span>`).join('');
+  const days = document.createElement('div');
+  days.className = 'calendar-grid';
+  block.append(title, weekdays, days);
   const offset = (new Date(year, month, 1).getDay() + 6) % 7;
   const count = new Date(year, month + 1, 0).getDate();
   const total = Math.ceil((offset + count) / 7) * 7;
@@ -516,7 +542,10 @@ function renderCalendar() {
     }
     days.append(cell);
   }
+  return block;
+}
 
+function renderCalendarEvents(eventsByDate, todayDate) {
   const detail = $('#calendar-events');
   detail.replaceChildren();
   const head = document.createElement('div');
@@ -1140,6 +1169,19 @@ function slideCalendar(direction) {
 $('#calendar-days').addEventListener('animationend', event => event.currentTarget.classList.remove('is-sliding'));
 $('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); slideCalendar(-1); });
 $('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); slideCalendar(1); });
+function renderCalendarExpand() {
+  $('#calendar-expand').setAttribute('aria-pressed', String(calendarExpanded));
+  $('#calendar-expand').title = calendarExpanded ? 'Показать один месяц' : 'Показать ещё два следующих месяца';
+  document.querySelector('.calendar-column').classList.toggle('is-expanded', calendarExpanded);
+}
+$('#calendar-expand').addEventListener('click', () => {
+  calendarExpanded = !calendarExpanded;
+  try { localStorage.setItem(calendarExpandedKey, calendarExpanded ? '3' : '1'); } catch { }
+  renderCalendarExpand();
+  renderCalendar();
+  slideCalendar(calendarExpanded ? 1 : -1);
+});
+renderCalendarExpand();
 $('#calendar-today').addEventListener('click', () => {
   const current = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const direction = Math.sign(current - calendarMonth);

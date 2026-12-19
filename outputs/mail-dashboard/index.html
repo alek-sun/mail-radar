@@ -119,9 +119,9 @@
     .mail-column { min-width: 0; container-type: inline-size; }
     .calendar-column { display: grid; gap: 14px; min-width: 0; }
     @media (min-width: 861px) and (min-height: 600px) {
-      .calendar-column { position: sticky; top: 16px; max-height: calc(100dvh - 32px); }
-      .calendar-column .calendar { max-height: calc(100dvh - 32px); }
-      .calendar-column .calendar-events { max-height: none; }
+      .calendar-column:not(.is-expanded) { position: sticky; top: 16px; max-height: calc(100dvh - 32px); }
+      .calendar-column:not(.is-expanded) .calendar { max-height: calc(100dvh - 32px); }
+      .calendar-column:not(.is-expanded) .calendar-events { max-height: none; }
     }
     .sub { margin: 7px 0 0; color: var(--text-muted); }
     header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
@@ -234,6 +234,14 @@
     .calendar-weekday { padding: 4px 0; text-align: center; color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .calendar-weekday.weekend, .calendar-cell.weekend .calendar-day:not(.has-events):not(.today) { color: var(--text-muted); }
     .calendar-cell { position: relative; display: grid; min-height: 42px; place-items: center; }
+    .calendar-months { display: grid; gap: 14px; flex: 0 0 auto; }
+    .calendar-month-title { margin: 0 0 4px 6px; color: var(--text-2); font-size: 14px; font-weight: 700; }
+    .calendar-months:not(.is-multi) .calendar-month-title { display: none; }
+    .calendar-months.is-multi .calendar-month + .calendar-month { padding-top: 12px; border-top: 1px solid var(--border-soft); }
+    .calendar-months.is-multi .calendar-cell { min-height: 34px; }
+    .calendar-months.is-multi .calendar-day { width: 32px; height: 32px; font-size: 13px; }
+    .calendar-months.is-multi .calendar-weekday { padding: 2px 0; font-size: 11px; }
+    #calendar-expand[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
     .calendar-cell.outside { pointer-events: none; }
     .calendar-day { position: relative; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
     .calendar-day:hover { background: var(--surface-3); }
@@ -560,7 +568,7 @@
           <div class="list-toolbar-main">
             <label class="period-control" title="За сколько последних дней проверять почту и показывать важные письма">
               <span>За</span>
-              <input type="range" id="mail-period" min="1" max="14" step="1" value="7" aria-label="Период проверки почты" aria-valuetext="7 дней">
+              <input type="range" id="mail-period" min="1" max="30" step="1" value="7" aria-label="Период проверки почты" aria-valuetext="7 дней">
               <output class="period-value" id="mail-period-value" for="mail-period">7 дней</output>
             </label>
             <span class="list-summary" id="list-summary"></span>
@@ -580,15 +588,13 @@
               <h2 id="calendar-title">Календарь</h2>
             </div>
             <div class="calendar-nav">
+              <button id="calendar-expand" type="button" class="calendar-today-button" aria-pressed="false" title="Показать ещё два следующих месяца">3 месяца</button>
               <button id="calendar-today" type="button" class="calendar-today-button">Сегодня</button>
               <button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button>
               <button id="calendar-next" type="button" aria-label="Следующий месяц">›</button>
             </div>
           </div>
-          <div class="calendar-grid calendar-weekdays" aria-hidden="true">
-            <span class="calendar-weekday">Пн</span><span class="calendar-weekday">Вт</span><span class="calendar-weekday">Ср</span><span class="calendar-weekday">Чт</span><span class="calendar-weekday">Пт</span><span class="calendar-weekday weekend">Сб</span><span class="calendar-weekday weekend">Вс</span>
-          </div>
-          <div class="calendar-grid" id="calendar-days"></div>
+          <div class="calendar-months" id="calendar-days"></div>
           <div class="calendar-events" id="calendar-events" aria-live="polite"></div>
         </section>
       </aside>
