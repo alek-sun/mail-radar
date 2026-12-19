@@ -582,10 +582,25 @@ async function restoreMails(ids, { silent = false } = {}) {
   return restored;
 }
 
+// The calendar follows the open category; «Все» and «Архив» show every active mail.
+function calendarFilterLabel() {
+  if (messageCategories.includes(activeCategory)) return categoryLabels[activeCategory];
+  return isCustomCategory(activeCategory) ? customCategoryFor(activeCategory)?.name || '' : '';
+}
+
+function calendarMessages() {
+  if (messageCategories.includes(activeCategory)) return allMessages.filter(item => categoryOf(item) === activeCategory);
+  if (isCustomCategory(activeCategory)) {
+    const ids = customIds(activeCategory);
+    return allMessages.filter(item => ids.has(item.id));
+  }
+  return allMessages;
+}
+
 function renderCalendar() {
   updateCurrentDateTime();
   const eventsByDate = new Map();
-  for (const mail of allMessages) {
+  for (const mail of calendarMessages()) {
     for (const event of mail.events || []) {
       if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
       eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
@@ -684,6 +699,14 @@ function renderCalendarEvents(eventsByDate, todayDate) {
     list = eventsByDate.get(selectedCalendarDate) || [];
   } else {
     heading.textContent = 'Ближайшие события';
+    const filter = calendarFilterLabel();
+    if (filter) {
+      const chip = document.createElement('span');
+      chip.className = 'calendar-filter';
+      chip.textContent = filter;
+      chip.title = 'Показаны события писем этой категории';
+      heading.append(chip);
+    }
     list = [...eventsByDate.entries()]
       .filter(([date]) => date >= todayDate)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -693,7 +716,8 @@ function renderCalendarEvents(eventsByDate, todayDate) {
   if (!list.length) {
     const empty = document.createElement('p');
     empty.className = 'calendar-events-empty';
-    empty.textContent = selectedCalendarDate ? 'В этот день событий нет.' : 'Ближайших событий из писем нет.';
+    empty.textContent = selectedCalendarDate ? 'В этот день событий нет.'
+      : calendarFilterLabel() ? `В категории «${calendarFilterLabel()}» ближайших событий нет.` : 'Ближайших событий из писем нет.';
     detail.append(empty);
     return;
   }
