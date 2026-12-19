@@ -103,7 +103,8 @@ function renderAccounts() {
     domainElement.textContent = domain || '';
     tab.append(local, domainElement);
     tab.title = `${account.email || 'Аккаунт Gmail'}${index < 9 ? ` (${index + 1})` : ''}`;
-    tab.addEventListener('click', () => switchAccount(account.id));
+    tab.addEventListener('click', () => (account.id === currentAccountId ? openAccountMenu(account, tab) : switchAccount(account.id)));
+    tab.addEventListener('contextmenu', event => { event.preventDefault(); openAccountMenu(account, tab); });
     return tab;
   }));
   accountIndicator.move();
@@ -684,7 +685,8 @@ function renderCalendarEvents(eventsByDate, todayDate) {
 async function api(url, options) {
   let response;
   try {
-    const headers = { ...(options?.headers || {}), ...(currentAccountId ? { 'X-Mail-Account': currentAccountId } : {}) };
+    // An explicit X-Mail-Account (actions on another account from its menu) wins over the open one.
+    const headers = { ...(currentAccountId ? { 'X-Mail-Account': currentAccountId } : {}), ...(options?.headers || {}) };
     response = await fetch(url, { signal: AbortSignal.timeout(5_000), ...options, headers });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
@@ -723,7 +725,6 @@ async function updateStatus() {
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
   $('#reauthorize').classList.toggle('hidden', !status.connected || status.canModifyGmail);
-  $('#disconnect').classList.toggle('hidden', !status.connected);
   const canModifyGmail = Boolean(status.canModifyGmail);
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
   gmailModifyEnabled = canModifyGmail;
@@ -1694,22 +1695,93 @@ $('#setup').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
-$('#disconnect').addEventListener('click', async () => {
-  const several = accounts.length > 1;
-  if (several && !window.confirm(`Отключить ${currentEmail || 'этот аккаунт'} и удалить его локальные данные Mail Radar? Письма в Gmail не изменятся.`)) return;
-  const result = await api('/api/disconnect', { method: 'POST' });
-  const next = result.accounts?.[0]?.id;
-  if (several && next) {
-    switchAccount(next);
-    return;
+// Per-account menu: open Gmail, re-grant access, copy the address, disconnect.
+const accountMenu = $('#account-menu');
+let accountMenuAnchor = null;
+function closeAccountMenu() {
+  accountMenu.classList.add('hidden');
+  accountMenuAnchor?.setAttribute('aria-expanded', 'false');
+  accountMenuAnchor = null;
+}
+
+function openAccountMenu(account, anchor) {
+  if (accountMenuAnchor === anchor) return closeAccountMenu();
+  closeAccountMenu();
+  accountMenuAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
+  const email = account.email || currentEmail;
+  const gmailHome = `https://mail.google.com/mail/u/0/${email ? `?authuser=${encodeURIComponent(email)}` : ''}#inbox`;
+  const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+  accountMenu.setAttribute('aria-label', email || 'Аккаунт Gmail');
+  accountMenu.innerHTML = `<a class="menu-item" role="menuitem" href="${escapeText(gmailHome)}" target="_blank" rel="noreferrer">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>')}<span>Открыть Gmail</span></a>
+    <a class="menu-item" role="menuitem" href="/auth/start?account=new">${icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/>')}<span>Обновить доступ Google</span></a>
+    <button class="menu-item" type="button" role="menuitem" data-action="copy">${icon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}<span>Скопировать адрес</span></button>
+    <hr><button class="menu-item is-danger" type="button" role="menuitem" data-action="disconnect">${icon('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/>')}<span>Отключить аккаунт</span></button>`;
+  accountMenu.dataset.accountId = account.id;
+  accountMenu.classList.remove('hidden');
+  const rect = anchor.getBoundingClientRect();
+  const width = accountMenu.offsetWidth;
+  accountMenu.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - width - 8))}px`;
+  accountMenu.style.top = `${rect.bottom + 6}px`;
+}
+
+accountMenu.addEventListener('click', async event => {
+  const item = event.target.closest('.menu-item');
+  if (!item) return;
+  const id = accountMenu.dataset.accountId;
+  const account = accounts.find(entry => entry.id === id) || { id, email: currentEmail };
+  closeAccountMenu();
+  const action = item.dataset.action;
+  if (action === 'copy') {
+    try { await navigator.clipboard.writeText(account.email); showToast('Адрес скопирован.'); }
+    catch { setMessage('Не удалось скопировать адрес.', 'error'); }
+  } else if (action === 'disconnect') {
+    await disconnectAccount(account);
   }
-  allMessages = [];
-  hiddenMessages = [];
-  newMessageIds = new Set();
-  render();
-  await updateStatus();
-  setMessage('Локальное подключение Gmail удалено.');
 });
+document.addEventListener('click', event => {
+  if (accountMenuAnchor && !accountMenu.contains(event.target) && !accountMenuAnchor.contains(event.target)) closeAccountMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && accountMenuAnchor) {
+    const anchor = accountMenuAnchor;
+    closeAccountMenu();
+    anchor.focus();
+  }
+});
+addEventListener('resize', closeAccountMenu);
+addEventListener('scroll', closeAccountMenu, { passive: true });
+$('#current-email').addEventListener('click', event => {
+  const account = accounts.find(entry => entry.id === currentAccountId) || { id: currentAccountId, email: currentEmail };
+  openAccountMenu(account, event.currentTarget);
+});
+
+async function disconnectAccount(account) {
+  const several = accounts.length > 1;
+  const name = account.email || 'этот аккаунт';
+  if (!window.confirm(several
+    ? `Отключить ${name} и удалить его локальные данные Mail Radar? Письма в Gmail не изменятся.`
+    : `Отключить ${name}? Mail Radar перестанет проверять почту, письма в Gmail не изменятся.`)) return;
+  try {
+    const result = await api('/api/disconnect', { method: 'POST', headers: { 'X-Mail-Account': account.id || currentAccountId } });
+    if (several && account.id !== currentAccountId) {
+      await updateStatus();
+      showToast(`${name} отключён.`);
+      return;
+    }
+    const next = result.accounts?.[0]?.id;
+    if (several && next) return switchAccount(next);
+    allMessages = [];
+    hiddenMessages = [];
+    newMessageIds = new Set();
+    render();
+    await updateStatus();
+    setMessage('Локальное подключение Gmail удалено.');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  }
+}
+
 render();
 scheduleClock();
 

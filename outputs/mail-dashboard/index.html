@@ -134,6 +134,10 @@
     h1 { margin: 0; color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
     .header-current-mail { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
     .header-current-mail::before { content: "·"; margin-right: 8px; }
+    button.header-current-mail { padding: 2px 4px; border-radius: 6px; background: none; font: inherit; font-size: 14px; font-weight: 400; }
+    button.header-current-mail:hover, button.header-current-mail[aria-expanded="true"] { color: var(--accent); }
+    .menu-list.account-menu { position: fixed; z-index: 30; top: auto; right: auto; width: max-content; max-width: calc(100vw - 16px); animation: menu-in var(--dur) var(--ease) both; transform-origin: top left; }
+    .account-menu hr { height: 1px; margin: 4px 6px; border: 0; background: var(--border); }
     .account-tabs { position: relative; display: flex; gap: 2px; min-width: 0; margin-left: 4px; padding: 3px; overflow-x: auto; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-3); scrollbar-width: none; }
     .account-tabs::-webkit-scrollbar { display: none; }
     .account-tab { flex: 0 0 auto; max-width: 240px; min-height: 28px; padding: 4px 12px; overflow: hidden; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -557,7 +561,7 @@
 <body>
   <main>
     <header>
-      <div class="brand"><img class="brand-logo" src="/favicon.svg?v=2" alt="" width="32" height="32"><h1>Mail Radar</h1><span class="header-current-mail hidden" id="current-email"></span><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
+      <div class="brand"><img class="brand-logo" src="/favicon.svg?v=2" alt="" width="32" height="32"><h1>Mail Radar</h1><button type="button" class="header-current-mail hidden" id="current-email" title="Меню аккаунта" aria-haspopup="menu"></button><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
       <div class="header-actions">
         <div class="status-chip">
           <span class="status" id="status" title="Gmail: проверяю подключение"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></span>
@@ -576,7 +580,6 @@
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
-            <button class="menu-item is-danger hidden" id="disconnect" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/></svg><span>Отключить Gmail</span></button>
           </div>
         </details>
       </div>
@@ -696,6 +699,7 @@
     </div>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
