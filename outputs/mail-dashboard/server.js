@@ -430,6 +430,17 @@ function rememberGmailReadStatus(id, isRead) {
   acct().unreadStatusCache = { expiresAt: Date.now() + 30_000, ids };
 }
 
+// Archive in Gmail = remove the INBOX label; returning to the list puts it back.
+async function moveInGmail(ids, { archive }) {
+  if (!ids.length) return;
+  if (!hasGmailModifyScope(await loadToken())) throw Object.assign(new Error('Обновите доступ Google, чтобы архивировать письма в Gmail.'), { status: 403 });
+  const access = await accessToken();
+  for (const batch of chunks(ids, 1_000)) {
+    await gmail('messages/batchModify', access, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: batch, [archive ? 'removeLabelIds' : 'addLabelIds']: ['INBOX'] }) });
+  }
+}
+const gmailFailure = (res, error) => json(res, error.status === 403 ? 403 : 502, { error: error.status === 403 ? error.message : `Gmail не выполнил действие: ${error.message}` });
+
 async function setGmailReadStatus(id, isRead, token) {
   const body = isRead ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] };
   return gmail(`messages/${encodeURIComponent(id)}/modify`, token, {
@@ -594,17 +605,25 @@ async function refreshImportantMail() {
     const withoutExcludedEvents = (id, events) => filterExcludedEvents(events, eventExclusions[id] || []);
     const droppedNewIds = new Set();
     const readOverrides = new Map();
+    // Mail moved to Gmail Trash during this check must not come back when its analysis finishes.
+    const trashedIds = new Set();
     const applyArchiveOps = () => {
       for (const op of acct().archiveOps.splice(0)) {
         const { id } = op.item;
         if (op.type === 'read') {
           readOverrides.set(id, op.isRead);
+        } else if (op.type === 'trash') {
+          trashedIds.add(id);
+          delete nextHiddenById[id];
+          droppedNewIds.add(id);
         } else if (op.type === 'hide') {
+          trashedIds.delete(id);
           hiddenMessagesById.set(id, messagesById.get(id) || hiddenMessagesById.get(id) || op.item);
           messagesById.delete(id);
           nextHiddenById[id] = op.item.date;
           if (op.dropNew) droppedNewIds.add(id);
         } else {
+          trashedIds.delete(id);
           hiddenMessagesById.delete(id);
           delete nextHiddenById[id];
           delete eventExclusions[id];
@@ -612,6 +631,7 @@ async function refreshImportantMail() {
           if (cache[id] && op.cacheEvents) cache[id] = { ...cache[id], events: op.cacheEvents };
         }
       }
+      for (const id of trashedIds) { messagesById.delete(id); hiddenMessagesById.delete(id); }
     };
     const saveCheckpoint = (overrides = {}) => withMailFileLock(async () => {
       applyArchiveOps();
@@ -1387,6 +1407,8 @@ async function accountRoute(req, res, url) {
         });
       }
       const restoredIds = new Set(archivedById.keys());
+      try { await moveInGmail([...restoredIds], { archive: false }); }
+      catch (error) { return gmailFailure(res, error); }
       const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
       const calendarEventExclusions = { ...(saved.calendarEventExclusions || {}) };
       for (const [id, item] of archivedById) {
@@ -1475,6 +1497,8 @@ async function accountRoute(req, res, url) {
       const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));
       if (!archivedMessages.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const archivedIds = new Set(archivedMessages.map(item => item.id));
+      try { await moveInGmail([...archivedIds], { archive: true }); }
+      catch (error) { return gmailFailure(res, error); }
       const updatedMessages = (saved.messages || []).filter(item => !archivedIds.has(item.id));
       const hiddenById = { ...(saved.hiddenById || {}) };
       const hiddenByIdMessages = new Map((saved.hiddenMessages || []).map(item => [item.id, item]));
@@ -1519,6 +1543,8 @@ async function accountRoute(req, res, url) {
     try { await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать событие календаря.' }); }
     const id = decodeURIComponent(deleteEventMatch[1]);
+    try { await moveInGmail([id], { archive: true }); }
+    catch (error) { return gmailFailure(res, error); }
     const archived = await withMailFileLock(() => archiveImportantMessage(id));
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
     return json(res, 200, { hidden: true, ...archived });
@@ -1642,9 +1668,52 @@ async function accountRoute(req, res, url) {
     acct().updatingMailState = true;
     try {
       const id = decodeURIComponent(hideMatch[1]);
+      try { await moveInGmail([id], { archive: true }); }
+      catch (error) { return gmailFailure(res, error); }
       const archived = await withMailFileLock(() => archiveImportantMessage(id));
       if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
       return json(res, 200, { hidden: true, ...archived });
+    } finally {
+      acct().updatingMailState = false;
+    }
+  }
+  // Delete = move to Gmail Trash (Gmail empties it after 30 days); «Отменить» brings it back.
+  const trashMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/(trash|untrash)$/);
+  if (trashMatch) {
+    if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    const id = decodeURIComponent(trashMatch[1]);
+    const toTrash = trashMatch[2] === 'trash';
+    if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
+    if (!toTrash && !acct().trashedItems?.has(id)) return json(res, 404, { error: 'Письмо уже нельзя вернуть из корзины здесь: откройте корзину Gmail.' });
+    acct().updatingMailState = true;
+    try {
+      try { await gmail(`messages/${encodeURIComponent(id)}/${toTrash ? 'trash' : 'untrash'}`, await accessToken(), { method: 'POST' }); }
+      catch (error) { return gmailFailure(res, error); }
+      return await withMailFileLock(async () => {
+        const saved = await loadImportantMail();
+        acct().trashedItems ??= new Map();
+        if (toTrash) {
+          const visible = (saved.messages || []).find(item => item.id === id);
+          const hidden = (saved.hiddenMessages || []).find(item => item.id === id);
+          if (visible || hidden) acct().trashedItems.set(id, { item: visible || hidden, wasHidden: !visible, hiddenDate: saved.hiddenById?.[id] });
+          const hiddenById = { ...(saved.hiddenById || {}) };
+          delete hiddenById[id];
+          const next = { ...saved, messages: (saved.messages || []).filter(item => item.id !== id), hiddenMessages: (saved.hiddenMessages || []).filter(item => item.id !== id), hiddenById, newMessageIds: (saved.newMessageIds || []).filter(item => item !== id) };
+          await saveImportantMail(next);
+          recordArchiveOp({ type: 'trash', item: { id } });
+          return json(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages });
+        }
+        const { item, wasHidden, hiddenDate } = acct().trashedItems.get(id);
+        acct().trashedItems.delete(id);
+        // Gmail's untrash does not put the mail back into the inbox; a mail that was in the list goes back there.
+        if (!wasHidden) { try { await moveInGmail([id], { archive: false }); } catch { } }
+        const next = wasHidden
+          ? { ...saved, hiddenMessages: [...(saved.hiddenMessages || []).filter(entry => entry.id !== id), item], hiddenById: { ...(saved.hiddenById || {}), [id]: hiddenDate || item.date } }
+          : { ...saved, messages: [...(saved.messages || []).filter(entry => entry.id !== id), item].sort((a, b) => b.date.localeCompare(a.date)) };
+        await saveImportantMail(next);
+        recordArchiveOp({ type: wasHidden ? 'hide' : 'restore', item });
+        return json(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages });
+      });
     } finally {
       acct().updatingMailState = false;
     }
@@ -1654,6 +1723,8 @@ async function accountRoute(req, res, url) {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
     try {
+      try { await moveInGmail([decodeURIComponent(restoreMatch[1])], { archive: false }); }
+      catch (error) { return gmailFailure(res, error); }
       return await withMailFileLock(() => restoreArchivedMessage(res, decodeURIComponent(restoreMatch[1])));
     } finally {
       acct().updatingMailState = false;

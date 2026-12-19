@@ -8,7 +8,7 @@ Mail Radar (OAuth client "Local Gmail Dashboard") is a personal application that
 
 With the user's consent through Google OAuth, the app uses:
 
-- **Gmail (`gmail.modify`)** — to read message metadata (sender, subject, date, snippet) and, for messages that may need attention, the message text; to mark messages as read or unread when the user reads them in the app. The app never deletes, sends or moves messages in Gmail.
+- **Gmail (`gmail.modify`)** — to read message metadata (sender, subject, date, snippet) and, for messages that may need attention, the message text; to mark messages as read or unread when the user reads them in the app; to move a message to the Gmail archive or to the Gmail Trash only when the user archives or deletes it in the app (both can be undone, and Gmail empties the Trash after 30 days). The app never sends email and never deletes messages permanently.
 - **Google Calendar (`calendar.events`)** — to read events of the user's primary calendar, so the app can show which dates from mail are already in the calendar, and to create an event only after the user confirms it in the app. The app only removes an event it has just created when the user presses "Undo".
 
 ## How the data is processed

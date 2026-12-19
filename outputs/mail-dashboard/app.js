@@ -495,13 +495,27 @@ function renderCalendarEvent(event) {
   removeButton.addEventListener('click', async () => {
     removeButton.disabled = true;
     try {
-      await archiveMail(event.mail, 'Письмо и его события перемещены в архив.');
+      await archiveMail(event.mail, 'Письмо и его события перемещены в архив Gmail.');
     } catch (error) {
       removeButton.disabled = false;
       setMessage(error.message, 'error');
     }
   });
-  row.append(dateBlock, body, removeButton);
+  const trashButton = document.createElement('button');
+  trashButton.className = 'calendar-event-remove calendar-event-trash';
+  trashButton.type = 'button';
+  trashButton.setAttribute('aria-label', 'Удалить письмо в корзину Gmail');
+  trashButton.title = 'Удалить письмо в корзину Gmail';
+  trashButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
+  trashButton.addEventListener('click', async () => {
+    trashButton.disabled = true;
+    try { await trashMail(event.mail); }
+    catch (error) { trashButton.disabled = false; setMessage(error.message, 'error'); }
+  });
+  const actions = document.createElement('div');
+  actions.className = 'calendar-event-actions';
+  actions.append(removeButton, trashButton);
+  row.append(dateBlock, body, actions);
   // The whole row leads to the mail; its own links and buttons keep their actions.
   row.addEventListener('click', clickEvent => {
     if (clickEvent.target.closest('a, button')) return;
@@ -545,7 +559,25 @@ async function apiWhenIdle(url, options) {
   }
 }
 
-async function archiveMail(item, text = 'Письмо перемещено в архив.') {
+// Delete = Gmail Trash; the toast can bring the mail back.
+async function trashMail(item) {
+  const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' });
+  await collapseCard(findCard(item.id));
+  allMessages = withKnownReadStatus(result.messages || allMessages.filter(mail => mail.id !== item.id));
+  hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== item.id));
+  render();
+  showToast('Письмо удалено в корзину Gmail.', { actionLabel: 'Отменить', onAction: async () => {
+    try {
+      const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
+      allMessages = withKnownReadStatus(restored.messages || allMessages);
+      hiddenMessages = withKnownReadStatus(restored.hiddenMessages || hiddenMessages);
+      render();
+      showToast('Письмо возвращено из корзины.');
+    } catch (error) { setMessage(error.message, 'error'); }
+  } });
+}
+
+async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
   const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
   await collapseCard(findCard(item.id));
   const nextMessages = result.messages || allMessages.filter(mail => mail.id !== item.id);
@@ -1069,11 +1101,17 @@ function renderMailCard(item, archived = false) {
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions"><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
+    <div class="mail-title-actions"><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
     <p class="mail-meta"><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
     <div class="ai-summary">${linkifyText(item.summary || '')}</div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
+  const trashButton = card.querySelector('.mail-trash');
+  trashButton.addEventListener('click', async () => {
+    trashButton.disabled = true;
+    try { await trashMail(item); }
+    catch (error) { setMessage(error.message, 'error'); trashButton.disabled = false; }
+  });
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
@@ -1590,7 +1628,7 @@ async function archiveReadMessages() {
     if (result.newMessageIds) newMessageIds = new Set(result.newMessageIds);
     render();
     if (result.archivedCount && movedIds.length) {
-      showToast(`В архив перемещено прочитанных писем: ${result.archivedCount}.`, {
+      showToast(`В архив Gmail перемещено прочитанных писем: ${result.archivedCount}.`, {
         actionLabel: 'Отменить',
         onAction: () => restoreMails(movedIds)
       });
