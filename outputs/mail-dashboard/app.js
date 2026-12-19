@@ -363,7 +363,7 @@ function setPixelNumber(element, value) {
   if (element.textContent !== text) element.textContent = text;
 }
 
-// The owl's «у-ху»: one short, low call of a real eagle-owl (sounds/owl-hoot.m4a, cut from Mirko Tomasi's recording, CC BY-SA 4.0).
+// The owl's soft «ху, ху-хуу» (sounds/owl-hoot.m4a, CC0; source and processing in sounds/CREDITS.txt).
 // It plays when a check ends and on a click on the owl.
 // Browsers play sound only after the page has had a click or key press; until then it stays silent.
 let owlHootAudio = null;
