@@ -335,7 +335,7 @@ $('#restart-server').addEventListener('click', async () => {
   button.disabled = true;
   try {
     await api('/api/restart', { method: 'POST' });
-    setMessage('Перезапускаю сервер…', 'loading');
+    setMessage('Загружаются сообщения…', 'loading');
     await new Promise(resolve => setTimeout(resolve, 900));
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
