@@ -1,3 +1,5 @@
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, nearestUpcomingEvent, plural } from './mail-helpers.js';
+
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
 const message = $('#message');
@@ -17,20 +19,28 @@ let refreshIntervalHours = 1;
 let activeCategory = 'all';
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
+let messagesLoaded = false;
+let searchQuery = '';
+let knownMessageIds = null;
+let lastRefreshAtValue = '';
+let nextRefreshAt = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const notificationsKey = 'mailRadar.notifications';
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
 
-function renderRefreshSettings(intervalHours) {
+function renderRefreshSettings({ intervalHours, nextRefreshAt: next }) {
   refreshIntervalHours = Number(intervalHours);
+  nextRefreshAt = Number(next) || 0;
+  showLastUpdated();
   for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
     option.setAttribute('aria-pressed', String(Number(option.dataset.intervalHours) === refreshIntervalHours));
   }
 }
 
 async function loadRefreshSettings() {
-  const settings = await api('/api/settings');
-  renderRefreshSettings(settings.intervalHours);
+  renderRefreshSettings(await api('/api/settings'));
 }
 
 function categoryOf(item) {
@@ -79,25 +89,48 @@ function scheduleClock() {
   if (isoDate(now) !== clockDate) {
     clockDate = isoDate(now);
     renderCalendar();
+    if (messagesLoaded) render();
   } else updateCurrentDateTime();
+  showLastUpdated();
   setTimeout(scheduleClock, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
 }
 
-function showLastUpdated(value) {
+function showLastUpdated(value = lastRefreshAtValue) {
+  if (value) lastRefreshAtValue = value;
   const element = $('#last-updated');
-  if (!value) return;
-  const label = formatRelativeDate(value);
-  element.textContent = `Обновлено ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`;
-  element.title = formatDate(value);
+  const next = formatNextRefresh(nextRefreshAt);
+  const parts = [];
+  if (lastRefreshAtValue) {
+    const label = formatRelativeDate(lastRefreshAtValue);
+    if (label) parts.push(`Обновлено ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`);
+  }
+  if (next) parts.push(parts.length ? `следующая ${next}` : `следующая автопроверка ${next}`);
+  element.textContent = parts.length ? capitalize(parts.join(' · ')) : '';
+  element.title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 
 let toastTimer;
-function showToast(text) {
+function showToast(text, { actionLabel = '', onAction } = {}) {
   const toast = $('#toast');
-  toast.textContent = text;
+  const textElement = document.createElement('span');
+  textElement.textContent = text;
+  toast.replaceChildren(textElement);
+  toast.classList.toggle('has-action', Boolean(actionLabel && onAction));
+  if (actionLabel && onAction) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-action';
+    button.textContent = actionLabel;
+    button.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      toast.classList.remove('is-visible', 'has-action');
+      onAction();
+    }, { once: true });
+    toast.append(button);
+  }
   toast.classList.add('is-visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 4_500);
+  toastTimer = setTimeout(() => toast.classList.remove('is-visible', 'has-action'), actionLabel ? 6_000 : 4_500);
 }
 
 function showCurrentEmail(emailAddress) {
@@ -131,7 +164,12 @@ function renderProgress(progress) {
   if (mailRefreshActive) {
     readVisibilityObserver?.disconnect();
     for (const id of pendingReadTimers.keys()) clearReadTimer(id);
-  } else if (wasActive) observeUnreadCards();
+  } else if (wasActive) {
+    observeUnreadCards();
+    // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
+    void loadSavedMessages();
+    loadRefreshSettings().catch(() => {});
+  }
   const panel = $('#progress');
   $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
   if (!progress || progress.phase === 'idle') {
@@ -159,8 +197,9 @@ function capitalize(text) {
 
 function renderCalendarEvent(event) {
   const date = new Date(`${event.date}T12:00:00`);
+  const countdown = eventCountdown(event.date);
   const row = document.createElement('article');
-  row.className = `calendar-event${event.isNew ? ' is-new' : ''}`;
+  row.className = `calendar-event${event.isNew ? ' is-new' : ''}${countdown?.soon ? ' is-soon' : ''}`;
   const dateBlock = document.createElement('div');
   dateBlock.className = 'calendar-event-day';
   const dayNumber = document.createElement('strong');
@@ -175,7 +214,13 @@ function renderCalendarEvent(event) {
   title.textContent = event.title;
   const meta = document.createElement('p');
   meta.className = 'calendar-event-meta';
-  meta.textContent = [eventKinds[event.kind] || 'Событие', event.mail.senderName].filter(Boolean).join(' · ');
+  if (countdown) {
+    const badge = document.createElement('span');
+    badge.className = 'event-countdown';
+    badge.textContent = capitalize(countdown.label);
+    meta.append(badge);
+  }
+  meta.append([eventKinds[event.kind] || 'Событие', event.mail.senderName].filter(Boolean).join(' · '));
   body.append(title, meta);
   const links = document.createElement('div');
   links.className = 'calendar-event-links';
@@ -186,6 +231,18 @@ function renderCalendarEvent(event) {
     link.rel = 'noreferrer';
     link.textContent = 'Письмо';
     links.append(link);
+  }
+  const calendarUrl = googleCalendarUrl(event, {
+    details: [event.mail.headline, event.mail.summary, event.mail.viewUrl ? `Письмо: ${event.mail.viewUrl}` : ''].filter(Boolean).join('\n\n')
+  });
+  if (calendarUrl) {
+    const calendarLink = document.createElement('a');
+    calendarLink.href = calendarUrl;
+    calendarLink.target = '_blank';
+    calendarLink.rel = 'noreferrer';
+    calendarLink.title = 'Открыть Google Календарь с заполненным событием';
+    calendarLink.textContent = 'В Google Календарь';
+    links.append(calendarLink);
   }
   if (event.location) {
     const mapLink = document.createElement('a');
@@ -206,11 +263,7 @@ function renderCalendarEvent(event) {
   removeButton.addEventListener('click', async () => {
     removeButton.disabled = true;
     try {
-      const result = await api(`/api/messages/${encodeURIComponent(event.mail.id)}/hide`, { method: 'POST' });
-      allMessages = result.messages || allMessages.filter(item => item.id !== event.mail.id);
-      hiddenMessages = result.hiddenMessages || [...hiddenMessages, event.mail];
-      render();
-      setMessage('Письмо перемещено в архив. При восстановлении события вернутся в календарь.', 'success');
+      await archiveMail(event.mail, 'Письмо и его события перемещены в архив.');
     } catch (error) {
       removeButton.disabled = false;
       setMessage(error.message, 'error');
@@ -218,6 +271,60 @@ function renderCalendarEvent(event) {
   });
   row.append(dateBlock, body, removeButton);
   return row;
+}
+
+// Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
+function withKnownReadStatus(list) {
+  const known = new Map([...allMessages, ...hiddenMessages].map(item => [item.id, item.isRead]));
+  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id) }));
+}
+
+function findCard(id) {
+  return [...document.querySelectorAll('.card[data-message-id]')].find(card => card.dataset.messageId === id);
+}
+
+function collapseCard(card) {
+  if (!card?.isConnected || reducedMotion.matches) return Promise.resolve();
+  return new Promise(resolve => {
+    let finished = false;
+    const done = () => { if (!finished) { finished = true; resolve(); } };
+    card.style.height = `${card.offsetHeight}px`;
+    card.getBoundingClientRect();
+    card.classList.add('is-leaving');
+    card.style.height = '0px';
+    card.addEventListener('transitionend', event => { if (event.propertyName === 'height') done(); });
+    setTimeout(done, 400);
+  });
+}
+
+async function archiveMail(item, text = 'Письмо перемещено в архив.') {
+  const result = await api(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
+  await collapseCard(findCard(item.id));
+  const nextMessages = result.messages || allMessages.filter(mail => mail.id !== item.id);
+  const nextHidden = result.hiddenMessages || [...hiddenMessages, item];
+  allMessages = withKnownReadStatus(nextMessages);
+  hiddenMessages = withKnownReadStatus(nextHidden);
+  render();
+  showToast(text, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
+}
+
+async function restoreMails(ids, { silent = false } = {}) {
+  let restored = 0;
+  try {
+    for (const id of ids) {
+      const card = activeCategory === 'archive' ? findCard(id) : null;
+      const result = await api(`/api/messages/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+      if (card) await collapseCard(card);
+      allMessages = withKnownReadStatus(result.messages || allMessages);
+      hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== id));
+      restored++;
+    }
+  } catch (error) {
+    setMessage(error.message, 'error');
+  }
+  render();
+  if (restored && !silent) showToast(restored === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${restored}.`);
+  return restored;
 }
 
 function renderCalendar() {
@@ -253,9 +360,10 @@ function renderCalendar() {
     const date = isoDate(new Date(year, month, day));
     const events = eventsByDate.get(date) || [];
     const hasNewEvents = events.some(event => event.isNew);
+    const hasSoonEvents = events.length > 0 && Boolean(eventCountdown(date)?.soon);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `calendar-day${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+    button.className = `calendar-day${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
     button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
     button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
@@ -469,6 +577,7 @@ document.addEventListener('visibilitychange', () => {
 function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
+  card.tabIndex = -1;
   const isRead = item.isRead === true;
   card.className = `card${archived ? ' archived-mail' : ''}${!isRead ? ' unread-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
@@ -478,39 +587,70 @@ function renderMailCard(item, archived = false) {
   const category = categoryOf(item);
   const viewUrl = escapeText(item.viewUrl || '#');
   card.dataset.category = category;
+  const nearestEvent = archived ? null : nearestUpcomingEvent(item.events);
+  const countdown = nearestEvent && eventCountdown(nearestEvent.date);
+  const eventChip = countdown
+    ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
+    : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><span class="unread-dot" aria-hidden="true"></span><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
-    <p class="mail-meta"><span class="category-badge">${categoryIcon(category)}${escapeText(categoryLabels[category])}</span><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time></p>
+    <p class="mail-meta"><span class="category-badge">${categoryIcon(category)}${escapeText(categoryLabels[category])}</span><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
-  card.querySelector('.mail-action').addEventListener('click', async event => {
-    event.currentTarget.disabled = true;
+  const actionButton = card.querySelector('.mail-action');
+  actionButton.addEventListener('click', async () => {
+    actionButton.disabled = true;
     try {
-      const action = archived ? 'restore' : 'hide';
-      const result = await api(`/api/messages/${encodeURIComponent(item.id)}/${action}`, { method: 'POST' });
-      allMessages = result.messages || (archived ? [...allMessages, item] : allMessages.filter(mail => mail.id !== item.id));
-      hiddenMessages = result.hiddenMessages || (archived ? hiddenMessages.filter(mail => mail.id !== item.id) : [...hiddenMessages, item]);
-      render();
+      if (archived) {
+        if (!await restoreMails([item.id])) actionButton.disabled = false;
+      } else await archiveMail(item);
     } catch (error) {
       setMessage(error.message, 'error');
-      event.currentTarget.disabled = false;
+      actionButton.disabled = false;
     }
   });
   return card;
 }
 
+function categoryMessages() {
+  const list = activeCategory === 'archive' ? hiddenMessages
+    : activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
+  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
 function visibleMessages() {
-  if (activeCategory === 'archive') return hiddenMessages;
-  return activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
+  return categoryMessages().filter(item => matchesSearch(item, searchQuery));
 }
 
 function updateListSummary() {
+  updateDocumentTitle();
   const summary = $('#list-summary');
   if (!summary) return;
   const visible = visibleMessages();
   const unread = visible.filter(item => item.isRead !== true).length;
-  summary.textContent = activeCategory === 'archive'
-    ? 'Важные письма хранятся 7 дней'
-    : `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`;
+  const count = `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`;
+  if (searchQuery.trim()) summary.textContent = `Найдено ${visible.length} из ${categoryMessages().length}`;
+  else summary.textContent = activeCategory === 'archive'
+    ? `${count} · важные письма хранятся 7 дней`
+    : `${count}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`;
+}
+
+function updateDocumentTitle() {
+  const unread = allMessages.filter(item => item.isRead !== true).length;
+  document.title = unread ? `(${unread}) Mail Radar` : 'Mail Radar';
+}
+
+function renderSkeletons(count) {
+  const status = document.createElement('p');
+  status.className = 'visually-hidden';
+  status.textContent = 'Загружаю письма…';
+  const skeletons = Array.from({ length: count }, () => {
+    const card = document.createElement('div');
+    card.className = 'card skeleton-card';
+    card.setAttribute('aria-hidden', 'true');
+    card.innerHTML = '<span class="skeleton-line is-title"></span><span class="skeleton-line is-meta"></span><span class="skeleton-line"></span><span class="skeleton-line is-short"></span>';
+    return card;
+  });
+  return [status, ...skeletons];
 }
 
 function render() {
@@ -527,34 +667,49 @@ function render() {
     $(`#category-count-${category}`).textContent = String(count);
   }
   renderCalendar();
+  updateDocumentTitle();
   cards.replaceChildren();
   listToolbar.replaceChildren();
-  if (visible.length) {
+  cards.setAttribute('aria-busy', String(!messagesLoaded));
+  if (!messagesLoaded) {
+    cards.append(...renderSkeletons(3));
+    return;
+  }
+  const searching = Boolean(searchQuery.trim());
+  if (visible.length || searching) {
     const summary = document.createElement('span');
     summary.className = 'list-summary';
     summary.id = 'list-summary';
     listToolbar.append(summary);
     updateListSummary();
-    if (!showingArchive) listToolbar.append(createArchiveReadButton());
+    if (!showingArchive && visible.length) listToolbar.append(createArchiveReadButton());
   }
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = showingArchive ? 'В архиве писем пока нет.'
+    empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
+      : showingArchive ? 'В архиве писем пока нет.'
       : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory]}» пока нет важных писем.`;
     cards.append(empty);
   } else {
-    for (const item of visible) cards.append(renderMailCard(item, showingArchive));
+    const animateNew = knownMessageIds && !reducedMotion.matches;
+    for (const group of groupByDay(visible)) {
+      const heading = document.createElement('h3');
+      heading.className = 'day-group-title';
+      heading.textContent = group.label;
+      const count = document.createElement('span');
+      count.textContent = String(group.items.length);
+      heading.append(count);
+      cards.append(heading);
+      for (const item of group.items) {
+        const card = renderMailCard(item, showingArchive);
+        if (animateNew && !knownMessageIds.has(item.id)) card.classList.add('is-entering');
+        cards.append(card);
+      }
+    }
   }
+  knownMessageIds = new Set([...allMessages, ...hiddenMessages].map(item => item.id));
   observeUnreadCards();
-}
-
-function plural(count, one, few, many) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-  return many;
 }
 
 function createArchiveReadButton() {
@@ -575,12 +730,20 @@ async function archiveReadMessages() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ category: activeCategory })
     });
-    const previousReadStatus = new Map([...allMessages, ...hiddenMessages].map(item => [item.id, item.isRead]));
-    allMessages = (result.messages || allMessages).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : previousReadStatus.get(item.id) }));
-    hiddenMessages = (result.hiddenMessages || hiddenMessages).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : previousReadStatus.get(item.id) }));
+    const nextMessages = result.messages || allMessages;
+    const remainingIds = new Set(nextMessages.map(item => item.id));
+    const movedIds = allMessages.map(item => item.id).filter(id => !remainingIds.has(id));
+    await Promise.all(movedIds.map(id => collapseCard(findCard(id))));
+    allMessages = withKnownReadStatus(nextMessages);
+    hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages);
     if (result.newMessageIds) newMessageIds = new Set(result.newMessageIds);
     render();
-    setMessage(result.archivedCount
+    if (result.archivedCount && movedIds.length) {
+      showToast(`В архив перемещено прочитанных писем: ${result.archivedCount}.`, {
+        actionLabel: 'Отменить',
+        onAction: () => restoreMails(movedIds)
+      });
+    } else setMessage(result.archivedCount
       ? `В архив Mail Radar перемещено прочитанных писем: ${result.archivedCount}.`
       : 'Прочитанных писем в этой категории нет.', 'success');
   } catch (error) {
@@ -602,11 +765,7 @@ async function refresh() {
       if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
     } while (progress.active);
     const data = await api('/api/messages');
-    allMessages = data.messages;
-    hiddenMessages = data.hiddenMessages || [];
-    newMessageIds = new Set(data.newMessageIds || []);
-    showLastUpdated(data.lastRefreshAt || new Date().toISOString());
-    render();
+    applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
     if (message.classList.contains('loading')) setMessage('');
   } catch (error) {
     setMessage(error.message, 'error');
@@ -687,7 +846,7 @@ refreshFrequencyOptions.addEventListener('click', async event => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ intervalHours })
     });
-    renderRefreshSettings(settings.intervalHours);
+    renderRefreshSettings(settings);
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
@@ -741,22 +900,149 @@ $('#setup').addEventListener('submit', async event => {
 $('#disconnect').addEventListener('click', async () => {
   await api('/api/disconnect', { method: 'POST' });
   allMessages = [];
+  hiddenMessages = [];
   newMessageIds = new Set();
-  cards.replaceChildren();
+  render();
   await updateStatus();
   setMessage('Локальное подключение Gmail удалено.');
 });
-renderCalendar();
+render();
 scheduleClock();
+
+function applyMailData(data) {
+  const previousIds = knownMessageIds;
+  allMessages = data.messages || [];
+  hiddenMessages = data.hiddenMessages || [];
+  newMessageIds = new Set(data.newMessageIds || []);
+  messagesLoaded = true;
+  showLastUpdated(data.lastRefreshAt);
+  if (previousIds) notifyAboutNewMail(allMessages.filter(item => !previousIds.has(item.id) && item.isRead !== true));
+  render();
+}
+
+function notificationsEnabled() {
+  return 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem(notificationsKey) === '1';
+}
+
+function renderNotificationToggle() {
+  const button = $('#toggle-notifications');
+  if (!('Notification' in window)) {
+    button.classList.add('hidden');
+    return;
+  }
+  const enabled = notificationsEnabled();
+  button.querySelector('span').textContent = enabled ? 'Выключить уведомления' : 'Включить уведомления';
+  button.setAttribute('aria-pressed', String(enabled));
+  button.title = Notification.permission === 'denied'
+    ? 'Уведомления запрещены в настройках браузера для этого сайта'
+    : 'Сообщать о новом важном письме, пока вкладка в фоне';
+}
+
+function notifyAboutNewMail(items) {
+  if (!items.length || !notificationsEnabled() || document.visibilityState === 'visible') return;
+  const [first] = items;
+  const title = items.length === 1 ? 'Новое важное письмо' : `${items.length} ${plural(items.length, 'новое важное письмо', 'новых важных письма', 'новых важных писем')}`;
+  const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
+  try {
+    const notification = new Notification(title, { body, icon: '/favicon.svg?v=2', tag: `mail-radar-${first.id}` });
+    notification.addEventListener('click', () => {
+      window.focus();
+      notification.close();
+    });
+  } catch { }
+}
+
+$('#toggle-notifications').addEventListener('click', async () => {
+  if (notificationsEnabled()) {
+    localStorage.removeItem(notificationsKey);
+    renderNotificationToggle();
+    showToast('Уведомления выключены.');
+    return;
+  }
+  const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+  if (permission === 'granted') {
+    localStorage.setItem(notificationsKey, '1');
+    showToast('Уведомления включены: сообщу о новом важном письме, пока вкладка в фоне.');
+  } else setMessage('Браузер запретил уведомления для этой страницы. Разрешите их в настройках сайта и попробуйте снова.', 'error');
+  renderNotificationToggle();
+});
+renderNotificationToggle();
+$('#show-shortcuts').addEventListener('click', () => {
+  showToast('R — обновить · J / K — следующее и предыдущее письмо · E — в архив · / — поиск · Esc — очистить поиск');
+});
+
+const searchInput = $('#mail-search');
+searchInput.addEventListener('input', () => {
+  searchQuery = searchInput.value;
+  render();
+});
+searchInput.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  event.stopPropagation();
+  if (searchInput.value) {
+    searchInput.value = '';
+    searchQuery = '';
+    render();
+  } else searchInput.blur();
+});
+
+function isTypingTarget(target) {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
+
+function focusCardAt(index) {
+  const list = [...cards.querySelectorAll('.card[data-message-id]')];
+  if (!list.length) return;
+  const card = list[Math.max(0, Math.min(index, list.length - 1))];
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+}
+
+// Клавиши определяются по event.code, поэтому работают и в русской раскладке.
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
+  if (moreMenu.open) return;
+  const list = [...cards.querySelectorAll('.card[data-message-id]')];
+  const current = document.activeElement?.closest?.('.card[data-message-id]');
+  const index = current ? list.indexOf(current) : -1;
+  if (event.code === 'Slash' && !event.shiftKey) {
+    event.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  } else if (event.shiftKey) {
+    return;
+  } else if (event.code === 'KeyR') {
+    if ($('#refresh').disabled || mailRefreshActive) return;
+    event.preventDefault();
+    void refresh();
+  } else if (event.code === 'KeyJ') {
+    event.preventDefault();
+    focusCardAt(index + 1);
+  } else if (event.code === 'KeyK') {
+    event.preventDefault();
+    focusCardAt(index < 0 ? 0 : index - 1);
+  } else if (event.code === 'KeyE') {
+    if (!current) return;
+    const button = current.querySelector('.mail-action');
+    if (!button || button.disabled) return;
+    const item = getMailById(current.dataset.messageId);
+    if (!item) return;
+    event.preventDefault();
+    button.disabled = true;
+    const action = activeCategory === 'archive' ? restoreMails([item.id]) : archiveMail(item);
+    action
+      .then(() => { if (!findCard(item.id)) focusCardAt(index); else button.disabled = false; })
+      .catch(error => {
+        setMessage(error.message, 'error');
+        button.disabled = false;
+      });
+  }
+});
 
 async function loadSavedMessages() {
   try {
     const data = await api('/api/messages');
-    allMessages = data.messages;
-    hiddenMessages = data.hiddenMessages || [];
-    newMessageIds = new Set(data.newMessageIds || []);
-    showLastUpdated(data.lastRefreshAt);
-    render();
+    applyMailData(data);
     clearConnectionNotice();
   } catch (error) {
     setMessage(error.message, 'error');
@@ -769,6 +1055,7 @@ async function initializePage() {
   } catch (error) {
     $('#status').textContent = 'Нет связи с локальным приложением';
     $('#refresh').disabled = true;
+    cards.replaceChildren();
     setMessage(location.protocol === 'file:'
       ? 'Откройте страницу через http://localhost:8765, а не как файл.'
       : `Не удалось подключиться к серверу. Проверьте http://localhost:8765 и повторите загрузку. (${error.message})`, 'error');

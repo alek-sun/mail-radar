@@ -42,6 +42,11 @@
       --cat-finance-soft: #fff3dc;
       --cat-other: #4f5d74;
       --cat-other-soft: #eef1f6;
+      --soon: #a84c00;
+      --soon-soft: #fff0e0;
+      --soon-line: #f08a24;
+      --skeleton: #e9edf4;
+      --skeleton-shine: #f6f8fb;
       --shadow: 0 1px 2px #1720330a, 0 6px 18px #1720330a;
       --radius-lg: 16px;
       --radius-md: 10px;
@@ -81,6 +86,11 @@
         --cat-finance-soft: #3a2f17;
         --cat-other: #c3ccda;
         --cat-other-soft: #2b374b;
+        --soon: #ffc285;
+        --soon-soft: #3f2a15;
+        --soon-line: #f59e45;
+        --skeleton: #263246;
+        --skeleton-shine: #2f3c52;
         --shadow: 0 1px 2px #00000033;
       }
     }
@@ -149,6 +159,10 @@
     .setup-panel:not(:has(> :not(.hidden))) { display: none; }
     .toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: #1f2a3d; color: #f1f5fb; font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px #17203340; opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity .2s, transform .2s; }
     .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+    .toast.has-action { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; }
+    .toast.has-action.is-visible { pointer-events: auto; }
+    .toast-action { flex: 0 0 auto; min-height: 32px; padding: 5px 12px; border-radius: var(--radius-sm); background: #ffffff1f; color: #9dbdff; font-size: 14px; font-weight: 700; }
+    .toast-action:hover { background: #ffffff33; }
     .panel, .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
     .calendar { display: flex; flex-direction: column; gap: 6px; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
     .calendar { container-type: inline-size; min-width: 0; }
@@ -173,6 +187,7 @@
     .calendar-day { position: relative; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
     .calendar-day:hover { background: var(--surface-3); }
     .calendar-day.has-events { background: var(--success-soft); color: var(--success); font-weight: 700; }
+    .calendar-day.has-events.soon-events { background: var(--soon-soft); color: var(--soon); }
     .calendar-day.today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); font-weight: 700; }
     .calendar-day.selected { background: var(--accent-bg); color: #fff; box-shadow: none; }
     .calendar-dot { position: absolute; bottom: 0; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; pointer-events: none; }
@@ -190,6 +205,10 @@
     .calendar-event-day strong { font-size: 17px; font-variant-numeric: tabular-nums; }
     .calendar-event-day span { font-size: 11px; font-weight: 600; text-transform: lowercase; }
     .calendar-event.is-new .calendar-event-day { box-shadow: inset 0 0 0 1.5px var(--accent); }
+    .calendar-event.is-soon .calendar-event-day { background: var(--soon-soft); color: var(--soon); }
+    .event-countdown { margin-right: 6px; color: var(--success); font-weight: 700; }
+    .event-countdown::after { content: " ·"; color: var(--text-muted); font-weight: 400; }
+    .calendar-event.is-soon .event-countdown { color: var(--soon); }
     .calendar-event-body { display: grid; gap: 2px; min-width: 0; }
     .calendar-event-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
     .calendar-event-meta { margin: 0; color: var(--text-muted); font-size: 12px; }
@@ -218,6 +237,13 @@
     .category-count { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: var(--border); color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: center; }
     .category-tab[aria-selected="true"] .category-count { background: var(--accent-soft); color: var(--accent); }
     h2 { margin: 0 0 5px; font-size: 17px; }
+    .list-search { position: relative; margin: 0 0 10px; }
+    .list-search svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; transform: translateY(-50%); pointer-events: none; }
+    .list-search input { width: 100%; min-height: 40px; padding: 8px 40px 8px 36px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+    .list-search input::placeholder { color: var(--text-muted); }
+    .list-search input:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+    .list-search kbd { position: absolute; right: 10px; top: 50%; min-width: 20px; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text-muted); font: 600 12px/1.4 inherit; text-align: center; transform: translateY(-50%); pointer-events: none; }
+    .list-search input:focus ~ kbd, .list-search input:not(:placeholder-shown) ~ kbd { display: none; }
     .list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin: 0 2px 8px; }
     .list-toolbar:empty { display: none; }
     .list-summary { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -226,6 +252,27 @@
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .cards { display: grid; gap: 10px; }
+    .day-group-title { display: flex; align-items: center; gap: 8px; margin: 8px 2px -2px; color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .day-group-title:first-child { margin-top: 0; }
+    .day-group-title span { padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+    .card:focus { outline: none; }
+    .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; pointer-events: none; transition: height .28s ease, padding .28s ease, margin .28s ease, border-width .28s ease, opacity .18s ease; }
+    .card.is-entering { animation: card-enter .45s ease-out both; }
+    @keyframes card-enter { from { opacity: 0; transform: translateY(-8px); } }
+    .skeleton-card { display: grid; gap: 10px; box-shadow: none; }
+    .skeleton-line { display: block; height: 12px; width: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-shine) 50%, var(--skeleton) 100%) 0 0 / 200% 100%; animation: skeleton-shine 1.4s ease-in-out infinite; }
+    .skeleton-line.is-title { width: 62%; height: 18px; }
+    .skeleton-line.is-meta { width: 38%; margin-bottom: 4px; }
+    .skeleton-line.is-short { width: 74%; }
+    @keyframes skeleton-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+    .event-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
+    .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-reduced-motion: reduce) {
+      .card.is-entering, .skeleton-line, #refresh.is-busy svg { animation: none; }
+      .card, .card::before, .unread-dot, .toast { transition: none; }
+    }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
     .card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); opacity: 0; transition: opacity 1.2s ease-out; }
     .card.unread-mail::before { opacity: 1; }
@@ -291,8 +338,8 @@
       .calendar-nav button { min-width: 40px; height: 40px; }
       .calendar-event-remove { width: 36px; height: 36px; opacity: 1; }
       .toast { bottom: 16px; }
-    }
-    @media (prefers-color-scheme: dark) {
+      .list-search input { min-height: 44px; font-size: 16px; }
+      .list-search kbd { display: none; }
     }
   </style>
 </head>
@@ -311,6 +358,8 @@
           <div class="menu-list" role="menu">
             <button class="menu-item" id="restart-server" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0 2 5"/><path d="M20 4v7h-7"/></svg><span>Перезапустить сервер</span></button>
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
+            <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
+            <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
             <button class="menu-item is-danger hidden" id="disconnect" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/></svg><span>Отключить Gmail</span></button>
           </div>
         </details>
@@ -318,7 +367,7 @@
     </header>
 
     <section class="toolbar" aria-label="Обновление почты">
-      <button id="refresh" type="button" title="Проверить почту сейчас"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08a6 6 0 1 1-1.44-5.23L13 11h7V4l-2.35 2.35z"/></svg><span>Обновить</span></button>
+      <button id="refresh" type="button" title="Проверить почту сейчас (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08a6 6 0 1 1-1.44-5.23L13 11h7V4l-2.35 2.35z"/></svg><span>Обновить</span></button>
       <div class="toolbar-status">
         <span class="last-updated" id="last-updated"></span>
         <span class="progress-counts hidden" id="progress" aria-live="polite"><span id="progressCounts"></span></span>
@@ -356,6 +405,11 @@
           <button class="category-tab" id="category-tab-finance" type="button" role="tab" data-category="finance" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/><path d="M16 14v4"/></svg><span>Финансы</span><span class="category-count" id="category-count-finance">0</span></button>
           <button class="category-tab" id="category-tab-other" type="button" role="tab" data-category="other" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Остальное</span><span class="category-count" id="category-count-other">0</span></button>
           <button class="category-tab archive-tab" id="category-tab-archive" title="Архив Mail Radar" type="button" role="tab" data-category="archive" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span class="visually-hidden">Архив</span><span class="category-count" id="category-count-archive">0</span></button>
+        </div>
+        <div class="list-search" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <input type="search" id="mail-search" placeholder="Поиск по письмам" title="Ищет по отправителю, теме, заголовку и саммари" aria-label="Поиск по письмам: отправитель, тема, заголовок и саммари" autocomplete="off" spellcheck="false">
+          <kbd aria-hidden="true">/</kbd>
         </div>
         <div class="list-toolbar" id="list-toolbar"></div>
         <section class="cards" id="cards" role="tabpanel" aria-live="polite"></section>
