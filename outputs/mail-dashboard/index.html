@@ -160,7 +160,7 @@
     .account-tab[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
     .account-tab { position: relative; z-index: 1; }
     .has-indicator > .account-tab[aria-selected="true"] { background: transparent; box-shadow: none; }
-    .account-tabs > .slide-indicator { border-radius: 999px; }
+    .account-tabs > .slide-indicator, .category-tabs > .slide-indicator { border-radius: 999px; }
     .account-add { display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border: 1px dashed var(--border-strong); border-radius: 50%; color: var(--text-muted); text-decoration: none; }
     .account-add:hover { border-style: solid; color: var(--accent); background: var(--surface); }
     .account-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -367,8 +367,8 @@
     .period-since-month.is-changing { animation: since-month-in var(--dur-slow) var(--ease); }
     @keyframes since-month-in { from { opacity: 0; transform: translateY(calc(var(--dir, 1) * 0.6em)); } }
     /* All tabs stay visible: they wrap into extra rows instead of scrolling. */
-    .category-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-3); }
-    .category-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; min-height: 38px; padding: 7px 12px; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+    .category-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: 23px; background: var(--surface-3); }
+    .category-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; min-height: 38px; padding: 7px 14px; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
     .category-tab[aria-selected="true"] { color: var(--accent); }
     .category-tab:hover:not([aria-selected="true"]) { color: var(--text-2); }
     .category-tabs:not(.has-indicator) .category-tab[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 3px #17203312; }
