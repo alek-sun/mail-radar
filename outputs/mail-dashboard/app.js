@@ -2844,8 +2844,19 @@ $('#calendar-today').addEventListener('click', () => {
   slideCalendar(direction);
 });
 // A click on the progress mouse makes her jump.
+// The mouse squeaks when clicked (sounds/mouse-squeak.m4a; bump the version when the file changes).
+let mouseSqueakVersion = 1;
+let mouseSqueakAudio = null;
+function playMouseSqueak() {
+  try {
+    mouseSqueakAudio ??= Object.assign(new Audio(`/sounds/mouse-squeak.m4a?v=${mouseSqueakVersion}`), { volume: 0.6 });
+    mouseSqueakAudio.currentTime = 0;
+    void mouseSqueakAudio.play().catch(() => {});
+  } catch { }
+}
 $('.owlet').addEventListener('click', event => {
   const mouse = event.currentTarget;
+  playMouseSqueak();
   mouse.classList.remove('is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-jumping');
@@ -3382,3 +3393,43 @@ async function loadProgress() {
 loadProgress();
 setInterval(loadProgress, 1_500);
 
+
+// Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
+// «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
+(async () => {
+  const kinds = [['mouse', 'Писк мыши (временно)'], ['owl', 'Звук совы (временно)']];
+  const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
+  if (!lists.some(list => list.length)) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'sound-picker-wrap';
+  let playing = null;
+  const play = src => { playing?.pause(); playing = new Audio(src); playing.play().catch(() => {}); };
+  kinds.forEach(([kind, label], index) => {
+    const list = lists[index];
+    if (!list.length) return;
+    const box = document.createElement('details');
+    box.className = 'sound-picker';
+    box.innerHTML = `<summary>${label}</summary><ol></ol>`;
+    for (const item of list) {
+      const row = document.createElement('li');
+      row.innerHTML = '<span class="sound-picker-name"></span><button type="button" data-kind="clip">▶ фрагмент</button><button type="button" data-kind="orig">▶ оригинал</button><button type="button" data-kind="pick">Выбрать</button>';
+      const name = row.querySelector('.sound-picker-name');
+      name.textContent = `${item.title.replace(/\.(wav|mp3|m4a|ogg)$/i, '')} — ${item.author}`;
+      name.title = item.url;
+      row.addEventListener('click', async event => {
+        const action = event.target.closest('button')?.dataset.kind;
+        if (action === 'clip') play(`/sound-candidates/${kind}/${item.id}-clip.m4a`);
+        if (action === 'orig') play(`/sound-candidates/${kind}/${item.id}-orig.mp3`);
+        if (action !== 'pick') return;
+        const response = await fetch('/api/sound-choice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: item.id }) });
+        if (!response.ok) return;
+        if (kind === 'mouse') { mouseSqueakAudio = null; mouseSqueakVersion = Date.now(); }
+        for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
+        setMessage(`Выбрано: «${name.textContent}».`, 'info');
+      });
+      box.querySelector('ol').append(row);
+    }
+    wrap.append(box);
+  });
+  document.body.append(wrap);
+})();

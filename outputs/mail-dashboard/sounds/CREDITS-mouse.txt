@@ -1,0 +1,4 @@
+mouse-squeak.m4a — a short mouse squeak (temporary default until the user picks one in the sound picker).
+Cut from "Mice Sqeak.wav" by adamamazing, Freesound, https://freesound.org/people/adamamazing/sounds/557703/
+License: Creative Commons Zero (CC0 1.0, public domain), https://creativecommons.org/publicdomain/zero/1.0/
+Changes: the loudest short squeak cut out, high-pass 700 Hz and low-pass 9.5 kHz (4th order), soft noise gate, 5 ms fade in and 40 ms fade out, volume normalised, mono AAC 96 kbit/s.
