@@ -637,13 +637,6 @@ $('#disconnect').addEventListener('click', async () => {
   setMessage('Локальное подключение Gmail удалено.');
 });
 renderCalendar();
-updateStatus().catch(error => {
-  $('#status').textContent = 'Нет связи с локальным приложением';
-  $('#refresh').disabled = true;
-  setMessage(location.protocol === 'file:'
-    ? 'Откройте страницу через http://localhost:8765, а не как файл.'
-    : `Не удалось подключиться к серверу. Проверьте http://localhost:8765 и повторите загрузку. (${error.message})`, 'error');
-});
 
 async function loadSavedMessages() {
   try {
@@ -660,7 +653,22 @@ async function loadSavedMessages() {
   }
 }
 
-loadSavedMessages();
+async function initializePage() {
+  try {
+    await updateStatus();
+  } catch (error) {
+    $('#status').textContent = 'Нет связи с локальным приложением';
+    $('#refresh').disabled = true;
+    setMessage(location.protocol === 'file:'
+      ? 'Откройте страницу через http://localhost:8765, а не как файл.'
+      : `Не удалось подключиться к серверу. Проверьте http://localhost:8765 и повторите загрузку. (${error.message})`, 'error');
+    return;
+  }
+  await loadSavedMessages();
+  if (!$('#refresh').disabled) await refresh();
+}
+
+initializePage();
 setInterval(loadSavedMessages, 60_000);
 loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
