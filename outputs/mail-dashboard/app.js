@@ -217,9 +217,16 @@ async function api(url, options) {
 
 async function updateStatus() {
   const status = await api('/api/status');
-  const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Нужно подключить Gmail' : 'Нужна настройка Google OAuth';
-  const modelState = status.modelReady ? 'локальная модель готова' : status.available ? 'модель не загружена' : 'Ollama не запущена';
-  $('#status').textContent = `${gmailState} · ${modelState}`;
+  const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
+  const modelState = status.modelReady ? 'Локальная модель готова' : status.available ? 'Модель не загружена' : 'Ollama не запущена';
+  $('#status').setAttribute('aria-label', gmailState);
+  $('#status').title = gmailState;
+  $('#gmail-indicator').classList.toggle('is-ready', status.connected);
+  $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
+  $('#model-status').setAttribute('aria-label', modelState);
+  $('#model-status').title = modelState;
+  $('#model-indicator').classList.toggle('is-ready', status.modelReady);
+  $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
   showCurrentEmail(status.connected ? status.emailAddress : '');
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
