@@ -363,6 +363,40 @@ function setPixelNumber(element, value) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+// The owl's «у-ху» when a check is done: a short soft hoot, a pause and a longer falling one, synthesised with Web Audio.
+// Browsers play sound only after the page has had a click or key press; until then it stays silent.
+let owlAudio = null;
+function playOwlHoot() {
+  try {
+    owlAudio ??= new AudioContext();
+    if (owlAudio.state === 'suspended') void owlAudio.resume();
+    const start = owlAudio.currentTime + 0.05;
+    const hoot = (at, length, from, to, volume) => {
+      const tone = owlAudio.createOscillator();
+      const wobble = owlAudio.createOscillator();
+      const wobbleDepth = owlAudio.createGain();
+      const gain = owlAudio.createGain();
+      const soften = owlAudio.createBiquadFilter();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime(from, at);
+      tone.frequency.exponentialRampToValueAtTime(to, at + length);
+      wobble.frequency.value = 7;
+      wobbleDepth.gain.value = 6;
+      wobble.connect(wobbleDepth).connect(tone.frequency);
+      soften.type = 'lowpass';
+      soften.frequency.value = 900;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      tone.connect(soften).connect(gain).connect(owlAudio.destination);
+      tone.start(at); wobble.start(at);
+      tone.stop(at + length + 0.05); wobble.stop(at + length + 0.05);
+    };
+    hoot(start, 0.22, 410, 390, 0.18);
+    hoot(start + 0.34, 0.55, 440, 360, 0.22);
+  } catch { }
+}
+
 function renderProgress(progress) {
   const wasActive = mailRefreshActive;
   mailRefreshActive = Boolean(progress?.active);
@@ -379,6 +413,7 @@ function renderProgress(progress) {
   const panel = $('#progress');
   const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
+  if (finished && progress?.phase === 'complete') playOwlHoot();
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
     panel.classList.remove('hidden', 'is-leaving');
@@ -2668,6 +2703,7 @@ $('.owl-scene').addEventListener('click', event => {
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
   scene.classList.add('is-tricking');
+  playOwlHoot();
   clearTimeout(scene.trickTimer);
   scene.trickTimer = setTimeout(() => scene.classList.remove('is-tricking'), 1_900);
 });
