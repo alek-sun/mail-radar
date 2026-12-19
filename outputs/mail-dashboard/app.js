@@ -9,6 +9,11 @@ let allMessages = [];
 let hiddenMessages = [];
 // «Маркетинг»: offers picked from unimportant mailings, kept apart from «Все», the calendar and the counters.
 let marketingMessages = [];
+// The model rates every mailing 0–3; the slider shows mailings from the chosen level up.
+const marketingLevels = ['Все рассылки', 'Все акции', 'Выгодные', 'Лучшие'];
+const marketingLevelKey = 'mailRadar.marketingLevel';
+let marketingLevel = (() => { try { const value = Number(localStorage.getItem(marketingLevelKey)); return Number.isInteger(value) && value >= 0 && value <= 3 && localStorage.getItem(marketingLevelKey) !== null ? value : 2; } catch { return 2; } })();
+const marketingVisible = () => marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel);
 let newMessageIds = new Set();
 let gmailModifyEnabled = false;
 let readVisibilityObserver;
@@ -1322,8 +1327,8 @@ function renderMarketingCard(item, archived = false) {
   const untilText = item.until ? `до ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(`${item.until}T12:00:00`)).replace('.', '')}` : '';
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   card.innerHTML = `<div class="mkt-row">
-      <span class="mkt-sender">${escapeText(item.senderName || '')}</span>
-      <a class="mkt-headline" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="${escapeText(item.subject || '')}">${escapeText(item.headline || item.subject || '')}</a>
+      <a class="mkt-sender" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="Открыть письмо в Gmail">${escapeText(item.senderName || '')}</a>
+      <a class="mkt-headline" href="${escapeText(/^https?:\/\//i.test(item.url || '') ? item.url : gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer nofollow" title="${escapeText(item.url ? `Перейти к предложению: ${(() => { try { return new URL(item.url).host; } catch { return ''; } })()}` : 'Открыть письмо в Gmail')}">${escapeText(item.headline || item.subject || '')}</a>
       ${untilText ? `<span class="mkt-until${until?.soon ? ' is-soon' : ''}" title="Последний день предложения">${escapeText(untilText)}</span>` : ''}
       ${item.code ? `<button type="button" class="mkt-code" title="Скопировать промокод">${escapeText(item.code)}</button>` : ''}
       <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div>
@@ -1572,7 +1577,7 @@ const customIds = category => new Set(customCategoryFor(category)?.ids || []);
 function categoryMessages() {
   const custom = isCustomCategory(activeCategory) ? customIds(activeCategory) : null;
   const list = activeCategory === 'archive' ? hiddenMessages
-    : activeCategory === 'marketing' ? marketingMessages
+    : activeCategory === 'marketing' ? marketingVisible()
     : activeCategory === 'all' ? allMessages
     : custom ? allMessages.filter(item => custom.has(item.id))
     : allMessages.filter(item => categoryOf(item) === activeCategory);
@@ -1871,7 +1876,7 @@ function render() {
     tab.tabIndex = category === activeCategory ? 0 : -1;
     const custom = isCustomCategory(category) ? customIds(category) : null;
     const count = category === 'archive' ? hiddenMessages.length
-      : category === 'marketing' ? marketingMessages.length
+      : category === 'marketing' ? marketingVisible().length
       : category === 'all' ? allMessages.length
       : custom ? allMessages.filter(item => custom.has(item.id)).length
       : allMessages.filter(item => categoryOf(item) === category).length;
@@ -1894,7 +1899,9 @@ function render() {
   }
   const searching = Boolean(searchQuery.trim());
   updateListSummary();
-  if (!showingArchive && activeCategory !== 'marketing' && visible.length) listActions.append(createArchiveReadButton());
+  $('#list-toolbar').classList.toggle('is-marketing', activeCategory === 'marketing');
+  if (activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
+  else if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
   const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);
   if (!visible.length && sortingNow && !searching) {
     // The sorting banner already explains the empty list.
@@ -1938,6 +1945,66 @@ function render() {
   knownMessageIds = new Set([...allMessages, ...hiddenMessages].map(item => item.id));
   observeUnreadCards();
   restoreCardFocus(focusedId, hadIdleFocus);
+}
+
+// «Показывать» slider and «Удалить все» for the «Маркетинг» tab.
+function createMarketingControls(visible) {
+  const label = document.createElement('label');
+  label.className = 'marketing-level';
+  label.title = 'Насколько выгодными должны быть предложения, чтобы попасть в список';
+  label.innerHTML = `<span>Показывать</span><input type="range" min="0" max="3" step="1" aria-label="Какие рассылки показывать"><output></output>`;
+  const input = label.querySelector('input');
+  const output = label.querySelector('output');
+  // The slider runs from loose to strict, left to right.
+  input.value = String(marketingLevel);
+  const show = () => {
+    output.textContent = marketingLevels[Number(input.value)];
+    input.style.setProperty('--fill', `${Number(input.value) / 3 * 100}%`);
+    input.setAttribute('aria-valuetext', output.textContent);
+  };
+  show();
+  input.addEventListener('input', show);
+  input.addEventListener('change', () => {
+    marketingLevel = Number(input.value);
+    try { localStorage.setItem(marketingLevelKey, String(marketingLevel)); } catch { }
+    render();
+    $('.marketing-level input')?.focus();
+  });
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'bulk-archive-button is-danger';
+  remove.disabled = !visible.length;
+  remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg><span>Удалить все</span>';
+  remove.title = 'Перенести в корзину Gmail все письма, которые сейчас видны в «Маркетинге»';
+  remove.addEventListener('click', () => trashAllMarketing(visible.map(item => item.id), remove));
+  return [label, remove];
+}
+
+async function trashAllMarketing(ids, button) {
+  if (!ids.length) return;
+  button.disabled = true;
+  try {
+    const result = await apiWhenIdle('/api/messages/trash-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+    marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(item => !result.trashed.includes(item.id)));
+    render();
+    if (result.failed) setMessage(`Не удалось удалить писем: ${result.failed}.`, 'error');
+    const trashed = result.trashed || [];
+    showToast(`В корзину Gmail: ${trashed.length} ${plural(trashed.length, 'письмо', 'письма', 'писем')}.`, { actionLabel: 'Отменить', onAction: async () => {
+      let restored = 0;
+      for (const id of trashed) {
+        try {
+          const back = await apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/untrash`, { method: 'POST' });
+          if (back.marketingMessages) marketingMessages = withKnownReadStatus(back.marketingMessages);
+          restored++;
+        } catch (error) { setMessage(error.message, 'error'); break; }
+      }
+      render();
+      showToast(`Возвращено из корзины: ${restored}.`);
+    } });
+  } catch (error) {
+    setMessage(error.message, 'error');
+    button.disabled = false;
+  }
 }
 
 function createArchiveReadButton() {
