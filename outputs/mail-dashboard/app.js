@@ -1776,7 +1776,30 @@ function switchCategory(category) {
   render();
 }
 
+// The mail that hotkeys act on: the focused card, else the first card on screen.
+function firstCardOnScreen() {
+  return [...cards.querySelectorAll('.card[data-message-id]')].find(card => {
+    const rect = card.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
+  }) || null;
+}
+function targetCard() {
+  return document.activeElement?.closest?.('.card[data-message-id]') || (isIdleFocus() ? firstCardOnScreen() : null);
+}
+// Nothing else holds the keyboard: no field, menu or popover.
+function isIdleFocus() {
+  const active = document.activeElement;
+  return (!active || active === document.body || active === document.documentElement) && !moreMenu.open && !modelMenu.open && !dayPopover;
+}
+// Re-rendering rebuilds the cards: give focus back to the same mail, or pick the first one on screen.
+function restoreCardFocus(focusedId, hadIdleFocus) {
+  const card = (focusedId && findCard(focusedId)) || (hadIdleFocus && isIdleFocus() ? firstCardOnScreen() : null);
+  if (card && document.activeElement !== card) card.focus({ preventScroll: true });
+}
+
 function render() {
+  const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
+  const hadIdleFocus = Boolean(focusedId) || isIdleFocus();
   const showingArchive = activeCategory === 'archive';
   const visible = visibleMessages();
   const listActions = $('#list-actions');
@@ -1849,6 +1872,7 @@ function render() {
   }
   knownMessageIds = new Set([...allMessages, ...hiddenMessages].map(item => item.id));
   observeUnreadCards();
+  restoreCardFocus(focusedId, hadIdleFocus);
 }
 
 function createArchiveReadButton() {
@@ -2666,10 +2690,10 @@ function focusCardAt(index) {
 // event.code keeps ] working in the Russian layout; preventDefault stops the browser's own Cmd+] (forward).
 document.addEventListener('keydown', event => {
   if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-  const toTrash = event.key === 'Backspace' || event.key === 'Delete';
+  const toTrash = event.key === 'Backspace';
   if (!toTrash && event.code !== 'BracketRight') return;
   if (event.defaultPrevented || isTypingTarget(event.target)) return;
-  const current = document.activeElement?.closest?.('.card[data-message-id]');
+  const current = targetCard();
   const button = current?.querySelector(toTrash ? '.mail-trash' : '.mail-action');
   const item = current && getMailById(current.dataset.messageId);
   if (!button || button.disabled || !item) return;
@@ -2712,31 +2736,11 @@ document.addEventListener('keydown', event => {
     if (!current && event.target !== document.body && event.target !== document.documentElement) return;
     if (!list.length) return;
     event.preventDefault();
+    if (!current) return focusCardAt(Math.max(0, list.indexOf(firstCardOnScreen())));
     focusCardAt(event.code === 'ArrowDown' ? index + 1 : Math.max(0, index - 1));
-  } else if (event.code === 'KeyJ') {
-    event.preventDefault();
-    focusCardAt(index + 1);
-  } else if (event.code === 'KeyK') {
-    event.preventDefault();
-    focusCardAt(index < 0 ? 0 : index - 1);
   } else if ((event.code === 'Enter' || event.code === 'NumpadEnter') && current && event.target === current) {
     event.preventDefault();
     toggleCardDetails(current);
-  } else if (event.code === 'KeyE') {
-    if (!current) return;
-    const button = current.querySelector('.mail-action');
-    if (!button || button.disabled) return;
-    const item = getMailById(current.dataset.messageId);
-    if (!item) return;
-    event.preventDefault();
-    button.disabled = true;
-    const action = activeCategory === 'archive' ? restoreMails([item.id]) : archiveMail(item);
-    action
-      .then(() => { if (!findCard(item.id)) focusCardAt(index); else button.disabled = false; })
-      .catch(error => {
-        setMessage(error.message, 'error');
-        button.disabled = false;
-      });
   }
 });
 

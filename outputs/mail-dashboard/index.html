@@ -465,7 +465,8 @@
     .day-group-title.is-new { color: var(--accent); }
     .day-group-title.is-new > span { background: var(--accent-soft); color: var(--accent); }
     .day-group-title > span { padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-    .card:focus { outline: none; }
+    /* The focused card is the one hotkeys act on, so it stays marked even after a mouse click. */
+    .card:focus { outline: none; border-color: var(--info-line); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
     .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: translateX(-18px); box-shadow: none; pointer-events: none; transition: opacity 180ms var(--ease), transform 220ms var(--ease), height 300ms var(--ease-collapse) 60ms, padding 300ms var(--ease-collapse) 60ms, margin 300ms var(--ease-collapse) 60ms, border-width 300ms var(--ease-collapse) 60ms; }
     .card.is-entering { animation: card-enter 520ms var(--ease) both; }
@@ -821,8 +822,8 @@
         <div class="shortcut-bar hidden" id="shortcut-bar" aria-label="Горячие клавиши">
           <div class="shortcut-list">
           <span class="shortcut"><span class="shortcut-keys"><kbd>R</kbd></span><span class="shortcut-label">Проверить почту</span></span>
-          <span class="shortcut"><span class="shortcut-keys"><kbd>J</kbd><kbd>K</kbd></span><span class="shortcut-label">Письмо ниже / выше</span></span>
-          <span class="shortcut"><span class="shortcut-keys"><kbd>E</kbd><kbd>⌘</kbd><kbd>]</kbd></span><span class="shortcut-label">В архив</span></span>
+          <span class="shortcut"><span class="shortcut-keys"><kbd>↓</kbd><kbd>↑</kbd></span><span class="shortcut-label">Письмо ниже / выше</span></span>
+          <span class="shortcut"><span class="shortcut-keys"><kbd>⌘</kbd><kbd>]</kbd></span><span class="shortcut-label">В архив</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>⌘</kbd><kbd>⌫</kbd></span><span class="shortcut-label">В корзину</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>/</kbd></span><span class="shortcut-label">Поиск</span></span>
           <span class="shortcut shortcut-optional"><span class="shortcut-keys"><kbd>Esc</kbd></span><span class="shortcut-label">Сбросить поиск</span></span>
