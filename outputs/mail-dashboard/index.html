@@ -126,16 +126,14 @@
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button svg { width: 14px; height: 14px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .card { padding: 18px; }
-    .card.new-mail { border-color: #b7dfc2; box-shadow: inset 3px 0 #46a769, 0 5px 18px #1720330a; }
+    .card.unread-mail { border-color: #a8d8b3; }
     .mail-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
     .mail-heading .mail-headline { margin: 0; }
-    .new-mail-badge { flex: 0 0 auto; padding: 3px 7px; border: 1px solid #bfe2ca; border-radius: 999px; background: #eff9f1; color: #287648; font-size: 10px; font-weight: 700; line-height: 1.2; }
     .mail-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
     .mail-title-row .mail-headline { min-width: 0; margin: 0; }
     .mail-title-actions { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; margin: -4px -6px 0 0; }
     .mail-title-actions a, .mail-title-actions button { display: inline-grid; width: 30px; height: 30px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #71809a; cursor: pointer; }
     .mail-title-actions a:hover, .mail-title-actions button:hover { background: #edf1f8; color: #2457c5; }
-    .mail-title-actions .mail-read-action.is-unread { color: #287648; }
     .mail-title-actions button:disabled { opacity: .5; cursor: wait; }
     .mail-title-actions svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .row { display: flex; justify-content: space-between; gap: 16px; }
@@ -182,7 +180,6 @@
       .archive-button { background: #2b374b; color: #e8edf7; }
       .archive-count { background: #3a465b; color: #d3dae6; }
       .mail-title-actions a, .mail-title-actions button { color: #aab8cd; }
-      .mail-title-actions .mail-read-action.is-unread { color: #84d39e; }
       .mail-title-actions a:hover, .mail-title-actions button:hover { background: #2b374b; color: #9dbdff; }
       .bulk-archive-button { border-color: #39465b; background: #202b3d; color: #c3ccda; }
       .bulk-archive-button:hover { border-color: #51617b; background: #263248; color: #e8edf7; }
@@ -197,8 +194,7 @@
       .archive-panel h2 { color: #e8edf7; }
       .archive-panel .card { background: #1c2636; }
       .archive-heading span { color: #aab8cd; }
-      .card.new-mail { border-color: #315b43; box-shadow: inset 3px 0 #56b878, 0 5px 18px #00000014; }
-      .new-mail-badge { border-color: #315b43; background: #1d3428; color: #9cdbb1; }
+      .card.unread-mail { border-color: #4f805b; }
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
       .calendar-day.has-events { background: #1d3a2a; color: #a3dfb4; }

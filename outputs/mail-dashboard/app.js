@@ -280,35 +280,14 @@ function updateReadStateLocally(id, isRead) {
     suppressAutoReadUntilExit.add(id);
   }
   clearReadTimer(id);
-
-  const readIcon = isRead
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10V6h18v4"/><path d="m3 10 5 6m13-6-5 6"/><path d="m3 10 9 5 9-5"/></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
-  const readLabel = isRead ? 'Отметить непрочитанным' : 'Отметить прочитанным';
   for (const card of document.querySelectorAll('.card[data-message-id]')) {
     if (card.dataset.messageId !== id) continue;
-    const isNew = newMessageIds.has(id);
-    card.classList.toggle('new-mail', isNew);
-    const heading = card.querySelector('.mail-heading');
-    let badge = heading?.querySelector('.new-mail-badge');
-    if (isNew && heading && !badge) {
-      badge = document.createElement('span');
-      badge.className = 'new-mail-badge';
-      badge.textContent = 'Новое';
-      heading.append(badge);
-    } else if (!isNew) badge?.remove();
-    const button = card.querySelector('.mail-read-action');
-    if (!button) continue;
-    button.classList.toggle('is-unread', !isRead);
-    button.setAttribute('aria-label', readLabel);
-    button.title = gmailModifyEnabled ? readLabel : 'Обновите доступ Gmail, чтобы менять статус письма';
-    button.disabled = !gmailModifyEnabled;
-    button.innerHTML = readIcon;
+    card.classList.toggle('unread-mail', !isRead);
   }
   renderCalendar();
 }
 
-async function syncReadStatusWithGmail(id, isRead, notify = false) {
+async function syncReadStatusWithGmail(id, isRead) {
   if (!gmailModifyEnabled || readStatusInFlight.has(id)) return false;
   readStatusInFlight.add(id);
   try {
@@ -320,7 +299,6 @@ async function syncReadStatusWithGmail(id, isRead, notify = false) {
     readStatusQueue = request.then(() => undefined, () => undefined);
     const result = await request;
     updateReadStateLocally(id, result.isRead);
-    if (notify) setMessage(result.isRead ? 'Письмо отмечено прочитанным в Gmail.' : 'Письмо отмечено непрочитанным в Gmail.', 'success');
     return true;
   } catch (error) {
     setMessage(error.message, 'error');
@@ -379,29 +357,17 @@ document.addEventListener('visibilitychange', () => {
 function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
-  const isNew = newMessageIds.has(item.id);
   const isRead = item.isRead === true;
-  card.className = `card${archived ? ' archived-mail' : ''}${isNew ? ' new-mail' : ''}`;
+  card.className = `card${archived ? ' archived-mail' : ''}${isRead ? '' : ' unread-mail'}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
-  const readIcon = isRead
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10V6h18v4"/><path d="m3 10 5 6m13-6-5 6"/><path d="m3 10 9 5 9-5"/></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
-  const readActionLabel = isRead ? 'Отметить непрочитанным' : 'Отметить прочитанным';
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
-  card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>${isNew ? '<span class="new-mail-badge">Новое</span>' : ''}</div>
-    <div class="mail-title-actions"><button type="button" class="mail-read-action${isRead ? '' : ' is-unread'}" aria-label="${readActionLabel}" title="${gmailModifyEnabled ? readActionLabel : 'Обновите доступ Gmail, чтобы менять статус письма'}"${gmailModifyEnabled ? '' : ' disabled'}>${readIcon}</button><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
+  card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2></div>
+    <div class="mail-title-actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
-  card.querySelector('.mail-read-action').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    const currentIsRead = getMailById(item.id)?.isRead === true;
-    await syncReadStatusWithGmail(item.id, !currentIsRead, true);
-    if (button.isConnected) button.disabled = !gmailModifyEnabled;
-  });
   card.querySelector('.mail-action').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
     try {
