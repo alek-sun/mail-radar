@@ -319,7 +319,7 @@ function renderProgress(progress) {
   }
   $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
   const panel = $('#progress');
-  const finished = !mailRefreshActive && wasActive && progress?.phase === 'complete';
+  const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
@@ -334,7 +334,7 @@ function renderProgress(progress) {
   const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
   $('#progress-phase').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
     : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`
-    : `Проверка завершена.${note}`;
+    : progress.phase === 'cancelled' ? 'Проверка остановлена.' : `Проверка завершена.${note}`;
   setOdometer($('#progress-percent'), Math.round(progress.percent || 0));
   setOdometer($('#stat-new'), progress.newMailTotal || 0);
   setOdometer($('#stat-headers'), progress.headerOnly || 0);
@@ -1572,7 +1572,19 @@ async function archiveReadMessages() {
   }
 }
 
-async function refresh() {
+// One check run at a time on the client; stopping and restarting awaits it.
+let refreshRun = null;
+function refresh() {
+  refreshRun ??= runRefresh().finally(() => { refreshRun = null; });
+  return refreshRun;
+}
+
+async function stopRefresh() {
+  await api('/api/refresh/cancel', { method: 'POST', signal: AbortSignal.timeout(60_000) });
+  await refreshRun?.catch(() => {});
+}
+
+async function runRefresh() {
   $('#refresh').disabled = true;
   try {
     await apiWhenIdle('/api/refresh', { method: 'POST' });
@@ -1593,7 +1605,14 @@ async function refresh() {
   }
 }
 
-$('#refresh').addEventListener('click', refresh);
+$('#refresh').addEventListener('click', () => void refresh());
+$('#progress-stop').addEventListener('click', async () => {
+  const button = $('#progress-stop');
+  button.disabled = true;
+  try { await stopRefresh(); }
+  catch (error) { setMessage(error.message, 'error'); }
+  finally { button.disabled = false; }
+});
 // Model picker: lists chat models installed in Ollama; the choice applies to new analysis right away.
 let currentModelName = '';
 const modelMenu = $('#model-menu');
@@ -2129,7 +2148,12 @@ $('#mail-period').addEventListener('change', async event => {
       body: JSON.stringify({ mailPeriodDays: days })
     }));
     await loadSavedMessages();
-    if (days > previous && !$('#refresh').disabled && !mailRefreshActive) {
+    if (mailRefreshActive || refreshRun) {
+      // A running check uses the old period: stop it and start again with the new one.
+      showToast(`Перезапускаю проверку за ${periodLabel(days)}.`);
+      await stopRefresh();
+      void refresh();
+    } else if (days > previous) {
       showToast(`Проверяю почту за ${periodLabel(days)}.`);
       void refresh();
     } else showToast(`Показываю письма за ${periodLabel(days)}.`);

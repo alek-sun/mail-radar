@@ -28,7 +28,7 @@ const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 const calendarScope = 'https://www.googleapis.com/auth/calendar.events';
 const scopes = [gmailModifyScope, calendarScope];
 const states = new Map();
-const supportedRefreshMinutes = [5, 15, 60, 180, 360, 720, 1440, 4320];
+const supportedRefreshMinutes = [0.5, 5, 15, 60, 180, 360, 720, 1440, 4320];
 const minPeriodDays = 1;
 const maxPeriodDays = 30;
 // Safety cap so a long period on a busy inbox does not keep the local model busy for hours.
@@ -64,6 +64,8 @@ const initialRefreshProgress = () => ({
 
 // Each Google account has its own data folder and in-memory state; requests run inside accountContext.
 const accountContext = new AsyncLocalStorage();
+// The running mail check of an account: model calls made inside it are aborted when the check is stopped.
+const refreshContext = new AsyncLocalStorage();
 const accountStates = new Map();
 let accountList = [];
 
@@ -488,7 +490,10 @@ async function refreshImportantMail() {
   if (acct().updatingMailState) throw new Error('Дождитесь завершения текущей операции с письмами.');
   updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '', truncated: false });
   acct().archiveOps = [];
-  acct().refreshInProgress = (async () => {
+  const abort = new AbortController();
+  acct().refreshAbort = abort;
+  const check = () => { if (abort.signal.aborted) throw Object.assign(new Error('Проверка остановлена.'), { code: 'cancelled' }); };
+  acct().refreshInProgress = refreshContext.run({ signal: abort.signal }, async () => {
     const token = await accessToken();
     const accountEmail = (await getGmailAccountEmail()).toLowerCase();
     const end = Date.now();
@@ -527,7 +532,9 @@ async function refreshImportantMail() {
     });
     let loaded = listedMessages.length - needsMetadata.length;
     updateRefreshProgress({ phase: 'metadata', status: needsMetadata.length ? 'Загружаю заголовки писем…' : 'Использую сохранённые результаты…', total: listedMessages.length, loaded, newMailTotal: listedNewIds.size, headerOnly: 0, fullText: 0, percent: 4 + Math.round(24 * loaded / Math.max(listedMessages.length, 1)) });
+    check();
     const metadata = await mapWithLimit(needsMetadata, 3, async listed => {
+      check();
       updateRefreshProgress({ status: 'Получаю заголовки писем…' });
       const metadataParams = new URLSearchParams({ format: 'metadata' });
       for (const name of ['From', 'To', 'Subject', 'Date', 'List-Unsubscribe']) metadataParams.append('metadataHeaders', name);
@@ -662,6 +669,7 @@ async function refreshImportantMail() {
       let categorized = 0;
       updateRefreshProgress({ phase: 'categorize', status: `Раскладываю важные письма по вкладкам: 0 из ${categoryTargets.size}…`, percent: 28 });
       for (const batch of chunks([...categoryTargets.values()], 15)) {
+        check();
         const categories = await categorizeMessagesWithOllama(batch);
         for (const item of batch) {
           const category = categories.get(item.id);
@@ -694,6 +702,7 @@ async function refreshImportantMail() {
     const candidateItems = [];
     updateRefreshProgress({ phase: 'triage', status: uncached.length ? 'Проверяю заголовки писем…' : 'Использую сохранённые результаты…', total: selected.length, loaded, bodyTotal: 0, bodyLoaded: 0, analyzed, percent: 30 });
     for (const batch of chunks(uncached, 10)) {
+      check();
       const candidates = await classifyHeadersWithOllama(batch);
       for (const item of batch) {
         if (candidates.has(item.id)) {
@@ -713,6 +722,7 @@ async function refreshImportantMail() {
     updateRefreshProgress({ phase: 'bodies', status: candidateItems.length ? 'Загружаю полные тексты писем-кандидатов…' : 'Обработка по заголовкам завершена', bodyTotal: candidateItems.length, bodyLoaded: 0, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed, percent: 45 });
     let bodyLoaded = 0;
     for (const batch of chunks(candidateItems, 3)) {
+      check();
       const withBodies = await mapWithLimit(batch, 3, async item => {
         updateRefreshProgress({ status: `Читаю тело письма-кандидата: ${item.subject}` });
         const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
@@ -745,6 +755,7 @@ async function refreshImportantMail() {
         cache[item.id] = { ...cache[item.id], promoLabel: (meta.labelIds || []).includes('CATEGORY_PROMOTIONS'), bulk: Boolean(header(meta, 'List-Unsubscribe')) };
       });
       for (const batch of chunks(promoCandidates, 15)) {
+        check();
         const promotional = await classifyPromotionalWithOllama(batch.map(item => ({ ...item, ...cache[item.id] })));
         for (const item of batch) {
           const isPromo = promotional.has(item.id);
@@ -759,6 +770,7 @@ async function refreshImportantMail() {
       }
     }
     for (const id of Object.keys(cache)) if (!candidateIds.has(id)) delete cache[id];
+    check();
     updateRefreshProgress({ phase: 'save', status: 'Сохраняю результаты и даты календаря…', percent: 95 });
     applyArchiveOps();
     await saveSummaryCache(cache);
@@ -769,16 +781,22 @@ async function refreshImportantMail() {
     await saveCheckpoint({ newMessageIds, lastRefreshAt: acct().lastRefreshAt });
     const savedCount = messages.length + hiddenMessages.length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
-    queueCustomCategoryJobs();
+    refreshContext.exit(() => queueCustomCategoryJobs());
     return { messages, hiddenMessages, truncated, lastRefreshAt: acct().lastRefreshAt };
-  })();
+  });
   try { return await acct().refreshInProgress; }
   catch (error) {
+    // Checkpoints already saved what was analysed before the stop.
+    if (error.code === 'cancelled' || abort.signal.aborted) {
+      updateRefreshProgress({ active: false, phase: 'cancelled', status: 'Проверка остановлена', error: '' });
+      return null;
+    }
     updateRefreshProgress({ active: false, phase: 'error', status: error.message, error: error.message });
     throw error;
   }
   finally {
     acct().refreshInProgress = null;
+    acct().refreshAbort = null;
     acct().archiveOps = [];
   }
 }
@@ -803,7 +821,7 @@ async function ollamaJson(messages, schema, numPredict) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: modelName, stream: false, think: false, keep_alive: '10m', format: schema, options: { temperature: 0, num_ctx: 16_384, num_predict: numPredict }, messages }),
-    signal: AbortSignal.timeout(180_000)
+    signal: AbortSignal.any([AbortSignal.timeout(180_000), refreshContext.getStore()?.signal].filter(Boolean))
   });
   if (!response.ok) throw new Error(`Ollama вернул ошибку ${response.status}. Проверьте, что приложение Ollama запущено.`);
   const result = await response.json();
@@ -1479,6 +1497,14 @@ async function accountRoute(req, res, url) {
     } finally {
       acct().updatingMailState = false;
     }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/refresh/cancel') {
+    if (!acct().refreshInProgress) return json(res, 200, { cancelled: false });
+    acct().refreshAbort?.abort();
+    updateRefreshProgress({ status: 'Останавливаю проверку…' });
+    // Wait for the check to unwind, so a following /api/refresh starts a fresh one.
+    try { await acct().refreshInProgress; } catch { }
+    return json(res, 200, { cancelled: true });
   }
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции с письмами.' });

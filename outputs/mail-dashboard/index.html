@@ -231,6 +231,10 @@
     @keyframes progress-pulse { 50% { box-shadow: 0 0 0 5px var(--accent-soft); } }
     .progress-percent { display: inline-flex; color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .toolbar-progress:not(.is-active) .progress-percent { display: none; }
+    .progress-stop { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 7px; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
+    .progress-stop:hover:not(:disabled) { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger-line); background: var(--danger-soft); }
+    .progress-stop svg { width: 11px; height: 11px; fill: currentColor; }
+    .toolbar-progress:not(.is-active) .progress-stop { display: none; }
     .progress-stats { display: flex; flex-wrap: wrap; gap: 4px 20px; }
     .progress-stat { display: inline-flex; align-items: baseline; gap: 6px; color: var(--text-muted); font-size: 12px; }
     .progress-stat .odometer { color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.15; }
@@ -658,6 +662,7 @@
       <div class="frequency-settings">
         <span class="frequency-label" id="frequency-label">Автообновление</span>
         <div class="frequency-options" id="refresh-frequency-options" role="group" aria-labelledby="frequency-label">
+          <button class="frequency-option" type="button" data-interval-minutes="0.5" aria-pressed="false" title="Каждые 30 секунд">30 с</button>
           <button class="frequency-option" type="button" data-interval-minutes="5" aria-pressed="false">5 м</button>
           <button class="frequency-option" type="button" data-interval-minutes="15" aria-pressed="false">15 м</button>
           <button class="frequency-option" type="button" data-interval-minutes="60" aria-pressed="true">1 ч</button>
@@ -672,6 +677,7 @@
         <div class="progress-head">
           <span class="progress-phase" id="progress-phase" role="status" aria-live="polite"></span>
           <span class="progress-percent"><span class="odometer" id="progress-percent"></span>%</span>
+          <button type="button" class="progress-stop" id="progress-stop" title="Остановить проверку почты"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg><span>Остановить</span></button>
         </div>
         <div class="progress-stats">
           <span class="progress-stat is-new" title="Писем, которых не было при прошлой проверке"><span class="odometer" id="stat-new"></span><span>новых</span></span>
