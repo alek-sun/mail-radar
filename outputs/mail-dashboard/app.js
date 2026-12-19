@@ -873,7 +873,9 @@ function renderMailCard(item, archived = false) {
   const viewUrl = escapeText(gmailUrl(item.viewUrl) || '#');
   card.dataset.category = category;
   const nearestEvent = archived ? null : nearestUpcomingEvent(item.events);
-  const countdown = nearestEvent && eventCountdown(nearestEvent.date);
+  // The card chip is only for the coming week; later events stay in the calendar.
+  const nearestCountdown = nearestEvent && eventCountdown(nearestEvent.date);
+  const countdown = nearestCountdown && nearestCountdown.days <= 7 ? nearestCountdown : null;
   const eventChip = countdown
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
