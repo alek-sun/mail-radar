@@ -81,6 +81,7 @@ function accountState(id) {
       id,
       tokenPath: path.join(dir, 'token.json'),
       customCategoriesPath: path.join(dir, 'custom-categories.json'),
+      calendarRemovedPath: path.join(dir, 'calendar-removed.json'),
       customJob: null,
       customJobAgain: false,
       summaryCachePath: path.join(dir, 'summary-cache.json'),
@@ -1259,6 +1260,65 @@ async function calendarMatches() {
   return { status: 'ok', matches };
 }
 
+// Archiving or deleting one mail removes its matched events from Google Calendar; restoring the mail brings them back.
+// Only event IDs are kept on disk (calendar-removed.json), per mail.
+async function loadCalendarRemoved() {
+  try { return JSON.parse(await fs.readFile(acct().calendarRemovedPath, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+}
+
+async function saveCalendarRemoved(removed) {
+  await fs.mkdir(path.dirname(acct().calendarRemovedPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(acct().calendarRemovedPath, JSON.stringify(removed, null, 2), { mode: 0o600 });
+}
+
+// Call before the mail leaves the list: matching works on listed mail only.
+async function removeMailCalendarEvents(mailId) {
+  const sync = await calendarMatches();
+  if (sync.status !== 'ok') return { removed: 0 };
+  const eventIds = [...new Set(Object.entries(sync.matches).filter(([key]) => key.startsWith(`${mailId}|`)).map(([, match]) => match.id))];
+  if (!eventIds.length) return { removed: 0 };
+  const access = await accessToken();
+  const removed = [];
+  let error = '';
+  for (const eventId of eventIds) {
+    try { await calendarApi(`calendars/primary/events/${encodeURIComponent(eventId)}`, access, { method: 'DELETE' }); removed.push(eventId); }
+    catch (failure) { if (failure.status === 404 || failure.status === 410) continue; error = failure.message; }
+  }
+  if (removed.length) {
+    const saved = await loadCalendarRemoved();
+    saved[mailId] = [...new Set([...(saved[mailId] || []), ...removed])];
+    await saveCalendarRemoved(saved);
+    acct().calendarCache = null;
+  }
+  return { removed: removed.length, ...(error ? { error: `Google Calendar: ${error}` } : {}) };
+}
+
+// A deleted Google Calendar event stays with status "cancelled" and comes back when set to "confirmed".
+async function restoreMailCalendarEvents(mailId) {
+  const saved = await loadCalendarRemoved();
+  const eventIds = saved[mailId] || [];
+  if (!eventIds.length) return { restored: 0 };
+  const access = await accessToken();
+  const left = [];
+  let restored = 0;
+  let error = '';
+  for (const eventId of eventIds) {
+    try {
+      await calendarApi(`calendars/primary/events/${encodeURIComponent(eventId)}`, access, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'confirmed' }) });
+      restored++;
+    } catch (failure) {
+      if (failure.status === 404 || failure.status === 410) continue;
+      left.push(eventId);
+      error = failure.message;
+    }
+  }
+  if (left.length) saved[mailId] = left; else delete saved[mailId];
+  await saveCalendarRemoved(saved);
+  acct().calendarCache = null;
+  return { restored, ...(error ? { error: `Google Calendar: ${error}` } : {}) };
+}
+
 async function mapWithLimit(items, limit, action) {
   const results = new Array(items.length);
   let next = 0;
@@ -1721,9 +1781,10 @@ async function accountRoute(req, res, url) {
       const id = decodeURIComponent(hideMatch[1]);
       try { await moveInGmail([id], { archive: true }); }
       catch (error) { return gmailFailure(res, error); }
+      const calendar = await removeMailCalendarEvents(id).catch(error => ({ removed: 0, error: error.message }));
       const archived = await withMailFileLock(() => archiveImportantMessage(id));
       if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
-      return json(res, 200, { hidden: true, ...archived });
+      return json(res, 200, { hidden: true, ...archived, calendar });
     } finally {
       acct().updatingMailState = false;
     }
@@ -1740,6 +1801,9 @@ async function accountRoute(req, res, url) {
     try {
       try { await gmail(`messages/${encodeURIComponent(id)}/${toTrash ? 'trash' : 'untrash'}`, await accessToken(), { method: 'POST' }); }
       catch (error) { return gmailFailure(res, error); }
+      const calendar = toTrash
+        ? await removeMailCalendarEvents(id).catch(error => ({ removed: 0, error: error.message }))
+        : await restoreMailCalendarEvents(id).catch(error => ({ restored: 0, error: error.message }));
       return await withMailFileLock(async () => {
         const saved = await loadImportantMail();
         acct().trashedItems ??= new Map();
@@ -1752,7 +1816,7 @@ async function accountRoute(req, res, url) {
           const next = { ...saved, messages: (saved.messages || []).filter(item => item.id !== id), hiddenMessages: (saved.hiddenMessages || []).filter(item => item.id !== id), hiddenById, newMessageIds: (saved.newMessageIds || []).filter(item => item !== id) };
           await saveImportantMail(next);
           recordArchiveOp({ type: 'trash', item: { id } });
-          return json(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages });
+          return json(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages, calendar });
         }
         const { item, wasHidden, hiddenDate } = acct().trashedItems.get(id);
         acct().trashedItems.delete(id);
@@ -1763,7 +1827,7 @@ async function accountRoute(req, res, url) {
           : { ...saved, messages: [...(saved.messages || []).filter(entry => entry.id !== id), item].sort((a, b) => b.date.localeCompare(a.date)) };
         await saveImportantMail(next);
         recordArchiveOp({ type: wasHidden ? 'hide' : 'restore', item });
-        return json(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages });
+        return json(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages, calendar });
       });
     } finally {
       acct().updatingMailState = false;
@@ -1774,9 +1838,11 @@ async function accountRoute(req, res, url) {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
     try {
-      try { await moveInGmail([decodeURIComponent(restoreMatch[1])], { archive: false }); }
+      const id = decodeURIComponent(restoreMatch[1]);
+      try { await moveInGmail([id], { archive: false }); }
       catch (error) { return gmailFailure(res, error); }
-      return await withMailFileLock(() => restoreArchivedMessage(res, decodeURIComponent(restoreMatch[1])));
+      const calendar = await restoreMailCalendarEvents(id).catch(error => ({ restored: 0, error: error.message }));
+      return await withMailFileLock(() => restoreArchivedMessage(res, id, calendar));
     } finally {
       acct().updatingMailState = false;
     }
@@ -1784,7 +1850,7 @@ async function accountRoute(req, res, url) {
   return json(res, 404, { error: 'Не найдено.' });
 }
 
-async function restoreArchivedMessage(res, id) {
+async function restoreArchivedMessage(res, id, calendar) {
   const saved = await loadImportantMail();
   const cache = await loadSummaryCache();
   const excludedEvents = saved.calendarEventExclusions?.[id] || [];
@@ -1808,7 +1874,7 @@ async function restoreArchivedMessage(res, id) {
   await saveSummaryCache(cache);
   await saveImportantMail({ ...saved, messages, hiddenMessages, hiddenById, calendarEventExclusions });
   recordArchiveOp({ type: 'restore', item: hiddenMessage, cacheEvents: cache[id]?.events });
-  return json(res, 200, { messages, hiddenMessages });
+  return json(res, 200, { messages, hiddenMessages, calendar });
 }
 
 async function globalRoute(req, res, url) {

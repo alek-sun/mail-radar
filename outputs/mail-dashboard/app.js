@@ -584,6 +584,16 @@ async function apiWhenIdle(url, options) {
   }
 }
 
+// What happened to the mail's Google Calendar events, appended to the toast; a calendar error goes to the message bar.
+function calendarNote(calendar) {
+  if (!calendar) return '';
+  if (calendar.error) setMessage(calendar.error, 'error');
+  if (calendar.removed || calendar.restored) void loadCalendarSync();
+  if (calendar.removed) return calendar.removed === 1 ? ' Событие удалено из Google Календаря.' : ` Событий удалено из Google Календаря: ${calendar.removed}.`;
+  if (calendar.restored) return calendar.restored === 1 ? ' Событие возвращено в Google Календарь.' : ` Событий возвращено в Google Календарь: ${calendar.restored}.`;
+  return '';
+}
+
 // Delete = Gmail Trash; the toast can bring the mail back.
 async function trashMail(item) {
   const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' });
@@ -591,13 +601,13 @@ async function trashMail(item) {
   allMessages = withKnownReadStatus(result.messages || allMessages.filter(mail => mail.id !== item.id));
   hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== item.id));
   render();
-  showToast('Письмо удалено в корзину Gmail.', { actionLabel: 'Отменить', onAction: async () => {
+  showToast(`Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
       const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
       allMessages = withKnownReadStatus(restored.messages || allMessages);
       hiddenMessages = withKnownReadStatus(restored.hiddenMessages || hiddenMessages);
       render();
-      showToast('Письмо возвращено из корзины.');
+      showToast(`Письмо возвращено из корзины.${calendarNote(restored.calendar)}`);
     } catch (error) { setMessage(error.message, 'error'); }
   } });
 }
@@ -610,11 +620,12 @@ async function archiveMail(item, text = 'Письмо перемещено в а
   allMessages = withKnownReadStatus(nextMessages);
   hiddenMessages = withKnownReadStatus(nextHidden);
   render();
-  showToast(text, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
+  showToast(`${text}${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
 }
 
 async function restoreMails(ids, { silent = false } = {}) {
   let restored = 0;
+  let calendarRestored = 0;
   try {
     for (const id of ids) {
       const card = activeCategory === 'archive' ? findCard(id) : null;
@@ -622,13 +633,16 @@ async function restoreMails(ids, { silent = false } = {}) {
       if (card) await collapseCard(card);
       allMessages = withKnownReadStatus(result.messages || allMessages);
       hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== id));
+      if (result.calendar?.error) setMessage(result.calendar.error, 'error');
+      calendarRestored += result.calendar?.restored || 0;
       restored++;
     }
   } catch (error) {
     setMessage(error.message, 'error');
   }
   render();
-  if (restored && !silent) showToast(restored === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${restored}.`);
+  if (calendarRestored) void loadCalendarSync();
+  if (restored && !silent) showToast(`${restored === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${restored}.`}${calendarNote({ restored: calendarRestored })}`);
   return restored;
 }
 

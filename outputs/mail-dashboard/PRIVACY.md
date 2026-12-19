@@ -9,13 +9,13 @@ Mail Radar (OAuth client "Local Gmail Dashboard") is a personal application that
 With the user's consent through Google OAuth, the app uses:
 
 - **Gmail (`gmail.modify`)** — to read message metadata (sender, subject, date, snippet) and, for messages that may need attention, the message text; to mark messages as read or unread when the user reads them in the app; to move a message to the Gmail archive or to the Gmail Trash only when the user archives or deletes it in the app (both can be undone, and Gmail empties the Trash after 30 days). The app never sends email and never deletes messages permanently.
-- **Google Calendar (`calendar.events`)** — to read events of the user's primary calendar, so the app can show which dates from mail are already in the calendar, and to create an event only after the user confirms it in the app. The app only removes an event it has just created when the user presses "Undo".
+- **Google Calendar (`calendar.events`)** — to read events of the user's primary calendar, so the app can show which dates from mail are already in the calendar, to create an event only after the user confirms it in the app, and to remove the events that match one message when the user archives or deletes that message in the app. Restoring the message or pressing "Undo" brings those events back; removed events also stay in the Google Calendar trash.
 
 ## How the data is processed
 
 - All processing happens on the user's computer. Message text is analysed by a local language model (Ollama) running on the same computer; it is not sent to any third-party AI service.
 - Full message bodies are kept only in memory while they are analysed and are not written to disk.
-- The app stores on the local disk only: OAuth tokens, short summaries, categories and dates extracted from important messages, and the user's settings. These files stay on the user's computer and can be removed by deleting the app's `.data` folder or by disconnecting the account in the app.
+- The app stores on the local disk only: OAuth tokens, short summaries, categories and dates extracted from important messages, IDs of calendar events it removed (to bring them back), and the user's settings. These files stay on the user's computer and can be removed by deleting the app's `.data` folder or by disconnecting the account in the app.
 - No data is sold, shared with third parties, used for advertising, or used to train AI models.
 
 ## Google API Services User Data Policy
