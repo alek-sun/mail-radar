@@ -87,7 +87,6 @@ function renderAccounts() {
   tabs.classList.toggle('hidden', !several);
   $('#current-email').classList.toggle('hidden', several || !currentEmail);
   $('#account-add').classList.toggle('hidden', !accounts.length);
-  $('#shortcut-accounts').classList.toggle('hidden', !several);
   accountIndicator ??= createSlidingIndicator(tabs, '.account-tab[aria-selected="true"]');
   tabs.replaceChildren(accountIndicator.element, ...accounts.map((account, index) => {
     const tab = document.createElement('button');
@@ -108,7 +107,7 @@ function renderAccounts() {
     tab.classList.toggle('needs-reauth', Boolean(account.needsReauth));
     if (account.needsReauth) tab.title = `${account.email}: доступ Google истёк, нужно войти заново`;
     if (selected) tab.setAttribute('aria-haspopup', 'menu');
-    tab.title = `${account.email || 'Аккаунт Gmail'}${index < 9 ? ` (${index + 1})` : ''}`;
+    tab.title = account.email || 'Аккаунт Gmail';
     tab.addEventListener('click', () => (account.id === currentAccountId ? openAccountMenu(account, tab) : switchAccount(account.id)));
     tab.addEventListener('contextmenu', event => { event.preventDefault(); openAccountMenu(account, tab); });
     return tab;
@@ -2734,15 +2733,6 @@ document.addEventListener('keydown', event => {
     searchInput.select();
   } else if (event.shiftKey) {
     return;
-  } else if (/^Digit[1-9]$/.test(event.code) && accounts.length > 1) {
-    const account = accounts[Number(event.code.slice(5)) - 1];
-    if (!account) return;
-    event.preventDefault();
-    switchAccount(account.id);
-  } else if (event.code === 'KeyR') {
-    if ($('#refresh').disabled || mailRefreshActive) return;
-    event.preventDefault();
-    void refresh();
   } else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
     // Arrows move between mails from a card or from the page itself; other controls keep their own arrow keys.
     if (!current && event.target !== document.body && event.target !== document.documentElement) return;
