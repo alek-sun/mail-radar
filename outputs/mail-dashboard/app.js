@@ -442,7 +442,9 @@ function renderProgress(progress) {
   // The mouse stops with its nose at the cheese that lies at the end of the bar.
   $('#progress-marker').style.left = `min(${fill}%, calc(100% - 26px))`;
   if (finished) {
-    progressHideTimer = setTimeout(() => {
+    progressHideTimer = setTimeout(function leave() {
+      // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
+      if (panel.matches(':hover') || Date.now() - lastOwlPoke < 4_000) { progressHideTimer = setTimeout(leave, 1_500); return; }
       panel.classList.add('is-leaving');
       panel.addEventListener('animationend', () => {
         if (panel.classList.contains('is-leaving')) panel.classList.add('hidden');
@@ -457,6 +459,7 @@ function renderProgress(progress) {
 }
 
 let progressHideTimer = 0;
+let lastOwlPoke = 0;
 // Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
 function setOdometer(element, value, { from } = {}) {
   const text = String(value);
@@ -2849,7 +2852,9 @@ $('.owlet').addEventListener('click', event => {
 });
 
 // A click on the owl plays a little trick; clicking again restarts it.
+$('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
 $('.owl-scene').addEventListener('click', event => {
+  lastOwlPoke = Date.now();
   const scene = event.currentTarget;
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
@@ -3361,3 +3366,37 @@ async function loadProgress() {
 
 loadProgress();
 setInterval(loadProgress, 1_500);
+
+// Temporary picker for the owl hoot: candidates from /api/owl-sounds, «фрагмент» (the cut hoot) and «оригинал» (the whole recording); «Выбрать» makes it the owl's sound.
+(async () => {
+  let list = [];
+  try { list = await (await fetch('/api/owl-sounds')).json(); } catch { }
+  if (!list.length) return;
+  const box = document.createElement('details');
+  box.className = 'sound-picker';
+  box.innerHTML = '<summary>Звук совы (временно)</summary><ol></ol>';
+  let playing = null;
+  const play = src => { playing?.pause(); playing = new Audio(src); playing.play().catch(() => {}); };
+  for (const item of list) {
+    const row = document.createElement('li');
+    row.innerHTML = '<span class="sound-picker-name"></span><button type="button" data-kind="clip">▶ фрагмент</button><button type="button" data-kind="orig">▶ оригинал</button><button type="button" data-kind="pick">Выбрать</button>';
+    const name = row.querySelector('.sound-picker-name');
+    name.textContent = `${item.title.replace(/\.(wav|mp3|m4a)$/i, '')} — ${item.author}`;
+    name.title = item.url;
+    row.addEventListener('click', async event => {
+      const kind = event.target.closest('button')?.dataset.kind;
+      if (kind === 'clip') play(`/owl-sounds/${item.id}-clip.m4a`);
+      if (kind === 'orig') play(`/owl-sounds/${item.id}-orig.mp3`);
+      if (kind === 'pick') {
+        const response = await fetch('/api/owl-sound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) });
+        if (response.ok) {
+          owlHootAudio = null;
+          for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
+          setMessage(`Сова теперь ухает так: «${item.title}».`, 'info');
+        }
+      }
+    });
+    box.querySelector('ol').append(row);
+  }
+  document.body.append(box);
+})();
