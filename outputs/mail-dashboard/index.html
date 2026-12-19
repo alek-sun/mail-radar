@@ -38,6 +38,15 @@
       --danger-soft: #fce8e8;
       --danger-line: #f1c6c8;
       --badge-dot: #e5484d;
+      /* Pixel owl in the check progress strip. */
+      --owl-body: #8a6a4f;
+      --owl-belly: #e9d8bd;
+      --owl-eye: #ffffff;
+      --owl-pupil: #1d2433;
+      --owl-beak: #f0a92b;
+      --owl-wing: #6f533c;
+      --pixel-mail: #ffffff;
+      --pixel-mail-line: #8d9ab0;
       --info-line: #c9d8f6;
       --cat-security: #b23a48;
       --cat-security-soft: #fdecef;
@@ -92,6 +101,14 @@
         --danger-soft: #3a2228;
         --danger-line: #6b3a43;
         --badge-dot: #f2555a;
+        --owl-body: #a7835f;
+        --owl-belly: #e3cfae;
+        --owl-eye: #f4f1e8;
+        --owl-pupil: #0e131c;
+        --owl-beak: #f2b13c;
+        --owl-wing: #85664a;
+        --pixel-mail: #dfe6f2;
+        --pixel-mail-line: #6d7a91;
         --info-line: #3a4f78;
         --cat-security: #ffb3bd;
         --cat-security-soft: #3d2229;
@@ -269,8 +286,42 @@
     .progress-stat { display: inline-flex; align-items: baseline; gap: 4px; color: var(--text-muted); font-size: 12px; }
     .progress-stat .odometer { color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.2; }
     .progress-stat.is-new .odometer { color: var(--accent); }
-    .progress-bar { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; }
-    .progress-bar > span { display: block; width: 0; height: 100%; border-radius: 0 3px 3px 0; background: var(--accent-bg); transition: width 700ms var(--ease), opacity var(--dur) var(--ease); }
+    /* Pixel look: a row of square cells that fills in chunks. */
+    .progress-bar { position: absolute; right: 8px; bottom: 5px; left: 8px; height: 5px; background: repeating-linear-gradient(90deg, var(--border) 0 5px, transparent 5px 7px); }
+    .progress-bar > span { display: block; width: 0; height: 100%; background: repeating-linear-gradient(90deg, var(--accent-bg) 0 5px, transparent 5px 7px); transition: width 700ms steps(6), opacity var(--dur) steps(2); }
+    .toolbar-progress { padding-bottom: 18px; }
+    .toolbar-progress .progress-head { margin-right: auto; }
+    .toolbar-progress { justify-content: flex-start; column-gap: 16px; }
+    .owl-scene { flex: none; display: block; width: 128px; height: 34px; image-rendering: pixelated; }
+    .owl-scene svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .owl-b { fill: var(--owl-body); } .owl-l { fill: var(--owl-belly); } .owl-w { fill: var(--owl-eye); } .owl-p { fill: var(--owl-pupil); }
+    .owl-y { fill: var(--owl-beak); } .owl-f { fill: var(--owl-beak); } .owl-wing { fill: var(--owl-wing); } .owl-lid { fill: var(--owl-body); opacity: 0; }
+    .px-env { fill: var(--pixel-mail); stroke: none; } .px-env-line { fill: var(--pixel-mail-line); }
+    .px-tray2 { fill: var(--text-muted); } .px-sorted { fill: var(--accent-bg); opacity: 0; } .owl-z { fill: var(--text-muted); opacity: 0; }
+    .px-flyer { opacity: 0; }
+    /* While checking: a letter hops from the pile to the owl, she looks it over, and it lands in the tray. */
+    .toolbar-progress.is-active .px-flyer { opacity: 1; animation: owl-letter 2.4s steps(1) infinite; }
+    .toolbar-progress.is-active .owl-p { animation: owl-look 2.4s steps(1) infinite; }
+    .toolbar-progress.is-active .owl-lid { animation: owl-blink 3.1s steps(1) infinite; }
+    .toolbar-progress.is-active .owl-wing { animation: owl-wing 2.4s steps(1) infinite; }
+    .toolbar-progress.is-active .px-sorted { opacity: 1; animation: owl-tray 2.4s steps(1) infinite; }
+    @keyframes owl-letter { 0% { transform: translate(4px, 3px); } 12% { transform: translate(9px, 1px); } 24% { transform: translate(15px, 0); } 36%, 56% { transform: translate(17px, 9px); } 68% { transform: translate(30px, 4px); } 80% { transform: translate(40px, 5px); } 92% { transform: translate(51px, 9px); opacity: 1; } 100% { transform: translate(51px, 9px); opacity: 0; } }
+    @keyframes owl-look { 0%, 30% { transform: translateX(-1px); } 36%, 62% { transform: translateY(1px); } 68%, 100% { transform: translateX(1px); } }
+    @keyframes owl-blink { 0%, 90% { opacity: 0; } 92%, 96% { opacity: 1; } }
+    @keyframes owl-wing { 0%, 36% { transform: none; } 40% { transform: translateY(-1px); } 46%, 100% { transform: none; } }
+    @keyframes owl-tray { 0%, 90% { transform: scaleY(1); } 92%, 100% { transform: translateY(-1px); } }
+    /* Done: the owl dozes off. Error: she stares, eyes wide, in the danger colour. */
+    .toolbar-progress:not(.is-active):not(.is-error) .owl-lid { opacity: 1; }
+    .toolbar-progress:not(.is-active):not(.is-error) .owl-z { opacity: 1; animation: owl-z 1.6s steps(1) infinite; }
+    @keyframes owl-z { 50% { transform: translate(1px, -1px); } }
+    .toolbar-progress.is-error .owl-p { fill: var(--danger); }
+    /* Pixel frames instead of rounded pills. */
+    .progress-stop, .progress-stat { border-radius: 0; box-shadow: 0 -2px 0 0 var(--border), 0 2px 0 0 var(--border), -2px 0 0 0 var(--border), 2px 0 0 0 var(--border); }
+    .progress-stat { align-items: baseline; padding: 1px 7px; background: var(--surface); }
+    .progress-stop:hover:not(:disabled) { box-shadow: 0 -2px 0 0 var(--danger-line), 0 2px 0 0 var(--danger-line), -2px 0 0 0 var(--danger-line), 2px 0 0 0 var(--danger-line); }
+    .progress-phase, .progress-percent, .progress-stop, .progress-stat { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -.01em; }
+    .progress-phase::before { border-radius: 0; }
+    .progress-stats { gap: 6px 14px; }
     .toolbar-progress:not(.is-active) .progress-bar > span { opacity: 0; }
     /* Each digit column is exactly one line box tall, so rolling numbers sit on the text baseline. */
     .odometer { display: inline-flex; vertical-align: top; font-variant-numeric: tabular-nums; }
@@ -459,6 +510,16 @@
     .bulk-archive-button { white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 10px; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; }
     .bulk-archive-button:hover { background: var(--surface-3); color: var(--accent); }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
+    .bulk-archive-button.is-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+    .marketing-level { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .marketing-level output { min-width: 7.5em; color: var(--text); }
+    .marketing-level input[type="range"] { width: 90px; height: 20px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
+    .marketing-level input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--accent-bg) var(--fill, 66%), var(--border-strong) var(--fill, 66%)); }
+    .marketing-level input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-strong); }
+    .marketing-level input[type="range"]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--accent-bg); }
+    .marketing-level input[type="range"]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--accent-bg); border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px #17203329; -webkit-appearance: none; appearance: none; }
+    .marketing-level input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--accent-bg); border-radius: 50%; background: var(--surface); }
+    .marketing-level input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
     .bulk-archive-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     /* Flex, not grid: a leaving card's negative margin must be able to eat the gap. */
     .cards { display: flex; flex-direction: column; gap: 10px; }
@@ -489,7 +550,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .px-flyer, .owl-p, .owl-lid, .owl-wing, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -597,7 +658,8 @@
     /* «Маркетинг»: one compact line per offer. */
     .card.is-marketing { padding: 10px 14px 10px 16px; }
     .mkt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
-    .mkt-sender { flex: 0 1 auto; max-width: 14em; overflow: hidden; color: var(--text-muted); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .mkt-sender { flex: 0 1 auto; max-width: 14em; overflow: hidden; color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+    .mkt-sender:hover { color: var(--accent); }
     .mkt-headline { flex: 1 1 12em; min-width: 0; color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; }
     .mkt-headline:hover { color: var(--accent); }
     .mkt-until { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -739,7 +801,7 @@
       .period-control input[type="range"] { width: 0; opacity: 0; transition: width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
       .period-control:hover input[type="range"], .period-control:focus-within input[type="range"], .list-toolbar:hover .period-control input[type="range"] { width: 96px; opacity: 1; }
       .list-actions { opacity: 0; transition: opacity var(--dur) var(--ease); }
-      .list-toolbar:hover .list-actions, .list-actions:focus-within { opacity: 1; }
+      .list-toolbar:hover .list-actions, .list-actions:focus-within, .list-toolbar.is-marketing .list-actions { opacity: 1; }
 
       /* Calendar: navigation and event buttons. */
       .calendar-head { flex-wrap: nowrap; align-items: center; }
@@ -815,6 +877,7 @@
         </div>
       </div>
       <div class="toolbar-progress hidden" id="progress">
+        <span class="owl-scene" aria-hidden="true"><svg viewBox="0 0 64 17" shape-rendering="crispEdges"><g class="px-pile2"><path class="px-env" d="M2 12h1v1h-1zM2 13h1v1h-1zM2 14h1v1h-1zM3 12h1v1h-1zM3 13h1v1h-1zM3 14h1v1h-1zM4 12h1v1h-1zM4 13h1v1h-1zM4 14h1v1h-1zM5 12h1v1h-1zM5 13h1v1h-1zM5 14h1v1h-1zM6 12h1v1h-1zM6 13h1v1h-1zM6 14h1v1h-1z"/><path class="px-env-line" d="M1 11h1v1h-1zM1 12h1v1h-1zM1 13h1v1h-1zM1 14h1v1h-1zM1 15h1v1h-1zM2 11h1v1h-1zM2 15h1v1h-1zM3 11h1v1h-1zM3 15h1v1h-1zM4 11h1v1h-1zM4 15h1v1h-1zM5 11h1v1h-1zM5 15h1v1h-1zM6 11h1v1h-1zM6 15h1v1h-1zM7 11h1v1h-1zM7 12h1v1h-1zM7 13h1v1h-1zM7 14h1v1h-1zM7 15h1v1h-1zM2 12h1v1h-1zM6 12h1v1h-1zM3 13h1v1h-1zM5 13h1v1h-1z"/><path class="px-env" d="M4 8h1v1h-1zM4 9h1v1h-1zM4 10h1v1h-1zM5 8h1v1h-1zM5 9h1v1h-1zM5 10h1v1h-1zM6 8h1v1h-1zM6 9h1v1h-1zM6 10h1v1h-1zM7 8h1v1h-1zM7 9h1v1h-1zM7 10h1v1h-1zM8 8h1v1h-1zM8 9h1v1h-1zM8 10h1v1h-1z"/><path class="px-env-line" d="M3 7h1v1h-1zM3 8h1v1h-1zM3 9h1v1h-1zM3 10h1v1h-1zM3 11h1v1h-1zM4 7h1v1h-1zM4 11h1v1h-1zM5 7h1v1h-1zM5 11h1v1h-1zM6 7h1v1h-1zM6 11h1v1h-1zM7 7h1v1h-1zM7 11h1v1h-1zM8 7h1v1h-1zM8 11h1v1h-1zM9 7h1v1h-1zM9 8h1v1h-1zM9 9h1v1h-1zM9 10h1v1h-1zM9 11h1v1h-1zM4 8h1v1h-1zM8 8h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1z"/></g><path class="px-tray2" d="M48 11h1v5h-1zM49 15h12v1h-12zM61 11h1v5h-1z"/><path class="px-sorted" d="M50 13h10v2h-10z"/><g class="owl"><path class="owl-b" d="M26 2h1v1h-1zM37 2h1v1h-1zM26 3h1v1h-1zM27 3h1v1h-1zM36 3h1v1h-1zM37 3h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM33 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM37 4h1v1h-1zM25 5h1v1h-1zM26 5h1v1h-1zM30 5h1v1h-1zM31 5h1v1h-1zM32 5h1v1h-1zM33 5h1v1h-1zM37 5h1v1h-1zM38 5h1v1h-1zM25 6h1v1h-1zM31 6h1v1h-1zM32 6h1v1h-1zM38 6h1v1h-1zM25 7h1v1h-1zM31 7h1v1h-1zM32 7h1v1h-1zM38 7h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM30 8h1v1h-1zM33 8h1v1h-1zM37 8h1v1h-1zM38 8h1v1h-1zM25 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM28 9h1v1h-1zM29 9h1v1h-1zM30 9h1v1h-1zM31 9h1v1h-1zM33 9h1v1h-1zM34 9h1v1h-1zM35 9h1v1h-1zM36 9h1v1h-1zM37 9h1v1h-1zM38 9h1v1h-1zM25 10h1v1h-1zM26 10h1v1h-1zM37 10h1v1h-1zM38 10h1v1h-1zM25 11h1v1h-1zM26 11h1v1h-1zM29 11h1v1h-1zM34 11h1v1h-1zM37 11h1v1h-1zM38 11h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM32 12h1v1h-1zM37 12h1v1h-1zM38 12h1v1h-1zM26 13h1v1h-1zM37 13h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM30 14h1v1h-1zM31 14h1v1h-1zM32 14h1v1h-1zM33 14h1v1h-1zM34 14h1v1h-1zM35 14h1v1h-1zM36 14h1v1h-1zM37 14h1v1h-1z"/><path class="owl-w" d="M27 5h1v1h-1zM28 5h1v1h-1zM29 5h1v1h-1zM34 5h1v1h-1zM35 5h1v1h-1zM36 5h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM33 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM37 6h1v1h-1zM26 7h1v1h-1zM27 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM33 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM37 7h1v1h-1zM27 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM34 8h1v1h-1zM35 8h1v1h-1zM36 8h1v1h-1z"/><path class="owl-y" d="M31 8h1v1h-1zM32 8h1v1h-1zM32 9h1v1h-1z"/><path class="owl-l" d="M27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM33 10h1v1h-1zM34 10h1v1h-1zM35 10h1v1h-1zM36 10h1v1h-1zM27 11h1v1h-1zM28 11h1v1h-1zM30 11h1v1h-1zM31 11h1v1h-1zM32 11h1v1h-1zM33 11h1v1h-1zM35 11h1v1h-1zM36 11h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM29 12h1v1h-1zM30 12h1v1h-1zM31 12h1v1h-1zM33 12h1v1h-1zM34 12h1v1h-1zM35 12h1v1h-1zM36 12h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM29 13h1v1h-1zM30 13h1v1h-1zM31 13h1v1h-1zM32 13h1v1h-1zM33 13h1v1h-1zM34 13h1v1h-1zM35 13h1v1h-1zM36 13h1v1h-1z"/><path class="owl-f" d="M27 15h1v1h-1zM28 15h1v1h-1zM35 15h1v1h-1zM36 15h1v1h-1z"/><path class="owl-wing" d="M24 10h1v4h-1zM39 10h1v4h-1z"/><path class="owl-p" d="M28 6h1v1h-1zM35 6h1v1h-1zM28 7h1v1h-1zM35 7h1v1h-1z"/><path class="owl-lid" d="M27 5h1v1h-1zM28 5h1v1h-1zM29 5h1v1h-1zM34 5h1v1h-1zM35 5h1v1h-1zM36 5h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM33 6h1v1h-1zM34 6h1v1h-1zM35 6h1v1h-1zM36 6h1v1h-1zM37 6h1v1h-1zM26 7h1v1h-1zM27 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM33 7h1v1h-1zM34 7h1v1h-1zM35 7h1v1h-1zM36 7h1v1h-1zM37 7h1v1h-1zM27 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM34 8h1v1h-1zM35 8h1v1h-1zM36 8h1v1h-1z"/></g><g class="px-flyer"><path class="px-env" d="M1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM2 1h1v1h-1zM2 2h1v1h-1zM2 3h1v1h-1zM3 1h1v1h-1zM3 2h1v1h-1zM3 3h1v1h-1zM4 1h1v1h-1zM4 2h1v1h-1zM4 3h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1z"/><path class="px-env-line" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 4h1v1h-1zM6 0h1v1h-1zM6 1h1v1h-1zM6 2h1v1h-1zM6 3h1v1h-1zM6 4h1v1h-1zM1 1h1v1h-1zM5 1h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1z"/></g><path class="owl-z" d="M42 1h3v1h-3zM44 2h1v1h-1zM43 3h1v1h-1zM42 4h3v1h-3z"/></svg></span>
         <div class="progress-head">
           <span class="progress-phase" id="progress-phase" role="status" aria-live="polite"></span>
           <span class="progress-percent"><span class="odometer" id="progress-percent"></span>%</span>
