@@ -1,6 +1,5 @@
-owl-hoot.m4a — one call of a Eurasian eagle-owl (Bubo bubo).
-Cut from "Bubo bubo - Eurasian Eagle-Owl XC461330.mp3" by Mirko Tomasi (xeno-canto XC461330), Wikimedia Commons,
-https://commons.wikimedia.org/wiki/File:Bubo_bubo_-_Eurasian_Eagle-Owl_XC461330.mp3
-License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
-Changes: the cleanest single call cut out (33.55–34.75 s, 1.2 s); filtered (8th-order low-pass 1 kHz, high-pass 170 Hz) to remove other birds; background between sounds gated down to about 5 %; short fade in and out; volume normalised; mono AAC.
-This clip is shared under the same CC BY-SA 4.0 license.
+owl-hoot.m4a — the start of a great horned owl hoot (Bubo virginianus): «hoo-hoo-hooo».
+Cut from "R01-27-Great Horned Owl Hoot.wav" by craigsmith, Freesound, https://freesound.org/people/craigsmith/sounds/479588/
+License: Creative Commons Zero (CC0 1.0, public domain), https://creativecommons.org/publicdomain/zero/1.0/
+Changes: 2.55–3.90 s cut out, gentle low-pass 1.5 kHz and high-pass 120 Hz, short fade in and out, volume normalised, mono AAC.
+Earlier tries (tawny owl and eagle-owl field recordings) had other birds in the background.
