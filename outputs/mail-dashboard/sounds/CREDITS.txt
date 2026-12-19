@@ -1,6 +1,5 @@
-owl-hoot.m4a — a soft owl hoot «hoo, hoo-hooo» with quiet pauses.
+owl-hoot.m4a — one soft owl hoot «hoo-ooo».
 Cut from "Owl Hooting.mp3" by WanderingLeprechaun, Freesound, https://freesound.org/people/WanderingLeprechaun/sounds/668709/
 License: Creative Commons Zero (CC0 1.0, public domain), https://creativecommons.org/publicdomain/zero/1.0/
-Changes: 3.65–6.00 s cut out, high-pass 180 Hz and low-pass 1.8 kHz (4th order), soft noise gate in the pauses, 30 ms fade in and 200 ms fade out, volume normalised, mono AAC 96 kbit/s.
-Chosen as the cleanest of ~25 CC0 owl recordings on Freesound (background 60 dB below the hoot, no other birds or insects).
-Earlier tries: craigsmith's great horned owl (vintage studio effect, some noise), tawny owl and eagle-owl field recordings (other birds in the background).
+Changes: the single hoot at 5.285–6.130 s cut out, high-pass 180 Hz and low-pass 1.8 kHz (4th order), soft noise gate, 30 ms fade in and 200 ms fade out, volume normalised, mono AAC 96 kbit/s.
+Picked by ear from the 13 cleanest of ~25 CC0 owl recordings on Freesound (measured by hoot-to-background level and high-frequency noise such as birds and insects).

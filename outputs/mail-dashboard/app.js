@@ -3367,36 +3367,3 @@ async function loadProgress() {
 loadProgress();
 setInterval(loadProgress, 1_500);
 
-// Temporary picker for the owl hoot: candidates from /api/owl-sounds, «фрагмент» (the cut hoot) and «оригинал» (the whole recording); «Выбрать» makes it the owl's sound.
-(async () => {
-  let list = [];
-  try { list = await (await fetch('/api/owl-sounds')).json(); } catch { }
-  if (!list.length) return;
-  const box = document.createElement('details');
-  box.className = 'sound-picker';
-  box.innerHTML = '<summary>Звук совы (временно)</summary><ol></ol>';
-  let playing = null;
-  const play = src => { playing?.pause(); playing = new Audio(src); playing.play().catch(() => {}); };
-  for (const item of list) {
-    const row = document.createElement('li');
-    row.innerHTML = '<span class="sound-picker-name"></span><button type="button" data-kind="clip">▶ фрагмент</button><button type="button" data-kind="orig">▶ оригинал</button><button type="button" data-kind="pick">Выбрать</button>';
-    const name = row.querySelector('.sound-picker-name');
-    name.textContent = `${item.title.replace(/\.(wav|mp3|m4a)$/i, '')} — ${item.author}`;
-    name.title = item.url;
-    row.addEventListener('click', async event => {
-      const kind = event.target.closest('button')?.dataset.kind;
-      if (kind === 'clip') play(`/owl-sounds/${item.id}-clip.m4a`);
-      if (kind === 'orig') play(`/owl-sounds/${item.id}-orig.mp3`);
-      if (kind === 'pick') {
-        const response = await fetch('/api/owl-sound', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) });
-        if (response.ok) {
-          owlHootAudio = null;
-          for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
-          setMessage(`Сова теперь ухает так: «${item.title}».`, 'info');
-        }
-      }
-    });
-    box.querySelector('ol').append(row);
-  }
-  document.body.append(box);
-})();

@@ -1003,7 +1003,6 @@ async function ollamaJson(messages, schema, numPredict) {
 // picked and put into short Russian lines by the local model. Only the date leaves the computer.
 const dayFactsDir = path.join(dataDir, 'day-facts');
 const appIconDir = path.join(dataDir, 'app-icon');
-const soundCandidatesDir = path.join(dataDir, 'sound-candidates');
 const dayFactsVersion = 6;
 const publicHolidayYears = new Map();
 const dayFactsPending = new Map();
@@ -1714,29 +1713,6 @@ async function route(req, res) {
   if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.m4a') {
     const sound = await fs.readFile(path.join(root, 'sounds', 'owl-hoot.m4a'));
     return send(res, 200, sound, { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-cache' });
-  }
-  // Temporary: candidate owl hoots in .data/sound-candidates (list.json, <id>-clip.m4a, <id>-orig.mp3) to pick from on the page.
-  if (req.method === 'GET' && url.pathname === '/api/owl-sounds') {
-    try { return json(res, 200, JSON.parse(await fs.readFile(path.join(soundCandidatesDir, 'list.json'), 'utf8'))); }
-    catch { return json(res, 200, []); }
-  }
-  const owlSoundMatch = req.method === 'GET' && url.pathname.match(/^\/owl-sounds\/(\d+)-(clip\.m4a|orig\.mp3)$/);
-  if (owlSoundMatch) {
-    try {
-      const sound = await fs.readFile(path.join(soundCandidatesDir, `${owlSoundMatch[1]}-${owlSoundMatch[2]}`));
-      return send(res, 200, sound, { 'Content-Type': owlSoundMatch[2].endsWith('mp3') ? 'audio/mpeg' : 'audio/mp4' });
-    } catch { return json(res, 404, { error: 'Не найдено.' }); }
-  }
-  if (req.method === 'POST' && url.pathname === '/api/owl-sound') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Звук меняет только эта локальная страница.' });
-    let body;
-    try { body = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать выбор.' }); }
-    if (!/^\d+$/.test(String(body.id || ''))) return json(res, 400, { error: 'Нет такого звука.' });
-    try { await fs.copyFile(path.join(soundCandidatesDir, `${body.id}-clip.m4a`), path.join(root, 'sounds', 'owl-hoot.m4a')); }
-    catch { return json(res, 404, { error: 'Нет такого звука.' }); }
-    await fs.writeFile(path.join(soundCandidatesDir, 'chosen.txt'), String(body.id));
-    return json(res, 200, { ok: true });
   }
   if (req.method === 'GET' && url.pathname === '/favicon.svg') {
     const icon = await fs.readFile(path.join(root, 'favicon.svg'));
