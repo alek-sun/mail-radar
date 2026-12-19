@@ -230,14 +230,18 @@
     .menu-item.is-danger { color: var(--danger); }
     .menu-item.is-danger:hover { background: var(--danger-soft); }
     .toolbar { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 14px; padding: 8px 8px 8px 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
-    #refresh { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 15px 7px 11px; border-radius: 999px; box-shadow: 0 1px 2px #17203326, 0 4px 12px -4px var(--accent-bg); }
-    #refresh:hover:not(:disabled) { box-shadow: 0 2px 4px #17203326, 0 8px 18px -6px var(--accent-bg); transform: translateY(-1px); }
+    /* A quiet secondary button: checks run on schedule, so manual refresh is not the main action. */
+    #refresh { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 13px 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-2); font-weight: 500; box-shadow: none; }
+    #refresh:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-3); color: var(--text); }
+    #refresh svg { color: var(--text-muted); }
+    #refresh:hover:not(:disabled) svg { color: var(--accent); }
     #refresh:active:not(:disabled) { transform: translateY(0) scale(.97); }
     #refresh svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-slow) var(--ease); }
     #refresh:hover:not(:disabled):not(.is-busy) svg { transform: rotate(180deg); }
     #refresh.is-busy { opacity: 1; cursor: progress; animation: refresh-glow 1.6s var(--ease) infinite; }
     #refresh.is-busy svg { animation: refresh-spin 1s cubic-bezier(.45, .05, .55, .95) infinite; }
-    @keyframes refresh-glow { 50% { box-shadow: 0 0 0 5px var(--accent-soft), 0 4px 12px -4px var(--accent-bg); } }
+    #refresh.is-busy svg { color: var(--accent); }
+    @keyframes refresh-glow { 50% { box-shadow: 0 0 0 4px var(--accent-soft); } }
     .toolbar-status { display: grid; gap: 1px; flex: 1 1 220px; min-width: 0; }
     .last-updated { color: var(--text-2); font-size: 13px; font-weight: 600; }
     .last-updated:empty { display: none; }
@@ -752,7 +756,7 @@
           <div class="shortcut-list">
           <span class="shortcut"><span class="shortcut-keys"><kbd>R</kbd></span><span class="shortcut-label">Проверить почту</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>J</kbd><kbd>K</kbd></span><span class="shortcut-label">Письмо ниже / выше</span></span>
-          <span class="shortcut"><span class="shortcut-keys"><kbd>E</kbd></span><span class="shortcut-label">В архив</span></span>
+          <span class="shortcut"><span class="shortcut-keys"><kbd>E</kbd><kbd>⌘</kbd><kbd>]</kbd></span><span class="shortcut-label">В архив</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>⌘</kbd><kbd>⌫</kbd></span><span class="shortcut-label">В корзину</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>/</kbd></span><span class="shortcut-label">Поиск</span></span>
           <span class="shortcut shortcut-optional"><span class="shortcut-keys"><kbd>Esc</kbd></span><span class="shortcut-label">Сбросить поиск</span></span>

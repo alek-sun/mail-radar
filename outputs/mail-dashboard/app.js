@@ -2468,19 +2468,23 @@ function focusCardAt(index) {
   card.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
 }
 
-// Cmd+Backspace moves the focused mail to the Gmail Trash, as in Apple Mail.
+// Cmd+Backspace moves the focused mail to the Gmail Trash, as in Apple Mail; Cmd+] archives it (in «Архив» — returns it).
+// event.code keeps ] working in the Russian layout; preventDefault stops the browser's own Cmd+] (forward).
 document.addEventListener('keydown', event => {
-  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
+  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  const toTrash = event.key === 'Backspace' || event.key === 'Delete';
+  if (!toTrash && event.code !== 'BracketRight') return;
   if (event.defaultPrevented || isTypingTarget(event.target)) return;
   const current = document.activeElement?.closest?.('.card[data-message-id]');
-  const button = current?.querySelector('.mail-trash');
+  const button = current?.querySelector(toTrash ? '.mail-trash' : '.mail-action');
   const item = current && getMailById(current.dataset.messageId);
   if (!button || button.disabled || !item) return;
   event.preventDefault();
   const index = [...cards.querySelectorAll('.card[data-message-id]')].indexOf(current);
   button.disabled = true;
-  trashMail(item)
-    .then(() => focusCardAt(index))
+  const action = toTrash ? trashMail(item) : activeCategory === 'archive' ? restoreMails([item.id]) : archiveMail(item);
+  action
+    .then(() => { if (!findCard(item.id)) focusCardAt(index); else button.disabled = false; })
     .catch(error => {
       setMessage(error.message, 'error');
       button.disabled = false;
