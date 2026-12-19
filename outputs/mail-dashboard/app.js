@@ -12,6 +12,27 @@ let gmailModifyEnabled = false;
 let readVisibilityObserver;
 let readStatusQueue = Promise.resolve();
 let mailRefreshActive = false;
+let accountIndicator = null;
+let frequencyIndicator = null;
+
+// One pill slides under the selected item of a segmented control (categories, accounts, refresh frequency).
+function createSlidingIndicator(container, selector) {
+  const element = document.createElement('span');
+  element.className = 'slide-indicator';
+  element.setAttribute('aria-hidden', 'true');
+  container.prepend(element);
+  container.classList.add('has-indicator');
+  const move = () => {
+    const target = container.querySelector(selector);
+    if (!target || !target.offsetWidth) return;
+    element.style.width = `${target.offsetWidth}px`;
+    element.style.height = `${target.offsetHeight}px`;
+    element.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`;
+    if (!element.classList.contains('is-ready')) requestAnimationFrame(() => element.classList.add('is-ready'));
+  };
+  new ResizeObserver(move).observe(container);
+  return { element, move };
+}
 let clearCachePending = false;
 const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
@@ -50,7 +71,14 @@ function switchAccount(id, { skipRefresh = true } = {}) {
   if (!id || id === currentAccountId) return;
   storage.set('localStorage', accountKey, id);
   if (skipRefresh) storage.set('sessionStorage', skipAutoRefreshKey, '1');
-  location.reload();
+  // Let the pill reach the new tab before the page reloads.
+  const tabs = [...document.querySelectorAll('.account-tab')];
+  const index = accounts.findIndex(account => account.id === id);
+  if (accountIndicator && tabs[index] && !reducedMotion.matches) {
+    tabs.forEach((tab, tabIndex) => tab.setAttribute('aria-selected', String(tabIndex === index)));
+    accountIndicator.move();
+    setTimeout(() => location.reload(), 280);
+  } else location.reload();
 }
 
 function renderAccounts() {
@@ -60,7 +88,8 @@ function renderAccounts() {
   $('#current-email').classList.toggle('hidden', several || !currentEmail);
   $('#account-add').classList.toggle('hidden', !accounts.length);
   $('#shortcut-accounts').classList.toggle('hidden', !several);
-  tabs.replaceChildren(...accounts.map((account, index) => {
+  accountIndicator ??= createSlidingIndicator(tabs, '.account-tab[aria-selected="true"]');
+  tabs.replaceChildren(accountIndicator.element, ...accounts.map((account, index) => {
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.className = 'account-tab';
@@ -76,6 +105,7 @@ function renderAccounts() {
     tab.addEventListener('click', () => switchAccount(account.id));
     return tab;
   }));
+  accountIndicator.move();
 }
 
 // Gmail links open in the account the message belongs to, not in the browser's default one.
@@ -129,9 +159,15 @@ function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodD
   }
   nextRefreshAt = Number(next) || 0;
   showLastUpdated();
+  markFrequency(refreshIntervalHours);
+}
+
+function markFrequency(hours) {
   for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
-    option.setAttribute('aria-pressed', String(Number(option.dataset.intervalHours) === refreshIntervalHours));
+    option.setAttribute('aria-pressed', String(Number(option.dataset.intervalHours) === hours));
   }
+  frequencyIndicator ??= createSlidingIndicator(refreshFrequencyOptions, '[aria-pressed="true"]');
+  frequencyIndicator.move();
 }
 
 async function loadRefreshSettings() {
@@ -1038,21 +1074,7 @@ let animateListSwitch = false;
 // Last count per day group, so a re-rendered heading rolls from the old number.
 const groupCounts = new Map();
 
-// A single pill slides under the selected category tab.
-const tabIndicator = document.createElement('span');
-tabIndicator.className = 'tab-indicator';
-tabIndicator.setAttribute('aria-hidden', 'true');
-categoryTabs.prepend(tabIndicator);
-categoryTabs.classList.add('has-indicator');
-function moveTabIndicator() {
-  const tab = categoryTabs.querySelector('.category-tab[aria-selected="true"]');
-  if (!tab) return;
-  tabIndicator.style.width = `${tab.offsetWidth}px`;
-  tabIndicator.style.height = `${tab.offsetHeight}px`;
-  tabIndicator.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
-  if (!tabIndicator.classList.contains('is-ready')) requestAnimationFrame(() => tabIndicator.classList.add('is-ready'));
-}
-new ResizeObserver(moveTabIndicator).observe(categoryTabs);
+const moveTabIndicator = createSlidingIndicator(categoryTabs, '.category-tab[aria-selected="true"]').move;
 
 function switchCategory(category) {
   if (category === activeCategory) return;
@@ -1275,13 +1297,16 @@ async function clearCache() {
     button.disabled = clearCachePending || !gmailModifyEnabled;
   }
 }
+let frequencySaving = false;
 refreshFrequencyOptions.addEventListener('click', async event => {
   const option = event.target.closest('[data-interval-hours]');
-  if (!option) return;
+  if (!option || frequencySaving) return;
   const intervalHours = Number(option.dataset.intervalHours);
   if (intervalHours === refreshIntervalHours) return;
-  const options = [...refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')];
-  options.forEach(item => { item.disabled = true; });
+  const previousHours = refreshIntervalHours;
+  // Optimistic: the pill moves at once and moves back if saving fails.
+  markFrequency(intervalHours);
+  frequencySaving = true;
   try {
     const settings = await api('/api/settings', {
       method: 'POST',
@@ -1290,11 +1315,13 @@ refreshFrequencyOptions.addEventListener('click', async event => {
     });
     renderRefreshSettings(settings);
   } catch (error) {
+    markFrequency(previousHours);
     setMessage(error.message, 'error');
   } finally {
-    options.forEach(item => { item.disabled = false; });
+    frequencySaving = false;
   }
 });
+
 categoryTabs.addEventListener('click', event => {
   const tab = event.target.closest('.category-tab');
   if (!tab) return;
