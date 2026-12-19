@@ -14,7 +14,6 @@ let selectedCalendarDate = '';
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное' };
-const refreshIntervalLabels = { 1: 'каждый час', 6: 'каждые 6 часов', 12: 'каждые 12 часов', 24: 'раз в сутки', 72: 'раз в 3 дня' };
 
 function renderRefreshSettings(intervalHours) {
   refreshIntervalHours = Number(intervalHours);
@@ -339,7 +338,6 @@ refreshFrequencyOptions.addEventListener('click', async event => {
       body: JSON.stringify({ intervalHours })
     });
     renderRefreshSettings(settings.intervalHours);
-    setMessage(`Автопроверка почты настроена: ${refreshIntervalLabels[settings.intervalHours]}.`, 'success');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {

@@ -55,18 +55,19 @@
     .setup input { min-height: 42px; padding: 9px 10px; border: 1px solid #ccd4e0; border-radius: 9px; color: #172033; background: white; font: inherit; }
     .setup button { justify-self: start; }
     .setup-help { grid-column: 1 / -1; color: #687386; font-size: 13px; margin: 0; }
-    .controls { display: grid; gap: 14px; padding: 18px; border: 1px solid #dfe8f7; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #edf3ff); }
-    .frequency-settings { display: grid; gap: 9px; }
-    .frequency-heading { color: #273750; font-size: 14px; font-weight: 650; }
-    .frequency-options { display: flex; flex-wrap: wrap; gap: 7px; }
-    .frequency-option { min-height: 36px; padding: 8px 12px; border: 1px solid #dfe5ef; border-radius: 999px; background: #fff; color: #596579; font-size: 12px; font-weight: 600; transition: background .15s, border-color .15s, color .15s, box-shadow .15s; }
-    .frequency-option:hover { border-color: #9ab5eb; color: #2457c5; }
-    .frequency-option[aria-pressed="true"] { border-color: #2457c5; background: #2457c5; color: #fff; box-shadow: 0 2px 6px #2457c533; }
-    .refresh-actions { display: flex; align-items: center; gap: 13px; }
-    .refresh-actions span { color: #6a7890; font-size: 13px; line-height: 1.45; }
-    .refresh-info { display: grid; gap: 4px; color: #273750; }
+    .refresh-panel { padding: 14px; }
+    .controls { display: grid; gap: 0; padding: 0; border: 0; background: transparent; }
+    .refresh-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+    .frequency-settings { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .frequency-heading { color: #687386; font-size: 12px; font-weight: 650; white-space: nowrap; }
+    .frequency-options { display: flex; flex-wrap: nowrap; gap: 2px; padding: 3px; border: 1px solid #e1e6ef; border-radius: 10px; background: #f5f6f9; }
+    .frequency-option { min-height: 31px; padding: 6px 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #596579; font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .15s, border-color .15s, color .15s, box-shadow .15s; }
+    .frequency-option:hover { color: #2457c5; }
+    .frequency-option[aria-pressed="true"] { border-color: #e1e6ef; background: #fff; color: #2457c5; box-shadow: 0 1px 3px #17203312; }
+    .refresh-info { display: grid; gap: 3px; justify-items: end; color: #273750; text-align: right; }
     .refresh-info strong { font-size: 15px; font-weight: 650; }
-    .refresh-info span { color: #6a7890; font-size: 13px; line-height: 1.45; }
+    .refresh-info span { color: #77849a; font-size: 11px; line-height: 1.35; }
+    #refresh { min-height: 38px; padding: 8px 13px; border-radius: 10px; background: #315eb9; box-shadow: none; }
     .auto-refresh { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 8px; }
     .auto-refresh .check { padding-bottom: 0; white-space: nowrap; }
     .interval-control { display: flex; align-items: center; gap: 6px; color: #596579; font-size: 13px; }
@@ -84,25 +85,25 @@
     .message.error { color: #9c2f35; border: 1px solid #f1c6c8; background: #fff1f1; }
     .message.success { color: #246746; border: 1px solid #bfe4cd; background: #effaf2; }
     .message.loading { color: #385b9a; border: 1px solid #c9d8f6; background: #f1f6ff; }
-    .progress { margin-top: 16px; padding: 16px; border: 1px solid #dfe8f7; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #f0f5ff); }
+    .progress { margin-top: 11px; padding: 12px; border: 1px solid #dfe8f7; border-radius: 14px; background: #f8faff; }
     .progress.error { border-color: #efc3c6; background: #fff5f5; }
-    .progress.complete { border-color: #c4e6d1; background: #f2fbf5; }
-    .progress-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .progress.complete { border-color: #dce5f2; background: #f7f9fc; }
+    .progress-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 9px; }
     .progress-copy { display: grid; gap: 4px; min-width: 0; }
     .progress-kicker { color: #71809a; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
     .progress-status { color: #273750; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
     .progress-percent { flex: 0 0 auto; color: #2457c5; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .progress-track { height: 9px; overflow: hidden; border-radius: 999px; background: #dfe7f5; }
+    .progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #dfe7f5; }
     .progress-fill { position: relative; display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3974df, #61a3f8); transition: width .35s ease; }
     .progress.active .progress-fill::after { position: absolute; inset: 0; content: ""; background: linear-gradient(100deg, transparent 20%, #ffffff80 50%, transparent 80%); transform: translateX(-100%); animation: progress-shimmer 1.5s infinite; }
     @keyframes progress-shimmer { to { transform: translateX(100%); } }
     .progress.error .progress-fill { background: linear-gradient(90deg, #cf5159, #ea8589); }
-    .progress.complete .progress-fill { background: linear-gradient(90deg, #369b6e, #6ac394); }
-    .progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-    .progress-stat { display: grid; gap: 3px; min-width: 0; padding: 9px 10px; border: 1px solid #e6ecf6; border-radius: 9px; background: #ffffffb8; }
+    .progress.complete .progress-fill { background: linear-gradient(90deg, #3974df, #61a3f8); }
+    .progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .progress-stat { display: grid; gap: 3px; min-width: 0; padding: 7px 8px; border: 1px solid #e6ecf6; border-radius: 9px; background: #ffffffb8; }
     .progress-stat span { color: #77849a; font-size: 11px; }
     .progress-stat strong { color: #2c3b55; font-size: 13px; font-variant-numeric: tabular-nums; }
-    .last-updated { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 7px 11px; border-radius: 999px; background: #f3f5f9; color: #687386; font-size: 12px; }
+    .last-updated { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0; border-radius: 0; background: transparent; color: inherit; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
     .last-updated::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4aa876; }
     .archive-button { display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; background: #edf1f8; color: #344158; }
     .archive-count { min-width: 22px; padding: 2px 6px; border-radius: 999px; background: #fff; color: #596579; font-size: 12px; text-align: center; }
@@ -152,25 +153,25 @@
     #connect { margin-top: 14px; }
     .hidden { display: none !important; }
     @media (max-width: 1040px) { .dashboard-layout { grid-template-columns: 1fr; } .calendar-column { grid-row: 1; } .mail-column { grid-row: 2; } }
-    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .controls { gap: 12px; padding: 14px; } .refresh-actions { align-items: flex-start; flex-direction: column; } .refresh-actions span { font-size: 12px; } .frequency-options { gap: 6px; } .frequency-option { flex: 1 1 auto; padding: 7px 9px; font-size: 11px; } .progress { padding: 13px; } .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-layout { grid-template-columns: 1fr; } .calendar-events { min-height: 0; } .category-tabs { gap: 2px; padding: 3px; } .category-tab { gap: 4px; min-height: 36px; padding: 6px; font-size: 11px; } .category-tab svg { width: 14px; height: 14px; } .category-count { display: none; } }
+    @media (max-width: 760px) { .refresh-toolbar { grid-template-columns: auto minmax(0, 1fr); } .frequency-settings { grid-column: 1 / -1; grid-row: 2; overflow-x: auto; } .frequency-options { flex: 1 0 auto; } .refresh-info { justify-items: start; text-align: left; } }
+    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .refresh-panel { padding: 11px; } .refresh-toolbar { gap: 9px; } .refresh-info { grid-column: 1 / -1; grid-row: 3; } .frequency-settings { gap: 6px; } .frequency-options { gap: 1px; overflow-x: auto; } .frequency-option { flex: 0 0 auto; padding: 6px 8px; font-size: 11px; } .progress { margin-top: 12px; padding: 13px; } .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-layout { grid-template-columns: 1fr; } .calendar-events { min-height: 0; } .category-tabs { gap: 2px; padding: 3px; } .category-tab { gap: 4px; min-height: 36px; padding: 6px; font-size: 11px; } .category-tab svg { width: 14px; height: 14px; } .category-count { display: none; } }
     @media (prefers-color-scheme: dark) {
       :root { color: #e8edf7; background: #111827; }
       .panel, .card, .status { background: #1c2636; border-color: #303b4e; }
-      .controls { background: linear-gradient(135deg, #202d41, #1a2639); border-color: #35435b; }
-      .frequency-heading { color: #e8edf7; }
-      .frequency-option { border-color: #3a465b; background: #202b3d; color: #c3ccda; }
-      .frequency-option:hover { border-color: #6484bd; color: #c8dcff; }
-      .frequency-option[aria-pressed="true"] { border-color: #477be0; background: #315eb9; color: #fff; }
-      .refresh-actions span { color: #b7c1d1; }
+      .frequency-heading { color: #aab8cd; }
+      .frequency-options { border-color: #303b4e; background: #172131; }
+      .frequency-option { color: #c3ccda; }
+      .frequency-option:hover { color: #c8dcff; }
+      .frequency-option[aria-pressed="true"] { border-color: #46536a; background: #2b374b; color: #e8edf7; }
+      #refresh { background: #315eb9; }
       .refresh-info { color: #e8edf7; }
-      .refresh-info span { color: #b7c1d1; }
-      .last-updated { background: #202b3d; color: #b7c1d1; }
+      .refresh-info span { color: #aab8cd; }
       .message.error { color: #ffb5b5; border-color: #693b47; background: #35232d; }
       .message.success { color: #a7e2bb; border-color: #315645; background: #1d342e; }
       .message.loading { color: #b5cfff; border-color: #344b70; background: #202e45; }
       .progress { border-color: #35435b; background: linear-gradient(135deg, #202d41, #1a2639); }
       .progress.error { border-color: #693b47; background: #35232d; }
-      .progress.complete { border-color: #315645; background: #1d342e; }
+      .progress.complete { border-color: #35435b; background: #1c2636; }
       .progress-status, .progress-stat strong { color: #e8edf7; }
       .progress-kicker, .progress-stat span { color: #aab8cd; }
       .progress-track { background: #303d52; }
@@ -221,24 +222,26 @@
       <div class="header-actions"><div class="status" id="status">Проверяю подключение…</div><button class="secondary hidden" id="disconnect">Отключить Gmail</button></div>
     </header>
 
-    <section class="panel">
+    <section class="panel refresh-panel">
       <div class="controls">
-        <div class="frequency-settings">
-          <strong class="frequency-heading">Частота автообновления почты</strong>
-          <div class="frequency-options" id="refresh-frequency-options" role="group" aria-label="Частота автоматического обновления">
-            <button class="frequency-option" type="button" data-interval-hours="1" aria-pressed="true">Каждый час</button>
-            <button class="frequency-option" type="button" data-interval-hours="6" aria-pressed="false">Каждые 6 часов</button>
-            <button class="frequency-option" type="button" data-interval-hours="12" aria-pressed="false">Каждые 12 часов</button>
-            <button class="frequency-option" type="button" data-interval-hours="24" aria-pressed="false">Раз в сутки</button>
-            <button class="frequency-option" type="button" data-interval-hours="72" aria-pressed="false">Раз в 3 дня</button>
+        <div class="refresh-toolbar">
+          <button id="refresh">Обновить</button>
+          <div class="frequency-settings">
+            <strong class="frequency-heading">Автообновление</strong>
+            <div class="frequency-options" id="refresh-frequency-options" role="group" aria-label="Частота автоматического обновления">
+              <button class="frequency-option" type="button" data-interval-hours="1" aria-pressed="true">1 час</button>
+              <button class="frequency-option" type="button" data-interval-hours="6" aria-pressed="false">6 часов</button>
+              <button class="frequency-option" type="button" data-interval-hours="12" aria-pressed="false">12 часов</button>
+              <button class="frequency-option" type="button" data-interval-hours="24" aria-pressed="false">Сутки</button>
+              <button class="frequency-option" type="button" data-interval-hours="72" aria-pressed="false">3 суток</button>
+            </div>
+          </div>
+          <div class="refresh-info">
+            <strong class="last-updated" id="lastUpdated">Последнее обновление: ещё не выполнялось</strong>
+            <span>100 последних входящих писем · важные хранятся 7 дней</span>
           </div>
         </div>
-        <div class="refresh-actions">
-          <button id="refresh">Обновить</button>
-          <span>Последние 100 входящих писем · важные хранятся 7 дней</span>
-        </div>
       </div>
-      <p class="last-updated" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
       <section class="progress hidden" id="progress" aria-live="polite">
         <div class="progress-head">
           <div class="progress-copy"><span class="progress-kicker">Обновление почты</span><strong class="progress-status" id="progressStatus">Ожидает обновления</strong></div>
