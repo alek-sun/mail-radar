@@ -216,7 +216,7 @@
     .toolbar-progress.is-leaving { animation: progress-out var(--dur-slow) var(--ease) both; }
     @keyframes progress-in { from { opacity: 0; transform: translateY(-6px); } }
     @keyframes progress-out { to { opacity: 0; transform: translateY(-6px); } }
-    .progress-head { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+    .progress-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .progress-phase { display: inline-flex; align-items: center; gap: 9px; min-width: 0; color: var(--text-2); font-size: 13px; font-weight: 600; }
     .progress-phase::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--success-line); }
     .toolbar-progress.is-active .progress-phase::before { background: var(--accent-bg); animation: progress-pulse 1.4s var(--ease) infinite; }
@@ -361,10 +361,9 @@
     .period-since-month { display: inline-block; color: var(--text-2); }
     .period-since-month.is-changing { animation: since-month-in var(--dur-slow) var(--ease); }
     @keyframes since-month-in { from { opacity: 0; transform: translateY(calc(var(--dir, 1) * 0.6em)); } }
-    .category-tabs { position: relative; display: flex; gap: 2px; margin: 0 0 12px; padding: 4px; overflow-x: auto; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-3); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-    .category-tabs::-webkit-scrollbar { height: 4px; }
-    .category-tabs::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border-strong); }
-    .category-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 0 auto; min-height: 38px; padding: 7px 8px; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+    /* All tabs stay visible: they wrap into extra rows instead of scrolling. */
+    .category-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-3); }
+    .category-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; min-height: 38px; padding: 7px 12px; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
     .category-tab[aria-selected="true"] { color: var(--accent); }
     .category-tab:hover:not([aria-selected="true"]) { color: var(--text-2); }
     .category-tabs:not(.has-indicator) .category-tab[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 3px #17203312; }
@@ -414,7 +413,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
+      .pixel-sorter .px-mail, .pixel-sorter .px-pile, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -487,7 +486,7 @@
     .mail-meta time::before { content: "·"; margin-right: 8px; color: var(--text-muted); }
     .mail-meta time { font-variant-numeric: tabular-nums; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .archive-tab { position: relative; flex: 0 0 auto; margin-left: 4px; }
+    .archive-tab { position: relative; flex: 0 0 auto; margin-left: auto; }
     .custom-tab { flex: 0 0 auto; }
     .tab-remove { position: absolute; z-index: 2; top: -3px; right: -3px; display: grid; width: 16px; height: 16px; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text-muted); box-shadow: 0 0 0 1px var(--border), 0 1px 2px #1720331f; opacity: 0; transform: scale(.7); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
     .tab-remove svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
@@ -515,6 +514,28 @@
     .category-tab[hidden] { display: none; }
     .custom-hint { flex: 1 0 100%; margin: 0; color: var(--text-muted); font-size: 12px; }
     .custom-rule { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: -4px 2px 10px; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
+    .custom-rule-main { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+    .custom-rule:not(.is-working) .pixel-sorter { display: none; }
+    /* Pixel scene: envelopes hop in steps into a tray while the model sorts mail. */
+    .pixel-sorter { display: inline-block; flex: 0 0 auto; width: 96px; height: 28px; color: var(--accent); }
+    .pixel-sorter svg { width: 100%; height: 100%; overflow: visible; }
+    .pixel-sorter .px-tray { fill: var(--text-muted); }
+    .pixel-sorter .px-pile { fill: var(--soon-line); animation: px-pile 1.8s steps(1) infinite; }
+    .pixel-sorter .px-mail { fill: currentColor; animation: px-fly 1.8s steps(1) infinite; }
+    .pixel-sorter .px-mail:nth-of-type(2) { animation-delay: -.6s; }
+    .pixel-sorter .px-mail:nth-of-type(3) { animation-delay: -1.2s; }
+    @keyframes px-fly {
+      0% { transform: translate(0px, 6px); opacity: 1; }
+      12% { transform: translate(4px, 3px); }
+      25% { transform: translate(9px, 1px); }
+      37% { transform: translate(14px, 0px); }
+      50% { transform: translate(19px, 0px); }
+      62% { transform: translate(24px, 1px); }
+      75% { transform: translate(29px, 3px); }
+      87% { transform: translate(34px, 6px); opacity: 1; }
+      100% { transform: translate(38px, 8px); opacity: 0; }
+    }
+    @keyframes px-pile { 50% { opacity: .45; } }
     .custom-delete { padding: 0; background: none; color: var(--text-muted); font-size: 12.5px; font-weight: 500; }
     .custom-delete:hover { color: var(--danger); text-decoration: underline; text-underline-offset: 3px; }
     @container (max-width: 690px) { .category-tab:not(.archive-tab) svg { display: none; } }
@@ -549,8 +570,8 @@
       .frequency-option { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 5px 4px; }
       .setup { grid-template-columns: 1fr; }
       .panel { padding: 14px; }
-      .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; scroll-snap-type: x proximity; }
-      .category-tab { flex: 0 0 auto; gap: 5px; min-height: 40px; padding: 6px 10px; font-size: 13px; scroll-snap-align: start; }
+      .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; }
+      .category-tab { gap: 5px; min-height: 40px; padding: 6px 10px; font-size: 13px; }
       .card { padding: 14px 12px 12px 16px; }
       .mail-headline { font-size: 16px; }
       .ai-summary { font-size: 14.5px; }
@@ -558,7 +579,6 @@
       .mail-title-actions button { width: 40px; height: 40px; }
       .calendar { padding: 14px 12px; }
       .calendar-nav .calendar-today-button { padding: 0 8px; }
-      .category-tabs { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
       .calendar-day { width: 40px; height: 40px; }
       .calendar-nav button { min-width: 40px; height: 40px; }
       .calendar-event-remove { width: 36px; height: 36px; opacity: 1; }
@@ -665,7 +685,7 @@
           <p class="custom-hint">Модель сама придумает правило и разложит по нему важные письма.</p>
           <div class="custom-restore" id="custom-restore"></div>
         </form>
-        <div class="custom-rule hidden" id="custom-rule"><span id="custom-rule-text"></span><button type="button" class="custom-delete" id="custom-delete">Удалить категорию</button></div>
+        <div class="custom-rule hidden" id="custom-rule"><span class="custom-rule-main"><span class="pixel-sorter" aria-hidden="true"><svg viewBox="0 0 48 14" shape-rendering="crispEdges"><path class="px-tray" d="M36 8h1v1h-1zM36 9h1v1h-1zM36 10h1v1h-1zM36 11h1v1h-1zM36 12h1v1h-1zM36 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM40 13h1v1h-1zM41 13h1v1h-1zM42 13h1v1h-1zM43 13h1v1h-1zM44 13h1v1h-1zM45 13h1v1h-1zM46 13h1v1h-1zM47 8h1v1h-1zM47 9h1v1h-1zM47 10h1v1h-1zM47 11h1v1h-1zM47 12h1v1h-1zM47 13h1v1h-1z"/><path class="px-pile" d="M38 11h1v1h-1zM38 12h1v1h-1zM39 11h1v1h-1zM39 12h1v1h-1zM40 11h1v1h-1zM40 12h1v1h-1zM41 11h1v1h-1zM41 12h1v1h-1zM42 11h1v1h-1zM42 12h1v1h-1zM43 11h1v1h-1zM43 12h1v1h-1zM44 11h1v1h-1zM44 12h1v1h-1zM45 11h1v1h-1zM45 12h1v1h-1z"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/></svg></span><span id="custom-rule-text"></span></span><button type="button" class="custom-delete" id="custom-delete">Удалить категорию</button></div>
         <div class="list-search" role="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
           <input type="search" id="mail-search" placeholder="Поиск по письмам" title="Ищет по отправителю, теме, заголовку и саммари" aria-label="Поиск по письмам: отправитель, тема, заголовок и саммари" autocomplete="off" spellcheck="false">

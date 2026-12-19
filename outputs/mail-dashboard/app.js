@@ -22,12 +22,12 @@ function createSlidingIndicator(container, selector) {
   element.setAttribute('aria-hidden', 'true');
   container.prepend(element);
   container.classList.add('has-indicator');
-  const move = (extraX = 0) => {
+  const move = (extraX = 0, extraY = 0) => {
     const target = container.querySelector(selector);
     if (!target || !target.offsetWidth) return;
     element.style.width = `${target.offsetWidth}px`;
     element.style.height = `${target.offsetHeight}px`;
-    element.style.transform = `translate(${target.offsetLeft + (Number(extraX) || 0)}px, ${target.offsetTop}px)`;
+    element.style.transform = `translate(${target.offsetLeft + (Number(extraX) || 0)}px, ${target.offsetTop + (Number(extraY) || 0)}px)`;
     if (!element.classList.contains('is-ready')) requestAnimationFrame(() => element.classList.add('is-ready'));
   };
   new ResizeObserver(() => move()).observe(container);
@@ -1118,6 +1118,7 @@ function renderCustomRule() {
   const builtIn = messageCategories.includes(activeCategory);
   const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
   $('#custom-rule').classList.toggle('hidden', !category && !builtIn);
+  $('#custom-rule').classList.toggle('is-working', category?.status === 'rule' || category?.status === 'sorting');
   if (builtIn) {
     $('#custom-rule-text').textContent = 'Категорию определяет модель при разборе писем.';
     return;
@@ -1197,27 +1198,41 @@ function renderRestoreChips() {
 async function saveHiddenCategories(list, toast) {
   try {
     renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hiddenCategories: list }) }));
-    showToast(toast);
+    if (toast) showToast(toast);
+    return true;
   } catch (error) {
     setMessage(error.message, 'error');
+    return false;
   }
 }
 
 $('#custom-delete').addEventListener('click', () => deleteCategory(activeCategory));
 
+// No confirmation: the toast offers «Отменить» instead.
 async function deleteCategory(key) {
+  const wasActive = activeCategory === key;
+  const reopen = () => { if (wasActive) switchCategory(key); };
   if (messageCategories.includes(key)) {
     const label = categoryLabels[key];
-    if (!window.confirm(`Удалить категорию «${label}»? Письма останутся во «Все», вернуть её можно через «+».`)) return;
-    return saveHiddenCategories([...hiddenCategories, key], `Категория «${label}» удалена.`);
+    const ok = await saveHiddenCategories([...hiddenCategories, key]);
+    if (ok) showToast(`Категория «${label}» удалена.`, { actionLabel: 'Отменить', onAction: async () => {
+      if (await saveHiddenCategories([...hiddenCategories].filter(item => item !== key))) reopen();
+    } });
+    return;
   }
   const category = customCategoryFor(key);
-  if (!category || !window.confirm(`Удалить категорию «${category.name}»? Письма останутся на месте.`)) return;
+  if (!category) return;
   try {
     await api(`/api/custom-categories/${encodeURIComponent(category.id)}/delete`, { method: 'POST' });
-    if (activeCategory === key) activeCategory = 'all';
+    if (wasActive) activeCategory = 'all';
     setCustomCategories(customCategories.filter(item => item.id !== category.id));
-    showToast(`Категория «${category.name}» удалена.`);
+    showToast(`Категория «${category.name}» удалена.`, { actionLabel: 'Отменить', onAction: async () => {
+      try {
+        const restored = await api(`/api/custom-categories/${encodeURIComponent(category.id)}/restore`, { method: 'POST' });
+        setCustomCategories([...customCategories, restored]);
+        reopen();
+      } catch (error) { setMessage(error.message, 'error'); }
+    } });
   } catch (error) {
     setMessage(error.message, 'error');
   }
@@ -1463,10 +1478,22 @@ function deferClearCache() {
   $('#clear-new-cache').disabled = true;
 }
 
+// No confirmation: clearing changes Gmail itself, so it starts only after the undo toast has expired.
+let clearCacheTimer = 0;
 $('#clear-new-cache').addEventListener('click', () => {
-  if (!window.confirm('Очистить кэш и вернуть письма из архива в категории? Все сохранённые письма будут помечены непрочитанными в Gmail и в Mail Radar.')) return;
-  if (mailRefreshActive) return deferClearCache();
-  void clearCache();
+  if (clearCacheTimer || clearCachePending) return;
+  $('#clear-new-cache').disabled = true;
+  showToast('Очищаю кэш: письма вернутся из архива и станут непрочитанными в Gmail.', { actionLabel: 'Отменить', onAction: () => {
+    clearTimeout(clearCacheTimer);
+    clearCacheTimer = 0;
+    $('#clear-new-cache').disabled = !gmailModifyEnabled;
+    showToast('Очистка кэша отменена.');
+  } });
+  clearCacheTimer = setTimeout(() => {
+    clearCacheTimer = 0;
+    if (mailRefreshActive) deferClearCache();
+    else void clearCache();
+  }, 6_000);
 });
 
 async function clearCache() {
@@ -1572,14 +1599,15 @@ async function saveTabOrder() {
 // Neighbours glide to their new places instead of jumping (FLIP).
 function flipTabs(change, skip) {
   const tabs = movableTabs().filter(tab => tab !== skip);
-  const before = new Map(tabs.map(tab => [tab, tab.offsetLeft]));
+  const before = new Map(tabs.map(tab => [tab, [tab.offsetLeft, tab.offsetTop]]));
   change();
   if (reducedMotion.matches) return;
   for (const tab of tabs) {
-    const delta = before.get(tab) - tab.offsetLeft;
-    if (!delta) continue;
+    const dx = before.get(tab)[0] - tab.offsetLeft;
+    const dy = before.get(tab)[1] - tab.offsetTop;
+    if (!dx && !dy) continue;
     tab.style.transition = 'none';
-    tab.style.transform = `translateX(${delta}px)`;
+    tab.style.transform = `translate(${dx}px, ${dy}px)`;
     requestAnimationFrame(() => { tab.style.transition = ''; tab.style.transform = ''; });
   }
 }
@@ -1588,30 +1616,38 @@ let tabDrag = null;
 categoryTabs.addEventListener('pointerdown', event => {
   const tab = event.target.closest('.category-tab');
   if (event.pointerType !== 'mouse' || event.button !== 0 || !isMovableTab(tab) || event.target.closest('.tab-remove')) return;
-  tabDrag = { tab, pointerId: event.pointerId, startX: event.clientX, active: false };
+  tabDrag = { tab, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false };
 });
 document.addEventListener('pointermove', event => {
   if (!tabDrag || event.pointerId !== tabDrag.pointerId) return;
   const dx = event.clientX - tabDrag.startX;
+  const dy = event.clientY - tabDrag.startY;
   const { tab } = tabDrag;
   if (!tabDrag.active) {
-    if (Math.abs(dx) < 6) return;
+    if (Math.hypot(dx, dy) < 6) return;
     tabDrag.active = true;
     tabDrag.originLeft = tab.offsetLeft;
+    tabDrag.originTop = tab.offsetTop;
     tab.classList.add('is-dragging');
     categoryTabs.classList.add('is-reordering');
   }
-  const left = tabDrag.originLeft + dx;
-  const center = left + tab.offsetWidth / 2;
-  const tabs = movableTabs();
-  const index = tabs.indexOf(tab);
-  const next = tabs[index + 1];
-  const previous = tabs[index - 1];
-  if (next && center > next.offsetLeft + next.offsetWidth / 2) flipTabs(() => next.after(tab), tab);
-  else if (previous && center < previous.offsetLeft + previous.offsetWidth / 2) flipTabs(() => previous.before(tab), tab);
-  const offset = left - tab.offsetLeft;
-  tab.style.transform = `translateX(${offset}px)`;
-  if (tab.getAttribute('aria-selected') === 'true') moveTabIndicator(offset);
+  // Tabs wrap into rows, so the target is the tab under the pointer; its half decides before or after.
+  const target = [...movableTabs()].find(other => {
+    if (other === tab) return false;
+    const rect = other.getBoundingClientRect();
+    return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+  });
+  if (target) {
+    const rect = target.getBoundingClientRect();
+    const after = event.clientX > rect.left + rect.width / 2;
+    const tabs = movableTabs();
+    const alreadyThere = after ? tabs[tabs.indexOf(target) + 1] === tab : tabs[tabs.indexOf(target) - 1] === tab;
+    if (!alreadyThere) flipTabs(() => (after ? target.after(tab) : target.before(tab)), tab);
+  }
+  const offsetX = tabDrag.originLeft + dx - tab.offsetLeft;
+  const offsetY = tabDrag.originTop + dy - tab.offsetTop;
+  tab.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+  if (tab.getAttribute('aria-selected') === 'true') moveTabIndicator(offsetX, offsetY);
 });
 const endTabDrag = event => {
   if (!tabDrag || (event && event.pointerId !== tabDrag.pointerId)) return;

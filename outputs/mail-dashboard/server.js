@@ -1427,13 +1427,32 @@ async function accountRoute(req, res, url) {
     const id = decodeURIComponent(customDeleteMatch[1]);
     const removed = await withCustomLock(async () => {
       const categories = await loadCustomCategories();
-      const rest = categories.filter(item => item.id !== id);
-      if (rest.length === categories.length) return false;
-      await saveCustomCategories(rest);
+      const index = categories.findIndex(item => item.id === id);
+      if (index < 0) return false;
+      // Kept in memory for 10 minutes so «Отменить» can bring back the rule and the sorting.
+      acct().customTrash ??= new Map();
+      acct().customTrash.set(id, { category: categories[index], index, expiresAt: Date.now() + 10 * 60_000 });
+      categories.splice(index, 1);
+      await saveCustomCategories(categories);
       return true;
     });
     if (!removed) return json(res, 404, { error: 'Категория не найдена.' });
     return json(res, 200, { deleted: true });
+  }
+  const customRestoreMatch = req.method === 'POST' && url.pathname.match(/^\/api\/custom-categories\/([^/]+)\/restore$/);
+  if (customRestoreMatch) {
+    const id = decodeURIComponent(customRestoreMatch[1]);
+    const entry = acct().customTrash?.get(id);
+    if (!entry || entry.expiresAt < Date.now()) return json(res, 404, { error: 'Категорию уже нельзя вернуть.' });
+    const restored = await withCustomLock(async () => {
+      const categories = await loadCustomCategories();
+      if (!categories.some(item => item.id === id)) categories.splice(Math.min(entry.index, categories.length), 0, entry.category);
+      await saveCustomCategories(categories);
+      acct().customTrash.delete(id);
+      return entry.category;
+    });
+    void queueCustomCategoryJobs();
+    return json(res, 200, publicCustomCategory(restored));
   }
   const detailsMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/details$/);
   if (detailsMatch) {
