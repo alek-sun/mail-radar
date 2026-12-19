@@ -267,6 +267,7 @@ function renderCalendarEvent(event) {
   const countdown = eventCountdown(event.date);
   const row = document.createElement('article');
   row.className = `calendar-event${event.isNew ? ' is-new' : ''}${countdown?.soon ? ' is-soon' : ''}`;
+  row.dataset.category = categoryOf(event.mail);
   const dateBlock = document.createElement('div');
   dateBlock.className = 'calendar-event-day';
   const dayNumber = document.createElement('strong');
@@ -309,6 +310,7 @@ function renderCalendarEvent(event) {
     calendarLink.rel = 'noreferrer';
     calendarLink.title = 'Открыть Google Календарь с заполненным событием';
     calendarLink.textContent = 'В Google Календарь';
+    calendarLink.className = 'is-primary';
     links.append(calendarLink);
   }
   if (event.location) {
@@ -360,7 +362,7 @@ function collapseCard(card) {
     card.classList.add('is-leaving');
     card.style.height = '0px';
     card.addEventListener('transitionend', event => { if (event.propertyName === 'height') done(); });
-    setTimeout(done, 400);
+    setTimeout(done, 520);
   });
 }
 
@@ -739,6 +741,31 @@ function renderSkeletons(count) {
   return [status, ...skeletons];
 }
 
+let animateListSwitch = false;
+
+// A single pill slides under the selected category tab.
+const tabIndicator = document.createElement('span');
+tabIndicator.className = 'tab-indicator';
+tabIndicator.setAttribute('aria-hidden', 'true');
+categoryTabs.prepend(tabIndicator);
+categoryTabs.classList.add('has-indicator');
+function moveTabIndicator() {
+  const tab = categoryTabs.querySelector('.category-tab[aria-selected="true"]');
+  if (!tab) return;
+  tabIndicator.style.width = `${tab.offsetWidth}px`;
+  tabIndicator.style.height = `${tab.offsetHeight}px`;
+  tabIndicator.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
+  if (!tabIndicator.classList.contains('is-ready')) requestAnimationFrame(() => tabIndicator.classList.add('is-ready'));
+}
+new ResizeObserver(moveTabIndicator).observe(categoryTabs);
+
+function switchCategory(category) {
+  if (category === activeCategory) return;
+  activeCategory = category;
+  animateListSwitch = !reducedMotion.matches;
+  render();
+}
+
 function render() {
   const showingArchive = activeCategory === 'archive';
   const visible = visibleMessages();
@@ -752,6 +779,10 @@ function render() {
       : allMessages.filter(item => categoryOf(item) === category).length;
     $(`#category-count-${category}`).textContent = String(count);
   }
+  moveTabIndicator();
+  const switching = animateListSwitch;
+  animateListSwitch = false;
+  let switchIndex = 0;
   renderCalendar();
   updateDocumentTitle();
   cards.replaceChildren();
@@ -790,6 +821,11 @@ function render() {
       for (const item of group.items) {
         const card = renderMailCard(item, showingArchive);
         if (animateNew && !knownMessageIds.has(item.id)) card.classList.add('is-entering');
+        else if (switching && switchIndex < 12) {
+          card.classList.add('is-switching');
+          card.style.setProperty('--i', String(switchIndex++));
+          card.addEventListener('animationend', () => card.classList.remove('is-switching'), { once: true });
+        }
         cards.append(card);
       }
     }
@@ -942,8 +978,7 @@ refreshFrequencyOptions.addEventListener('click', async event => {
 categoryTabs.addEventListener('click', event => {
   const tab = event.target.closest('.category-tab');
   if (!tab) return;
-  activeCategory = tab.dataset.category;
-  render();
+  switchCategory(tab.dataset.category);
 });
 categoryTabs.addEventListener('keydown', event => {
   const tab = event.target.closest('.category-tab');
@@ -957,16 +992,27 @@ categoryTabs.addEventListener('keydown', event => {
   else if (event.key === 'End') nextIndex = tabs.length - 1;
   else return;
   event.preventDefault();
-  activeCategory = tabs[nextIndex].dataset.category;
-  render();
+  switchCategory(tabs[nextIndex].dataset.category);
   tabs[nextIndex].focus();
 });
-$('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); });
-$('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); });
+function slideCalendar(direction) {
+  const days = $('#calendar-days');
+  if (reducedMotion.matches || !direction) return;
+  days.classList.remove('is-sliding');
+  days.style.setProperty('--dir', String(direction));
+  void days.offsetWidth;
+  days.classList.add('is-sliding');
+}
+$('#calendar-days').addEventListener('animationend', event => event.currentTarget.classList.remove('is-sliding'));
+$('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); slideCalendar(-1); });
+$('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); slideCalendar(1); });
 $('#calendar-today').addEventListener('click', () => {
-  calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const current = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const direction = Math.sign(current - calendarMonth);
+  calendarMonth = current;
   selectedCalendarDate = '';
   renderCalendar();
+  slideCalendar(direction);
 });
 $('#setup').addEventListener('submit', async event => {
   event.preventDefault();
