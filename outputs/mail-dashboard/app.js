@@ -354,15 +354,15 @@ $('#restart-server').addEventListener('click', async () => {
     button.disabled = false;
   }
 });
-$('#clear-new-marks').addEventListener('click', async () => {
-  if (!window.confirm('Сбросить отметки «Новое» у всех писем и событий?')) return;
-  const button = $('#clear-new-marks');
+$('#mark-all-new').addEventListener('click', async () => {
+  if (!window.confirm('Пометить все сохранённые письма и события новыми? На письмах и событиях появятся зелёные индикаторы.')) return;
+  const button = $('#mark-all-new');
   button.disabled = true;
   try {
-    const result = await api('/api/new-marks/clear', { method: 'POST' });
-    newMessageIds = new Set();
+    const result = await api('/api/new-marks/mark-all', { method: 'POST' });
+    newMessageIds = new Set(result.newMessageIds || []);
     render();
-    setMessage(result.cleared ? `Сброшены отметки «Новое» у ${result.cleared} писем.` : 'Отметок «Новое» нет.', 'success');
+    setMessage(result.marked ? `Помечено новых писем: ${result.marked}. События отмечены зелёным.` : 'Сохранённых писем для отметки нет.', 'success');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
