@@ -1065,6 +1065,11 @@
     :root[data-style] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-trash svg, .day-popover-trash svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
     :root[data-style] :is(.header-button svg, .mail-title-actions svg) { width: 22px !important; height: 22px !important; }
     :root[data-style] .account-tab { max-width: 320px; }
+    /* «Моно»: JetBrains Mono for the whole page, mail text included; monospace runs wide, so reading text is a touch smaller. */
+    :root[data-style="mono"] body, :root[data-style="mono"] body :is(h1, h2, h3, h4, p, li, span, a, button, input, textarea, time, strong, output, kbd, label) { font-family: var(--pixel-font); -webkit-font-smoothing: antialiased; }
+    :root[data-style="mono"] .mail-headline { font-size: 16.5px; letter-spacing: -.01em; }
+    :root[data-style="mono"] :is(.ai-summary, .details-body p, .mail-details li) { font-size: 14px; line-height: 1.6; }
+    :root[data-style="mono"] :is(.calendar-event-title, .calendar-event-open) { font-size: 13.5px; }
     /* Stronger contrast for the interface chrome: muted greys move towards the main text colour, icon lines get thicker. */
     :root[data-style] :is(.category-tab, .frequency-option, .frequency-label, .calendar-weekday, .mail-meta, .calendar-event-meta, .list-summary, .day-group-title, .menu-item, .mail-title-actions button, .header-button, .bulk-archive-button, .period-since, .shortcut-label) { color: var(--text-2); }
     :root[data-style] :is(.category-tab, .menu-item, .header-button, .mail-title-actions button, .bulk-archive-button, .list-search) svg:not(.icon-pixel):not(.icon-chunky) { stroke-width: 2.2 !important; }
