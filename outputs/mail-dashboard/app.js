@@ -10,7 +10,12 @@ let hiddenMessages = [];
 // «Маркетинг»: offers picked from unimportant mailings, kept apart from «Все», the calendar and the counters.
 let marketingMessages = [];
 // The model rates every mailing 0–3; the slider shows mailings from the chosen level up.
-const marketingLevels = ['Все рассылки', 'Все акции', 'Выгодные', 'Лучшие'];
+const marketingLevelOptions = [
+  { label: 'Все', hint: 'Все рассылки, даже без выгоды' },
+  { label: 'Акции', hint: 'Любые акции, в том числе слабые скидки' },
+  { label: 'Выгодные', hint: 'Скидки от 20 %, бесплатное, промокоды, сгорающие баллы' },
+  { label: 'Лучшие', hint: 'Скидки от 40 % и крупное бесплатное' }
+];
 const marketingLevelKey = 'mailRadar.marketingLevel';
 let marketingLevel = (() => { try { const value = Number(localStorage.getItem(marketingLevelKey)); return Number.isInteger(value) && value >= 0 && value <= 3 && localStorage.getItem(marketingLevelKey) !== null ? value : 2; } catch { return 2; } })();
 const marketingVisible = () => marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel);
@@ -1985,35 +1990,36 @@ function render() {
 
 // «Показывать» slider and «Удалить все» for the «Маркетинг» tab.
 function createMarketingControls(visible) {
-  const label = document.createElement('label');
-  label.className = 'marketing-level';
-  label.title = 'Насколько выгодными должны быть предложения, чтобы попасть в список';
-  label.innerHTML = `<span>Показывать</span><input type="range" min="0" max="3" step="1" aria-label="Какие рассылки показывать"><output></output>`;
-  const input = label.querySelector('input');
-  const output = label.querySelector('output');
-  // The slider runs from loose to strict, left to right.
-  input.value = String(marketingLevel);
-  const show = () => {
-    output.textContent = marketingLevels[Number(input.value)];
-    input.style.setProperty('--fill', `${Number(input.value) / 3 * 100}%`);
-    input.setAttribute('aria-valuetext', output.textContent);
-  };
-  show();
-  input.addEventListener('input', show);
-  input.addEventListener('change', () => {
-    marketingLevel = Number(input.value);
-    try { localStorage.setItem(marketingLevelKey, String(marketingLevel)); } catch { }
-    render();
-    $('.marketing-level input')?.focus();
+  // Four discrete levels read better as a segmented switch than as a slider.
+  const group = document.createElement('div');
+  group.className = 'marketing-level';
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', 'Какие рассылки показывать');
+  marketingLevelOptions.forEach((option, level) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'marketing-level-option';
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(level === marketingLevel));
+    button.textContent = option.label;
+    button.title = option.hint;
+    button.addEventListener('click', () => {
+      if (level === marketingLevel) return;
+      marketingLevel = level;
+      try { localStorage.setItem(marketingLevelKey, String(marketingLevel)); } catch { }
+      render();
+      $('.marketing-level-option[aria-checked="true"]')?.focus();
+    });
+    group.append(button);
   });
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'bulk-archive-button is-danger';
   remove.disabled = !visible.length;
-  remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg><span>Удалить все</span>';
+  remove.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg><span>Удалить все</span>${visible.length ? `<span class="bulk-count">${visible.length}</span>` : ''}`;
   remove.title = 'Перенести в корзину Gmail все письма, которые сейчас видны в «Маркетинге»';
   remove.addEventListener('click', () => trashAllMarketing(visible.map(item => item.id), remove));
-  return [label, remove];
+  return [group, remove];
 }
 
 async function trashAllMarketing(ids, button) {
