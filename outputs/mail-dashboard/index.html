@@ -912,10 +912,12 @@
     .mail-title-actions .mail-expand svg { width: 18px; height: 18px; stroke-width: 2; }
     .mail-title-actions button:disabled { opacity: .5; cursor: wait; }
     .mail-title-actions svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .mail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; color: var(--text-muted); font-size: 13px; }
+    .mail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 8px; color: var(--text-muted); font-size: 13px; }
     .mail-sender { color: var(--text-2); font-weight: 600; }
-    .mail-meta time::before { content: "·"; margin-right: 8px; color: var(--text-muted); }
     .mail-meta time { font-variant-numeric: tabular-nums; }
+    /* Small line icons before the sender and the time, so the meta line reads at a glance. */
+    .mail-meta :is(.mail-sender, time) { display: inline-flex; align-items: center; gap: 5px; }
+    .meta-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; }
     .marketing-tab { position: relative; flex: 0 0 auto; margin-left: 9px; }
