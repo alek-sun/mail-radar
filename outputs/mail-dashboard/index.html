@@ -59,6 +59,8 @@
       --mouse-fur: #b8b2c2;
       --mouse-line: #6e6778;
       --mouse-pink: #f29cb6;
+      --cheese: #f2c14e;
+      --cheese-hole: #d79a26;
       --pixel-mail: #ffffff;
       --pixel-mail-line: #8d9ab0;
       --info-line: #c9d8f6;
@@ -135,6 +137,8 @@
         --mouse-fur: #aaa4b6;
         --mouse-line: #544d60;
         --mouse-pink: #f08cab;
+        --cheese: #f0c45a;
+        --cheese-hole: #c9922e;
         --pixel-mail: #dfe6f2;
         --pixel-mail-line: #6d7a91;
         --info-line: #3a4f78;
@@ -330,8 +334,26 @@
     .owlet svg { display: block; width: 100%; height: 100%; }
     .toolbar-progress.is-active .owlet { animation: owlet-hop .26s steps(1) infinite; }
     @keyframes owlet-hop { 50% { transform: translateY(-1px); } }
-    .toolbar-progress:not(.is-active):not(.is-error) .owlet { animation: owlet-cheer .5s steps(1) 4; }
-    @keyframes owlet-cheer { 0%, 100% { transform: none; } 25% { transform: translateY(-4px) rotate(-8deg); } 75% { transform: translateY(-4px) rotate(8deg); } }
+    /* The goal: a piece of cheese at the end of the bar. When the check is done the mouse eats it in three bites and hops with a heart. */
+    .cheese { position: absolute; right: -4px; bottom: 8px; width: 18px; height: 12px; pointer-events: none; }
+    .cheese svg, .mouse-heart svg { display: block; width: 100%; height: 100%; }
+    .cheese-y { fill: var(--cheese); } .cheese-o { fill: var(--cheese-hole); } .cheese-heart { fill: var(--danger); }
+    .cheese-2, .cheese-3 { opacity: 0; }
+    .mouse-heart { position: absolute; bottom: 34px; left: -2px; width: 10px; height: 8px; opacity: 0; }
+    .toolbar-progress:not(.is-active):not(.is-error) .cheese-1 { animation: cheese-1 3s steps(1) forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .cheese-2 { animation: cheese-2 3s steps(1) forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .cheese-3 { animation: cheese-3 3s steps(1) forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .owlet { animation: mouse-eat 3s steps(1) forwards, mouse-away 1.2s cubic-bezier(.5, 0, .9, .6) 3s forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .mouse-heart { animation: mouse-heart 3s steps(8) forwards; }
+    /* Done eating: the mouse runs off past the edge, legs going. */
+    .toolbar-progress:not(.is-active):not(.is-error) .feet-a, .toolbar-progress:not(.is-active):not(.is-error) .tail-up { animation: mouse-step .2s steps(1) 3s infinite; }
+    .toolbar-progress:not(.is-active):not(.is-error) .feet-b { animation: mouse-step .2s steps(1) 3s infinite reverse; }
+    @keyframes mouse-away { from { translate: 0 0; } to { translate: 90px 0; } }
+    @keyframes cheese-1 { 0%, 18% { opacity: 1; } 20%, 100% { opacity: 0; } }
+    @keyframes cheese-2 { 0%, 18% { opacity: 0; } 20%, 38% { opacity: 1; } 40%, 100% { opacity: 0; } }
+    @keyframes cheese-3 { 0%, 38% { opacity: 0; } 40%, 100% { opacity: 1; } }
+    @keyframes mouse-eat { 0% { transform: none; } 5% { transform: translateY(2px); } 10% { transform: none; } 15% { transform: translateY(2px); } 20% { transform: none; } 25% { transform: translateY(2px); } 30% { transform: none; } 35% { transform: translateY(2px); } 40%, 48% { transform: none; } 52% { transform: translateY(-5px); } 58% { transform: none; } 64% { transform: translateY(-5px) scaleX(-1); } 70% { transform: scaleX(-1); } 76% { transform: translateY(-5px); } 82% { transform: none; } 88% { transform: translateY(-2px); } 94%, 100% { transform: none; } }
+    @keyframes mouse-heart { 0%, 48% { opacity: 0; transform: none; } 50% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
     .toolbar-progress.is-error .owlet { animation: owlet-shiver .12s steps(1) 10; }
     @keyframes owlet-shiver { 50% { transform: translateX(1px); } }
     .toolbar-progress .progress-head { margin-right: auto; }
@@ -581,6 +603,8 @@
     .list-search kbd { position: absolute; right: 10px; top: 50%; min-width: 20px; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: 5px; color: var(--text-muted); font: 600 12px/1.4 inherit; text-align: center; transform: translateY(-50%); pointer-events: none; }
     .list-search input:focus ~ kbd, .list-search input:not(:placeholder-shown) ~ kbd { display: none; }
     .list-toolbar { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin: 0 2px 8px; }
+    /* In «Маркетинг» the level switch and «Удалить все» get their own row, so they do not jump with the period text. */
+    .list-toolbar.is-marketing .list-actions { flex: 1 0 100%; justify-content: flex-start; }
     .list-toolbar-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; }
     .list-actions:empty { display: none; }
     .list-summary { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -624,7 +648,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -962,7 +986,7 @@
           <span class="progress-stat" title="Новые письма, которые модель разобрала только по отправителю и теме"><span class="odometer" id="stat-headers"></span><span>по теме</span></span>
           <span class="progress-stat" title="Новые письма, которые модель прочитала целиком"><span class="odometer" id="stat-full"></span><span>целиком</span></span>
         </div>
-        <span class="progress-bar" aria-hidden="true"><span id="progress-bar-fill"></span><span class="progress-marker" id="progress-marker"><span class="owlet"><svg viewBox="0 0 14 10" shape-rendering="crispEdges"><path class="mouse-o" d="M8 0h1v1h-1zM9 0h1v1h-1zM7 1h1v1h-1zM10 1h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM0 6h1v1h-1zM2 6h1v1h-1zM12 6h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1z"/><path class="mouse-f" d="M4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1z"/><path class="mouse-p" d="M8 1h1v1h-1zM9 1h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM13 5h1v1h-1z"/><path class="mouse-k" d="M11 4h1v1h-1z"/><path class="mouse-o feet-a" d="M4 8h1v1h-1zM3 9h1v1h-1zM10 8h1v1h-1zM11 9h1v1h-1z"/><path class="mouse-o feet-b" d="M6 8h1v1h-1zM6 9h1v1h-1zM8 8h1v1h-1zM8 9h1v1h-1z"/><path class="mouse-o tail-up" d="M0 4h1v1h-1z"/></svg></span></span></span>
+        <span class="progress-bar" aria-hidden="true"><span id="progress-bar-fill"></span><span class="cheese" aria-hidden="true"><svg viewBox="0 0 9 6" shape-rendering="crispEdges"><g class="cheese-1"><path class="cheese-y" d="M6 0h1v1h-1zM7 0h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM8 1h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1z"/><path class="cheese-o" d="M5 2h1v1h-1zM2 4h1v1h-1zM7 4h1v1h-1z"/></g><g class="cheese-2"><path class="cheese-y" d="M4 1h1v1h-1zM5 1h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1z"/><path class="cheese-o" d="M5 2h1v1h-1zM2 4h1v1h-1z"/></g><g class="cheese-3"><path class="cheese-y" d="M2 4h1v1h-1zM6 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM8 5h1v1h-1z"/></g></svg></span><span class="progress-marker" id="progress-marker"><span class="mouse-heart"><svg viewBox="0 0 5 4" shape-rendering="crispEdges"><path class="cheese-heart" d="M1 0h1v1h-1zM3 0h1v1h-1zM0 1h5v1h-5zM1 2h3v1h-3zM2 3h1v1h-1z"/></svg></span><span class="owlet"><svg viewBox="0 0 14 10" shape-rendering="crispEdges"><path class="mouse-o" d="M8 0h1v1h-1zM9 0h1v1h-1zM7 1h1v1h-1zM10 1h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM0 6h1v1h-1zM2 6h1v1h-1zM12 6h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1z"/><path class="mouse-f" d="M4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1z"/><path class="mouse-p" d="M8 1h1v1h-1zM9 1h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM13 5h1v1h-1z"/><path class="mouse-k" d="M11 4h1v1h-1z"/><path class="mouse-o feet-a" d="M4 8h1v1h-1zM3 9h1v1h-1zM10 8h1v1h-1zM11 9h1v1h-1z"/><path class="mouse-o feet-b" d="M6 8h1v1h-1zM6 9h1v1h-1zM8 8h1v1h-1zM8 9h1v1h-1z"/><path class="mouse-o tail-up" d="M0 4h1v1h-1z"/></svg></span></span></span>
       </div>
     </section>
     <p class="message" id="message" role="status"></p>

@@ -388,7 +388,8 @@ function renderProgress(progress) {
   setOdometer($('#stat-full'), progress.fullText || 0);
   const fill = Math.max(2, Math.min(100, progress.percent || 0));
   $('#progress-bar-fill').style.width = `${fill}%`;
-  $('#progress-marker').style.left = `${fill}%`;
+  // The mouse stops with its nose at the cheese that lies at the end of the bar.
+  $('#progress-marker').style.left = `min(${fill}%, calc(100% - 26px))`;
   if (finished) {
     progressHideTimer = setTimeout(() => {
       panel.classList.add('is-leaving');
