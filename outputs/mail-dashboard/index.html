@@ -121,7 +121,7 @@
     .cards { display: grid; gap: 12px; }
     .bulk-archive-controls { display: flex; align-items: center; min-height: 28px; }
     .bulk-archive-controls:empty { display: none; }
-    .bulk-archive-button { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 42px; padding: 8px 12px; border: 1.5px solid #d6deea; border-radius: 10px; background: #f7f8fb; color: #65738a; font-size: 13px; font-weight: 600; text-align: left; }
+    .bulk-archive-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; padding: 8px 12px; border: 1.5px solid #d6deea; border-radius: 10px; background: #f7f8fb; color: #65738a; font-size: 13px; font-weight: 600; text-align: center; }
     .bulk-archive-button:hover { border-color: #b9c5d8; background: #f0f3f8; color: #3f4e67; }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button svg { width: 14px; height: 14px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -227,7 +227,7 @@
         <div class="model-status" id="model-status" role="status" aria-label="Локальная модель: проверяю состояние" title="Локальная модель: проверяю состояние"><span>Локальная модель</span><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span></div>
         <button class="restart-button" id="restart-server" type="button" title="Перезапустить локальный сервер"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0 2 5"/><path d="M20 4v7h-7"/></svg><span>Перезапустить сервер</span></button>
         <a class="restart-button hidden" id="reauthorize" href="/auth/start" title="Разрешить синхронизацию прочитанности писем"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a5 5 0 1 1 4.7 5H8"/><path d="M8 16v3h3"/><path d="m14 10 2 2 4-4"/></svg><span>Обновить доступ Gmail</span></a>
-        <button class="restart-button" id="clear-new-cache" type="button" title="Очистить кэш отметок «Новое» и пометить письма новыми"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
+        <button class="restart-button" id="clear-new-cache" type="button" title="Вернуть архивные письма в категории и пометить сохранённые непрочитанными"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
         <button class="restart-button hidden" id="disconnect">Отключить Gmail</button>
       </div>
     </header>

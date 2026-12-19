@@ -250,8 +250,8 @@ async function archiveImportantMessage(id) {
   return { messages: updatedMessages, hiddenMessages: updatedHiddenMessages };
 }
 
-async function getUnreadMessageIds(token) {
-  if (Date.now() < unreadStatusCache.expiresAt) return unreadStatusCache.ids;
+async function getUnreadMessageIds(token, { forceRefresh = false } = {}) {
+  if (!forceRefresh && Date.now() < unreadStatusCache.expiresAt) return unreadStatusCache.ids;
   const ids = new Set();
   let pageToken = '';
   do {
@@ -880,12 +880,40 @@ async function route(req, res) {
       const saved = await loadImportantMail();
       const tokenInfo = await loadToken();
       if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
-      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      const messageIds = new Set([
-        ...(saved.messages || []).filter(item => Date.parse(item.date) >= cutoff).map(item => item.id),
-        ...(saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff).map(item => item.id),
-        ...Object.entries(saved.hiddenById || {}).filter(([, date]) => Date.parse(date) >= cutoff).map(([id]) => id)
-      ].filter(Boolean));
+      const cache = await loadSummaryCache();
+      const archivedById = new Map((saved.hiddenMessages || []).map(item => [item.id, item]));
+      const hiddenById = saved.hiddenById || {};
+      for (const [id, date] of Object.entries(hiddenById)) {
+        if (archivedById.has(id)) continue;
+        const decision = cache[id];
+        if (!decision?.important) continue;
+        const headline = decision.headline || decision.subject || 'Важное письмо';
+        archivedById.set(id, {
+          id,
+          threadId: decision.threadId || id,
+          senderName: decision.senderName || '',
+          subject: decision.subject || headline,
+          date,
+          headline,
+          summary: decision.summary || '',
+          category: isMailCategory(decision.category) ? decision.category : 'other',
+          events: decision.events || [],
+          viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || id}`
+        });
+      }
+      const restoredIds = new Set(archivedById.keys());
+      const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
+      const calendarEventExclusions = { ...(saved.calendarEventExclusions || {}) };
+      for (const [id, item] of archivedById) {
+        const excludedEvents = calendarEventExclusions[id] || [];
+        const events = normalizeCalendarEvents(restoreExcludedEvents(item.events || [], excludedEvents), { emailDate: item.date, headline: item.headline });
+        messagesById.set(id, { ...item, events });
+        if (cache[id]) cache[id] = { ...cache[id], events: normalizeCalendarEvents(restoreExcludedEvents(cache[id].events || [], excludedEvents), { emailDate: cache[id].date, headline: cache[id].headline }) };
+        delete calendarEventExclusions[id];
+      }
+      for (const id of Object.keys(hiddenById)) delete calendarEventExclusions[id];
+      const restoredMessages = [...messagesById.values()].sort((a, b) => b.date.localeCompare(a.date));
+      const messageIds = new Set([...restoredMessages.map(item => item.id), ...Object.keys(hiddenById)]);
       const newMessageIds = [...messageIds];
       const token = await accessToken();
       for (const batch of chunks(newMessageIds, 1_000)) {
@@ -895,9 +923,10 @@ async function route(req, res) {
           body: JSON.stringify({ ids: batch, addLabelIds: ['UNREAD'] })
         });
       }
-      unreadStatusCache = { expiresAt: 0, ids: new Set(newMessageIds) };
-      await saveImportantMail({ ...saved, newMessageIds });
-      return json(res, 200, { marked: newMessageIds.length, newMessageIds });
+      unreadStatusCache = { expiresAt: 0, ids: new Set() };
+      await saveSummaryCache(cache);
+      await saveImportantMail({ ...saved, messages: restoredMessages, hiddenMessages: [], hiddenById: {}, calendarEventExclusions, newMessageIds });
+      return json(res, 200, { marked: newMessageIds.length, restored: restoredIds.size, newMessageIds });
     } finally {
       updatingMailState = false;
     }
@@ -950,23 +979,26 @@ async function route(req, res) {
       const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
       const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
       if (!eligible.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
-      const unreadIds = await getUnreadMessageIds(await accessToken());
+      const unreadIds = await getUnreadMessageIds(await accessToken(), { forceRefresh: true });
       const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));
       if (!archivedMessages.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const archivedIds = new Set(archivedMessages.map(item => item.id));
       const updatedMessages = (saved.messages || []).filter(item => !archivedIds.has(item.id));
       const hiddenById = { ...(saved.hiddenById || {}) };
       const hiddenByIdMessages = new Map((saved.hiddenMessages || []).map(item => [item.id, item]));
+      const newMessageIds = new Set(saved.newMessageIds || []);
       for (const item of archivedMessages) {
         hiddenById[item.id] = item.date;
         hiddenByIdMessages.set(item.id, item);
+        newMessageIds.delete(item.id);
       }
       const updatedHiddenMessages = [...hiddenByIdMessages.values()].sort((a, b) => b.date.localeCompare(a.date));
-      await saveImportantMail({ ...saved, messages: updatedMessages, hiddenById, hiddenMessages: updatedHiddenMessages });
+      await saveImportantMail({ ...saved, messages: updatedMessages, hiddenById, hiddenMessages: updatedHiddenMessages, newMessageIds: [...newMessageIds] });
       return json(res, 200, {
         archivedCount: archivedMessages.length,
         messages: updatedMessages.filter(item => Date.parse(item.date) >= cutoff),
-        hiddenMessages: updatedHiddenMessages.filter(item => Date.parse(item.date) >= cutoff)
+        hiddenMessages: updatedHiddenMessages.filter(item => Date.parse(item.date) >= cutoff),
+        newMessageIds: [...newMessageIds]
       });
     } finally {
       updatingMailState = false;

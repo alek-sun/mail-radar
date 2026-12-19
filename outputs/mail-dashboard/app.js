@@ -7,6 +7,12 @@ let allMessages = [];
 let hiddenMessages = [];
 let newMessageIds = new Set();
 let gmailModifyEnabled = false;
+let readVisibilityObserver;
+let readStatusQueue = Promise.resolve();
+let mailRefreshActive = false;
+const pendingReadTimers = new Map();
+const readStatusInFlight = new Set();
+const suppressAutoReadUntilExit = new Set();
 let refreshIntervalHours = 1;
 let archiveOpen = false;
 let activeCategory = 'all';
@@ -63,6 +69,12 @@ function clearConnectionNotice() {
 }
 
 function renderProgress(progress) {
+  const wasActive = mailRefreshActive;
+  mailRefreshActive = Boolean(progress?.active);
+  if (mailRefreshActive) {
+    readVisibilityObserver?.disconnect();
+    for (const id of pendingReadTimers.keys()) clearReadTimer(id);
+  } else if (wasActive) observeUnreadCards();
   const panel = $('#progress');
   $('#header-refresh-indicator').classList.toggle('is-active', Boolean(progress?.active));
   if (!progress || progress.phase === 'idle') {
@@ -238,7 +250,7 @@ async function updateStatus() {
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
   gmailModifyEnabled = canModifyGmail;
   $('#clear-new-cache').disabled = !gmailModifyEnabled;
-  $('#clear-new-cache').title = gmailModifyEnabled ? 'Пометить сохранённые письма непрочитанными в Gmail и очистить отметки' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
+  $('#clear-new-cache').title = gmailModifyEnabled ? 'Вернуть архивные письма в категории и пометить сохранённые непрочитанными' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
   if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
   $('#refresh').disabled = !status.connected || !status.modelReady;
   if (!status.configured) setMessage('Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.');
@@ -247,8 +259,126 @@ async function updateStatus() {
   else if (!status.modelReady) setMessage(`Выполните в Terminal: ollama run ${status.modelName}`);
 }
 
+function getMailById(id) {
+  return allMessages.find(item => item.id === id) || hiddenMessages.find(item => item.id === id);
+}
+
+function clearReadTimer(id) {
+  const timer = pendingReadTimers.get(id);
+  if (timer) clearTimeout(timer);
+  pendingReadTimers.delete(id);
+}
+
+function updateReadStateLocally(id, isRead) {
+  allMessages = allMessages.map(item => item.id === id ? { ...item, isRead } : item);
+  hiddenMessages = hiddenMessages.map(item => item.id === id ? { ...item, isRead } : item);
+  if (isRead) {
+    newMessageIds.delete(id);
+    suppressAutoReadUntilExit.delete(id);
+  } else {
+    newMessageIds.add(id);
+    suppressAutoReadUntilExit.add(id);
+  }
+  clearReadTimer(id);
+
+  const readIcon = isRead
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10V6h18v4"/><path d="m3 10 5 6m13-6-5 6"/><path d="m3 10 9 5 9-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+  const readLabel = isRead ? 'Отметить непрочитанным' : 'Отметить прочитанным';
+  for (const card of document.querySelectorAll('.card[data-message-id]')) {
+    if (card.dataset.messageId !== id) continue;
+    const isNew = newMessageIds.has(id);
+    card.classList.toggle('new-mail', isNew);
+    const heading = card.querySelector('.mail-heading');
+    let badge = heading?.querySelector('.new-mail-badge');
+    if (isNew && heading && !badge) {
+      badge = document.createElement('span');
+      badge.className = 'new-mail-badge';
+      badge.textContent = 'Новое';
+      heading.append(badge);
+    } else if (!isNew) badge?.remove();
+    const button = card.querySelector('.mail-read-action');
+    if (!button) continue;
+    button.classList.toggle('is-unread', !isRead);
+    button.setAttribute('aria-label', readLabel);
+    button.title = gmailModifyEnabled ? readLabel : 'Обновите доступ Gmail, чтобы менять статус письма';
+    button.disabled = !gmailModifyEnabled;
+    button.innerHTML = readIcon;
+  }
+  renderCalendar();
+}
+
+async function syncReadStatusWithGmail(id, isRead, notify = false) {
+  if (!gmailModifyEnabled || readStatusInFlight.has(id)) return false;
+  readStatusInFlight.add(id);
+  try {
+    const request = readStatusQueue.then(() => api(`/api/messages/${encodeURIComponent(id)}/read-status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isRead })
+      }));
+    readStatusQueue = request.then(() => undefined, () => undefined);
+    const result = await request;
+    updateReadStateLocally(id, result.isRead);
+    if (notify) setMessage(result.isRead ? 'Письмо отмечено прочитанным в Gmail.' : 'Письмо отмечено непрочитанным в Gmail.', 'success');
+    return true;
+  } catch (error) {
+    setMessage(error.message, 'error');
+    return false;
+  } finally {
+    readStatusInFlight.delete(id);
+  }
+}
+
+function observeUnreadCards() {
+  readVisibilityObserver?.disconnect();
+  for (const id of pendingReadTimers.keys()) clearReadTimer(id);
+  if (!gmailModifyEnabled || mailRefreshActive || typeof IntersectionObserver === 'undefined') return;
+  readVisibilityObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const card = entry.target;
+      const id = card.dataset.messageId;
+      const item = getMailById(id);
+      const visible = entry.isIntersecting && entry.intersectionRatio >= 0.5;
+      if (!visible || document.visibilityState !== 'visible') {
+        clearReadTimer(id);
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.5) suppressAutoReadUntilExit.delete(id);
+        continue;
+      }
+      if (!item || item.isRead || mailRefreshActive || suppressAutoReadUntilExit.has(id) || readStatusInFlight.has(id) || pendingReadTimers.has(id)) continue;
+      const timer = setTimeout(() => {
+        pendingReadTimers.delete(id);
+        if (!card.isConnected || document.visibilityState !== 'visible' || mailRefreshActive || getMailById(id)?.isRead) return;
+        void syncReadStatusWithGmail(id, true);
+      }, 5_000);
+      pendingReadTimers.set(id, timer);
+    }
+  }, { threshold: [0, 0.5] });
+  document.querySelectorAll('.card[data-message-id]').forEach(card => readVisibilityObserver.observe(card));
+}
+
+function getVisibleMailIds() {
+  if (document.visibilityState !== 'visible') return new Set();
+  return new Set([...document.querySelectorAll('.card[data-message-id]')].filter(card => {
+    const rect = card.getBoundingClientRect();
+    const area = rect.width * rect.height;
+    if (!area) return false;
+    const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+    const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+    return visibleWidth * visibleHeight / area >= 0.5;
+  }).map(card => card.dataset.messageId));
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    readVisibilityObserver?.disconnect();
+    for (const id of pendingReadTimers.keys()) clearReadTimer(id);
+  } else observeUnreadCards();
+});
+
 function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
+  card.dataset.messageId = item.id;
   const isNew = newMessageIds.has(item.id);
   const isRead = item.isRead === true;
   card.className = `card${archived ? ' archived-mail' : ''}${isNew ? ' new-mail' : ''}`;
@@ -268,23 +398,9 @@ function renderMailCard(item, archived = false) {
   card.querySelector('.mail-read-action').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
-    try {
-      const nextIsRead = !isRead;
-      const result = await api(`/api/messages/${encodeURIComponent(item.id)}/read-status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isRead: nextIsRead })
-      });
-      allMessages = allMessages.map(mail => mail.id === item.id ? { ...mail, isRead: result.isRead } : mail);
-      hiddenMessages = hiddenMessages.map(mail => mail.id === item.id ? { ...mail, isRead: result.isRead } : mail);
-      if (result.isRead) newMessageIds.delete(item.id);
-      else newMessageIds.add(item.id);
-      render();
-      setMessage(result.isRead ? 'Письмо отмечено прочитанным в Gmail.' : 'Письмо отмечено непрочитанным в Gmail.', 'success');
-    } catch (error) {
-      setMessage(error.message, 'error');
-      button.disabled = false;
-    }
+    const currentIsRead = getMailById(item.id)?.isRead === true;
+    await syncReadStatusWithGmail(item.id, !currentIsRead, true);
+    if (button.isConnected) button.disabled = !gmailModifyEnabled;
   });
   card.querySelector('.mail-action').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
@@ -345,6 +461,7 @@ function render() {
   } else {
     for (const item of archived) archive.append(renderMailCard(item, true));
   }
+  observeUnreadCards();
 }
 
 function createArchiveReadButton() {
@@ -367,6 +484,7 @@ async function archiveReadMessages() {
     });
     allMessages = result.messages || allMessages;
     hiddenMessages = result.hiddenMessages || hiddenMessages;
+    if (result.newMessageIds) newMessageIds = new Set(result.newMessageIds);
     render();
     setMessage(result.archivedCount
       ? `В архив Mail Radar перемещено прочитанных писем: ${result.archivedCount}.`
@@ -428,17 +546,21 @@ $('#restart-server').addEventListener('click', async () => {
   }
 });
 $('#clear-new-cache').addEventListener('click', async () => {
-  if (!window.confirm('Очистить кэш отметок «Новое»? Все сохранённые письма будут помечены непрочитанными в Gmail и появятся как новые.')) return;
+  if (!window.confirm('Очистить кэш и вернуть письма из архива в категории? Все сохранённые письма будут помечены непрочитанными в Gmail и в Mail Radar.')) return;
+  const visibleIdsBeforeReset = getVisibleMailIds();
   const button = $('#clear-new-cache');
   button.disabled = true;
   try {
     const result = await api('/api/new-marks/mark-all', { method: 'POST' });
     const data = await api('/api/messages');
-    allMessages = data.messages;
-    hiddenMessages = data.hiddenMessages || [];
-    newMessageIds = new Set(data.newMessageIds || result.newMessageIds || []);
+    newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
+    const resetUnreadIds = new Set(result.newMessageIds || []);
+    allMessages = data.messages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
+    hiddenMessages = (data.hiddenMessages || []).map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
+    suppressAutoReadUntilExit.clear();
+    for (const id of visibleIdsBeforeReset) if (resetUnreadIds.has(id)) suppressAutoReadUntilExit.add(id);
     render();
-    setMessage(result.marked ? `Непрочитанные в Gmail: ${result.marked} писем. Отметки «Новое» очищены.` : 'Сохранённых писем для отметки нет.', 'success');
+    setMessage(result.restored ? `Из архива возвращено писем: ${result.restored}. Все ${result.marked} сохранённых писем помечены непрочитанными.` : result.marked ? `Все ${result.marked} сохранённых писем помечены непрочитанными.` : 'Сохранённых писем для отметки нет.', 'success');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
