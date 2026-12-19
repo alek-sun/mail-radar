@@ -1159,6 +1159,8 @@ async function updateStatus() {
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
   $('#model-status').title = `${modelState}: ${status.modelName || 'модель'}. Нажмите, чтобы выбрать другую`;
   currentModelName = status.modelName || currentModelName;
+  $('#model-name').textContent = currentModelName || 'Модель';
+  $('#gmail-state').textContent = status.connected ? 'Google Cloud · почта подключена' : 'Google Cloud · почта не подключена';
   $('#model-indicator').classList.toggle('is-ready', status.modelReady);
   $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
   if (status.accountId && status.accountId !== currentAccountId) {
@@ -2769,7 +2771,7 @@ async function initializePage() {
   try {
     await updateStatus();
   } catch (error) {
-    $('#status').textContent = 'Нет связи с локальным приложением';
+    $('#gmail-state').textContent = 'Нет связи с локальным приложением';
     $('#refresh').disabled = true;
     cards.replaceChildren();
     setMessage(location.protocol === 'file:'
