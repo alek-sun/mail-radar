@@ -350,7 +350,7 @@ function observeUnreadCards() {
         pendingReadTimers.delete(id);
         if (!card.isConnected || document.visibilityState !== 'visible' || mailRefreshActive || getMailById(id)?.isRead) return;
         void syncReadStatusWithGmail(id, true);
-      }, 5_000);
+      }, 2_000);
       pendingReadTimers.set(id, timer);
     }
   }, { threshold: [0, 0.5] });
