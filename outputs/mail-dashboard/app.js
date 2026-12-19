@@ -65,10 +65,11 @@ function categoryIcon(category) {
 
 function updateCurrentDateTime() {
   const now = new Date();
-  const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' }).format(now);
+  const date = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  $('#current-date-value').textContent = `· ${date} · ${time} · ${timeZone}`;
+  const element = $('#current-date-value');
+  element.textContent = `${capitalize(date)}, ${time}`;
+  element.title = Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 function showLastUpdated(value) {
@@ -135,6 +136,79 @@ function escapeText(value) {
   return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
 
+const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
+
+function isoDate(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function capitalize(text) {
+  return text ? text[0].toLocaleUpperCase('ru-RU') + text.slice(1) : text;
+}
+
+function renderCalendarEvent(event) {
+  const date = new Date(`${event.date}T12:00:00`);
+  const row = document.createElement('article');
+  row.className = `calendar-event${event.isNew ? ' is-new' : ''}`;
+  const dateBlock = document.createElement('div');
+  dateBlock.className = 'calendar-event-day';
+  const dayNumber = document.createElement('strong');
+  dayNumber.textContent = String(date.getDate());
+  const weekday = document.createElement('span');
+  weekday.textContent = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date);
+  dateBlock.append(dayNumber, weekday);
+  const body = document.createElement('div');
+  body.className = 'calendar-event-body';
+  const title = document.createElement('p');
+  title.className = 'calendar-event-title';
+  title.textContent = event.title;
+  const meta = document.createElement('p');
+  meta.className = 'calendar-event-meta';
+  meta.textContent = [eventKinds[event.kind] || 'Событие', event.mail.senderName].filter(Boolean).join(' · ');
+  body.append(title, meta);
+  const links = document.createElement('div');
+  links.className = 'calendar-event-links';
+  if (event.mail.viewUrl) {
+    const link = document.createElement('a');
+    link.href = event.mail.viewUrl;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    link.textContent = 'Письмо';
+    links.append(link);
+  }
+  if (event.location) {
+    const mapLink = document.createElement('a');
+    mapLink.className = 'calendar-event-location';
+    mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`;
+    mapLink.target = '_blank';
+    mapLink.rel = 'noreferrer';
+    mapLink.textContent = `На карте · ${event.location}`;
+    links.append(mapLink);
+  }
+  if (links.childElementCount) body.append(links);
+  const removeButton = document.createElement('button');
+  removeButton.className = 'calendar-event-remove';
+  removeButton.type = 'button';
+  removeButton.setAttribute('aria-label', 'Переместить письмо в архив');
+  removeButton.title = 'Переместить письмо в архив';
+  removeButton.textContent = '×';
+  removeButton.addEventListener('click', async () => {
+    removeButton.disabled = true;
+    try {
+      const result = await api(`/api/messages/${encodeURIComponent(event.mail.id)}/hide`, { method: 'POST' });
+      allMessages = result.messages || allMessages.filter(item => item.id !== event.mail.id);
+      hiddenMessages = result.hiddenMessages || [...hiddenMessages, event.mail];
+      render();
+      setMessage('Письмо перемещено в архив. При восстановлении события вернутся в календарь.', 'success');
+    } catch (error) {
+      removeButton.disabled = false;
+      setMessage(error.message, 'error');
+    }
+  });
+  row.append(dateBlock, body, removeButton);
+  return row;
+}
+
 function renderCalendar() {
   updateCurrentDateTime();
   const eventsByDate = new Map();
@@ -144,118 +218,83 @@ function renderCalendar() {
       eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
     }
   }
-  const firstMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
-  const nextMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
-  const afterSecondMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 2, 1);
-  const today = new Date();
-  const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const selectedTime = selectedCalendarDate ? new Date(`${selectedCalendarDate}T00:00:00`).getTime() : 0;
-  if (selectedTime && (selectedTime < firstMonth.getTime() || selectedTime >= afterSecondMonth.getTime())) selectedCalendarDate = '';
+  const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const year = monthStart.getFullYear();
+  const month = monthStart.getMonth();
+  const todayDate = isoDate(new Date());
+  if (selectedCalendarDate && !selectedCalendarDate.startsWith(`${year}-${String(month + 1).padStart(2, '0')}-`)) selectedCalendarDate = '';
 
-  function renderMonth(monthStart, title, days) {
-    const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(monthStart);
-    title.textContent = monthLabel[0].toLocaleUpperCase('ru-RU') + monthLabel.slice(1);
-    days.replaceChildren();
-    const year = monthStart.getFullYear();
-    const month = monthStart.getMonth();
-    const offset = (new Date(year, month, 1).getDay() + 6) % 7;
-    const count = new Date(year, month + 1, 0).getDate();
-    const total = Math.ceil((offset + count) / 7) * 7;
-    for (let index = 0; index < total; index++) {
-      const day = index - offset + 1;
-      const cell = document.createElement('div');
-      cell.className = 'calendar-cell';
-      if (day < 1 || day > count) {
-        cell.classList.add('outside');
-        days.append(cell);
-        continue;
-      }
-      const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const events = eventsByDate.get(date) || [];
-      const hasEvents = events.length > 0;
-      const hasNewEvents = events.some(event => event.isNew);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `calendar-day${hasEvents ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
-      button.textContent = String(day);
-      button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
-      const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
-      button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
-      button.addEventListener('click', () => {
-        selectedCalendarDate = selectedCalendarDate === date ? '' : date;
-        renderCalendar();
-      });
-      cell.append(button);
-      if (hasNewEvents) {
-        const marker = document.createElement('span');
-        marker.className = 'calendar-dot';
-        cell.append(marker);
-      }
+  $('#calendar-title').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(monthStart));
+  const days = $('#calendar-days');
+  days.replaceChildren();
+  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+  const count = new Date(year, month + 1, 0).getDate();
+  const total = Math.ceil((offset + count) / 7) * 7;
+  for (let index = 0; index < total; index++) {
+    const day = index - offset + 1;
+    const cell = document.createElement('div');
+    cell.className = `calendar-cell${index % 7 >= 5 ? ' weekend' : ''}`;
+    if (day < 1 || day > count) {
+      cell.classList.add('outside');
       days.append(cell);
+      continue;
     }
+    const date = isoDate(new Date(year, month, day));
+    const events = eventsByDate.get(date) || [];
+    const hasNewEvents = events.some(event => event.isNew);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `calendar-day${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+    button.textContent = String(day);
+    button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
+    button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
+    button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
+    button.addEventListener('click', () => {
+      selectedCalendarDate = selectedCalendarDate === date ? '' : date;
+      renderCalendar();
+    });
+    cell.append(button);
+    if (hasNewEvents) {
+      const marker = document.createElement('span');
+      marker.className = 'calendar-dot';
+      cell.append(marker);
+    }
+    days.append(cell);
   }
 
-  renderMonth(firstMonth, $('#calendar-title'), $('#calendar-days'));
-  renderMonth(nextMonth, $('#next-calendar-title'), $('#next-calendar-days'));
   const detail = $('#calendar-events');
   detail.replaceChildren();
-  const selectedEvents = eventsByDate.get(selectedCalendarDate) || [];
-  if (!selectedCalendarDate || !selectedEvents.length) {
-    detail.textContent = 'Выберите дату. Новые события отмечены точкой.';
+  const head = document.createElement('div');
+  head.className = 'calendar-events-head';
+  const heading = document.createElement('h3');
+  head.append(heading);
+  detail.append(head);
+  let list;
+  if (selectedCalendarDate) {
+    heading.textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(`${selectedCalendarDate}T12:00:00`)));
+    const showAll = document.createElement('button');
+    showAll.type = 'button';
+    showAll.className = 'link-button';
+    showAll.textContent = 'Все ближайшие';
+    showAll.addEventListener('click', () => { selectedCalendarDate = ''; renderCalendar(); });
+    head.append(showAll);
+    list = eventsByDate.get(selectedCalendarDate) || [];
+  } else {
+    heading.textContent = 'Ближайшие события';
+    list = [...eventsByDate.entries()]
+      .filter(([date]) => date >= todayDate)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .flatMap(([, events]) => events)
+      .slice(0, 8);
+  }
+  if (!list.length) {
+    const empty = document.createElement('p');
+    empty.className = 'calendar-events-empty';
+    empty.textContent = selectedCalendarDate ? 'В этот день событий нет.' : 'Ближайших событий из писем нет.';
+    detail.append(empty);
     return;
   }
-  const heading = document.createElement('strong');
-  heading.className = 'calendar-event-date';
-  heading.textContent = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' }).format(new Date(`${selectedCalendarDate}T12:00:00`));
-  detail.append(heading);
-  for (const event of selectedEvents) {
-    const row = document.createElement('div');
-    row.className = 'calendar-event';
-    const eventSummary = document.createElement('div');
-    eventSummary.className = 'calendar-event-summary';
-    const description = document.createElement('span');
-    description.textContent = event.mail.senderName ? `${event.title} · ${event.mail.senderName}` : event.title;
-    eventSummary.append(description);
-    const removeButton = document.createElement('button');
-    removeButton.className = 'calendar-event-remove';
-    removeButton.type = 'button';
-    removeButton.setAttribute('aria-label', 'Переместить письмо в архив');
-    removeButton.title = 'Переместить письмо в архив';
-    removeButton.textContent = '×';
-    removeButton.addEventListener('click', async () => {
-      removeButton.disabled = true;
-      try {
-        const result = await api(`/api/messages/${encodeURIComponent(event.mail.id)}/hide`, { method: 'POST' });
-        allMessages = result.messages || allMessages.filter(item => item.id !== event.mail.id);
-        hiddenMessages = result.hiddenMessages || [...hiddenMessages, event.mail];
-        render();
-        setMessage('Письмо перемещено в архив. При восстановлении события вернутся в календарь.', 'success');
-      } catch (error) {
-        removeButton.disabled = false;
-        setMessage(error.message, 'error');
-      }
-    });
-    eventSummary.append(removeButton);
-    row.append(eventSummary);
-    if (event.mail.viewUrl) {
-      const link = document.createElement('a');
-      link.href = event.mail.viewUrl;
-      link.target = '_blank';
-      link.rel = 'noreferrer';
-      link.textContent = 'Открыть письмо';
-      row.append(link);
-    }
-    if (event.location) {
-      const mapLink = document.createElement('a');
-      mapLink.className = 'calendar-event-location';
-      mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`;
-      mapLink.target = '_blank';
-      mapLink.rel = 'noreferrer';
-      mapLink.textContent = `Открыть на карте · ${event.location}`;
-      row.append(mapLink);
-    }
-    detail.append(row);
-  }
+  for (const event of list) detail.append(renderCalendarEvent(event));
 }
 
 async function api(url, options) {
@@ -669,6 +708,11 @@ categoryTabs.addEventListener('keydown', event => {
 });
 $('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); });
 $('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); });
+$('#calendar-today').addEventListener('click', () => {
+  calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  selectedCalendarDate = '';
+  renderCalendar();
+});
 $('#setup').addEventListener('submit', async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button[type=submit]');
