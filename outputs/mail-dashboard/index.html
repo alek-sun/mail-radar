@@ -547,7 +547,7 @@
     .calendar-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 12px; margin-bottom: 8px; }
     @container (max-width: 360px) { .calendar-nav { width: 100%; } .calendar-nav .calendar-today-button { margin-right: auto; } }
     .calendar-heading { min-width: 0; }
-    .today-block { position: relative; display: flex; align-items: center; gap: 16px; margin: -4px -4px 10px; padding: 14px 16px; overflow: hidden; border-radius: 14px; background: var(--surface-2); flex: 0 0 auto; }
+    .today-block { position: relative; display: flex; align-items: center; gap: 16px; margin: 0 0 12px; padding: 4px 0; overflow: hidden; border-radius: 14px; background: none; flex: 0 0 auto; }
     .today-time { color: var(--accent); font-size: 28px; font-weight: 700; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
     .today-date { display: grid; gap: 3px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--border-strong); }
     .today-date strong { color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.2; }
@@ -1082,7 +1082,6 @@
     :root[data-style="bit8"] .card:hover:not(.is-leaving) { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--pixel-shadow) !important; }
     :root[data-style="bit8"] .card:focus { border-color: var(--accent) !important; }
     :root[data-style="bit8"] .card.unread-mail { border-left: 6px solid var(--accent) !important; }
-    :root[data-style="bit8"] .today-block { box-shadow: inset 0 0 0 2px var(--pixel-edge); background: var(--accent-soft); }
     /* Icons of the variants: pixel sets are filled shapes, not strokes. */
     svg.icon-pixel, svg.icon-chunky { fill: currentColor !important; stroke: none !important; shape-rendering: crispEdges; }
     /* The switcher itself. */
@@ -1134,13 +1133,14 @@
     :root { --logo: #ef7d32; }
     /* Split-flap clock in the today block. */
     .today-time { display: inline-flex; align-items: center; gap: 3px; letter-spacing: 0 !important; }
-    .flip { position: relative; display: inline-block; width: .8em; height: 1.2em; background: var(--surface); box-shadow: 0 1px 0 var(--border-strong), 0 2px 4px #1720331f; perspective: 240px; }
-    .flip-half { position: absolute; right: 0; left: 0; height: 50%; overflow: hidden; background: var(--surface); text-align: center; backface-visibility: hidden; }
+    /* Cards in the page background colour stand out on the calendar card; the split is a slot of the calendar card colour. */
+    .flip { position: relative; display: inline-block; width: .8em; height: 1.2em; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); perspective: 240px; }
+    .flip-half { position: absolute; right: 0; left: 0; height: 50%; overflow: hidden; background: var(--bg); text-align: center; backface-visibility: hidden; }
     .flip-half > span { display: block; height: 1.2em; line-height: 1.2em; }
     .flip-top { top: 0; }
     .flip-bottom { bottom: 0; }
     .flip-bottom > span { margin-top: -.6em; }
-    .flip::after { content: ""; position: absolute; top: calc(50% - 1px); right: 0; left: 0; z-index: 3; height: 2px; background: var(--surface-2); }
+    .flip::after { content: ""; position: absolute; top: calc(50% - 1px); right: 0; left: 0; z-index: 3; height: 2px; background: var(--surface); }
     .flip-fold { z-index: 2; transform-origin: 50% 100%; animation: flip-fold .3s ease-in forwards; }
     .flip-unfold { z-index: 2; transform-origin: 50% 0; transform: rotateX(90deg); animation: flip-unfold .3s ease-out .3s forwards; }
     @keyframes flip-fold { to { transform: rotateX(-90deg); } }
