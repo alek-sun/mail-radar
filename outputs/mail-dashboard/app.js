@@ -102,6 +102,8 @@ function renderCalendar() {
   const firstMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
   const nextMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
   const afterSecondMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 2, 1);
+  const today = new Date();
+  const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const selectedTime = selectedCalendarDate ? new Date(`${selectedCalendarDate}T00:00:00`).getTime() : 0;
   if (selectedTime && (selectedTime < firstMonth.getTime() || selectedTime >= afterSecondMonth.getTime())) selectedCalendarDate = '';
 
@@ -129,7 +131,7 @@ function renderCalendar() {
       const hasNewEvents = events.some(event => event.isNew);
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `calendar-day${hasEvents ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+      button.className = `calendar-day${hasEvents ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
       button.textContent = String(day);
       button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
       const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
@@ -393,7 +395,7 @@ function renderMailCard(item, archived = false) {
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
-  card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2></div>
+  card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline"><a class="mail-headline-link" href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2></div>
     <div class="mail-title-actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;

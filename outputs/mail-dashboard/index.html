@@ -49,6 +49,7 @@
     .calendar-cell.outside { pointer-events: none; }
     .calendar-day { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; color: #344158; font-size: 13px; }
     .calendar-day:hover, .calendar-day.selected { background: #e8eefb; }
+    .calendar-day.today { outline: 1.5px dashed #9099a8; outline-offset: 1px; }
     .calendar-day.has-events { background: #e8f5eb; color: #287648; font-weight: 700; }
     .calendar-day.new-events { box-shadow: inset 0 0 0 1px #98d3aa; }
     .calendar-dot { position: absolute; bottom: 1px; width: 5px; height: 5px; background: #35a45c; border-radius: 50%; pointer-events: none; }
@@ -129,6 +130,9 @@
     .card.unread-mail { border: 2px solid #82c991; }
     .mail-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
     .mail-heading .mail-headline { margin: 0; }
+    .mail-headline-link { color: inherit; text-decoration: none; }
+    .mail-headline-link:hover { text-decoration: underline; text-decoration-color: #7d899a; text-underline-offset: 3px; }
+    .mail-headline-link:focus-visible { outline: 2px solid #769ce5; outline-offset: 2px; border-radius: 3px; }
     .mail-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
     .mail-title-row .mail-headline { min-width: 0; margin: 0; }
     .mail-title-actions { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; margin: -4px -6px 0 0; }
@@ -181,6 +185,7 @@
       .archive-count { background: #3a465b; color: #d3dae6; }
       .mail-title-actions a, .mail-title-actions button { color: #aab8cd; }
       .mail-title-actions a:hover, .mail-title-actions button:hover { background: #2b374b; color: #9dbdff; }
+      .mail-headline-link:hover { text-decoration-color: #c1ccdc; }
       .bulk-archive-button { border-color: #39465b; background: #202b3d; color: #c3ccda; }
       .bulk-archive-button:hover { border-color: #51617b; background: #263248; color: #e8edf7; }
       .category-tabs { border-color: #303b4e; background: #172131; }
@@ -197,6 +202,7 @@
       .card.unread-mail { border-color: #66a875; }
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
+      .calendar-day.today { outline-color: #9aa3b1; }
       .calendar-day.has-events { background: #1d3a2a; color: #a3dfb4; }
       .calendar-day.new-events { box-shadow: inset 0 0 0 1px #4c9f69; }
       .calendar-dot { background: #62c77f; }
