@@ -56,6 +56,7 @@
       --shadow-hover: 0 2px 4px #1720330f, 0 14px 30px #17203317;
       --ease: cubic-bezier(.22, .8, .24, 1);
       --ease-spring: cubic-bezier(.34, 1.36, .64, 1);
+      --ease-collapse: cubic-bezier(.32, .72, 0, 1);
       --dur-fast: 150ms;
       --dur: 240ms;
       --dur-slow: 400ms;
@@ -446,7 +447,10 @@
     .bulk-archive-button:hover { background: var(--surface-3); color: var(--accent); }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .cards { display: grid; gap: 10px; }
+    /* Flex, not grid: a leaving card's negative margin must be able to eat the gap. */
+    .cards { display: flex; flex-direction: column; gap: 10px; }
+    .cards > * { flex: none; }
+    .day-group-title.is-leaving { overflow: hidden; margin-top: 0; margin-bottom: -10px; opacity: 0; transition: opacity 180ms var(--ease), height 300ms var(--ease-collapse) 60ms, margin 300ms var(--ease-collapse) 60ms; }
     .day-group-title { display: flex; align-items: center; gap: 8px; margin: 8px 2px -2px; color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
     .day-group-title:first-child { margin-top: 0; }
     .day-group-title.is-new { color: var(--accent); }
@@ -454,7 +458,7 @@
     .day-group-title > span { padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
     .card:focus { outline: none; }
     .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: scale(.98); pointer-events: none; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), height 320ms var(--ease) 90ms, padding 320ms var(--ease) 90ms, margin 320ms var(--ease) 90ms, border-width 320ms var(--ease) 90ms; }
+    .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: translateX(-18px); box-shadow: none; pointer-events: none; transition: opacity 180ms var(--ease), transform 220ms var(--ease), height 300ms var(--ease-collapse) 60ms, padding 300ms var(--ease-collapse) 60ms, margin 300ms var(--ease-collapse) 60ms, border-width 300ms var(--ease-collapse) 60ms; }
     .card.is-entering { animation: card-enter 520ms var(--ease) both; }
     @keyframes card-enter { from { opacity: 0; transform: translateY(-10px) scale(.99); } }
     .card.is-switching { animation: card-switch var(--dur-slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
@@ -747,6 +751,7 @@
           <span class="shortcut"><span class="shortcut-keys"><kbd>R</kbd></span><span class="shortcut-label">Проверить почту</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>J</kbd><kbd>K</kbd></span><span class="shortcut-label">Письмо ниже / выше</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>E</kbd></span><span class="shortcut-label">В архив</span></span>
+          <span class="shortcut"><span class="shortcut-keys"><kbd>⌘</kbd><kbd>⌫</kbd></span><span class="shortcut-label">В корзину</span></span>
           <span class="shortcut"><span class="shortcut-keys"><kbd>/</kbd></span><span class="shortcut-label">Поиск</span></span>
           <span class="shortcut shortcut-optional"><span class="shortcut-keys"><kbd>Esc</kbd></span><span class="shortcut-label">Сбросить поиск</span></span>
           <span class="shortcut hidden" id="shortcut-accounts"><span class="shortcut-keys"><kbd>1</kbd><kbd>2</kbd></span><span class="shortcut-label">Аккаунт</span></span>

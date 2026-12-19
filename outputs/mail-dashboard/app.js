@@ -564,13 +564,30 @@ function collapseCard(card) {
   return new Promise(resolve => {
     let finished = false;
     const done = () => { if (!finished) { finished = true; resolve(); } };
-    card.style.height = `${card.offsetHeight}px`;
+    // The last card of a day group takes its heading along, so nothing jumps after the re-render.
+    const heading = card.previousElementSibling;
+    const lastInGroup = heading?.classList.contains('day-group-title') && !card.nextElementSibling?.classList.contains('card');
+    const leaving = lastInGroup ? [card, heading] : [card];
+    for (const element of leaving) element.style.height = `${element.offsetHeight}px`;
     card.getBoundingClientRect();
-    card.classList.add('is-leaving');
-    card.style.height = '0px';
+    for (const element of leaving) {
+      element.classList.add('is-leaving');
+      element.style.height = '0px';
+    }
     card.addEventListener('transitionend', event => { if (event.propertyName === 'height') done(); });
     setTimeout(done, 520);
   });
+}
+
+// Puts a card back when the request behind an optimistic collapse fails.
+function uncollapseCard(card) {
+  if (!card?.isConnected) return;
+  const heading = card.previousElementSibling;
+  for (const element of [card, heading]) {
+    if (!element?.classList.contains('is-leaving')) continue;
+    element.classList.remove('is-leaving');
+    element.style.height = '';
+  }
 }
 
 // The server answers 409 while a refresh or another mail operation is running; wait and retry.
@@ -595,9 +612,14 @@ function calendarNote(calendar) {
 }
 
 // Delete = Gmail Trash; the toast can bring the mail back.
+// Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
 async function trashMail(item) {
-  const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' });
-  await collapseCard(findCard(item.id));
+  const card = findCard(item.id);
+  const leaving = collapseCard(card);
+  let result;
+  try { result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }); }
+  catch (error) { uncollapseCard(card); throw error; }
+  await leaving;
   allMessages = withKnownReadStatus(result.messages || allMessages.filter(mail => mail.id !== item.id));
   hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== item.id));
   render();
@@ -613,8 +635,12 @@ async function trashMail(item) {
 }
 
 async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
-  const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
-  await collapseCard(findCard(item.id));
+  const card = findCard(item.id);
+  const leaving = collapseCard(card);
+  let result;
+  try { result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }); }
+  catch (error) { uncollapseCard(card); throw error; }
+  await leaving;
   const nextMessages = result.messages || allMessages.filter(mail => mail.id !== item.id);
   const nextHidden = result.hiddenMessages || [...hiddenMessages, item];
   allMessages = withKnownReadStatus(nextMessages);
@@ -2441,6 +2467,25 @@ function focusCardAt(index) {
   card.focus({ preventScroll: true });
   card.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
 }
+
+// Cmd+Backspace moves the focused mail to the Gmail Trash, as in Apple Mail.
+document.addEventListener('keydown', event => {
+  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
+  if (event.defaultPrevented || isTypingTarget(event.target)) return;
+  const current = document.activeElement?.closest?.('.card[data-message-id]');
+  const button = current?.querySelector('.mail-trash');
+  const item = current && getMailById(current.dataset.messageId);
+  if (!button || button.disabled || !item) return;
+  event.preventDefault();
+  const index = [...cards.querySelectorAll('.card[data-message-id]')].indexOf(current);
+  button.disabled = true;
+  trashMail(item)
+    .then(() => focusCardAt(index))
+    .catch(error => {
+      setMessage(error.message, 'error');
+      button.disabled = false;
+    });
+});
 
 // Клавиши определяются по event.code, поэтому работают и в русской раскладке.
 document.addEventListener('keydown', event => {
