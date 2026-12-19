@@ -111,6 +111,8 @@ function renderAccounts() {
     return tab;
   }));
   accountIndicator.move();
+  renderNotificationToggle();
+  scheduleOtherAccountsWatch();
 }
 
 // Gmail links open in the account the message belongs to, not in the browser's default one.
@@ -2108,6 +2110,7 @@ function openAccountMenu(account, anchor) {
   accountMenu.setAttribute('aria-label', email || 'Аккаунт Gmail');
   accountMenu.innerHTML = `<a class="menu-item" role="menuitem" href="${escapeText(gmailHome)}" target="_blank" rel="noreferrer">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>')}<span>Открыть Gmail</span></a>
     <a class="menu-item" role="menuitem" href="/auth/start?${email ? `email=${encodeURIComponent(email)}` : 'account=new'}">${icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/>')}<span>${account.needsReauth ? 'Войти заново' : 'Обновить доступ Google'}</span></a>
+    <button class="menu-item" type="button" role="menuitemcheckbox" aria-checked="${notificationsEnabled(account.id)}" data-action="notify">${icon('<path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/>')}<span>${notificationsEnabled(account.id) ? 'Уведомления включены' : 'Включить уведомления'}</span></button>
     <button class="menu-item" type="button" role="menuitem" data-action="copy">${icon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}<span>Скопировать адрес</span></button>
     <hr><button class="menu-item is-danger" type="button" role="menuitem" data-action="disconnect">${icon('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/>')}<span>Отключить аккаунт</span></button>`;
   accountMenu.dataset.accountId = account.id;
@@ -2128,6 +2131,8 @@ accountMenu.addEventListener('click', async event => {
   if (action === 'copy') {
     try { await navigator.clipboard.writeText(account.email); showToast('Адрес скопирован.'); }
     catch { setMessage('Не удалось скопировать адрес.', 'error'); }
+  } else if (action === 'notify') {
+    await setAccountNotifications(account, !notificationsEnabled(account.id));
   } else if (action === 'disconnect') {
     await disconnectAccount(account);
   }
@@ -2196,8 +2201,65 @@ function applyMailData(data) {
   void loadCalendarSync();
 }
 
-function notificationsEnabled() {
-  return 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem(notificationsKey) === '1';
+// Notifications: one switch for all accounts in «⋯», plus an opt-out per account in the account menu.
+const accountNotifyKey = 'mailRadar.notifyAccounts';
+const readAccountNotify = () => { try { return JSON.parse(localStorage.getItem(accountNotifyKey) || '{}'); } catch { return {}; } };
+const writeAccountNotify = map => { try { localStorage.setItem(accountNotifyKey, JSON.stringify(map)); } catch { } };
+const notificationsAllowed = () => 'Notification' in window && Notification.permission === 'granted' && storage.get('localStorage', notificationsKey) === '1';
+function notificationsEnabled(accountId = currentAccountId) {
+  return notificationsAllowed() && readAccountNotify()[accountId] !== false;
+}
+
+async function ensureNotificationPermission() {
+  if (!('Notification' in window)) return false;
+  const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+  if (permission !== 'granted') {
+    setMessage('Браузер запретил уведомления для этой страницы. Разрешите их в настройках сайта и попробуйте снова.', 'error');
+    return false;
+  }
+  return true;
+}
+
+function sampleNotification(body) {
+  // If this does not show up, notifications for the browser are off in the system settings.
+  try { new Notification('Mail Radar', { body, icon: '/favicon.svg?v=2', tag: 'mail-radar-test' }); } catch { }
+}
+
+async function setAccountNotifications(account, enabled) {
+  if (enabled && !notificationsAllowed()) {
+    if (!await ensureNotificationPermission()) return;
+    // Turning one account on with the global switch off: the others stay off.
+    const map = Object.fromEntries(accounts.map(entry => [entry.id, false]));
+    storage.set('localStorage', notificationsKey, '1');
+    writeAccountNotify({ ...map, [account.id]: true });
+    sampleNotification(`Уведомления для ${account.email} включены.`);
+  } else {
+    writeAccountNotify({ ...readAccountNotify(), [account.id]: enabled });
+  }
+  renderNotificationToggle();
+  scheduleOtherAccountsWatch();
+  showToast(enabled ? `Уведомления для ${account.email} включены.` : `Уведомления для ${account.email} выключены.`);
+}
+
+// Accounts that are not open are checked quietly once a minute, so their new mail also notifies.
+const otherAccountsKnown = new Map();
+let otherAccountsTimer = 0;
+function scheduleOtherAccountsWatch() {
+  clearInterval(otherAccountsTimer);
+  if (!accounts.some(account => account.id !== currentAccountId && notificationsEnabled(account.id))) return;
+  void watchOtherAccounts();
+  otherAccountsTimer = setInterval(watchOtherAccounts, 60_000);
+}
+async function watchOtherAccounts() {
+  for (const account of accounts) {
+    if (account.id === currentAccountId || !notificationsEnabled(account.id)) continue;
+    try {
+      const data = await api('/api/messages', { headers: { 'X-Mail-Account': account.id }, signal: AbortSignal.timeout(20_000) });
+      const known = otherAccountsKnown.get(account.id);
+      otherAccountsKnown.set(account.id, new Set(data.messages.map(item => item.id)));
+      if (known) notifyAboutNewMail(data.messages.filter(item => !known.has(item.id) && item.isRead !== true), account);
+    } catch { }
+  }
 }
 
 function renderNotificationToggle() {
@@ -2206,44 +2268,49 @@ function renderNotificationToggle() {
     button.classList.add('hidden');
     return;
   }
-  const enabled = notificationsEnabled();
-  button.querySelector('span').textContent = enabled ? 'Выключить уведомления' : 'Включить уведомления';
+  const enabled = notificationsAllowed() && accounts.some(account => notificationsEnabled(account.id));
+  button.querySelector('span').textContent = enabled ? 'Выключить уведомления для всех' : 'Включить уведомления для всех';
   button.setAttribute('aria-pressed', String(enabled));
   button.title = Notification.permission === 'denied'
     ? 'Уведомления запрещены в настройках браузера для этого сайта'
     : 'Сообщать о новом важном письме, пока вкладка в фоне';
 }
 
-function notifyAboutNewMail(items) {
-  // A visible tab in a window behind another app still counts as "away": only skip when the page has focus.
-  if (!items.length || !notificationsEnabled() || (document.visibilityState === 'visible' && document.hasFocus())) return;
+function notifyAboutNewMail(items, account = null) {
+  const accountId = account?.id || currentAccountId;
+  // A visible tab in a window behind another app still counts as "away": only skip when the open account has focus.
+  if (!items.length || !notificationsEnabled(accountId) || (!account && document.visibilityState === 'visible' && document.hasFocus())) return;
   const [first] = items;
-  const title = items.length === 1 ? 'Новое важное письмо' : `${items.length} ${plural(items.length, 'новое важное письмо', 'новых важных письма', 'новых важных писем')}`;
+  const count = items.length === 1 ? 'Новое важное письмо' : `${items.length} ${plural(items.length, 'новое важное письмо', 'новых важных письма', 'новых важных писем')}`;
+  const title = accounts.length > 1 ? `${count} · ${account?.email || currentEmail}` : count;
   const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
   try {
     const notification = new Notification(title, { body, icon: '/favicon.svg?v=2', tag: `mail-radar-${first.id}` });
     notification.addEventListener('click', () => {
       window.focus();
       notification.close();
+      if (account) switchAccount(account.id);
     });
   } catch { }
 }
 
+// The global switch turns every account on or off at once.
 $('#toggle-notifications').addEventListener('click', async () => {
-  if (notificationsEnabled()) {
-    localStorage.removeItem(notificationsKey);
+  if (notificationsAllowed() && accounts.some(account => notificationsEnabled(account.id))) {
+    storage.remove('localStorage', notificationsKey);
+    writeAccountNotify({});
     renderNotificationToggle();
-    showToast('Уведомления выключены.');
+    scheduleOtherAccountsWatch();
+    showToast('Уведомления выключены для всех аккаунтов.');
     return;
   }
-  const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-  if (permission === 'granted') {
-    localStorage.setItem(notificationsKey, '1');
-    showToast('Уведомления включены: сообщу о новом важном письме, когда вы не смотрите на Mail Radar.');
-    // A sample right away: if it does not show up, notifications for the browser are off in the system settings.
-    try { new Notification('Mail Radar', { body: 'Уведомления включены. Так будут приходить новые важные письма.', icon: '/favicon.svg?v=2', tag: 'mail-radar-test' }); } catch { }
-  } else setMessage('Браузер запретил уведомления для этой страницы. Разрешите их в настройках сайта и попробуйте снова.', 'error');
+  if (!await ensureNotificationPermission()) return renderNotificationToggle();
+  storage.set('localStorage', notificationsKey, '1');
+  writeAccountNotify({});
+  showToast('Уведомления включены для всех аккаунтов: сообщу о новом важном письме, когда вы не смотрите на Mail Radar.');
+  sampleNotification('Уведомления включены. Так будут приходить новые важные письма.');
   renderNotificationToggle();
+  scheduleOtherAccountsWatch();
 });
 renderNotificationToggle();
 $('#show-shortcuts').addEventListener('click', () => {
