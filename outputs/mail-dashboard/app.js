@@ -377,7 +377,7 @@ function setPixelNumber(element, value) {
 }
 
 // The owl's «у-ху»: one short, low call of a real eagle-owl (sounds/owl-hoot.m4a, cut from Mirko Tomasi's recording, CC BY-SA 4.0).
-// It plays on every manual check (the pull gesture), on a click on the owl and when a background check ends.
+// It plays when a check ends and on a click on the owl.
 // Browsers play sound only after the page has had a click or key press; until then it stays silent.
 let owlHootAudio = null;
 // Completion time of the last check the owl has hooted for; null until the first progress answer (no hoot on page load).
@@ -409,7 +409,7 @@ function renderProgress(progress) {
   const panel = $('#progress');
   const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
-  // Every finished check ends with a hoot (a manual one also hooted when it started). A quick check can start and end
+  // Every finished check ends with a hoot (only at the end, not when a check starts). A quick check can start and end
   // between two polls, so the trigger is a new completion time from the server, not the active→done change seen here.
   // The hoot waits 1.5 s: that is when the mouse reaches the cheese.
   if (lastHootedCheck === null) lastHootedCheck = progress?.lastUpdated || 0;
@@ -2285,7 +2285,6 @@ async function releasePull() {
   if (!ready) { setPullState('idle'); setPullTarget(0); return; }
   setPullState('loading', 'Проверяю почту…');
   setPullTarget(pullHold);
-  playOwlHoot();
   let label = 'Готово';
   try {
     await refresh();
