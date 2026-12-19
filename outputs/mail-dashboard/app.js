@@ -2815,6 +2815,26 @@ $('#toggle-notifications').addEventListener('click', async () => {
   } catch (error) { setMessage(error.message, 'error'); }
 });
 renderNotificationToggle();
+// Theme: «Авто» follows the system, «Светлая»/«Тёмная» set data-theme on <html> (read early by a script in <head>).
+const themeKey = 'mailRadar.theme';
+function applyTheme(choice) {
+  if (choice === 'light' || choice === 'dark') document.documentElement.dataset.theme = choice;
+  else delete document.documentElement.dataset.theme;
+  for (const button of document.querySelectorAll('[data-theme-choice]')) button.setAttribute('aria-pressed', String(button.dataset.themeChoice === (choice || 'system')));
+  // The red dot on the tab icon takes its colour from the theme.
+  faviconBadgeShown = null;
+  updateDocumentTitle();
+}
+document.querySelector('.menu-theme').addEventListener('click', event => {
+  const button = event.target.closest('[data-theme-choice]');
+  if (!button) return;
+  event.stopPropagation();
+  const choice = button.dataset.themeChoice;
+  try { if (choice === 'system') localStorage.removeItem(themeKey); else localStorage.setItem(themeKey, choice); } catch { }
+  applyTheme(choice);
+});
+applyTheme((() => { try { return localStorage.getItem(themeKey) || 'system'; } catch { return 'system'; } })());
+
 // With a mouse or trackpad the shortcut hints live under the keyboard icon in the header and open on hover;
 // on touch screens they stay a row above the tabs that can be closed.
 const shortcutMenu = $('#shortcut-menu');
