@@ -109,6 +109,11 @@
       transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur-fast) var(--ease), transform var(--dur) var(--ease);
     }
     button:active:not(:disabled), .button:active { transform: scale(.97); }
+    /* Controls and labels are not text to copy; mail text, event titles and fields stay selectable. */
+    button, .button, label, kbd, summary, .brand, .status-chip, .account-tabs, .toolbar, .shortcut-bar, .category-tabs, .list-toolbar, .day-group-title,
+    .mail-title-actions, .mail-meta time, .event-chip, .calendar-head, .calendar-grid, .calendar-events-head, .calendar-event-day, .calendar-event-links, .today-block, .menu-list, .toast {
+      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    }
     :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .dashboard-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); align-items: start; gap: 18px; }
     .mail-column { min-width: 0; container-type: inline-size; }
