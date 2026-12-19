@@ -2509,6 +2509,12 @@ document.addEventListener('keydown', event => {
     if ($('#refresh').disabled || mailRefreshActive) return;
     event.preventDefault();
     void refresh();
+  } else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
+    // Arrows move between mails from a card or from the page itself; other controls keep their own arrow keys.
+    if (!current && event.target !== document.body && event.target !== document.documentElement) return;
+    if (!list.length) return;
+    event.preventDefault();
+    focusCardAt(event.code === 'ArrowDown' ? index + 1 : Math.max(0, index - 1));
   } else if (event.code === 'KeyJ') {
     event.preventDefault();
     focusCardAt(index + 1);
