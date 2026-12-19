@@ -1538,10 +1538,14 @@ async function route(req, res) {
   if (req.method === 'GET' && (url.pathname === '/icon-192.png' || url.pathname === '/icon-512.png')) {
     return send(res, 200, await fs.readFile(path.join(root, url.pathname.slice(1))), { 'Content-Type': 'image/png' });
   }
-  // Departure Mono (SIL OFL, fonts/DepartureMono-LICENSE.txt) for the pixel style; bundled so the page loads nothing from the web.
-  if (req.method === 'GET' && url.pathname === '/fonts/DepartureMono-Regular.woff2') {
-    const font = await fs.readFile(path.join(root, 'fonts', 'DepartureMono-Regular.woff2'));
-    return send(res, 200, font, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
+  // Fonts for the style variants are bundled so the page loads nothing from the web.
+  // Bundled fonts (fonts/*-LICENSE.txt: all SIL OFL): only plain file names, read from the fonts folder.
+  const fontMatch = req.method === 'GET' && url.pathname.match(/^\/fonts\/([A-Za-z0-9-]+\.woff2)$/);
+  if (fontMatch) {
+    try {
+      const font = await fs.readFile(path.join(root, 'fonts', fontMatch[1]));
+      return send(res, 200, font, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
+    } catch { return json(res, 404, { error: 'Не найдено.' }); }
   }
   // Owl hoot for the check progress (sounds/CREDITS.txt: CC BY-SA 3.0, Guido Gerding, Wikimedia Commons).
   if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.ogg') {
