@@ -443,7 +443,7 @@
     .category-tab[aria-selected="true"] .category-count { background: transparent; color: var(--accent); opacity: 1; }
     /* One look for every tab: text and count only (the archive keeps its icon), empty counts hidden. */
     .category-count.is-zero { display: none; }
-    .category-tab:not(.archive-tab) svg { display: none; }
+    .category-tab:not(.archive-tab) > svg { display: none; }
     h2 { margin: 0 0 5px; font-size: 17px; }
     .list-search { position: relative; margin: 0 0 10px; }
     .list-search svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; transform: translateY(-50%); pointer-events: none; }
@@ -653,7 +653,7 @@
       100% { transform: translate(38px, 8px); opacity: 0; }
     }
     @keyframes px-pile { 50% { opacity: .45; } }
-    @container (max-width: 690px) { .category-tab:not(.archive-tab) svg { display: none; } }
+    @container (max-width: 690px) { .category-tab:not(.archive-tab) > svg { display: none; } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .empty { color: var(--text-muted); padding: 30px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px; }
     .hidden { display: none !important; }
