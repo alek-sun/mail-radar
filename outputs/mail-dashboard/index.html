@@ -705,6 +705,12 @@
       .shortcut-menu > .shortcut-bar .shortcut-close { display: none; }
       .shortcut-menu > .shortcut-bar .shortcut-optional { display: inline-flex; }
 
+      /* Google Cloud and model status: two dots at rest; labels slide out on hover, and stay out while something is off. */
+      .status > span:not(.status-dot), .model-status > span:not(.status-dot), .model-caret { display: inline-block; max-width: 8em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease), margin var(--dur-slow) var(--ease); }
+      .status-chip:not(:hover):not(:focus-within) .status:not(:has(.is-offline)) > span:not(.status-dot),
+      .status-chip:not(:hover):not(:focus-within) .model-status:not(:has(.is-offline)) > span:not(.status-dot),
+      .status-chip:not(:hover):not(:focus-within) .model-status:not(:has(.is-offline)) > .model-caret { max-width: 0; margin-left: -7px; opacity: 0; }
+
       /* Auto refresh: only the chosen interval until the pointer comes. */
       .frequency-option { max-width: 5em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), min-width var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease), opacity var(--dur) var(--ease), background .15s, color .15s, box-shadow .15s; }
       .frequency-options { gap: 0; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
