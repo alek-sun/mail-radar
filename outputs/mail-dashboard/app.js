@@ -785,26 +785,6 @@ async function createCalendarEvent(mail, event, values) {
   } });
 }
 
-// Removes an event that is already in Google Calendar; the toast brings it back.
-async function removeCalendarEvent(mail, event) {
-  const key = calendarKey(mail, event);
-  const match = calendarSync.matches[key];
-  if (!match) return;
-  await api(`/api/calendar/events/${encodeURIComponent(match.id)}/delete`, { method: 'POST', signal: AbortSignal.timeout(20_000) });
-  delete calendarSync.matches[key];
-  renderCalendar();
-  refreshExpandedDetails();
-  showToast(`«${event.title}» удалено из Google Календаря.`, { actionLabel: 'Отменить', onAction: async () => {
-    try {
-      await api(`/api/calendar/events/${encodeURIComponent(match.id)}/restore`, { method: 'POST' });
-      calendarSync.matches[key] = match;
-      renderCalendar();
-      refreshExpandedDetails();
-      showToast('Событие возвращено в календарь.');
-    } catch (error) { setMessage(error.message, 'error'); }
-  } });
-}
-
 // Inline confirmation: the event can be corrected before it goes to the calendar.
 function openCalendarForm(anchor, mail, event) {
   const host = anchor.closest('.calendar-event-body, .details-event-body');
@@ -897,17 +877,16 @@ function renderDayPopover() {
       text.append(meta);
     }
     row.append(text);
-    if (calendarSync.status === 'ok') {
+    if (calendarSync.status === 'ok' && !inGoogle) {
       const action = document.createElement('button');
       action.type = 'button';
-      action.className = inGoogle ? 'day-popover-remove' : 'day-popover-add';
-      action.textContent = inGoogle ? 'Удалить' : 'Добавить';
-      action.title = inGoogle ? 'Удалить событие из Google Календаря' : 'Добавить в Google Календарь как есть';
+      action.className = 'day-popover-add';
+      action.textContent = 'Добавить';
+      action.title = 'Добавить в Google Календарь';
       action.addEventListener('click', async () => {
         action.disabled = true;
         try {
-          if (inGoogle) await removeCalendarEvent(mail, event);
-          else await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: timeInput?.value || '', location: event.location || '' });
+          await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: timeInput?.value || '', location: event.location || '' });
           renderDayPopover();
         } catch (error) {
           setMessage(error.message, 'error');
