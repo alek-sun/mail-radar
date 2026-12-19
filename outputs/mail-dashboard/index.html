@@ -183,6 +183,8 @@
     .header-current-mail .account-caret { margin: 0 0 0 2px; vertical-align: -2px; }
     .account-tab[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
     .account-tab { position: relative; z-index: 1; }
+    .account-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--accent-bg); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+    .account-count:empty { display: none; }
     .has-indicator > .account-tab[aria-selected="true"] { background: transparent; box-shadow: none; }
     .account-tabs > .slide-indicator, .category-tabs > .slide-indicator { border-radius: 999px; }
     .account-add { display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border: 1px dashed var(--border-strong); border-radius: 50%; color: var(--text-muted); text-decoration: none; }

@@ -141,7 +141,23 @@ function requestAccountId(req, url) {
 }
 
 async function accountsWithHealth() {
-  return Promise.all(publicAccounts().map(async account => ({ ...account, needsReauth: tokenHealth(await withAccount(account.id, loadToken)).needsReauth })));
+  return Promise.all(publicAccounts().map(async account => ({
+    ...account,
+    needsReauth: tokenHealth(await withAccount(account.id, loadToken)).needsReauth,
+    newCount: await withAccount(account.id, unreadImportantCount).catch(() => 0)
+  })));
+}
+
+// Unread important mail of the period, the same number the list shows as «новых»; for the account tabs.
+async function unreadImportantCount() {
+  const saved = await loadImportantMail();
+  const cutoff = Date.now() - periodMs();
+  const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff);
+  let unreadIds = null;
+  try { if (await loadToken()) unreadIds = await getUnreadMessageIds(await accessToken()); }
+  catch { }
+  const storedNewIds = new Set(saved.newMessageIds || []);
+  return messages.filter(item => unreadIds ? unreadIds.has(item.id) : storedNewIds.has(item.id)).length;
 }
 
 const publicAccounts = () => accountList.map(account => ({ id: account.id, email: accountState(account.id).gmailAccountEmail || account.email || '' }));

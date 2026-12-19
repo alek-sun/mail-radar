@@ -100,7 +100,11 @@ function renderAccounts() {
     const domainElement = document.createElement('span');
     domainElement.className = 'account-domain';
     domainElement.textContent = domain || '';
-    tab.append(local, domainElement, accountCaret());
+    const count = document.createElement('span');
+    count.className = 'account-count';
+    count.dataset.accountId = account.id;
+    tab.append(local, domainElement, count, accountCaret());
+    setAccountCount(count, account.id === currentAccountId ? currentUnreadCount() : account.newCount);
     tab.classList.toggle('needs-reauth', Boolean(account.needsReauth));
     if (account.needsReauth) tab.title = `${account.email}: доступ Google истёк, нужно войти заново`;
     if (selected) tab.setAttribute('aria-haspopup', 'menu');
@@ -1509,8 +1513,20 @@ function updateListSummary() {
     : `${count}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`);
 }
 
+function currentUnreadCount() {
+  return allMessages.filter(item => item.isRead !== true).length;
+}
+
+// Badge with the number of new mails on an account tab; the open account counts live, the others come from /api/status.
+function setAccountCount(element, count) {
+  if (!element) return;
+  element.textContent = count > 0 ? String(count) : '';
+  element.title = count > 0 ? `Новых писем: ${count}` : '';
+}
+
 function updateDocumentTitle() {
-  const unread = allMessages.filter(item => item.isRead !== true).length;
+  const unread = currentUnreadCount();
+  setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(currentAccountId || '')}"]`), unread);
   document.title = unread ? `(${unread}) Mail Radar` : 'Mail Radar';
   void setFaviconBadge(unread > 0);
 }
@@ -2705,6 +2721,16 @@ async function initializePage() {
 
 initializePage();
 setInterval(loadSavedMessages, 60_000);
+// Other accounts' counters follow the server's own checks.
+setInterval(async () => {
+  if (serverStopped || accounts.length < 2) return;
+  try {
+    const status = await api('/api/status');
+    for (const account of status.accounts || []) {
+      if (account.id !== currentAccountId) setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(account.id)}"]`), account.newCount);
+    }
+  } catch { }
+}, 60_000);
 loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
 async function loadProgress() {
