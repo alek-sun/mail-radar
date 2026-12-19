@@ -9,11 +9,14 @@ tmp=$(mktemp -d)
 sed -e "s|PROJECT_DIR|$project|" -e "s|NODE_DIR|$node_dir|" "$here/MailRadar.applescript" > "$tmp/MailRadar.applescript"
 rm -rf "$app"
 osacompile -o "$app" "$tmp/MailRadar.applescript"
+# The icon the page last sent (colour and style chosen in «⋯»), or the default one.
+icon="$project/.data/app-icon/icon-512.png"
+[ -f "$icon" ] || icon="$project/icon-512.png"
 mkdir -p "$tmp/icon.iconset"
 for size in 16 32 128 256 512; do
-  sips -z $size $size "$project/icon-512.png" --out "$tmp/icon.iconset/icon_${size}x${size}.png" >/dev/null
+  sips -z $size $size "$icon" --out "$tmp/icon.iconset/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
-  sips -z $double $double "$project/icon-512.png" --out "$tmp/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
+  sips -z $double $double "$icon" --out "$tmp/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$tmp/icon.iconset" -o "$app/Contents/Resources/applet.icns"
 plutil -replace CFBundleIdentifier -string "local.mailradar.app" "$app/Contents/Info.plist"

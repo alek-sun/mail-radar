@@ -382,9 +382,21 @@ function playOwlHoot() {
 // The first click or key press lets the page make sound later on its own; load the hoot then, so the end of a check can play it.
 for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { try { owlHoot().load(); } catch { } }, { once: true, capture: true });
 
+let owlLensTimer = 0;
+function playOwlLens(name) {
+  const scene = document.querySelector('.owl-scene');
+  if (!scene || reducedMotion.matches) return;
+  scene.classList.remove('is-drawing', 'is-stowing');
+  void scene.getBoundingClientRect();
+  scene.classList.add(name);
+  clearTimeout(owlLensTimer);
+  owlLensTimer = setTimeout(() => scene.classList.remove(name), 750);
+}
 function renderProgress(progress) {
   const wasActive = mailRefreshActive;
   mailRefreshActive = Boolean(progress?.active);
+  // The owl takes the magnifier out from behind her back at the start and puts it away at the end (not after an error).
+  if (mailRefreshActive !== wasActive && !(progress?.error || progress?.phase === 'error')) playOwlLens(mailRefreshActive ? 'is-drawing' : 'is-stowing');
   if (!mailRefreshActive && wasActive) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
     // Прочитанные письма уходят из секции «Новые» в свои дни только сейчас.
@@ -1592,7 +1604,7 @@ function renderMailCard(item, archived = false) {
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions"><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
-    <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
+    <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon is-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><svg class="meta-icon is-pixel" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h1v1h-1zM4 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1z"/></svg>${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon is-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg><svg class="meta-icon is-pixel" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM1 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM7 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM7 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1z"/></svg>${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
     <div class="ai-summary">${linkifyText(item.summary || '')}</div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
@@ -1836,47 +1848,69 @@ function updateDocumentTitle() {
 // Red dot on the tab icon while there is unread important mail; works without notification permission.
 let faviconBadgeShown = null;
 // The tab icon is the pixel logo drawn in the chosen logo colour, with a square red dot while unread mail waits.
+// Draws the logo as on the tab: the smooth envelope in «Классический», the pixel one in «Моно»; an optional unread dot.
+function drawLogo(size, { badge = false, color, classic } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d');
+  context.scale(size / 64, size / 64);
+  const badgeColor = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
+  if (classic) {
+    context.fillStyle = color;
+    context.beginPath(); context.roundRect(0, 0, 64, 64, 16); context.fill();
+    context.fillStyle = '#ffffff';
+    context.beginPath(); context.roundRect(12, 20, 40, 28, 6); context.fill();
+    context.strokeStyle = color; context.lineWidth = 3.5; context.lineCap = 'round'; context.lineJoin = 'round';
+    context.beginPath(); context.moveTo(15, 24); context.lineTo(32, 36.5); context.lineTo(49, 24); context.stroke();
+    if (badge) {
+      context.beginPath(); context.arc(50, 14, 13, 0, Math.PI * 2);
+      context.fillStyle = badgeColor; context.fill();
+      context.lineWidth = 4; context.strokeStyle = '#ffffff'; context.stroke();
+    }
+  } else {
+    context.imageSmoothingEnabled = false;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 64, 64);
+    context.fillStyle = '#ffffff';
+    for (const [x, y, w, h] of logoPixels) context.fillRect(x * 4, y * 4, w * 4, h * 4);
+    if (badge) {
+      context.fillStyle = '#ffffff';
+      context.fillRect(38, 0, 26, 26);
+      context.fillStyle = badgeColor;
+      context.fillRect(42, 4, 18, 18);
+    }
+  }
+  return canvas;
+}
+function logoLook() {
+  return { color: getComputedStyle(document.documentElement).getPropertyValue('--logo').trim() || '#2f63d8', classic: document.documentElement.dataset.style !== 'mono' };
+}
 async function setFaviconBadge(show) {
-  const color = getComputedStyle(document.documentElement).getPropertyValue('--logo').trim() || '#ef7d32';
-  const classic = document.documentElement.dataset.style !== 'mono';
-  const key = `${show}|${color}|${classic}`;
+  const look = logoLook();
+  const key = `${show}|${look.color}|${look.classic}`;
   if (key === faviconBadgeShown) return;
   faviconBadgeShown = key;
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    const context = canvas.getContext('2d');
-    const badge = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
-    if (classic) {
-      // The smooth logo of «Классический» with a round dot.
-      context.fillStyle = color;
-      context.beginPath(); context.roundRect(0, 0, 64, 64, 16); context.fill();
-      context.fillStyle = '#ffffff';
-      context.beginPath(); context.roundRect(12, 20, 40, 28, 6); context.fill();
-      context.strokeStyle = color; context.lineWidth = 3.5; context.lineCap = 'round'; context.lineJoin = 'round';
-      context.beginPath(); context.moveTo(15, 24); context.lineTo(32, 36.5); context.lineTo(49, 24); context.stroke();
-      if (show) {
-        context.beginPath(); context.arc(50, 14, 13, 0, Math.PI * 2);
-        context.fillStyle = badge; context.fill();
-        context.lineWidth = 4; context.strokeStyle = '#ffffff'; context.stroke();
-      }
-    } else {
-      context.imageSmoothingEnabled = false;
-      context.fillStyle = color;
-      context.fillRect(0, 0, 64, 64);
-      context.fillStyle = '#ffffff';
-      for (const [x, y, w, h] of logoPixels) context.fillRect(x * 4, y * 4, w * 4, h * 4);
-      if (show) {
-        context.fillStyle = '#ffffff';
-        context.fillRect(38, 0, 26, 26);
-        context.fillStyle = badge;
-        context.fillRect(42, 4, 18, 18);
-      }
-    }
     const link = document.querySelector('link[rel="icon"]');
     link.type = 'image/png';
-    link.href = canvas.toDataURL('image/png');
+    link.href = drawLogo(64, { ...look, badge: show }).toDataURL('image/png');
   } catch { }
+  syncAppIcon(look);
+}
+// The installed app (Chrome app, Mail Radar.app) gets the same icon: sent to the server once per colour and style.
+let appIconTimer = 0;
+function syncAppIcon(look) {
+  const key = `${look.color}|${look.classic}`;
+  let sent = '';
+  try { sent = localStorage.getItem('mailRadar.appIcon') || ''; } catch { }
+  if (sent === key) return;
+  clearTimeout(appIconTimer);
+  appIconTimer = setTimeout(async () => {
+    try {
+      const response = await fetch('/api/app-icon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ icon512: drawLogo(512, look).toDataURL('image/png'), icon192: drawLogo(192, look).toDataURL('image/png') }) });
+      if (response.ok) try { localStorage.setItem('mailRadar.appIcon', key); } catch { }
+    } catch { }
+  }, 1_500);
 }
 // The envelope of the pixel logo, as [x, y, width, height] cells on a 16×16 grid (the same drawing as in the header).
 const logoPixels = [...document.querySelector('.brand-logo-pixel path').getAttribute('d').matchAll(/M(\d+) (\d+)h1v1h-1z/g)].map(match => [Number(match[1]), Number(match[2]), 1, 1]);
@@ -3085,7 +3119,7 @@ applyStyleVariant((() => { try { return localStorage.getItem(styleKey) || 'mono'
 // Accent and logo colours from «⋯»: data-accent switches the accent tokens, --logo paints the logo and the tab icon.
 const accentKey = 'mailRadar.accent';
 const logoColorKey = 'mailRadar.logoColor';
-const logoColors = {"red": "#d63a33", "orange": "#ef7d32", "amber": "#e0a21a", "lime": "#7ab51e", "green": "#3a944a", "teal": "#138f9a", "sky": "#1e92d6", "blue": "#2f63d8", "violet": "#7a4fe0", "pink": "#d8447f", "coffee": "#8a5a35", "graphite": "#4b5566"};
+const logoColors = {"red": "#d63a33", "orange": "#ef7d32", "amber": "#e0a21a", "olive": "#7b8a26", "lime": "#7ab51e", "green": "#3a944a", "mint": "#22a884", "teal": "#138f9a", "sky": "#1e92d6", "blue": "#2f63d8", "navy": "#24427f", "indigo": "#4c4fd6", "violet": "#7a4fe0", "plum": "#9a3f8e", "pink": "#d8447f", "rose": "#e46f8f", "coffee": "#8a5a35", "graphite": "#4b5566"};
 function applyColors() {
   // One choice colours both the accent and the logo.
   let accent = 'blue';

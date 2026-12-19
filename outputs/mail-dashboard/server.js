@@ -1002,6 +1002,7 @@ async function ollamaJson(messages, schema, numPredict) {
 // «Этот день» in the calendar day popover: Dutch holidays (Nager.Date), Wikipedia «on this day»,
 // picked and put into short Russian lines by the local model. Only the date leaves the computer.
 const dayFactsDir = path.join(dataDir, 'day-facts');
+const appIconDir = path.join(dataDir, 'app-icon');
 const dayFactsVersion = 6;
 const publicHolidayYears = new Map();
 const dayFactsPending = new Map();
@@ -1676,7 +1677,28 @@ async function route(req, res) {
     return send(res, 200, await fs.readFile(path.join(root, 'manifest.webmanifest')), { 'Content-Type': 'application/manifest+json; charset=utf-8' });
   }
   if (req.method === 'GET' && (url.pathname === '/icon-192.png' || url.pathname === '/icon-512.png')) {
-    return send(res, 200, await fs.readFile(path.join(root, url.pathname.slice(1))), { 'Content-Type': 'image/png' });
+    // The icon the page drew in the chosen colour and style, or the default one from the repository.
+    const icon = await fs.readFile(path.join(appIconDir, url.pathname.slice(1))).catch(() => fs.readFile(path.join(root, url.pathname.slice(1))));
+    return send(res, 200, icon, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/app-icon') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Иконку меняет только эта локальная страница.' });
+    let body;
+    try { body = await readJsonBody(req, 600_000); } catch { return json(res, 400, { error: 'Не удалось прочитать иконку.' }); }
+    const png = value => {
+      const match = typeof value === 'string' && value.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+      const bytes = match && Buffer.from(match[1], 'base64');
+      return bytes && bytes.length < 400_000 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? bytes : null;
+    };
+    const icon512 = png(body.icon512), icon192 = png(body.icon192);
+    if (!icon512 || !icon192) return json(res, 400, { error: 'Нужны две PNG-иконки.' });
+    await fs.mkdir(appIconDir, { recursive: true });
+    await fs.writeFile(path.join(appIconDir, 'icon-512.png'), icon512, { mode: 0o600 });
+    await fs.writeFile(path.join(appIconDir, 'icon-192.png'), icon192, { mode: 0o600 });
+    // Mail Radar.app (if it is installed) gets the same Dock icon.
+    if (process.platform === 'darwin') spawn('sh', [path.join(root, 'mac', 'update-icon.sh'), path.join(appIconDir, 'icon-512.png')], { stdio: 'ignore', detached: true }).unref();
+    return json(res, 200, { ok: true });
   }
   // Fonts for the style variants are bundled so the page loads nothing from the web.
   // Bundled fonts (fonts/*-LICENSE.txt: all SIL OFL): only plain file names, read from the fonts folder.
@@ -1687,7 +1709,7 @@ async function route(req, res) {
       return send(res, 200, font, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
     } catch { return json(res, 404, { error: 'Не найдено.' }); }
   }
-  // Owl hoot for the check progress (sounds/CREDITS.txt: eagle-owl call, Mirko Tomasi, CC BY-SA 4.0).
+  // Owl hoot for the check progress (sounds/CREDITS.txt).
   if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.m4a') {
     const sound = await fs.readFile(path.join(root, 'sounds', 'owl-hoot.m4a'));
     return send(res, 200, sound, { 'Content-Type': 'audio/mp4', 'Cache-Control': 'public, max-age=604800' });
