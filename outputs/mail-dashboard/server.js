@@ -992,7 +992,7 @@ async function ollamaJson(messages, schema, numPredict) {
   if (!response.ok) throw new Error(`Ollama вернул ошибку ${response.status}. Проверьте, что приложение Ollama запущено.`);
   const result = await response.json();
   try { return JSON.parse(result.message?.content || ''); }
-  catch { throw new Error('Локальная модель не вернула структурированный ответ. Нажмите «Обновить» ещё раз.'); }
+  catch { throw new Error('Локальная модель не вернула структурированный ответ. Потяните страницу вниз, чтобы проверить почту ещё раз.'); }
 }
 
 async function classifyHeadersWithOllama(items) {
@@ -1144,7 +1144,7 @@ async function categorizeMessagesWithOllama(items) {
   ], schema, Math.max(256, items.length * 64));
   if (!Array.isArray(data.results)) throw new Error('Локальная модель не вернула категории писем.');
   const categories = new Map(data.results.filter(item => item && typeof item.id === 'string' && isMailCategory(item.category)).map(item => [item.id, item.category]));
-  if (items.some(item => !categories.has(item.id))) throw new Error('Локальная модель пропустила категорию одного из писем. Нажмите «Обновить» ещё раз.');
+  if (items.some(item => !categories.has(item.id))) throw new Error('Локальная модель пропустила категорию одного из писем. Потяните страницу вниз, чтобы проверить почту ещё раз.');
   for (const item of items) categories.set(item.id, categoryFromSignals(item, categories.get(item.id)));
   return categories;
 }
@@ -1828,7 +1828,7 @@ async function accountRoute(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции с письмами.' });
     const localModel = await ollamaStatus();
-    if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и нажмите «Обновить» ещё раз.' });
+    if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и потяните страницу вниз, чтобы проверить почту ещё раз.' });
     if (!localModel.modelReady) return json(res, 503, { error: `В Ollama не найдена модель ${modelName}. Выполните команду: ollama run ${modelName}` });
     refreshImportantMail().catch(error => console.error(`Обновление почты не выполнено: ${error.message}`));
     return json(res, 202, { started: true });

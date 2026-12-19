@@ -1173,7 +1173,7 @@ async function api(url, options) {
   const data = await response.json();
   if (!response.ok) {
     const error = data.error || `Ошибка ${response.status}`;
-    if (/quota exceeded|rate limit|user rate limit/i.test(error)) throw new Error('Google временно ограничил запросы. Подождите около минуты и нажмите «Обновить» ещё раз.');
+    if (/quota exceeded|rate limit|user rate limit/i.test(error)) throw new Error('Google временно ограничил запросы. Подождите около минуты и потяните страницу вниз, чтобы проверить почту ещё раз.');
     throw Object.assign(new Error(error), { status: response.status });
   }
   return data;
