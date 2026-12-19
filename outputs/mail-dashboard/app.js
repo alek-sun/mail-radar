@@ -77,10 +77,10 @@ function escapeText(value) {
 
 function renderCalendar() {
   const eventsByDate = new Map();
-  for (const mail of [...allMessages, ...hiddenMessages.map(item => ({ ...item, hidden: true }))]) {
+  for (const mail of allMessages) {
     for (const event of mail.events || []) {
       if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
-      eventsByDate.get(event.date).push({ ...event, mail, hidden: Boolean(mail.hidden), isNew: newMessageIds.has(mail.id) });
+      eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
     }
   }
   const firstMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
@@ -109,22 +109,21 @@ function renderCalendar() {
       }
       const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const events = eventsByDate.get(date) || [];
-      const hasVisibleEvents = events.some(event => !event.hidden);
-      const hasNewVisibleEvents = events.some(event => !event.hidden && event.isNew);
-      const onlyHiddenEvents = events.length > 0 && !hasVisibleEvents;
+      const hasEvents = events.length > 0;
+      const hasNewEvents = events.some(event => event.isNew);
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `calendar-day${hasVisibleEvents ? ' has-events' : ''}${hasNewVisibleEvents ? ' new-events' : ''}${onlyHiddenEvents ? ' hidden-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+      button.className = `calendar-day${hasEvents ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
       button.textContent = String(day);
       button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
       const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
-      button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}${event.hidden ? ' · письмо скрыто' : ''}`).join('\n');
+      button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
       button.addEventListener('click', () => {
         selectedCalendarDate = selectedCalendarDate === date ? '' : date;
         renderCalendar();
       });
       cell.append(button);
-      if (hasNewVisibleEvents) {
+      if (hasNewEvents) {
         const marker = document.createElement('span');
         marker.className = 'calendar-dot';
         cell.append(marker);
@@ -139,7 +138,7 @@ function renderCalendar() {
   detail.replaceChildren();
   const selectedEvents = eventsByDate.get(selectedCalendarDate) || [];
   if (!selectedCalendarDate || !selectedEvents.length) {
-    detail.textContent = 'Выберите дату. Новые события отмечены точкой, скрытые письма — бледным цветом.';
+    detail.textContent = 'Выберите дату. Новые события отмечены точкой.';
     return;
   }
   const heading = document.createElement('strong');
@@ -148,7 +147,7 @@ function renderCalendar() {
   detail.append(heading);
   for (const event of selectedEvents) {
     const row = document.createElement('div');
-    row.className = `calendar-event${event.hidden ? ' hidden-event' : ''}`;
+    row.className = 'calendar-event';
     const description = document.createElement('span');
     description.textContent = event.mail.senderName ? `${event.title} · ${event.mail.senderName}` : event.title;
     row.append(description);
@@ -239,9 +238,6 @@ function render() {
   const visible = activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
   const archived = activeCategory === 'all' ? hiddenMessages : hiddenMessages.filter(item => categoryOf(item) === activeCategory);
   const archive = $('#archive-cards');
-  $('#summary').textContent = visible.length
-    ? activeCategory === 'all' ? `Важных писем: ${visible.length}` : `Важных писем · ${categoryLabels[activeCategory]}: ${visible.length}`
-    : '';
   $('#archive-count').textContent = String(hiddenMessages.length);
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;

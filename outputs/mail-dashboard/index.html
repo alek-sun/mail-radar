@@ -39,13 +39,11 @@
     .calendar-day { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; color: #344158; font-size: 13px; }
     .calendar-day:hover, .calendar-day.selected { background: #e8eefb; }
     .calendar-day.has-events { background: #e8f5eb; color: #287648; font-weight: 700; }
-    .calendar-day.hidden-events { background: #f0f6f1; color: #83a990; }
     .calendar-day.new-events { box-shadow: inset 0 0 0 1px #98d3aa; }
     .calendar-dot { position: absolute; bottom: 1px; width: 5px; height: 5px; background: #35a45c; border-radius: 50%; pointer-events: none; }
     .calendar-events { display: grid; align-content: start; gap: 8px; min-width: 0; min-height: 120px; padding: 10px; border: 1px solid #e8edf5; border-radius: 12px; background: #f8faff; color: #687386; font-size: 12px; }
     .calendar-event-date { color: #287648; }
     .calendar-event { display: grid; gap: 6px; padding: 9px; background: #f0f8f2; border-radius: 9px; color: #3d495b; }
-    .calendar-event.hidden-event { background: #f3f7f3; color: #3d495b; }
     .calendar-event a { color: #2457c5; text-decoration: none; font-weight: 600; }
     .calendar-event-location { color: #2457c5; text-decoration: none; font-weight: 600; }
     .panel { padding: 22px; margin-bottom: 18px; }
@@ -100,11 +98,8 @@
     .progress-stat { display: grid; gap: 3px; min-width: 0; padding: 9px 10px; border: 1px solid #e6ecf6; border-radius: 9px; background: #ffffffb8; }
     .progress-stat span { color: #77849a; font-size: 11px; }
     .progress-stat strong { color: #2c3b55; font-size: 13px; font-variant-numeric: tabular-nums; }
-    .summary { color: #596579; font-size: 14px; margin: 0 0 10px; }
     .last-updated { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 7px 11px; border-radius: 999px; background: #f3f5f9; color: #687386; font-size: 12px; }
     .last-updated::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4aa876; }
-    .mail-list-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; margin-bottom: 10px; }
-    .mail-list-header .summary { margin: 0; }
     .archive-button { display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; background: #edf1f8; color: #344158; }
     .archive-count { min-width: 22px; padding: 2px 6px; border-radius: 999px; background: #fff; color: #596579; font-size: 12px; text-align: center; }
     .category-tabs { display: flex; gap: 5px; margin: 0 0 12px; padding: 4px; overflow-x: auto; border: 1px solid #e1e6ef; border-radius: 13px; background: #edf1f8; scrollbar-width: thin; scrollbar-color: #b7c1d1 transparent; }
@@ -199,14 +194,12 @@
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
       .calendar-day.has-events { background: #1d3a2a; color: #a3dfb4; }
-      .calendar-day.hidden-events { background: #25342b; color: #91b29a; }
       .calendar-day.new-events { box-shadow: inset 0 0 0 1px #4c9f69; }
       .calendar-dot { background: #62c77f; }
       .calendar-event-date { color: #9cdbb1; }
       .calendar-event { background: #1d342e; color: #e8edf7; }
-      .calendar-event.hidden-event { background: #25342b; color: #e8edf7; }
       .interval-control input, .interval-control select { background: #111827; color: #e8edf7; border-color: #46536a; }
-      .sub, .status, label, .message, .summary, .from, time, .snippet, .body, .email, .mail-meta { color: #b7c1d1; }
+      .sub, .status, label, .message, .from, time, .snippet, .body, .email, .mail-meta { color: #b7c1d1; }
       .from strong { color: #e8edf7; }
       .ai-summary { color: #d3dae6; }
       input[type=date] { background: #111827; color: #e8edf7; border-color: #46536a; }
@@ -265,9 +258,6 @@
 
     <div class="dashboard-layout">
       <div class="mail-column">
-        <div class="mail-list-header">
-          <p class="summary" id="summary"></p>
-        </div>
         <div class="category-tabs" id="category-tabs" role="tablist" aria-label="Категории писем">
           <button class="category-tab" id="category-tab-all" type="button" role="tab" data-category="all" aria-selected="true" aria-controls="cards archive-cards" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span>Все</span><span class="category-count" id="category-count-all">0</span></button>
           <button class="category-tab" id="category-tab-security" type="button" role="tab" data-category="security" aria-selected="false" aria-controls="cards archive-cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>Безопасность</span><span class="category-count" id="category-count-security">0</span></button>
