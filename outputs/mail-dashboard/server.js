@@ -20,8 +20,13 @@ const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 const scopes = [gmailModifyScope];
 const states = new Map();
 const supportedRefreshHours = [1, 3, 6, 12, 24, 72];
-const supportedMailLimits = [50, 100, 200, 300];
-let mailLimit = 100;
+const minPeriodDays = 1;
+const maxPeriodDays = 14;
+// Safety cap so a long period on a busy inbox does not keep the local model busy for hours.
+const maxMessagesPerCheck = 500;
+let mailPeriodDays = 7;
+const periodMs = () => mailPeriodDays * 24 * 60 * 60 * 1000;
+const isPeriodDays = value => Number.isInteger(value) && value >= minPeriodDays && value <= maxPeriodDays;
 const mailCategories = ['security', 'appointments', 'finance', 'other'];
 const testSubjectPrefix = '[Mail Radar тест]';
 const mailCategoryVersion = 2;
@@ -133,17 +138,17 @@ async function loadRefreshSettings() {
   try {
     const settings = JSON.parse(await fs.readFile(refreshSettingsPath, 'utf8'));
     if (supportedRefreshHours.includes(settings.intervalHours)) refreshIntervalHours = settings.intervalHours;
-    if (supportedMailLimits.includes(settings.mailLimit)) mailLimit = settings.mailLimit;
+    if (isPeriodDays(settings.mailPeriodDays)) mailPeriodDays = settings.mailPeriodDays;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailLimit, supportedMailLimits });
+const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailLimit }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailPeriodDays }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -341,7 +346,7 @@ async function getUnreadMessageIds(token, { forceRefresh = false } = {}) {
   const ids = new Set();
   let pageToken = '';
   do {
-    const params = new URLSearchParams({ q: 'is:unread newer_than:7d', maxResults: '500' });
+    const params = new URLSearchParams({ q: `is:unread newer_than:${mailPeriodDays}d`, maxResults: '500' });
     if (pageToken) params.set('pageToken', pageToken);
     const page = await gmail(`messages?${params}`, token);
     for (const message of page.messages || []) if (message.id) ids.add(message.id);
@@ -380,7 +385,7 @@ async function archiveMessagesWithRemovedEvents() {
   const excludedIds = new Set(Object.entries(saved.calendarEventExclusions || {})
     .filter(([, keys]) => Array.isArray(keys) && keys.length)
     .map(([id]) => id));
-  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - periodMs();
   const toArchive = (saved.messages || []).filter(item => excludedIds.has(item.id) && Date.parse(item.date) >= cutoff);
   if (!toArchive.length) return;
 
@@ -424,17 +429,28 @@ function hasCachedDecision(item) {
 async function refreshImportantMail() {
   if (acct().refreshInProgress) return acct().refreshInProgress;
   if (acct().updatingMailState) throw new Error('Дождитесь завершения текущей операции с письмами.');
-  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '' });
+  updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '', truncated: false });
   acct().archiveOps = [];
   acct().refreshInProgress = (async () => {
     const token = await accessToken();
     const accountEmail = (await getGmailAccountEmail()).toLowerCase();
     const end = Date.now();
-    const start = end - 7 * 24 * 60 * 60 * 1000;
-    const query = accountEmail ? `-in:sent OR (in:sent to:${accountEmail} subject:"Mail Radar тест")` : '-in:sent';
+    const start = end - periodMs();
+    const scope = accountEmail ? `-in:sent OR (in:sent to:${accountEmail} subject:"Mail Radar тест")` : '-in:sent';
+    const query = `(${scope}) newer_than:${mailPeriodDays}d`;
     const saved = await loadImportantMail();
-    const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(mailLimit) })}`, token);
-    const listedMessages = list.messages || [];
+    const listedMessages = [];
+    let pageToken = '';
+    do {
+      const params = new URLSearchParams({ q: query, maxResults: '100' });
+      if (pageToken) params.set('pageToken', pageToken);
+      const page = await gmail(`messages?${params}`, token);
+      listedMessages.push(...(page.messages || []));
+      pageToken = page.nextPageToken || '';
+    } while (pageToken && listedMessages.length < maxMessagesPerCheck);
+    const truncated = Boolean(pageToken) || listedMessages.length > maxMessagesPerCheck;
+    listedMessages.splice(maxMessagesPerCheck);
+    updateRefreshProgress({ truncated, maxMessages: maxMessagesPerCheck });
     const cache = await loadSummaryCache();
     const previouslyKnownIds = new Set([
       ...(saved.messages || []).map(item => item.id),
@@ -509,10 +525,13 @@ async function refreshImportantMail() {
     const eventExclusions = saved.calendarEventExclusions || {};
     const withoutExcludedEvents = (id, events) => filterExcludedEvents(events, eventExclusions[id] || []);
     const droppedNewIds = new Set();
+    const readOverrides = new Map();
     const applyArchiveOps = () => {
       for (const op of acct().archiveOps.splice(0)) {
         const { id } = op.item;
-        if (op.type === 'hide') {
+        if (op.type === 'read') {
+          readOverrides.set(id, op.isRead);
+        } else if (op.type === 'hide') {
           hiddenMessagesById.set(id, messagesById.get(id) || hiddenMessagesById.get(id) || op.item);
           messagesById.delete(id);
           nextHiddenById[id] = op.item.date;
@@ -529,7 +548,9 @@ async function refreshImportantMail() {
     const saveCheckpoint = (overrides = {}) => withMailFileLock(async () => {
       applyArchiveOps();
       const newMessageIds = overrides.newMessageIds || [...new Set([...(saved.newMessageIds || []), ...discoveredNewMessageIds()])];
-      await saveImportantMail({ messages: currentMessages(), hiddenById: nextHiddenById, hiddenMessages: [...hiddenMessagesById.values()], calendarEventExclusions: eventExclusions, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, ...overrides, newMessageIds: newMessageIds.filter(id => !droppedNewIds.has(id)) });
+      const markedUnread = [...readOverrides].filter(([, isRead]) => !isRead).map(([id]) => id);
+      const finalNewIds = [...new Set([...newMessageIds, ...markedUnread])].filter(id => !droppedNewIds.has(id) && readOverrides.get(id) !== true);
+      await saveImportantMail({ messages: currentMessages(), hiddenById: nextHiddenById, hiddenMessages: [...hiddenMessagesById.values()], calendarEventExclusions: eventExclusions, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, ...overrides, newMessageIds: finalNewIds });
     });
     const persistDecision = (item, decision) => {
       const summary = normalizeSummaryDateYear(decision.summary, { emailDate: item.date, headline: decision.headline });
@@ -662,7 +683,7 @@ async function refreshImportantMail() {
     await saveCheckpoint({ newMessageIds, lastRefreshAt: acct().lastRefreshAt });
     const savedCount = messages.length + hiddenMessages.length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
-    return { messages, hiddenMessages, truncated: false, lastRefreshAt: acct().lastRefreshAt };
+    return { messages, hiddenMessages, truncated, lastRefreshAt: acct().lastRefreshAt };
   })();
   try { return await acct().refreshInProgress; }
   catch (error) {
@@ -951,7 +972,7 @@ async function accountRoute(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') {
     const saved = await loadImportantMail();
-    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const cutoff = Date.now() - periodMs();
     const cache = await loadSummaryCache();
     const storedNewIds = new Set(saved.newMessageIds || []);
     let unreadIds = null;
@@ -1045,7 +1066,7 @@ async function accountRoute(req, res, url) {
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать новый статус письма.' }); }
     if (typeof values?.isRead !== 'boolean') return json(res, 400, { error: 'Укажите статус прочтения письма.' });
-    if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
     try {
       const id = decodeURIComponent(readStatusMatch[1]);
@@ -1056,10 +1077,14 @@ async function accountRoute(req, res, url) {
       if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
       const token = await accessToken();
       await setGmailReadStatus(id, values.isRead, token);
-      const newMessageIds = new Set(saved.newMessageIds || []);
-      if (values.isRead) newMessageIds.delete(id);
-      else newMessageIds.add(id);
-      await saveImportantMail({ ...saved, newMessageIds: [...newMessageIds] });
+      await withMailFileLock(async () => {
+        const current = await loadImportantMail();
+        const newMessageIds = new Set(current.newMessageIds || []);
+        if (values.isRead) newMessageIds.delete(id);
+        else newMessageIds.add(id);
+        await saveImportantMail({ ...current, newMessageIds: [...newMessageIds] });
+        recordArchiveOp({ type: 'read', item: { id }, isRead: values.isRead });
+      });
       acct().unreadStatusCache = { expiresAt: 0, ids: new Set() };
       rememberGmailReadStatus(id, values.isRead);
       return json(res, 200, { isRead: values.isRead });
@@ -1080,7 +1105,7 @@ async function accountRoute(req, res, url) {
     try {
       return await withMailFileLock(async () => {
       const saved = await loadImportantMail();
-      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const cutoff = Date.now() - periodMs();
       const cache = await loadSummaryCache();
       const getCategory = item => isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other';
       const currentMessages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff);
@@ -1166,14 +1191,14 @@ async function restoreArchivedMessage(res, id) {
     const decision = cache[id];
     if (decision?.important) hiddenMessage = { id, threadId: decision.threadId || id, senderName: decision.senderName || '', subject: decision.subject || decision.headline, date: saved.hiddenById[id], headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: decision.events || [], viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || id}` };
   }
-  if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - 7 * 24 * 60 * 60 * 1000) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
+  if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - periodMs()) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
   const restoredEvents = normalizeCalendarEvents(restoreExcludedEvents(hiddenMessage.events, excludedEvents), { emailDate: hiddenMessage.date, headline: hiddenMessage.headline });
   hiddenMessage = { ...hiddenMessage, events: restoredEvents };
   if (cache[id]) cache[id] = { ...cache[id], events: normalizeCalendarEvents(restoreExcludedEvents(cache[id].events, excludedEvents), { emailDate: cache[id].date, headline: cache[id].headline }) };
   const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
   messagesById.set(id, hiddenMessage);
-  const hiddenMessages = (saved.hiddenMessages || []).filter(item => item.id !== id && Date.parse(item.date) >= Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const hiddenMessages = (saved.hiddenMessages || []).filter(item => item.id !== id && Date.parse(item.date) >= Date.now() - periodMs());
+  const cutoff = Date.now() - periodMs();
   const messages = [...messagesById.values()].filter(item => Date.parse(item.date) >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
   const hiddenById = Object.fromEntries(Object.entries(saved.hiddenById || {}).filter(([hiddenId, date]) => hiddenId !== id && Date.parse(date) >= cutoff));
   const calendarEventExclusions = { ...(saved.calendarEventExclusions || {}) };
@@ -1234,15 +1259,16 @@ async function globalRoute(req, res, url) {
     try { values = JSON.parse(Buffer.concat(requestChunks).toString('utf8')); }
     catch { return json(res, 400, { error: 'Не удалось прочитать частоту обновления.' }); }
     const intervalHours = values?.intervalHours === undefined ? refreshIntervalHours : Number(values.intervalHours);
-    const nextMailLimit = values?.mailLimit === undefined ? mailLimit : Number(values.mailLimit);
+    const nextPeriodDays = values?.mailPeriodDays === undefined ? mailPeriodDays : Number(values.mailPeriodDays);
     if (!supportedRefreshHours.includes(intervalHours)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
-    if (!supportedMailLimits.includes(nextMailLimit)) return json(res, 400, { error: 'Выберите одно из доступных количеств писем.' });
-    const previous = { refreshIntervalHours, mailLimit };
+    if (!isPeriodDays(nextPeriodDays)) return json(res, 400, { error: `Выберите период от ${minPeriodDays} до ${maxPeriodDays} дней.` });
+    const previous = { refreshIntervalHours, mailPeriodDays };
     const intervalChanged = intervalHours !== refreshIntervalHours;
     refreshIntervalHours = intervalHours;
-    mailLimit = nextMailLimit;
+    mailPeriodDays = nextPeriodDays;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalHours, mailLimit } = previous); throw error; }
+    catch (error) { ({ refreshIntervalHours, mailPeriodDays } = previous); throw error; }
+    for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());
   }

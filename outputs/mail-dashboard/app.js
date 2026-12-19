@@ -86,19 +86,24 @@ function gmailUrl(url) {
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
 
-const mailLimitSteps = [50, 100, 200, 300];
-function showMailLimit(step) {
-  if (step < 0) return;
-  const slider = $('#mail-limit');
-  slider.value = String(step);
-  slider.style.setProperty('--fill', `${step / (mailLimitSteps.length - 1) * 100}%`);
-  slider.setAttribute('aria-valuetext', `${mailLimitSteps[step]} писем`);
-  $('#mail-limit-value').textContent = String(mailLimitSteps[step]);
+let mailPeriodDays = 7;
+const periodLabel = days => `${days} ${plural(days, 'день', 'дня', 'дней')}`;
+function showPeriod(days) {
+  const slider = $('#mail-period');
+  const min = Number(slider.min);
+  const max = Number(slider.max);
+  slider.value = String(days);
+  slider.style.setProperty('--fill', `${(days - min) / (max - min) * 100}%`);
+  slider.setAttribute('aria-valuetext', periodLabel(days));
+  $('#mail-period-value').textContent = periodLabel(days);
 }
 
-function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailLimit }) {
+function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period }) {
   refreshIntervalHours = Number(intervalHours);
-  if (mailLimit) showMailLimit(mailLimitSteps.indexOf(Number(mailLimit)));
+  if (period) {
+    mailPeriodDays = Number(period);
+    if (!$('#mail-period').matches(':active')) showPeriod(mailPeriodDays);
+  }
   nextRefreshAt = Number(next) || 0;
   showLastUpdated();
   for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
@@ -228,11 +233,7 @@ function clearConnectionNotice() {
 function renderProgress(progress) {
   const wasActive = mailRefreshActive;
   mailRefreshActive = Boolean(progress?.active);
-  if (mailRefreshActive) {
-    readVisibilityObserver?.disconnect();
-    for (const id of pendingReadTimers.keys()) clearReadTimer(id);
-  } else if (wasActive) {
-    observeUnreadCards();
+  if (!mailRefreshActive && wasActive) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
     void loadSavedMessages();
     loadRefreshSettings().catch(() => {});
@@ -245,7 +246,7 @@ function renderProgress(progress) {
   }
   panel.classList.remove('hidden', 'active');
   if (progress.active) panel.classList.add('active');
-  $('#progressCounts').textContent = `${progress.active ? 'Проверяю почту… ' : ''}Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}`;
+  $('#progressCounts').textContent = `${progress.active ? 'Проверяю почту… ' : ''}Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}${progress.truncated ? ` · за период больше ${progress.maxMessages} писем, обработаны самые новые` : ''}`;
 }
 
 function escapeText(value) {
@@ -585,7 +586,7 @@ async function syncReadStatusWithGmail(id, isRead) {
   if (!gmailModifyEnabled || readStatusInFlight.has(id)) return false;
   readStatusInFlight.add(id);
   try {
-    const request = readStatusQueue.then(() => api(`/api/messages/${encodeURIComponent(id)}/read-status`, {
+    const request = readStatusQueue.then(() => apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/read-status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isRead })
@@ -609,10 +610,10 @@ function isCardVisibleInViewport(card) {
 
 function startReadTimer(card, id) {
   const item = getMailById(id);
-  if (!item || item.isRead || mailRefreshActive || suppressAutoReadUntilExit.has(id) || readStatusInFlight.has(id) || pendingReadTimers.has(id)) return;
+  if (!item || item.isRead || suppressAutoReadUntilExit.has(id) || readStatusInFlight.has(id) || pendingReadTimers.has(id)) return;
   const timer = setTimeout(() => {
     pendingReadTimers.delete(id);
-    if (!card.isConnected || document.visibilityState !== 'visible' || mailRefreshActive || !isCardVisibleInViewport(card) || getMailById(id)?.isRead) return;
+    if (!card.isConnected || document.visibilityState !== 'visible' || !isCardVisibleInViewport(card) || getMailById(id)?.isRead) return;
     void syncReadStatusWithGmail(id, true);
   }, 1_000);
   pendingReadTimers.set(id, timer);
@@ -621,7 +622,7 @@ function startReadTimer(card, id) {
 function observeUnreadCards() {
   readVisibilityObserver?.disconnect();
   for (const id of pendingReadTimers.keys()) clearReadTimer(id);
-  if (!gmailModifyEnabled || mailRefreshActive || typeof IntersectionObserver === 'undefined') return;
+  if (!gmailModifyEnabled || typeof IntersectionObserver === 'undefined') return;
   readVisibilityObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
       const card = entry.target;
@@ -654,6 +655,14 @@ function getVisibleMailIds() {
     return visibleWidth * visibleHeight / area >= 0.5;
   }).map(card => card.dataset.messageId));
 }
+
+// IntersectionObserver fires only when visibility changes, so a missed timer would wait for the next scroll.
+setInterval(() => {
+  if (!gmailModifyEnabled || document.visibilityState !== 'visible') return;
+  for (const card of document.querySelectorAll('.card.unread-mail[data-message-id]')) {
+    if (isCardVisibleInViewport(card)) startReadTimer(card, card.dataset.messageId);
+  }
+}, 1_500);
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
@@ -718,7 +727,7 @@ function updateListSummary() {
   const count = `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`;
   if (searchQuery.trim()) summary.textContent = `Найдено ${visible.length} из ${categoryMessages().length}`;
   else summary.textContent = activeCategory === 'archive'
-    ? `${count} · важные письма хранятся 7 дней`
+    ? `${count} в архиве`
     : `${count}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`;
 }
 
@@ -769,7 +778,7 @@ function switchCategory(category) {
 function render() {
   const showingArchive = activeCategory === 'archive';
   const visible = visibleMessages();
-  const listToolbar = $('#list-toolbar');
+  const listActions = $('#list-actions');
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
     tab.setAttribute('aria-selected', String(category === activeCategory));
@@ -786,21 +795,15 @@ function render() {
   renderCalendar();
   updateDocumentTitle();
   cards.replaceChildren();
-  listToolbar.replaceChildren();
+  listActions.replaceChildren();
   cards.setAttribute('aria-busy', String(!messagesLoaded));
   if (!messagesLoaded) {
     cards.append(...renderSkeletons(3));
     return;
   }
   const searching = Boolean(searchQuery.trim());
-  if (visible.length || searching) {
-    const summary = document.createElement('span');
-    summary.className = 'list-summary';
-    summary.id = 'list-summary';
-    listToolbar.append(summary);
-    updateListSummary();
-    if (!showingArchive && visible.length) listToolbar.append(createArchiveReadButton());
-  }
+  updateListSummary();
+  if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
@@ -1118,20 +1121,26 @@ function setShortcutBarVisible(visible) {
 $('#shortcut-close').addEventListener('click', () => setShortcutBarVisible(false));
 try { setShortcutBarVisible(localStorage.getItem(shortcutBarKey) !== '0'); } catch { setShortcutBarVisible(true); }
 
-$('#mail-limit').addEventListener('input', event => showMailLimit(Number(event.target.value)));
-// Saved on release, not on every step of the drag.
-$('#mail-limit').addEventListener('change', async event => {
-  const mailLimit = mailLimitSteps[Number(event.target.value)];
+$('#mail-period').addEventListener('input', event => showPeriod(Number(event.target.value)));
+// Saved on release, not on every step of the drag. A longer period needs a check, a shorter one only trims the list.
+$('#mail-period').addEventListener('change', async event => {
+  const days = Number(event.target.value);
+  const previous = mailPeriodDays;
+  if (days === previous) return;
   try {
     renderRefreshSettings(await api('/api/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mailLimit })
+      body: JSON.stringify({ mailPeriodDays: days })
     }));
-    showToast(`При следующей проверке будет просмотрено до ${mailLimit} писем.`);
+    await loadSavedMessages();
+    if (days > previous && !$('#refresh').disabled && !mailRefreshActive) {
+      showToast(`Проверяю почту за ${periodLabel(days)}.`);
+      void refresh();
+    } else showToast(`Показываю письма за ${periodLabel(days)}.`);
   } catch (error) {
     setMessage(error.message, 'error');
-    loadRefreshSettings().catch(() => {});
+    showPeriod(previous);
   }
 });
 
