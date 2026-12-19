@@ -1002,9 +1002,11 @@ async function ollamaJson(messages, schema, numPredict) {
 // «Этот день» in the calendar day popover: Dutch holidays (Nager.Date), Wikipedia «on this day»,
 // picked and put into short Russian lines by the local model. Only the date leaves the computer.
 const dayFactsDir = path.join(dataDir, 'day-facts');
-const dayFactsVersion = 1;
+const dayFactsVersion = 5;
 const nlHolidayYears = new Map();
 const dayFactsPending = new Map();
+// Wars, disasters, crimes and other heavy topics are left out before the model sees the list.
+const heavyPattern = /\b(?:war|wars|battle|siege|invasion|invade[sd]?|bomb\w*|attack\w*|massacre\w*|genocide|holocaust|killing|killed|kills|murder\w*|assassinat\w*|execut\w*|terror\w*|shooting|shot|hostage\w*|army|armies|armed|military|weapons?|missiles?|troops|soldiers?|navy|warship|occupation|occupied|nazi\w*|concentration camp|deport\w*|famine|epidemic|pandemic|plague|earthquake|tsunami|hurricane|flood\w*|disaster|crash\w*|explosion|sinks?|sank|wreck\w*|fire|died|dies|death\w*|deaths|casualt\w*|victims?|riots?|coup|revolt|rebellion|uprising|smog|nuclear|chernobyl|apartheid|slaver\w*|crimes?)\b/i;
 const dutchPattern = /Netherlands|Dutch|Holland|Amsterdam|Rotterdam|The Hague|Utrecht|Eindhoven|Leiden|Delft|Groningen|Maastricht|Haarlem|Zeeland|Friesland|Frisian|Rembrandt|Vermeer|Van Gogh|Orange-Nassau|William of Orange/i;
 
 function nthWeekday(year, month, weekday, n) {
@@ -1051,16 +1053,19 @@ async function wikipediaOnThisDay(date) {
   if (!response.ok) throw new Error(`Wikipedia ${response.status}`);
   const data = await response.json();
   const line = item => ({ year: item.year || null, text: String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 300) });
-  const events = (data.events || []).map(line);
-  const births = (data.births || []).map(line);
-  const deaths = (data.deaths || []).map(line);
-  const holidays = (data.holidays || []).map(line).map(item => item.text);
-  const dutch = [...events, ...births, ...deaths].filter(item => dutchPattern.test(item.text)).slice(0, 16);
+  const light = item => item.text && !heavyPattern.test(item.text);
+  const events = (data.events || []).map(line).filter(light);
+  const births = (data.births || []).map(line).filter(light);
+  const holidays = (data.holidays || []).map(line).filter(light).map(item => item.text);
+  // Events first; a few births only, and no deaths.
+  const dutch = [...events.filter(item => dutchPattern.test(item.text)).slice(0, 12), ...births.filter(item => dutchPattern.test(item.text)).slice(0, 3)];
   // A spread of other events across the centuries, newest first, so the model has a choice.
   const others = events.filter(item => !dutchPattern.test(item.text));
   const step = Math.max(1, Math.floor(others.length / 24));
-  return { dutch, events: others.filter((_, index) => index % step === 0).slice(0, 24), births: births.slice(0, 10), holidays: holidays.slice(0, 14) };
+  return { dutch, events: others.filter((_, index) => index % step === 0).slice(0, 24), births: births.filter(item => !dutchPattern.test(item.text)).slice(0, 4), holidays: holidays.slice(0, 14) };
 }
+
+const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
 
 async function buildDayFacts(date) {
   const year = Number(date.slice(0, 4));
@@ -1076,21 +1081,23 @@ async function buildDayFacts(date) {
     properties: {
       dutchHolidays: { type: 'array', items: { type: 'string' } },
       holidays: { type: 'array', items: { type: 'string' } },
-      facts: { type: 'array', items: { type: 'object', properties: { year: { type: 'integer' }, text: { type: 'string' }, dutch: { type: 'boolean' } }, required: ['year', 'text', 'dutch'], additionalProperties: false } }
+      facts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'], additionalProperties: false } }
     },
     required: ['dutchHolidays', 'holidays', 'facts'],
     additionalProperties: false
   };
   try {
     const data = await ollamaJson([
-      { role: 'system', content: 'Ты готовишь блок «Этот день» для человека, который живёт в Нидерландах и читает по-русски. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». holidays: до 2 самых известных в мире праздников или памятных дней из списка holidays, по-русски, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: от 3 до 5 самых интересных фактов этого числа: сначала всё заметное, что связано с Нидерландами (dutch=true), потом яркие мировые события и рождения известных людей. Каждый факт — одно короткое предложение по-русски до 110 знаков, без года в тексте (год — в поле year), без оценок и восклицаний.' },
-      { role: 'user', content: JSON.stringify({ date, dutchHolidays, ...wiki }) }
+      { role: 'system', content: 'Ты готовишь блок «Этот день» для человека, который живёт в Нидерландах и читает по-русски. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». holidays: до 2 широко известных праздников или памятных дней из списка holidays, только по-русски, без названия на других языках и без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: от 3 до 5 самых интересных фактов этого числа. Бери прежде всего события — открытия, изобретения, рекорды, культуру, науку, спорт, основание городов и компаний, первые полёты и т. п.; рождения — не больше одного и только очень известных людей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы, даже если они есть в данных. Сначала факты из списка dutch, потом мировые. Для каждого факта верни id строки из данных и text — одно короткое предложение по-русски до 110 знаков, без года, без оценок, преувеличений и восклицаний.' },
+      { role: 'user', content: JSON.stringify({ date, dutchHolidays, holidays: wiki.holidays, dutch: withIds(wiki.dutch, 'n'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b') }) }
     ], schema, 900);
+    // Year and the Dutch mark come from the source line, not from the model.
+    const sources = new Map([...withIds(wiki.dutch, 'n'), ...withIds(wiki.events, 'e'), ...withIds(wiki.births, 'b')].map(item => [item.id, item]));
     return {
       ...base,
       dutchHolidays: (data.dutchHolidays || []).map(String).filter(Boolean).slice(0, 3),
       holidays: (data.holidays || []).map(String).filter(Boolean).slice(0, 2),
-      facts: (data.facts || []).filter(item => item.text).slice(0, 5).map(item => ({ year: Number(item.year) || null, text: String(item.text).slice(0, 160), dutch: Boolean(item.dutch) }))
+      facts: (data.facts || []).filter(item => item.text && sources.has(item.id)).slice(0, 5).map(item => ({ year: sources.get(item.id).year, text: String(item.text).slice(0, 160), dutch: item.id.startsWith('n') }))
     };
   } catch {
     // No model: the Dutch-related lines in English are still better than nothing.
