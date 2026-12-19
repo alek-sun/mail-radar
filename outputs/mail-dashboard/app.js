@@ -437,11 +437,29 @@ function capitalize(text) {
   return text ? text[0].toLocaleUpperCase('ru-RU') + text.slice(1) : text;
 }
 
+// A new event is marked only briefly: from the moment this page first sees it as new.
+const newEventMarkMs = 6_000;
+const newEventSeenAt = new Map();
+function newEventAge(event) {
+  if (!event.isNew) return Infinity;
+  const key = `${event.mail.id}|${event.date}|${event.title}`;
+  if (!newEventSeenAt.has(key)) newEventSeenAt.set(key, Date.now());
+  return Date.now() - newEventSeenAt.get(key);
+}
+// Continues a running CSS animation across re-renders and removes the mark when its time is up.
+function markBriefly(element, className, age, durationMs, onEnd = () => element.classList.remove(className)) {
+  if (age >= durationMs) return;
+  element.classList.add(className);
+  element.style.animationDelay = `${-age}ms`;
+  setTimeout(onEnd, durationMs - age);
+}
+
 function renderCalendarEvent(event) {
   const date = new Date(`${event.date}T12:00:00`);
   const countdown = eventCountdown(event.date);
+  const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(event.mail, event));
   const row = document.createElement('article');
-  row.className = `calendar-event${event.isNew ? ' is-new' : ''}${countdown?.soon ? ' is-soon' : ''}`;
+  row.className = `calendar-event${inGoogle ? ' in-calendar' : ''}${countdown?.soon ? ' is-soon' : ''}`;
   row.dataset.category = categoryOf(event.mail);
   const dateBlock = document.createElement('div');
   dateBlock.className = 'calendar-event-day';
@@ -470,6 +488,14 @@ function renderCalendarEvent(event) {
     meta.append(badge);
   }
   meta.append([eventKinds[event.kind] || 'Событие', event.mail.senderName].filter(Boolean).join(' · '));
+  const age = newEventAge(event);
+  if (age < newEventMarkMs) {
+    const badge = document.createElement('span');
+    badge.className = 'event-new-badge';
+    badge.textContent = 'Новое';
+    title.append(badge);
+    markBriefly(badge, 'is-fading', age, newEventMarkMs, () => badge.remove());
+  }
   body.append(title, meta);
   const links = document.createElement('div');
   links.className = 'calendar-event-links';
@@ -814,14 +840,15 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
     }
     const date = isoDate(new Date(year, month, day));
     const events = eventsByDate.get(date) || [];
-    const hasNewEvents = events.some(event => event.isNew);
+    const newAge = Math.min(...events.map(newEventAge));
     const hasSoonEvents = events.length > 0 && Boolean(eventCountdown(date)?.soon);
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.date = date;
     const allInCalendar = events.length > 0 && calendarSync.status === 'ok' && events.every(item => calendarMatch(item.mail, item));
-    button.className = `calendar-day${allInCalendar ? ' in-calendar' : ''}${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+    button.className = `calendar-day${allInCalendar ? ' in-calendar' : ''}${events.length ? ' has-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
+    markBriefly(button, 'is-new-flash', newAge, 1_500);
     button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
     button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
     button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
@@ -830,11 +857,6 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
       renderCalendar();
     });
     cell.append(button);
-    if (hasNewEvents) {
-      const marker = document.createElement('span');
-      marker.className = 'calendar-dot';
-      cell.append(marker);
-    }
     days.append(cell);
   }
   return block;

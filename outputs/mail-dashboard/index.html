@@ -327,7 +327,6 @@
     .calendar-day.has-events.soon-events { background: var(--soon-soft); color: var(--soon); }
     .calendar-day.today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); font-weight: 700; }
     .calendar-day.selected { background: var(--accent-bg); color: #fff; box-shadow: none; }
-    .calendar-dot { position: absolute; bottom: 0; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; pointer-events: none; }
     .calendar-head, .calendar-grid { flex: 0 0 auto; }
     .calendar-events { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 160px; max-height: 440px; margin: 10px -6px 0; padding: 0 6px 2px; overflow-y: auto; border-top: 1px solid var(--border-soft); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
     .calendar-events > * { flex: 0 0 auto; }
@@ -337,7 +336,13 @@
     .calendar-synced:hover span { text-decoration: underline; text-underline-offset: 3px; }
     .calendar-event-links .calendar-add { padding: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; }
     .calendar-event-links .calendar-add:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .calendar-day.in-calendar::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--success-line); box-shadow: 0 0 0 1.5px var(--surface); }
+    /* Already in Google Calendar: a calm ring; a filled day still needs adding. */
+    .calendar-day.has-events.in-calendar { background: transparent; box-shadow: inset 0 0 0 1.5px var(--success-line); }
+    .calendar-day.has-events.in-calendar.soon-events { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--soon) 45%, transparent); }
+    .calendar-day.has-events.in-calendar.today { box-shadow: inset 0 0 0 2px var(--accent); }
+    .calendar-day.has-events.in-calendar.selected { background: var(--accent-bg); box-shadow: none; }
+    .calendar-day.is-new-flash { animation: new-event-flash 1.5s var(--ease) both; }
+    @keyframes new-event-flash { 0%, 35% { background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); } }
     .calendar-sync-hint { margin: 0 0 6px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
     .calendar-sync-hint a { color: var(--accent); }
     .calendar-form { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); animation: menu-in var(--dur) var(--ease) both; transform-origin: top left; cursor: auto; }
@@ -361,8 +366,11 @@
     .calendar-event[data-category="security"] .calendar-event-day { background: var(--cat-security-soft); color: var(--cat-security); }
     .calendar-event[data-category="finance"] .calendar-event-day { background: var(--cat-finance-soft); color: var(--cat-finance); }
     .calendar-event[data-category="other"] .calendar-event-day { background: var(--cat-other-soft); color: var(--cat-other); }
-    .calendar-event.is-new .calendar-event-day { box-shadow: inset 0 0 0 1.5px var(--accent); }
     .calendar-event.is-soon .calendar-event-day { background: var(--soon-soft); color: var(--soon); }
+    .calendar-event.in-calendar .calendar-event-day { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
+    .event-new-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; vertical-align: 2px; }
+    .event-new-badge.is-fading { animation: new-badge-fade 6s var(--ease) both; }
+    @keyframes new-badge-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
     .event-countdown { margin-right: 6px; color: var(--text-2); font-weight: 700; }
     .event-countdown::after { content: " ·"; color: var(--text-muted); font-weight: 400; }
     .calendar-event.is-soon .event-countdown { color: var(--soon); }
@@ -463,7 +471,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
