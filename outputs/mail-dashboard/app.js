@@ -2970,7 +2970,7 @@ applyStyleVariant((() => { try { return localStorage.getItem(styleKey) || 'minim
 // Accent and logo colours from «⋯»: data-accent switches the accent tokens, --logo paints the logo and the tab icon.
 const accentKey = 'mailRadar.accent';
 const logoColorKey = 'mailRadar.logoColor';
-const logoColors = {"blue": "#2f63d8", "violet": "#7a4fe0", "teal": "#138f9a", "green": "#3a944a", "orange": "#ef7d32", "pink": "#d8447f", "red": "#d63a33", "amber": "#e0a21a", "lime": "#7ab51e", "sky": "#1e92d6", "indigo": "#4b4fd0", "graphite": "#4b5566", "mint": "#2aa37a", "coral": "#e8644f", "plum": "#a13d8f", "coffee": "#8a5a35", "olive": "#7d8c1f", "navy": "#24488f"};
+const logoColors = {"red": "#d63a33", "orange": "#ef7d32", "amber": "#e0a21a", "lime": "#7ab51e", "green": "#3a944a", "teal": "#138f9a", "sky": "#1e92d6", "blue": "#2f63d8", "violet": "#7a4fe0", "pink": "#d8447f", "coffee": "#8a5a35", "graphite": "#4b5566"};
 function applyColors() {
   // One choice colours both the accent and the logo.
   let accent = 'blue';
