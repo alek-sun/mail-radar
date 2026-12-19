@@ -132,6 +132,10 @@ function requestAccountId(req, url) {
   return accountList.some(account => account.id === requested) ? requested : accountList[0]?.id || '';
 }
 
+async function accountsWithHealth() {
+  return Promise.all(publicAccounts().map(async account => ({ ...account, needsReauth: tokenHealth(await withAccount(account.id, loadToken)).needsReauth })));
+}
+
 const publicAccounts = () => accountList.map(account => ({ id: account.id, email: accountState(account.id).gmailAccountEmail || account.email || '' }));
 
 function updateRefreshProgress(update) {
@@ -202,9 +206,21 @@ async function saveToken(token) {
   await fs.chmod(acct().tokenPath, 0o600);
 }
 
+const reauthError = () => Object.assign(new Error('Доступ Google истёк: нажмите «Войти заново» в шапке.'), { code: 'reauth' });
+const testingTokenMs = 7 * 24 * 60 * 60 * 1000;
+
+// Testing-mode OAuth apps get refresh tokens that die after 7 days; a token that outlives that is long-lived.
+function tokenHealth(token) {
+  if (!token) return { needsReauth: false, accessExpiresAt: 0 };
+  if (token.expired) return { needsReauth: true, accessExpiresAt: 0 };
+  if (!token.obtainedAt || token.longLived) return { needsReauth: false, accessExpiresAt: 0 };
+  return { needsReauth: false, accessExpiresAt: token.obtainedAt + testingTokenMs };
+}
+
 async function accessToken() {
   let token = await loadToken();
   if (!token) throw new Error('Сначала подключите Gmail через Google.');
+  if (token.expired) throw reauthError();
   if (token.expiry_date && token.expiry_date > Date.now() + 60_000) return token.access_token;
   if (!token.refresh_token) throw new Error('Нет refresh token. Отключите аккаунт и подключите Gmail заново.');
   const response = await fetch('https://oauth2.googleapis.com/token', {
@@ -212,8 +228,16 @@ async function accessToken() {
     body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, refresh_token: token.refresh_token, grant_type: 'refresh_token' })
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error_description || result.error || 'Не удалось обновить Google-токен.');
+  if (!response.ok) {
+    // Expired or revoked refresh token: remember it, so the page can offer a one-click sign-in.
+    if (result.error === 'invalid_grant') {
+      await saveToken({ ...token, expired: true });
+      throw reauthError();
+    }
+    throw new Error(result.error_description || result.error || 'Не удалось обновить Google-токен.');
+  }
   token = { ...token, ...result, refresh_token: token.refresh_token, expiry_date: Date.now() + result.expires_in * 1000 };
+  if (token.obtainedAt && Date.now() - token.obtainedAt > testingTokenMs + 60 * 60_000) token.longLived = true;
   await saveToken(token);
   return token.access_token;
 }
@@ -232,8 +256,9 @@ async function getGmailAccountEmail() {
       await saveAccounts();
     }
   } catch (error) {
-    console.error(`Не удалось определить адрес Gmail: ${error.message}`);
-    return '';
+    if (error.code !== 'reauth') console.error(`Не удалось определить адрес Gmail: ${error.message}`);
+    // Known address from the account list, so an expired account still shows who it is.
+    return accountList.find(account => account.id === acct().id)?.email || '';
   }
   return acct().gmailAccountEmail;
 }
@@ -1195,8 +1220,12 @@ async function route(req, res) {
     const state = randomBytes(24).toString('hex');
     states.set(state, Date.now() + 10 * 60_000);
     const addAccount = url.searchParams.get('account') === 'new';
+    const email = url.searchParams.get('email') || '';
     const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    auth.search = new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri, response_type: 'code', scope: scopes.join(' '), access_type: 'offline', prompt: addAccount ? 'consent select_account' : 'consent', state }).toString();
+    // A known address goes straight to that account's consent screen, without the account chooser.
+    const params = { client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri, response_type: 'code', scope: scopes.join(' '), access_type: 'offline', prompt: addAccount && !email ? 'consent select_account' : 'consent', state };
+    if (email) params.login_hint = email;
+    auth.search = new URLSearchParams(params).toString();
     return send(res, 302, '', { Location: auth.toString(), 'Set-Cookie': `oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600` });
   }
   if (req.method === 'GET' && url.pathname === '/oauth2callback') {
@@ -1220,7 +1249,7 @@ async function route(req, res) {
     const id = existing?.id || randomBytes(4).toString('hex');
     await withAccount(id, async () => {
       const previous = await loadToken();
-      await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000 });
+      await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000, obtainedAt: Date.now() });
       acct().gmailAccountEmail = email;
       acct().unreadStatusCache = { expiresAt: 0, ids: new Set() };
       acct().gmailReadStatusOverrides.clear();
@@ -1263,7 +1292,7 @@ async function accountRoute(req, res, url) {
     const connected = Boolean(token);
     if (!connected) acct().gmailAccountEmail = null;
     const emailAddress = connected ? await getGmailAccountEmail() : '';
-    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), canUseCalendar: hasCalendarScope(token), emailAddress, ...model, modelName, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: publicAccounts(), accountId: acct().id });
+    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), canUseCalendar: hasCalendarScope(token), ...tokenHealth(token), emailAddress, ...model, modelName, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: await accountsWithHealth(), accountId: acct().id });
   }
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });

@@ -102,6 +102,8 @@ function renderAccounts() {
     domainElement.className = 'account-domain';
     domainElement.textContent = domain || '';
     tab.append(local, domainElement, accountCaret());
+    tab.classList.toggle('needs-reauth', Boolean(account.needsReauth));
+    if (account.needsReauth) tab.title = `${account.email}: доступ Google истёк, нужно войти заново`;
     if (selected) tab.setAttribute('aria-haspopup', 'menu');
     tab.title = `${account.email || 'Аккаунт Gmail'}${index < 9 ? ` (${index + 1})` : ''}`;
     tab.addEventListener('click', () => (account.id === currentAccountId ? openAccountMenu(account, tab) : switchAccount(account.id)));
@@ -872,6 +874,22 @@ async function api(url, options) {
   return data;
 }
 
+// One-click recovery: an expired (or soon expiring) Google access shows a sign-in button for that address.
+function renderReauth(status) {
+  const button = $('#reauthorize');
+  const email = status.emailAddress || currentEmail;
+  const href = `/auth/start${email ? `?email=${encodeURIComponent(email)}` : ''}`;
+  const soon = status.accessExpiresAt && status.accessExpiresAt - Date.now() < 24 * 60 * 60 * 1000;
+  const label = status.needsReauth ? 'Войти заново' : !status.canModifyGmail ? 'Обновить доступ Gmail' : soon ? 'Продлить доступ' : '';
+  button.classList.toggle('hidden', !status.connected || !label);
+  button.href = href;
+  button.querySelector('span').textContent = label;
+  button.title = status.needsReauth ? `Доступ Google для ${email} истёк (тестовое приложение выдаёт его на 7 дней). Войти заново — пара кликов.`
+    : soon ? `Доступ Google для ${email} истекает ${formatRelativeDate(new Date(status.accessExpiresAt).toISOString()).toLowerCase()}. Повторный вход продлит его на 7 дней.`
+    : 'Разрешить синхронизацию прочитанности писем';
+  if (status.needsReauth) setMessage(`Доступ Google для ${email} истёк: тестовое OAuth-приложение выдаёт его на 7 дней. Нажмите «Войти заново» в шапке — почта снова начнёт проверяться.`, 'error');
+}
+
 async function updateStatus() {
   const status = await api('/api/status');
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
@@ -897,7 +915,7 @@ async function updateStatus() {
   renderAccounts();
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
-  $('#reauthorize').classList.toggle('hidden', !status.connected || status.canModifyGmail);
+  renderReauth(status);
   const canModifyGmail = Boolean(status.canModifyGmail);
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
   gmailModifyEnabled = canModifyGmail;
@@ -1951,7 +1969,7 @@ function openAccountMenu(account, anchor) {
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
   accountMenu.setAttribute('aria-label', email || 'Аккаунт Gmail');
   accountMenu.innerHTML = `<a class="menu-item" role="menuitem" href="${escapeText(gmailHome)}" target="_blank" rel="noreferrer">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>')}<span>Открыть Gmail</span></a>
-    <a class="menu-item" role="menuitem" href="/auth/start?account=new">${icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/>')}<span>Обновить доступ Google</span></a>
+    <a class="menu-item" role="menuitem" href="/auth/start?${email ? `email=${encodeURIComponent(email)}` : 'account=new'}">${icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/>')}<span>${account.needsReauth ? 'Войти заново' : 'Обновить доступ Google'}</span></a>
     <button class="menu-item" type="button" role="menuitem" data-action="copy">${icon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}<span>Скопировать адрес</span></button>
     <hr><button class="menu-item is-danger" type="button" role="menuitem" data-action="disconnect">${icon('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/>')}<span>Отключить аккаунт</span></button>`;
   accountMenu.dataset.accountId = account.id;
