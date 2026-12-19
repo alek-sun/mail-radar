@@ -354,6 +354,21 @@ $('#restart-server').addEventListener('click', async () => {
     button.disabled = false;
   }
 });
+$('#clear-new-marks').addEventListener('click', async () => {
+  if (!window.confirm('Сбросить отметки «Новое» у всех писем и событий?')) return;
+  const button = $('#clear-new-marks');
+  button.disabled = true;
+  try {
+    const result = await api('/api/new-marks/clear', { method: 'POST' });
+    newMessageIds = new Set();
+    render();
+    setMessage(result.cleared ? `Сброшены отметки «Новое» у ${result.cleared} писем.` : 'Отметок «Новое» нет.', 'success');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
 refreshFrequencyOptions.addEventListener('click', async event => {
   const option = event.target.closest('[data-interval-hours]');
   if (!option) return;

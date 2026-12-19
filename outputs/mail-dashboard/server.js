@@ -25,6 +25,7 @@ const mailCategoryVersion = 2;
 const mailTriageVersion = 2;
 let lastRefreshAt = 0;
 let refreshInProgress;
+let clearingNewMarks = false;
 let restartScheduled = false;
 let gmailAccountEmail = null;
 let refreshIntervalHours = 1;
@@ -293,6 +294,7 @@ function hasCachedDecision(item) {
 
 async function refreshImportantMail() {
   if (refreshInProgress) return refreshInProgress;
+  if (clearingNewMarks) throw new Error('Дождитесь завершения очистки отметок «Новое».');
   updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '' });
   refreshInProgress = (async () => {
     const token = await accessToken();
@@ -828,7 +830,22 @@ async function route(req, res) {
     hiddenMessages.sort((a, b) => b.date.localeCompare(a.date));
     return json(res, 200, { messages, hiddenMessages, newMessageIds: [...newMessageIds], lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
   }
+  if (req.method === 'POST' && url.pathname === '/api/new-marks/clear') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Очистка отметок разрешена только с этой локальной страницы.' });
+    if (refreshInProgress || clearingNewMarks) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    clearingNewMarks = true;
+    try {
+      const saved = await loadImportantMail();
+      const cleared = Array.isArray(saved.newMessageIds) ? saved.newMessageIds.length : 0;
+      await saveImportantMail({ ...saved, newMessageIds: [] });
+      return json(res, 200, { cleared });
+    } finally {
+      clearingNewMarks = false;
+    }
+  }
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
+    if (clearingNewMarks) return json(res, 409, { error: 'Дождитесь завершения очистки отметок «Новое».' });
     const localModel = await ollamaStatus();
     if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и нажмите «Обновить» ещё раз.' });
     if (!localModel.modelReady) return json(res, 503, { error: `В Ollama не найдена модель ${modelName}. Выполните команду: ollama run ${modelName}` });
