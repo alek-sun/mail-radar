@@ -481,7 +481,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -514,7 +514,20 @@
     .mail-details ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
     .mail-details li { position: relative; padding-left: 16px; color: var(--text-body); font-size: 14px; line-height: 1.5; }
     .details-points li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); }
-    .details-actions li::before { content: ""; position: absolute; left: 0; top: .32em; width: 9px; height: 9px; border: 1.5px solid var(--accent); border-radius: 3px; }
+    .details-actions li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+    .day-popover { position: fixed; z-index: 40; display: grid; gap: 4px; width: min(300px, calc(100vw - 32px)); padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); animation: day-popover-in var(--dur) var(--ease); }
+    @keyframes day-popover-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+    .day-popover-title { margin: 0 4px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+    .day-popover-event { display: flex; align-items: center; gap: 10px; padding: 7px 6px 7px 8px; border-radius: 9px; }
+    .day-popover-event:hover { background: var(--surface-2); }
+    .day-popover-text { display: grid; flex: 1 1 auto; min-width: 0; }
+    .day-popover-text strong { display: -webkit-box; overflow: hidden; color: var(--text); font-size: 13.5px; font-weight: 600; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .day-popover-text span { color: var(--text-muted); font-size: 12px; }
+    .day-popover-text span:empty { display: none; }
+    .day-popover-event.in-calendar strong { color: var(--text-2); font-weight: 500; }
+    .day-popover-add, .day-popover-remove { flex: none; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+    .day-popover-remove { border: 1px solid var(--border); background: transparent; color: var(--text-2); }
+    .day-popover-remove:hover:not(:disabled) { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
     .details-loading { display: grid; gap: 9px; }
     .details-events, .details-places { margin-top: 16px; }
     .details-event { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-soft); }

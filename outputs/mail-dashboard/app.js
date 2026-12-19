@@ -755,14 +755,61 @@ function fillCalendarSlots(container, mail) {
   }
 }
 
+// The time comes from the event title, the headline, or the summary only when it names exactly one time.
+function eventTimeText(mail, event) {
+  const summaryTimes = String(mail.summary || '').match(/(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g) || [];
+  const time = extractEventTime(event.title) || extractEventTime(mail.headline) || (summaryTimes.length === 1 ? extractEventTime(mail.summary) : null);
+  const pad = value => String(value).padStart(2, '0');
+  return time ? `${pad(time.hours)}:${pad(time.minutes)}` : '';
+}
+
+// Creates the event in the primary calendar; the toast can take it back.
+async function createCalendarEvent(mail, event, values) {
+  const created = await api('/api/calendar/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000), body: JSON.stringify({
+    ...values,
+    description: [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n'),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+  }) });
+  const key = calendarKey(mail, event);
+  calendarSync.matches[key] = { id: created.id, htmlLink: created.htmlLink };
+  renderCalendar();
+  refreshExpandedDetails();
+  showToast(`«${values.title}» добавлено в Google Календарь.`, { actionLabel: 'Отменить', onAction: async () => {
+    try {
+      await api(`/api/calendar/events/${encodeURIComponent(created.id)}/delete`, { method: 'POST' });
+      delete calendarSync.matches[key];
+      renderCalendar();
+      refreshExpandedDetails();
+      showToast('Событие убрано из календаря.');
+    } catch (error) { setMessage(error.message, 'error'); }
+  } });
+}
+
+// Removes an event that is already in Google Calendar; the toast brings it back.
+async function removeCalendarEvent(mail, event) {
+  const key = calendarKey(mail, event);
+  const match = calendarSync.matches[key];
+  if (!match) return;
+  await api(`/api/calendar/events/${encodeURIComponent(match.id)}/delete`, { method: 'POST', signal: AbortSignal.timeout(20_000) });
+  delete calendarSync.matches[key];
+  renderCalendar();
+  refreshExpandedDetails();
+  showToast(`«${event.title}» удалено из Google Календаря.`, { actionLabel: 'Отменить', onAction: async () => {
+    try {
+      await api(`/api/calendar/events/${encodeURIComponent(match.id)}/restore`, { method: 'POST' });
+      calendarSync.matches[key] = match;
+      renderCalendar();
+      refreshExpandedDetails();
+      showToast('Событие возвращено в календарь.');
+    } catch (error) { setMessage(error.message, 'error'); }
+  } });
+}
+
 // Inline confirmation: the event can be corrected before it goes to the calendar.
 function openCalendarForm(anchor, mail, event) {
   const host = anchor.closest('.calendar-event-body, .details-event-body');
   host.querySelector('.calendar-form')?.remove();
-  // The summary is used only when it names exactly one time, so a second time cannot slip in.
-  const summaryTimes = String(mail.summary || '').match(/(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g) || [];
-  const time = extractEventTime(event.title) || extractEventTime(mail.headline) || (summaryTimes.length === 1 ? extractEventTime(mail.summary) : null);
-  const pad = value => String(value).padStart(2, '0');
+  const time = eventTimeText(mail, event);
   const form = document.createElement('form');
   form.className = 'calendar-form';
   form.innerHTML = `<label>Название<input name="title" required maxlength="200"></label>
@@ -772,7 +819,7 @@ function openCalendarForm(anchor, mail, event) {
     <div class="calendar-form-actions"><button type="button" class="secondary" data-cancel>Отмена</button><button type="submit">Добавить в календарь</button></div>`;
   form.elements.title.value = event.title;
   form.elements.date.value = event.date;
-  if (time) form.elements.time.value = `${pad(time.hours)}:${pad(time.minutes)}`;
+  if (time) form.elements.time.value = time;
   form.elements.location.value = event.location || '';
   form.addEventListener('click', clickEvent => clickEvent.stopPropagation());
   form.querySelector('[data-cancel]').addEventListener('click', () => form.remove());
@@ -781,24 +828,7 @@ function openCalendarForm(anchor, mail, event) {
     const submit = form.querySelector('button[type=submit]');
     submit.disabled = true;
     try {
-      const created = await api('/api/calendar/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000), body: JSON.stringify({
-        title: form.elements.title.value, date: form.elements.date.value, time: form.elements.time.value, location: form.elements.location.value,
-        description: [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n'),
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
-      }) });
-      const key = calendarKey(mail, event);
-      calendarSync.matches[key] = { id: created.id, htmlLink: created.htmlLink };
-      renderCalendar();
-      refreshExpandedDetails();
-      showToast(`«${form.elements.title.value}» добавлено в Google Календарь.`, { actionLabel: 'Отменить', onAction: async () => {
-        try {
-          await api(`/api/calendar/events/${encodeURIComponent(created.id)}/delete`, { method: 'POST' });
-          delete calendarSync.matches[key];
-          renderCalendar();
-          refreshExpandedDetails();
-          showToast('Событие убрано из календаря.');
-        } catch (error) { setMessage(error.message, 'error'); }
-      } });
+      await createCalendarEvent(mail, event, { title: form.elements.title.value, date: form.elements.date.value, time: form.elements.time.value, location: form.elements.location.value });
     } catch (error) {
       setMessage(error.message, 'error');
       submit.disabled = false;
@@ -807,6 +837,92 @@ function openCalendarForm(anchor, mail, event) {
   host.append(form);
   form.elements.title.focus();
 }
+
+// Quick actions for one day: each event of the day with «Добавить» or «Удалить» for Google Calendar, no form.
+let dayPopover = null;
+function closeDayPopover() {
+  dayPopover?.remove();
+  dayPopover = null;
+}
+
+function dayEvents(date) {
+  return calendarMessages().flatMap(mail => (mail.events || []).filter(event => event.date === date).map(event => ({ mail, event })));
+}
+
+function placeDayPopover() {
+  if (!dayPopover) return;
+  const anchor = document.querySelector(`.calendar-day[data-date="${dayPopover.dataset.date}"]`);
+  if (!anchor) return closeDayPopover();
+  const rect = anchor.getBoundingClientRect();
+  const width = dayPopover.offsetWidth;
+  const left = Math.min(Math.max(16, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 16);
+  const below = rect.bottom + 8 + dayPopover.offsetHeight <= window.innerHeight - 8;
+  dayPopover.style.left = `${left}px`;
+  dayPopover.style.top = `${below ? rect.bottom + 8 : Math.max(8, rect.top - 8 - dayPopover.offsetHeight)}px`;
+}
+
+function renderDayPopover() {
+  if (!dayPopover) return;
+  const date = dayPopover.dataset.date;
+  const items = dayEvents(date);
+  if (!items.length) return closeDayPopover();
+  const heading = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
+  dayPopover.replaceChildren();
+  const title = document.createElement('p');
+  title.className = 'day-popover-title';
+  title.textContent = capitalize(heading);
+  dayPopover.append(title);
+  for (const { mail, event } of items) {
+    const row = document.createElement('div');
+    const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
+    row.className = `day-popover-event${inGoogle ? ' in-calendar' : ''}`;
+    const text = document.createElement('div');
+    text.className = 'day-popover-text';
+    const name = document.createElement('strong');
+    name.textContent = event.title;
+    const meta = document.createElement('span');
+    meta.textContent = [eventTimeText(mail, event), inGoogle ? 'в Google Календаре' : ''].filter(Boolean).join(' · ');
+    text.append(name, meta);
+    row.append(text);
+    if (calendarSync.status === 'ok') {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = inGoogle ? 'day-popover-remove' : 'day-popover-add';
+      action.textContent = inGoogle ? 'Удалить' : 'Добавить';
+      action.title = inGoogle ? 'Удалить событие из Google Календаря' : 'Добавить в Google Календарь как есть';
+      action.addEventListener('click', async () => {
+        action.disabled = true;
+        try {
+          if (inGoogle) await removeCalendarEvent(mail, event);
+          else await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: eventTimeText(mail, event), location: event.location || '' });
+          renderDayPopover();
+        } catch (error) {
+          setMessage(error.message, 'error');
+          action.disabled = false;
+        }
+      });
+      row.append(action);
+    }
+    dayPopover.append(row);
+  }
+  placeDayPopover();
+}
+
+function openDayPopover(date) {
+  closeDayPopover();
+  dayPopover = document.createElement('div');
+  dayPopover.className = 'day-popover';
+  dayPopover.dataset.date = date;
+  dayPopover.setAttribute('role', 'dialog');
+  dayPopover.addEventListener('click', clickEvent => clickEvent.stopPropagation());
+  document.body.append(dayPopover);
+  renderDayPopover();
+}
+
+document.addEventListener('click', () => { if (dayPopover) closeDayPopover(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && dayPopover) closeDayPopover(); });
+window.addEventListener('resize', placeDayPopover);
+window.addEventListener('scroll', placeDayPopover, { passive: true });
 
 // The calendar follows the open category; «Все» and «Архив» show every active mail.
 function calendarFilterLabel() {
@@ -892,9 +1008,12 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
     button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
     button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
     button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
-    button.addEventListener('click', () => {
+    button.addEventListener('click', clickEvent => {
+      clickEvent.stopPropagation();
       selectedCalendarDate = selectedCalendarDate === date ? '' : date;
       renderCalendar();
+      if (selectedCalendarDate && events.length) openDayPopover(date);
+      else closeDayPopover();
     });
     cell.append(button);
     days.append(cell);

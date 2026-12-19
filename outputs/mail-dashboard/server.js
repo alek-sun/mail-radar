@@ -1697,13 +1697,31 @@ async function accountRoute(req, res, url) {
   const calendarDeleteMatch = req.method === 'POST' && url.pathname.match(/^\/api\/calendar\/events\/([^/]+)\/delete$/);
   if (calendarDeleteMatch) {
     const id = decodeURIComponent(calendarDeleteMatch[1]);
-    // Only an event this server has just created can be removed (the «Отменить» in the toast).
-    if (!acct().calendarCreated?.has(id)) return json(res, 403, { error: 'Mail Radar удаляет только события, которые сам только что добавил.' });
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Календарь меняется только с этой локальной страницы.' });
+    // Only an event this server created, or one matched to an event from mail, can be removed.
+    const created = Boolean(acct().calendarCreated?.has(id));
+    if (!created) {
+      const sync = await calendarMatches();
+      if (sync.status !== 'ok' || !Object.values(sync.matches).some(match => match.id === id)) return json(res, 403, { error: 'Mail Radar удаляет только события, которые совпали с событиями из писем.' });
+    }
     try { await calendarApi(`calendars/primary/events/${encodeURIComponent(id)}`, await accessToken(), { method: 'DELETE' }); }
     catch (error) { if (error.status !== 404 && error.status !== 410) return json(res, 502, { error: `Google Calendar: ${error.message}` }); }
-    acct().calendarCreated.delete(id);
+    acct().calendarCreated?.delete(id);
+    if (!created) (acct().calendarUndo ??= new Set()).add(id);
     acct().calendarCache = null;
     return json(res, 200, { deleted: true });
+  }
+  // «Отменить» after removing a matched event: Google keeps it as cancelled, "confirmed" brings it back.
+  const calendarRestoreMatch = req.method === 'POST' && url.pathname.match(/^\/api\/calendar\/events\/([^/]+)\/restore$/);
+  if (calendarRestoreMatch) {
+    const id = decodeURIComponent(calendarRestoreMatch[1]);
+    if (!acct().calendarUndo?.has(id)) return json(res, 404, { error: 'Это событие уже нельзя вернуть отсюда: откройте корзину Google Календаря.' });
+    try { await calendarApi(`calendars/primary/events/${encodeURIComponent(id)}`, await accessToken(), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'confirmed' }) }); }
+    catch (error) { return json(res, 502, { error: `Google Calendar: ${error.message}` }); }
+    acct().calendarUndo.delete(id);
+    acct().calendarCache = null;
+    return json(res, 200, { restored: true });
   }
   if (req.method === 'GET' && url.pathname === '/api/custom-categories') {
     return json(res, 200, { customCategories: (await loadCustomCategories()).map(publicCustomCategory) });
