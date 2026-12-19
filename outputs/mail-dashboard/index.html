@@ -103,8 +103,10 @@
     .header-current-mail::before { content: "·"; margin-right: 8px; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
     .status-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
-    .status, .model-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; color: var(--text-2); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: default; }
-    .model-status { border-left: 1px solid var(--border); }
+    .status, .model-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 999px; color: var(--text-2); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
+    .status:hover, .model-status:hover { background: var(--surface-3); color: var(--accent); }
+    .model-status { position: relative; }
+    .model-status::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; border-left: 1px solid var(--border); }
     .status-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; }
     .status-dot.is-ready { background: #38a96a; box-shadow: 0 0 0 3px #38a96a26; }
     .status-dot.is-offline { background: #d84f59; box-shadow: 0 0 0 3px #d84f5926; }
@@ -295,8 +297,8 @@
       <div class="brand"><img class="brand-logo" src="/favicon.svg" alt="" width="32" height="32"><h1>Mail Radar</h1><span class="header-current-mail hidden" id="current-email"></span></div>
       <div class="header-actions">
         <div class="status-chip">
-          <span class="status" id="status" role="status" aria-label="Gmail: проверяю подключение"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></span>
-          <span class="model-status" id="model-status" role="status" aria-label="Локальная модель: проверяю состояние" title="Локальная модель: проверяю состояние"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span>Модель</span></span>
+          <a class="status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" title="Gmail: проверяю подключение. Открыть Google Cloud"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></a>
+          <a class="model-status" id="model-status" href="https://ollama.com/library/qwen3.5:4b" target="_blank" rel="noreferrer" title="Локальная модель: проверяю состояние. Открыть Ollama"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span>Модель</span></a>
         </div>
         <a class="header-button is-attention hidden" id="reauthorize" href="/auth/start" title="Разрешить синхронизацию прочитанности писем"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a5 5 0 1 1 4.7 5H8"/><path d="M8 16v3h3"/><path d="m14 10 2 2 4-4"/></svg><span>Обновить доступ Gmail</span></a>
         <details class="menu" id="more-menu">

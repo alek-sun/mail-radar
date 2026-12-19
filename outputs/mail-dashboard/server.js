@@ -778,7 +778,9 @@ async function route(req, res) {
     const connected = Boolean(token);
     if (!connected) gmailAccountEmail = null;
     const emailAddress = connected ? await getGmailAccountEmail() : '';
-    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), emailAddress, ...model, modelName, lastRefreshAt });
+    const projectNumber = /^(\d+)-/.exec(process.env.GOOGLE_CLIENT_ID || '')?.[1];
+    const googleCloudUrl = `https://console.cloud.google.com/apis/credentials${projectNumber ? `?project=${projectNumber}` : ''}`;
+    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), emailAddress, ...model, modelName, googleCloudUrl, lastRefreshAt });
   }
   if (req.method === 'POST' && url.pathname === '/api/restart') {
     const origin = req.headers.origin;
