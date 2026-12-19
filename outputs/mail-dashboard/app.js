@@ -707,7 +707,10 @@ async function updateStatus() {
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
   const modelState = status.modelReady ? 'Локальная модель готова' : status.available ? 'Модель не загружена' : 'Ollama не запущена';
   $('#status').title = `${gmailState}. Открыть Google Cloud Console`;
-  if (status.googleCloudUrl) $('#status').href = status.googleCloudUrl;
+  if (status.googleCloudUrl) {
+    $('#status').href = status.googleCloudUrl;
+    $('#add-user-console').href = status.googleCloudUrl.replace('/apis/credentials', '/auth/audience');
+  }
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
   $('#model-status').title = `${modelState}: ${status.modelName || 'модель'}. Нажмите, чтобы выбрать другую`;
@@ -1407,6 +1410,13 @@ document.addEventListener('keydown', event => {
     modelMenu.querySelector('summary').focus();
   }
 });
+
+// Test users: instructions plus a direct link to the Audience page of the OAuth project.
+const addUserDialog = $('#add-user-dialog');
+$('#add-google-user').addEventListener('click', () => addUserDialog.showModal());
+$('#add-user-close').addEventListener('click', () => addUserDialog.close());
+$('#add-user-console').addEventListener('click', () => addUserDialog.close());
+addUserDialog.addEventListener('click', event => { if (event.target === addUserDialog) addUserDialog.close(); });
 
 const moreMenu = $('#more-menu');
 moreMenu.addEventListener('click', event => {

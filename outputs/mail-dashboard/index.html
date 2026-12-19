@@ -136,6 +136,16 @@
     .header-current-mail::before { content: "·"; margin-right: 8px; }
     button.header-current-mail { padding: 2px 4px; border-radius: 6px; background: none; font: inherit; font-size: 14px; font-weight: 400; }
     button.header-current-mail:hover, button.header-current-mail[aria-expanded="true"] { color: var(--accent); }
+    .dialog { width: min(480px, calc(100vw - 32px)); padding: 22px 22px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text-body); box-shadow: 0 24px 60px #17203340; font-size: 14px; line-height: 1.55; }
+    .dialog[open] { animation: menu-in var(--dur-slow) var(--ease) both; transform-origin: top center; }
+    .dialog::backdrop { background: #0b111c66; backdrop-filter: blur(2px); }
+    .dialog h2 { margin: 0 0 8px; color: var(--text); font-size: 18px; }
+    .dialog p { margin: 0 0 10px; }
+    .dialog ol { display: grid; gap: 6px; margin: 0 0 12px; padding-left: 20px; }
+    .dialog b { color: var(--text); }
+    .dialog-note { color: var(--text-muted); font-size: 12.5px; }
+    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .dialog-actions .button, .dialog-actions button { padding: 9px 14px; font-size: 13.5px; }
     .menu-list.account-menu { position: fixed; z-index: 30; top: auto; right: auto; width: max-content; max-width: calc(100vw - 16px); animation: menu-in var(--dur) var(--ease) both; transform-origin: top left; }
     .account-menu hr { height: 1px; margin: 4px 6px; border: 0; background: var(--border); }
     .account-tabs { position: relative; display: flex; gap: 2px; min-width: 0; margin-left: 4px; padding: 3px; overflow-x: auto; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-3); scrollbar-width: none; }
@@ -579,6 +589,7 @@
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
+            <button class="menu-item" id="add-google-user" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M18 14v6M15 17h6"/></svg><span>Добавить пользователя Google</span></button>
           </div>
         </details>
       </div>
@@ -699,6 +710,21 @@
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
+  <dialog class="dialog" id="add-user-dialog" aria-labelledby="add-user-title">
+    <h2 id="add-user-title">Добавить пользователя Google</h2>
+    <p>Пока OAuth-приложение Mail Radar в режиме тестирования, войти могут только адреса из списка тестовых пользователей.</p>
+    <ol>
+      <li>Откройте Google Cloud Console под аккаунтом владельца проекта.</li>
+      <li>На странице <b>Audience</b> в блоке <b>Test users</b> нажмите <b>Add users</b>.</li>
+      <li>Введите адрес Gmail и нажмите <b>Save</b>.</li>
+      <li>Вернитесь сюда и нажмите «+» рядом с адресом в шапке, чтобы подключить этот аккаунт.</li>
+    </ol>
+    <p class="dialog-note">Токены тестового приложения действуют 7 дней, потом аккаунт нужно подключить заново. Рабочий аккаунт Google Workspace может заблокировать администратор домена.</p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="add-user-close">Закрыть</button>
+      <a class="button" id="add-user-console" href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">Открыть Google Cloud Console</a>
+    </div>
+  </dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
