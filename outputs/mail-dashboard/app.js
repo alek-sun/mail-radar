@@ -880,9 +880,22 @@ function renderDayPopover() {
     text.className = 'day-popover-text';
     const name = document.createElement('strong');
     name.textContent = event.title;
-    const meta = document.createElement('span');
-    meta.textContent = [eventTimeText(mail, event), inGoogle ? 'в Google Календаре' : ''].filter(Boolean).join(' · ');
-    text.append(name, meta);
+    text.append(name);
+    // Before adding, the time can be corrected right here; empty means an all-day event.
+    let timeInput = null;
+    if (calendarSync.status === 'ok' && !inGoogle) {
+      timeInput = document.createElement('input');
+      timeInput.type = 'time';
+      timeInput.className = 'day-popover-time';
+      timeInput.value = eventTimeText(mail, event);
+      timeInput.setAttribute('aria-label', `Время события «${event.title}»`);
+      timeInput.title = 'Время в календаре; пусто — на весь день';
+      text.append(timeInput);
+    } else {
+      const meta = document.createElement('span');
+      meta.textContent = [eventTimeText(mail, event), inGoogle ? 'в Google Календаре' : ''].filter(Boolean).join(' · ');
+      text.append(meta);
+    }
     row.append(text);
     if (calendarSync.status === 'ok') {
       const action = document.createElement('button');
@@ -894,7 +907,7 @@ function renderDayPopover() {
         action.disabled = true;
         try {
           if (inGoogle) await removeCalendarEvent(mail, event);
-          else await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: eventTimeText(mail, event), location: event.location || '' });
+          else await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: timeInput?.value || '', location: event.location || '' });
           renderDayPopover();
         } catch (error) {
           setMessage(error.message, 'error');
@@ -903,6 +916,23 @@ function renderDayPopover() {
       });
       row.append(action);
     }
+    const trash = document.createElement('button');
+    trash.type = 'button';
+    trash.className = 'day-popover-trash';
+    trash.title = 'Удалить письмо в корзину Gmail вместе с его событиями';
+    trash.setAttribute('aria-label', trash.title);
+    trash.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
+    trash.addEventListener('click', async () => {
+      trash.disabled = true;
+      try {
+        await trashMail(mail);
+        renderDayPopover();
+      } catch (error) {
+        setMessage(error.message, 'error');
+        trash.disabled = false;
+      }
+    });
+    row.append(trash);
     dayPopover.append(row);
   }
   placeDayPopover();
