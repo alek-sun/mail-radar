@@ -52,10 +52,13 @@
       --owl-lens-rim: #4b5567;
       --owl-glint: #ffffff;
       --owl-shelf: #9b7451;
-      --bunny-fur: #ffffff;
-      --bunny-belly: #f3ecf1;
-      --bunny-line: #8d8597;
-      --bunny-pink: #f29cb6;
+      --book-1: #a8455a;
+      --book-2: #c0596d;
+      --book-3: #93394c;
+      --book-4: #b96c7c;
+      --mouse-fur: #b8b2c2;
+      --mouse-line: #6e6778;
+      --mouse-pink: #f29cb6;
       --pixel-mail: #ffffff;
       --pixel-mail-line: #8d9ab0;
       --info-line: #c9d8f6;
@@ -125,10 +128,13 @@
         --owl-lens-rim: #aab6c8;
         --owl-glint: #ffffff;
         --owl-shelf: #8c6a4b;
-        --bunny-fur: #eef0f5;
-        --bunny-belly: #d9d2dc;
-        --bunny-line: #6c6578;
-        --bunny-pink: #f08cab;
+        --book-1: #c0596c;
+        --book-2: #d6707f;
+        --book-3: #a94a5d;
+        --book-4: #cc8391;
+        --mouse-fur: #aaa4b6;
+        --mouse-line: #544d60;
+        --mouse-pink: #f08cab;
         --pixel-mail: #dfe6f2;
         --pixel-mail-line: #6d7a91;
         --info-line: #3a4f78;
@@ -312,13 +318,17 @@
     .progress-bar { position: absolute; right: 8px; bottom: 5px; left: 8px; height: 5px; background: repeating-linear-gradient(90deg, var(--border) 0 5px, transparent 5px 7px); }
     #progress-bar-fill { display: block; width: 0; height: 100%; background: repeating-linear-gradient(90deg, var(--accent-bg) 0 5px, transparent 5px 7px); transition: width 700ms steps(6), opacity var(--dur) steps(2); }
     .toolbar-progress { padding-bottom: 18px; }
-    /* The cut-off mark at the end of the filled cells, with a pixel bunny hopping on it (class names kept from the owlet). */
+    /* The cut-off mark at the end of the filled cells, with a pixel mouse in profile running on it (class names kept from the owlet). */
     .progress-marker { position: absolute; bottom: -3px; left: 0; width: 2px; height: 13px; margin-left: -1px; background: var(--owl-iris); transition: left 700ms steps(6); pointer-events: none; }
-    .owlet { position: absolute; bottom: 13px; left: -8px; display: block; width: 18px; height: 25px; }
-    .bun-o { fill: var(--bunny-line); } .bun-f { fill: var(--bunny-fur); } .bun-t { fill: var(--bunny-belly); } .bun-p { fill: var(--bunny-pink); } .bun-k { fill: var(--owl-pupil); }
+    .owlet { position: absolute; bottom: 13px; left: -16px; display: block; width: 28px; height: 18px; }
+    .mouse-o { fill: var(--mouse-line); } .mouse-f { fill: var(--mouse-fur); } .mouse-p { fill: var(--mouse-pink); } .mouse-k { fill: var(--owl-pupil); }
+    .feet-b { opacity: 0; }
+    .toolbar-progress.is-active .feet-a { animation: mouse-step .3s steps(1) infinite; }
+    .toolbar-progress.is-active .feet-b { animation: mouse-step .3s steps(1) infinite reverse; }
+    @keyframes mouse-step { 0% { opacity: 1; } 50% { opacity: 0; } }
     .owlet svg { display: block; width: 100%; height: 100%; }
-    .toolbar-progress.is-active .owlet { animation: owlet-hop .6s steps(1) infinite; }
-    @keyframes owlet-hop { 50% { transform: translateY(-3px); } }
+    .toolbar-progress.is-active .owlet { animation: owlet-hop .3s steps(1) infinite; }
+    @keyframes owlet-hop { 50% { transform: translateY(-1px); } }
     .toolbar-progress:not(.is-active):not(.is-error) .owlet { animation: owlet-cheer .5s steps(1) 4; }
     @keyframes owlet-cheer { 0%, 100% { transform: none; } 25% { transform: translateY(-4px) rotate(-8deg); } 75% { transform: translateY(-4px) rotate(8deg); } }
     .toolbar-progress.is-error .owlet { animation: owlet-shiver .12s steps(1) 10; }
@@ -332,7 +342,7 @@
     .owl-d { fill: var(--owl-dark); } .owl-ld { fill: var(--owl-belly-dark); } .owl-r { fill: var(--owl-iris); }
     .lens-glass { fill: var(--owl-lens); opacity: .28; } .lens-glint { fill: var(--owl-glint); } .lens-rim { fill: var(--owl-lens-rim); } .lens-handle { fill: var(--owl-dark); }
     .px-env { fill: var(--pixel-mail); stroke: none; } .px-env-line { fill: var(--pixel-mail-line); }
-    .shelf-wood { fill: var(--owl-shelf); } .book-a { fill: var(--accent-bg); } .book-b { fill: var(--success); } .book-c { fill: var(--soon); } .book-d { fill: var(--danger); } .px-sorted { opacity: 0; } .owl-z { fill: var(--text-muted); opacity: 0; }
+    .shelf-wood { fill: var(--owl-shelf); } .book-a { fill: var(--book-1); } .book-b { fill: var(--book-2); } .book-c { fill: var(--book-3); } .book-d { fill: var(--book-4); } .px-sorted { opacity: 0; } .owl-z { fill: var(--text-muted); opacity: 0; }
     .px-flyer { opacity: 0; }
     /* While checking: a letter hops from the pile to the owl, she looks it over, and it lands in the tray. */
     /* Scene, 3.6 s: the owl peers through the magnifier (a huge eye), lowers it onto the arriving letter and moves it about,
@@ -954,7 +964,7 @@
           <span class="progress-stat" title="Новые письма, которые модель разобрала только по отправителю и теме"><span class="odometer" id="stat-headers"></span><span>по теме</span></span>
           <span class="progress-stat" title="Новые письма, которые модель прочитала целиком"><span class="odometer" id="stat-full"></span><span>целиком</span></span>
         </div>
-        <span class="progress-bar" aria-hidden="true"><span id="progress-bar-fill"></span><span class="progress-marker" id="progress-marker"><span class="owlet"><svg viewBox="0 0 8 11" shape-rendering="crispEdges"><path class="bun-o" d="M1 0h1v1h-1zM2 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM1 1h1v1h-1zM6 1h1v1h-1zM1 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1zM1 8h1v1h-1zM6 8h1v1h-1zM2 9h1v1h-1zM5 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1z"/><path class="bun-f" d="M1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1zM2 8h1v1h-1zM5 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1z"/><path class="bun-t" d="M3 7h1v1h-1zM4 7h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1z"/><path class="bun-p" d="M2 1h1v1h-1zM5 1h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM4 6h1v1h-1z"/><path class="bun-k" d="M2 5h1v1h-1zM5 5h1v1h-1z"/></svg></span></span></span>
+        <span class="progress-bar" aria-hidden="true"><span id="progress-bar-fill"></span><span class="progress-marker" id="progress-marker"><span class="owlet"><svg viewBox="0 0 14 9" shape-rendering="crispEdges"><path class="mouse-o" d="M8 0h1v1h-1zM9 0h1v1h-1zM7 1h1v1h-1zM10 1h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM0 6h1v1h-1zM2 6h1v1h-1zM12 6h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1z"/><path class="mouse-f" d="M4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1z"/><path class="mouse-p" d="M8 1h1v1h-1zM9 1h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM13 5h1v1h-1z"/><path class="mouse-k" d="M11 4h1v1h-1z"/><path class="mouse-o feet-a" d="M4 8h1v1h-1zM9 8h1v1h-1z"/><path class="mouse-o feet-b" d="M5 8h1v1h-1zM10 8h1v1h-1z"/></svg></span></span></span>
       </div>
     </section>
     <p class="message" id="message" role="status"></p>
