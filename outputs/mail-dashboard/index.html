@@ -63,10 +63,10 @@
     .setup-help { grid-column: 1 / -1; color: #687386; font-size: 13px; margin: 0; }
     .refresh-panel { padding: 14px; }
     .controls { display: grid; gap: 0; padding: 0; border: 0; background: transparent; }
-    .refresh-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 10px 12px; }
+    .refresh-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 38px auto; align-items: center; gap: 10px 12px; }
     .refresh-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px 12px; min-width: 0; }
     .refresh-title { color: #273750; font-size: 16px; font-weight: 700; }
-    .frequency-settings { display: flex; align-items: center; grid-column: 1 / -1; grid-row: 2; gap: 9px; min-width: 0; padding-top: 8px; }
+    .frequency-settings { display: flex; align-items: center; min-width: 0; }
     .frequency-options { display: flex; flex-wrap: nowrap; gap: 2px; padding: 3px; border: 1px solid #e1e6ef; border-radius: 10px; background: #f5f6f9; }
     .frequency-option { min-height: 31px; padding: 6px 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #596579; font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .15s, border-color .15s, color .15s, box-shadow .15s; }
     .frequency-option:hover { color: #2457c5; }
@@ -154,7 +154,7 @@
     #connect { margin-top: 14px; }
     .hidden { display: none !important; }
     @media (max-width: 1040px) { .dashboard-layout { grid-template-columns: 1fr; } .calendar-column { grid-row: 1; } .mail-column { grid-row: 2; } }
-    @media (max-width: 760px) { .refresh-toolbar { grid-template-columns: minmax(0, 1fr) 40px; } .frequency-settings { overflow-x: auto; } .frequency-options { flex: 1 0 auto; } }
+    @media (max-width: 760px) { .refresh-toolbar { grid-template-columns: minmax(0, 1fr) 38px; } .frequency-settings { grid-column: 1 / -1; grid-row: 2; justify-content: flex-end; overflow-x: auto; } .frequency-options { flex: 0 0 auto; } }
     @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .refresh-panel { padding: 11px; } .refresh-toolbar { gap: 9px; } .refresh-main { align-items: flex-start; flex-direction: column; gap: 3px; } .frequency-settings { gap: 6px; } .frequency-options { gap: 1px; overflow-x: auto; } .frequency-option { flex: 0 0 auto; padding: 6px 8px; font-size: 11px; } .progress { margin-top: 12px; padding: 10px; } .calendar-layout { grid-template-columns: 1fr; } .calendar-events { min-height: 0; } .category-tabs { gap: 2px; padding: 3px; } .category-tab { gap: 4px; min-height: 36px; padding: 6px; font-size: 11px; } .category-tab svg { width: 14px; height: 14px; } .category-count { display: none; } }
     @media (prefers-color-scheme: dark) {
       :root { color: #e8edf7; background: #111827; }
@@ -236,10 +236,11 @@
           <div class="frequency-settings">
             <div class="frequency-options" id="refresh-frequency-options" role="group" aria-label="Частота автоматического обновления">
               <button class="frequency-option" type="button" data-interval-hours="1" aria-pressed="true">1 час</button>
+              <button class="frequency-option" type="button" data-interval-hours="3" aria-pressed="false">3 часа</button>
               <button class="frequency-option" type="button" data-interval-hours="6" aria-pressed="false">6 часов</button>
               <button class="frequency-option" type="button" data-interval-hours="12" aria-pressed="false">12 часов</button>
-              <button class="frequency-option" type="button" data-interval-hours="24" aria-pressed="false">Сутки</button>
-              <button class="frequency-option" type="button" data-interval-hours="72" aria-pressed="false">3 суток</button>
+              <button class="frequency-option" type="button" data-interval-hours="24" aria-pressed="false">1 день</button>
+              <button class="frequency-option" type="button" data-interval-hours="72" aria-pressed="false">3 дня</button>
             </div>
           </div>
         </div>
