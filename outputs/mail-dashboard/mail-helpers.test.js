@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
+import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -99,4 +99,18 @@ test('linkifyParts finds links and e-mails and keeps punctuation outside', () =>
   assert.equal(link.href, 'https://www.funda.nl/koop/amsterdam/huis-12345678-some-long-street-name-1/?utm=x');
   assert.ok(link.label.endsWith('…') && link.label.length === 41);
   assert.deepEqual(linkifyParts('без ссылок'), [{ text: 'без ссылок' }]);
+});
+
+test('matchCalendarEvent needs the same day, a shared specific word and the same time', () => {
+  const calendar = [
+    { id: 'a', summary: 'Ноготочки Endorphine', start: { dateTime: '2026-12-21T17:00:00+01:00' }, end: { dateTime: '2026-12-21T18:00:00+01:00' } },
+    { id: 'b', summary: 'Запись к врачу', start: { date: '2026-12-22' }, end: { date: '2026-12-23' } },
+    { id: 'c', summary: 'Консультация в клинике', start: { dateTime: '2026-12-22T15:30:00+01:00' }, end: { dateTime: '2026-12-22T16:30:00+01:00' } }
+  ];
+  assert.equal(matchCalendarEvent({ date: '2026-12-21', title: 'Запись на ноготочки' }, calendar)?.id, 'a');
+  assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Запись на ноготочки' }, calendar), null);
+  assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Консультация' }, calendar)?.id, 'c');
+  assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Консультация 10:00' }, calendar), null);
+  // A bare generic word is not enough: a false «in calendar» mark is worse than an extra «add» button.
+  assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Запись' }, calendar), null);
 });

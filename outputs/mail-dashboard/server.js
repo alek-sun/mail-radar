@@ -6,6 +6,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
+import { matchCalendarEvent } from './mail-helpers.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8765);
@@ -23,7 +24,9 @@ let hiddenCategories = [];
 let categoryOrder = [];
 const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
-const scopes = [gmailModifyScope];
+// Calendar: read the primary calendar and add events; Mail Radar never edits or deletes existing ones.
+const calendarScope = 'https://www.googleapis.com/auth/calendar.events';
+const scopes = [gmailModifyScope, calendarScope];
 const states = new Map();
 const supportedRefreshMinutes = [5, 15, 60, 180, 360, 720, 1440, 4320];
 const minPeriodDays = 1;
@@ -216,6 +219,7 @@ async function accessToken() {
 }
 
 const hasGmailModifyScope = token => String(token?.scope || '').split(/\s+/).includes(gmailModifyScope);
+const hasCalendarScope = token => String(token?.scope || '').split(/\s+/).includes(calendarScope);
 
 async function getGmailAccountEmail() {
   if (acct().gmailAccountEmail !== null) return acct().gmailAccountEmail;
@@ -1091,6 +1095,63 @@ async function messageDetails(id) {
   finally { state.detailsPending.delete(id); }
 }
 
+async function calendarApi(pathname, token, options = {}) {
+  const response = await fetch(`https://www.googleapis.com/calendar/v3/${pathname}`, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) } });
+  if (response.status === 204) return {};
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error?.message || `Google Calendar вернул ${response.status}.`);
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+const calendarEnableUrl = () => {
+  const projectNumber = /^(\d+)-/.exec(process.env.GOOGLE_CLIENT_ID || '')?.[1];
+  return `https://console.cloud.google.com/apis/library/calendar-json.googleapis.com${projectNumber ? `?project=${projectNumber}` : ''}`;
+};
+
+// Compares events from mail with the primary calendar; the calendar read is cached for 5 minutes.
+async function calendarMatches() {
+  const token = await loadToken();
+  if (!token) return { status: 'no-account' };
+  if (!hasCalendarScope(token)) return { status: 'no-scope' };
+  const saved = await loadImportantMail();
+  const pairs = (saved.messages || []).flatMap(mail => (mail.events || []).map(event => ({ mail, event })));
+  const dates = pairs.map(pair => pair.event.date).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  if (!dates.length) return { status: 'ok', matches: {} };
+  const from = dates[0];
+  const to = dates.at(-1);
+  const state = acct();
+  const rangeKey = `${from}|${to}`;
+  if (!state.calendarCache || state.calendarCache.rangeKey !== rangeKey || state.calendarCache.expiresAt < Date.now()) {
+    const items = [];
+    let pageToken = '';
+    try {
+      const access = await accessToken();
+      do {
+        const params = new URLSearchParams({ timeMin: new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString(), timeMax: new Date(Date.parse(`${to}T23:59:59Z`) + 86_400_000).toISOString(), singleEvents: 'true', maxResults: '2500', fields: 'items(id,summary,start,end,htmlLink),nextPageToken' });
+        if (pageToken) params.set('pageToken', pageToken);
+        const page = await calendarApi(`calendars/primary/events?${params}`, access);
+        items.push(...(page.items || []));
+        pageToken = page.nextPageToken || '';
+      } while (pageToken && items.length < 5000);
+    } catch (error) {
+      if (error.status === 403 && /has not been used|is disabled|accessNotConfigured/i.test(error.message)) return { status: 'api-disabled', enableUrl: calendarEnableUrl() };
+      if (error.status === 401 || error.status === 403) return { status: 'no-scope' };
+      return { status: 'error', error: error.message };
+    }
+    state.calendarCache = { rangeKey, expiresAt: Date.now() + 5 * 60_000, items };
+  }
+  const matches = {};
+  for (const { mail, event } of pairs) {
+    const found = matchCalendarEvent(event, state.calendarCache.items);
+    if (found) matches[`${mail.id}|${event.date}|${event.title}`] = { id: found.id, htmlLink: found.htmlLink || '' };
+  }
+  return { status: 'ok', matches };
+}
+
 async function mapWithLimit(items, limit, action) {
   const results = new Array(items.length);
   let next = 0;
@@ -1202,7 +1263,7 @@ async function accountRoute(req, res, url) {
     const connected = Boolean(token);
     if (!connected) acct().gmailAccountEmail = null;
     const emailAddress = connected ? await getGmailAccountEmail() : '';
-    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), emailAddress, ...model, modelName, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: publicAccounts(), accountId: acct().id });
+    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), canUseCalendar: hasCalendarScope(token), emailAddress, ...model, modelName, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: publicAccounts(), accountId: acct().id });
   }
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
@@ -1406,6 +1467,51 @@ async function accountRoute(req, res, url) {
     const archived = await withMailFileLock(() => archiveImportantMessage(id));
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
     return json(res, 200, { hidden: true, ...archived });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/calendar/match') {
+    return json(res, 200, await calendarMatches());
+  }
+  if (req.method === 'POST' && url.pathname === '/api/calendar/events') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Календарь меняется только с этой локальной страницы.' });
+    if (!hasCalendarScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы добавлять события в календарь.' });
+    let values;
+    try { values = await readJsonBody(req); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать событие.' }); }
+    const title = String(values?.title || '').trim().slice(0, 200);
+    const date = String(values?.date || '');
+    const time = String(values?.time || '');
+    const timeZone = String(values?.timeZone || 'UTC').slice(0, 64);
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (time && !/^\d{2}:\d{2}$/.test(time))) return json(res, 400, { error: 'Проверьте название, дату и время события.' });
+    const shift = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
+    const body = {
+      summary: title,
+      location: String(values?.location || '').slice(0, 300),
+      description: String(values?.description || '').slice(0, 4000),
+      start: time ? { dateTime: `${date}T${time}:00`, timeZone } : { date },
+      end: time ? { dateTime: shift(`${date}T${time}:00Z`, 3_600_000).slice(0, 19), timeZone } : { date: shift(`${date}T00:00:00Z`, 86_400_000).slice(0, 10) }
+    };
+    let created;
+    try { created = await calendarApi('calendars/primary/events', await accessToken(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+    catch (error) {
+      if (error.status === 403 && /has not been used|is disabled|accessNotConfigured/i.test(error.message)) return json(res, 503, { error: 'Включите Google Calendar API в Google Cloud Console.', enableUrl: calendarEnableUrl() });
+      return json(res, 502, { error: `Google Calendar: ${error.message}` });
+    }
+    acct().calendarCreated ??= new Set();
+    acct().calendarCreated.add(created.id);
+    acct().calendarCache = null;
+    return json(res, 201, { id: created.id, htmlLink: created.htmlLink || '' });
+  }
+  const calendarDeleteMatch = req.method === 'POST' && url.pathname.match(/^\/api\/calendar\/events\/([^/]+)\/delete$/);
+  if (calendarDeleteMatch) {
+    const id = decodeURIComponent(calendarDeleteMatch[1]);
+    // Only an event this server has just created can be removed (the «Отменить» in the toast).
+    if (!acct().calendarCreated?.has(id)) return json(res, 403, { error: 'Mail Radar удаляет только события, которые сам только что добавил.' });
+    try { await calendarApi(`calendars/primary/events/${encodeURIComponent(id)}`, await accessToken(), { method: 'DELETE' }); }
+    catch (error) { if (error.status !== 404 && error.status !== 410) return json(res, 502, { error: `Google Calendar: ${error.message}` }); }
+    acct().calendarCreated.delete(id);
+    acct().calendarCache = null;
+    return json(res, 200, { deleted: true });
   }
   if (req.method === 'GET' && url.pathname === '/api/custom-categories') {
     return json(res, 200, { customCategories: (await loadCustomCategories()).map(publicCustomCategory) });

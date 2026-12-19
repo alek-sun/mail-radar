@@ -1,4 +1,4 @@
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -470,19 +470,8 @@ function renderCalendarEvent(event) {
   body.append(title, meta);
   const links = document.createElement('div');
   links.className = 'calendar-event-links';
-  const calendarUrl = googleCalendarUrl(event, {
-    details: [event.mail.headline, event.mail.summary, event.mail.viewUrl ? `Письмо: ${gmailUrl(event.mail.viewUrl)}` : ''].filter(Boolean).join('\n\n')
-  });
-  if (calendarUrl) {
-    const calendarLink = document.createElement('a');
-    calendarLink.href = calendarUrl;
-    calendarLink.target = '_blank';
-    calendarLink.rel = 'noreferrer';
-    calendarLink.title = 'Открыть Google Календарь с заполненным событием';
-    calendarLink.textContent = 'В Google Календарь';
-    calendarLink.className = 'is-primary';
-    links.append(calendarLink);
-  }
+  const calendarAction = renderCalendarAction(event.mail, event, 'calendar');
+  if (calendarAction) links.append(calendarAction);
   if (event.location) {
     const mapLink = document.createElement('a');
     mapLink.className = 'calendar-event-location';
@@ -582,6 +571,142 @@ async function restoreMails(ids, { silent = false } = {}) {
   return restored;
 }
 
+// Google Calendar sync: which events from mail are already in the primary calendar, and quick adding.
+let calendarSync = { status: 'unknown', matches: {} };
+const calendarKey = (mail, event) => `${mail.id}|${event.date}|${event.title}`;
+const calendarMatch = (mail, event) => calendarSync.matches[calendarKey(mail, event)];
+
+async function loadCalendarSync() {
+  try {
+    const result = await api('/api/calendar/match', { signal: AbortSignal.timeout(20_000) });
+    const changed = JSON.stringify(result) !== JSON.stringify(calendarSync);
+    calendarSync = { status: result.status, matches: result.matches || {}, enableUrl: result.enableUrl };
+    if (changed) { renderCalendar(); refreshExpandedDetails(); }
+  } catch { }
+}
+
+function refreshExpandedDetails() {
+  for (const id of expandedIds) { const card = findCard(id); if (card) fillDetails(card); }
+}
+
+function calendarSyncHint() {
+  if (calendarSync.status !== 'no-scope' && calendarSync.status !== 'api-disabled') return null;
+  const hint = document.createElement('p');
+  hint.className = 'calendar-sync-hint';
+  const link = document.createElement('a');
+  link.target = '_blank';
+  link.rel = 'noreferrer';
+  if (calendarSync.status === 'api-disabled') {
+    hint.append('Чтобы сверять события с Google Календарём, ');
+    link.href = calendarSync.enableUrl;
+    link.textContent = 'включите Google Calendar API';
+    hint.append(link, ' и обновите страницу.');
+  } else {
+    hint.append('Чтобы видеть, какие события уже в Google Календаре, ');
+    link.href = '/auth/start?account=new';
+    link.removeAttribute('target');
+    link.textContent = 'обновите доступ Google';
+    hint.append(link, '.');
+  }
+  return hint;
+}
+
+// "✓ В календаре" for a matched event, "Добавить в календарь" when sync works, the prefilled Google link otherwise.
+function renderCalendarAction(mail, event, place) {
+  const match = calendarSync.status === 'ok' ? calendarMatch(mail, event) : null;
+  const linkClass = place === 'details' ? 'details-link' : '';
+  if (match) {
+    const synced = document.createElement('a');
+    synced.className = `${linkClass} calendar-synced`.trim();
+    synced.href = match.htmlLink || 'https://calendar.google.com/';
+    synced.target = '_blank';
+    synced.rel = 'noreferrer';
+    synced.title = 'Событие уже есть в Google Календаре: открыть';
+    synced.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>В календаре</span>';
+    return synced;
+  }
+  if (calendarSync.status === 'ok') {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = `${linkClass} calendar-add ${place === 'details' ? 'is-primary' : 'is-primary'}`.trim();
+    add.textContent = 'Добавить в календарь';
+    add.addEventListener('click', clickEvent => { clickEvent.stopPropagation(); openCalendarForm(add, mail, event); });
+    return add;
+  }
+  const url = googleCalendarUrl(event, { details: [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n') });
+  if (!url) return null;
+  const link = document.createElement('a');
+  link.className = `${linkClass} is-primary`.trim();
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noreferrer';
+  link.title = 'Открыть Google Календарь с заполненным событием';
+  link.textContent = 'В Google Календарь';
+  return link;
+}
+
+function fillCalendarSlots(container, mail) {
+  if (!mail) return;
+  const events = [...(mail.events || [])].sort((a, b) => a.date.localeCompare(b.date));
+  for (const slot of container.querySelectorAll('.calendar-action-slot')) {
+    const action = renderCalendarAction(mail, events[Number(slot.dataset.eventIndex)], 'details');
+    slot.replaceWith(action || '');
+  }
+}
+
+// Inline confirmation: the event can be corrected before it goes to the calendar.
+function openCalendarForm(anchor, mail, event) {
+  const host = anchor.closest('.calendar-event-body, .details-event-body');
+  host.querySelector('.calendar-form')?.remove();
+  // The summary is used only when it names exactly one time, so a second time cannot slip in.
+  const summaryTimes = String(mail.summary || '').match(/(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g) || [];
+  const time = extractEventTime(event.title) || extractEventTime(mail.headline) || (summaryTimes.length === 1 ? extractEventTime(mail.summary) : null);
+  const pad = value => String(value).padStart(2, '0');
+  const form = document.createElement('form');
+  form.className = 'calendar-form';
+  form.innerHTML = `<label>Название<input name="title" required maxlength="200"></label>
+    <div class="calendar-form-row"><label>Дата<input name="date" type="date" required></label><label>Время<input name="time" type="time"></label></div>
+    <label>Место<input name="location" maxlength="300" placeholder="Необязательно"></label>
+    <p class="calendar-form-note">Без времени событие будет на весь день. Добавится в основной календарь ${escapeText(currentEmail || '')}.</p>
+    <div class="calendar-form-actions"><button type="button" class="secondary" data-cancel>Отмена</button><button type="submit">Добавить в календарь</button></div>`;
+  form.elements.title.value = event.title;
+  form.elements.date.value = event.date;
+  if (time) form.elements.time.value = `${pad(time.hours)}:${pad(time.minutes)}`;
+  form.elements.location.value = event.location || '';
+  form.addEventListener('click', clickEvent => clickEvent.stopPropagation());
+  form.querySelector('[data-cancel]').addEventListener('click', () => form.remove());
+  form.addEventListener('submit', async submitEvent => {
+    submitEvent.preventDefault();
+    const submit = form.querySelector('button[type=submit]');
+    submit.disabled = true;
+    try {
+      const created = await api('/api/calendar/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000), body: JSON.stringify({
+        title: form.elements.title.value, date: form.elements.date.value, time: form.elements.time.value, location: form.elements.location.value,
+        description: [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n'),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+      }) });
+      const key = calendarKey(mail, event);
+      calendarSync.matches[key] = { id: created.id, htmlLink: created.htmlLink };
+      renderCalendar();
+      refreshExpandedDetails();
+      showToast(`«${form.elements.title.value}» добавлено в Google Календарь.`, { actionLabel: 'Отменить', onAction: async () => {
+        try {
+          await api(`/api/calendar/events/${encodeURIComponent(created.id)}/delete`, { method: 'POST' });
+          delete calendarSync.matches[key];
+          renderCalendar();
+          refreshExpandedDetails();
+          showToast('Событие убрано из календаря.');
+        } catch (error) { setMessage(error.message, 'error'); }
+      } });
+    } catch (error) {
+      setMessage(error.message, 'error');
+      submit.disabled = false;
+    }
+  });
+  host.append(form);
+  form.elements.title.focus();
+}
+
 // The calendar follows the open category; «Все» and «Архив» show every active mail.
 function calendarFilterLabel() {
   if (messageCategories.includes(activeCategory)) return categoryLabels[activeCategory];
@@ -659,7 +784,8 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.date = date;
-    button.className = `calendar-day${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+    const allInCalendar = events.length > 0 && calendarSync.status === 'ok' && events.every(item => calendarMatch(item.mail, item));
+    button.className = `calendar-day${allInCalendar ? ' in-calendar' : ''}${events.length ? ' has-events' : ''}${hasNewEvents ? ' new-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
     button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
     button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
@@ -687,6 +813,8 @@ function renderCalendarEvents(eventsByDate, todayDate) {
   const heading = document.createElement('h3');
   head.append(heading);
   detail.append(head);
+  const hint = calendarSyncHint();
+  if (hint) detail.append(hint);
   let list;
   if (selectedCalendarDate) {
     heading.textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(`${selectedCalendarDate}T12:00:00`)));
@@ -948,17 +1076,16 @@ const mapsUrl = query => `https://www.google.com/maps/search/?api=1&query=${enco
 function renderDetailsNavigation(item) {
   const events = [...(item?.events || [])].sort((a, b) => a.date.localeCompare(b.date));
   const eventLocations = new Set(events.map(event => (event.location || '').toLowerCase()).filter(Boolean));
-  const eventRows = events.map(event => {
+  const eventRows = events.map((event, index) => {
     const date = new Date(`${event.date}T12:00:00`);
     const countdown = eventCountdown(event.date);
     const meta = [countdown ? capitalize(countdown.label) : '', new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(date), event.location].filter(Boolean).join(' · ');
-    const calendarUrl = googleCalendarUrl(event, { details: [item.headline, item.summary, item.viewUrl ? `Письмо: ${gmailUrl(item.viewUrl)}` : ''].filter(Boolean).join('\n\n') });
     return `<div class="details-event${countdown?.soon ? ' is-soon' : ''}">
       <span class="details-event-date"><strong>${date.getDate()}</strong><span>${escapeText(new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(date).replace('.', ''))}</span></span>
       <div class="details-event-body"><p class="details-event-title">${escapeText(event.title)}</p><p class="details-event-meta">${escapeText(meta)}</p>
         <div class="details-links">
           <button type="button" class="details-link" data-calendar-date="${escapeText(event.date)}">Показать в календаре</button>
-          ${calendarUrl ? `<a class="details-link is-primary" href="${escapeText(calendarUrl)}" target="_blank" rel="noreferrer">В Google Календарь</a>` : ''}
+          <span class="calendar-action-slot" data-event-index="${index}"></span>
           ${event.location ? `<a class="details-link" href="${escapeText(mapsUrl(event.location))}" target="_blank" rel="noreferrer">На карте</a>` : ''}
         </div></div></div>`;
   }).join('');
@@ -1029,17 +1156,20 @@ function fillDetails(card) {
   const navigation = renderDetailsNavigation(getMailById(id));
   if (!state || state.status === 'loading') {
     inner.innerHTML = `<div class="details-box"><div class="details-loading" role="status"><span class="skeleton-line"></span><span class="skeleton-line is-short"></span><span class="skeleton-line is-meta"></span><span class="details-note">Читаю письмо целиком…</span></div>${navigation}</div>`;
+    fillCalendarSlots(inner, getMailById(id));
     return;
   }
   if (state.status === 'error') {
     inner.innerHTML = `<div class="details-box"><div class="details-error"><span>${escapeText(state.error)}</span><button type="button" class="details-retry">Повторить</button></div>${navigation}</div>`;
     inner.querySelector('.details-retry').addEventListener('click', () => loadDetails(id, { retry: true }));
+    fillCalendarSlots(inner, getMailById(id));
     return;
   }
   const { summary, points, actions } = state.data;
   const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${linkifyText(text.trim())}</p>`).join('');
   const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${linkifyText(text)}</li>`).join('')}</ul></section>` : '';
   inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${navigation}</div>`;
+  fillCalendarSlots(inner, getMailById(id));
 }
 
 async function loadDetails(id, { retry = false } = {}) {
@@ -1907,6 +2037,7 @@ function applyMailData(data) {
   showLastUpdated(data.lastRefreshAt);
   if (previousIds) notifyAboutNewMail(allMessages.filter(item => !previousIds.has(item.id) && item.isRead !== true));
   render();
+  void loadCalendarSync();
 }
 
 function notificationsEnabled() {

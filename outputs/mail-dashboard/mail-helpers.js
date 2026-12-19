@@ -163,3 +163,35 @@ export function linkifyParts(text) {
   if (last < source.length) parts.push({ text: source.slice(last) });
   return parts;
 }
+
+// Generic event words say nothing about which event it is, so they are ignored when other words exist.
+const genericEventWords = new Set(['запись', 'записи', 'встреча', 'встречи', 'занятие', 'занятия', 'урок', 'событие', 'дедлайн', 'срок', 'appointment', 'meeting', 'event', 'deadline', 'reminder', 'напоминание']);
+const titleStopWords = new Set(['для', 'или', 'при', 'это', 'the', 'and', 'with', 'from', 'van', 'het', 'een', 'voor']);
+function titleStems(text) {
+  const words = normalizeSearch(text).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(word => word.length >= 3 && !titleStopWords.has(word));
+  const specific = words.filter(word => !genericEventWords.has(word));
+  return new Set((specific.length ? specific : words).map(word => word.slice(0, 5)));
+}
+
+// Finds a Google Calendar event for an event from mail: same day, similar title, and the same start time
+// when the mail title names one.
+export function matchCalendarEvent(event, calendarEvents) {
+  const day = event?.date;
+  if (!day) return null;
+  const time = extractEventTime(event.title);
+  const mine = titleStems(event.title);
+  if (!mine.size) return null;
+  for (const item of calendarEvents || []) {
+    const startDay = item.start?.date || String(item.start?.dateTime || '').slice(0, 10);
+    const endDay = item.end?.date || String(item.end?.dateTime || '').slice(0, 10) || startDay;
+    const sameDay = item.start?.date ? startDay <= day && day < endDay : startDay <= day && day <= endDay;
+    if (!sameDay) continue;
+    if (time && item.start?.dateTime && item.start.dateTime.slice(11, 16) !== `${String(time.hours).padStart(2, '0')}:${String(time.minutes).padStart(2, '0')}`) continue;
+    const theirs = titleStems(item.summary || '');
+    if (!theirs.size) continue;
+    const shared = [...mine].filter(stem => theirs.has(stem)).length;
+    const smaller = Math.min(mine.size, theirs.size);
+    if (shared >= (smaller <= 2 ? 1 : Math.ceil(smaller / 2))) return item;
+  }
+  return null;
+}
