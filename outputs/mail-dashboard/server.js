@@ -1291,6 +1291,9 @@ async function globalRoute(req, res, url) {
           process.exit(0);
         });
       });
+      // close() waits for open requests; a long one (a detailed summary waiting for Ollama) would block the restart.
+      server.closeIdleConnections();
+      setTimeout(() => server.closeAllConnections(), 1_500).unref();
     }, 350);
     return;
   }
