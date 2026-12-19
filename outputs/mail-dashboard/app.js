@@ -297,8 +297,19 @@ function collapseCard(card) {
   });
 }
 
+// The server answers 409 while a refresh or another mail operation is running; wait and retry.
+async function apiWhenIdle(url, options) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await api(url, options); }
+    catch (error) {
+      if (error.status !== 409 || attempt >= 40) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1_500));
+    }
+  }
+}
+
 async function archiveMail(item, text = 'Письмо перемещено в архив.') {
-  const result = await api(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
+  const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' });
   await collapseCard(findCard(item.id));
   const nextMessages = result.messages || allMessages.filter(mail => mail.id !== item.id);
   const nextHidden = result.hiddenMessages || [...hiddenMessages, item];
@@ -313,7 +324,7 @@ async function restoreMails(ids, { silent = false } = {}) {
   try {
     for (const id of ids) {
       const card = activeCategory === 'archive' ? findCard(id) : null;
-      const result = await api(`/api/messages/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+      const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/restore`, { method: 'POST' });
       if (card) await collapseCard(card);
       allMessages = withKnownReadStatus(result.messages || allMessages);
       hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== id));
@@ -429,7 +440,7 @@ async function api(url, options) {
   if (!response.ok) {
     const error = data.error || `Ошибка ${response.status}`;
     if (/quota exceeded|rate limit|user rate limit/i.test(error)) throw new Error('Google временно ограничил запросы. Подождите около минуты и нажмите «Обновить» ещё раз.');
-    throw new Error(error);
+    throw Object.assign(new Error(error), { status: response.status });
   }
   return data;
 }

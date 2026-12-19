@@ -1053,7 +1053,7 @@ async function route(req, res) {
   }
   const hideMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/hide$/);
   if (hideMatch) {
-    if (updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    if (refreshInProgress || updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     updatingMailState = true;
     try {
       const id = decodeURIComponent(hideMatch[1]);
@@ -1066,7 +1066,7 @@ async function route(req, res) {
   }
   const restoreMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/restore$/);
   if (restoreMatch) {
-    if (updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    if (refreshInProgress || updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     updatingMailState = true;
     try {
       return await restoreArchivedMessage(res, decodeURIComponent(restoreMatch[1]));
