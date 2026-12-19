@@ -148,9 +148,36 @@ function renderCalendar() {
   for (const event of selectedEvents) {
     const row = document.createElement('div');
     row.className = 'calendar-event';
+    const eventSummary = document.createElement('div');
+    eventSummary.className = 'calendar-event-summary';
     const description = document.createElement('span');
     description.textContent = event.mail.senderName ? `${event.title} · ${event.mail.senderName}` : event.title;
-    row.append(description);
+    eventSummary.append(description);
+    const removeButton = document.createElement('button');
+    removeButton.className = 'calendar-event-remove';
+    removeButton.type = 'button';
+    removeButton.setAttribute('aria-label', 'Удалить событие из календаря');
+    removeButton.title = 'Удалить событие из календаря';
+    removeButton.textContent = '×';
+    removeButton.addEventListener('click', async () => {
+      removeButton.disabled = true;
+      try {
+        await api(`/api/messages/${encodeURIComponent(event.mail.id)}/events/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: event.date, title: event.title, kind: event.kind, location: event.location || '' })
+        });
+        const mail = allMessages.find(item => item.id === event.mail.id);
+        if (mail) mail.events = (mail.events || []).filter(item => item.date !== event.date || item.title !== event.title || item.kind !== event.kind || (item.location || '') !== (event.location || ''));
+        renderCalendar();
+        setMessage('Событие удалено из календаря. Письмо в Gmail не изменено.', 'success');
+      } catch (error) {
+        removeButton.disabled = false;
+        setMessage(error.message, 'error');
+      }
+    });
+    eventSummary.append(removeButton);
+    row.append(eventSummary);
     if (event.mail.viewUrl) {
       const link = document.createElement('a');
       link.href = event.mail.viewUrl;

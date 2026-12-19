@@ -44,6 +44,10 @@
     .calendar-events { display: grid; align-content: start; gap: 8px; min-width: 0; min-height: 120px; padding: 10px; border: 1px solid #e8edf5; border-radius: 12px; background: #f8faff; color: #687386; font-size: 12px; }
     .calendar-event-date { color: #287648; }
     .calendar-event { display: grid; gap: 6px; padding: 9px; background: #f0f8f2; border-radius: 9px; color: #3d495b; }
+    .calendar-event-summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .calendar-event-summary > span { min-width: 0; }
+    .calendar-event-remove { flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: transparent; color: #748094; font-size: 19px; line-height: 1; }
+    .calendar-event-remove:hover { background: #fce8e8; color: #a53d43; }
     .calendar-event a { color: #2457c5; text-decoration: none; font-weight: 600; }
     .calendar-event-location { color: #2457c5; text-decoration: none; font-weight: 600; }
     .panel { padding: 22px; margin-bottom: 18px; }
@@ -198,6 +202,8 @@
       .calendar-dot { background: #62c77f; }
       .calendar-event-date { color: #9cdbb1; }
       .calendar-event { background: #1d342e; color: #e8edf7; }
+      .calendar-event-remove { color: #aab8cd; }
+      .calendar-event-remove:hover { background: #473036; color: #ffb6ba; }
       .interval-control input, .interval-control select { background: #111827; color: #e8edf7; border-color: #46536a; }
       .sub, .status, label, .message, .from, time, .snippet, .body, .email, .mail-meta { color: #b7c1d1; }
       .from strong { color: #e8edf7; }
