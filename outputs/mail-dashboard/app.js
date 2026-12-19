@@ -709,7 +709,7 @@ function calendarNote(calendar) {
 
 // Delete = Gmail Trash; the toast can bring the mail back.
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
-async function trashMail(item) {
+async function trashMail(item, { lead = '' } = {}) {
   const card = findCard(item.id);
   const leaving = collapseCard(card);
   let result;
@@ -720,7 +720,7 @@ async function trashMail(item) {
   hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== item.id));
   marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(mail => mail.id !== item.id));
   render();
-  showToast(`Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
+  showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
       const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
       allMessages = withKnownReadStatus(restored.messages || allMessages);
@@ -1410,13 +1410,13 @@ function unsubscribeMarketing(item) {
     if (cancelled) return;
     try {
       const result = await api(`/api/messages/${encodeURIComponent(item.id)}/unsubscribe`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
-      if (result.method === 'link') {
-        window.open(result.url, '_blank', 'noopener');
-        showToast(`Открыта страница отписки от ${sender}: подтвердите отписку там.`);
-      } else {
-        if (result.marketingMessages) { marketingMessages = withKnownReadStatus(result.marketingMessages); render(); }
-        showToast(result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено.` : `Вы отписались от ${sender}.`);
-      }
+      if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
+      if (result.method === 'link') window.open(result.url, '_blank', 'noopener');
+      // After unsubscribing the mail itself goes to the Gmail Trash too; the toast can still bring it back.
+      const lead = result.method === 'link' ? `Открыта страница отписки от ${sender}: подтвердите отписку там. `
+        : result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено. ` : `Вы отписались от ${sender}. `;
+      try { await trashMail(item, { lead }); }
+      catch (error) { render(); showToast(`${lead}Удалить письмо не получилось: ${error.message}`); }
     } catch (error) {
       // The message bar may be scrolled away; the toast is always in view.
       setMessage(error.message, 'error');
