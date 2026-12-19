@@ -72,9 +72,20 @@ function updateCurrentDateTime() {
 }
 
 function showLastUpdated(value) {
-  if ((!message.textContent || message.classList.contains('success')) && value) {
-    setMessage(`Обновлено ${formatDate(value)}.`, 'success');
-  }
+  const element = $('#last-updated');
+  if (!value) return;
+  const label = formatRelativeDate(value);
+  element.textContent = `Обновлено ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`;
+  element.title = formatDate(value);
+}
+
+let toastTimer;
+function showToast(text) {
+  const toast = $('#toast');
+  toast.textContent = text;
+  toast.classList.add('is-visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 4_500);
 }
 
 function showCurrentEmail(emailAddress) {
@@ -87,6 +98,11 @@ function showCurrentEmail(emailAddress) {
 }
 
 function setMessage(text, kind = '') {
+  if (kind === 'success') {
+    if (text) showToast(text);
+    text = '';
+    kind = '';
+  }
   message.textContent = text;
   message.classList.remove('error', 'success', 'loading');
   if (kind) message.classList.add(kind);
@@ -105,14 +121,14 @@ function renderProgress(progress) {
     for (const id of pendingReadTimers.keys()) clearReadTimer(id);
   } else if (wasActive) observeUnreadCards();
   const panel = $('#progress');
-  $('#header-refresh-indicator').classList.toggle('is-active', Boolean(progress?.active));
+  $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
   if (!progress || progress.phase === 'idle') {
     panel.classList.add('hidden');
     return;
   }
   panel.classList.remove('hidden', 'active');
   if (progress.active) panel.classList.add('active');
-  $('#progressCounts').textContent = `Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}`;
+  $('#progressCounts').textContent = `${progress.active ? 'Проверяю почту… ' : ''}Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}`;
 }
 
 function escapeText(value) {
@@ -540,9 +556,9 @@ async function refresh() {
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
     newMessageIds = new Set(data.newMessageIds || []);
-    showLastUpdated(data.lastRefreshAt);
+    showLastUpdated(data.lastRefreshAt || new Date().toISOString());
     render();
-    setMessage(`Обновлено ${formatDate(data.lastRefreshAt || new Date())}.`, 'success');
+    if (message.classList.contains('loading')) setMessage('');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
@@ -551,6 +567,19 @@ async function refresh() {
 }
 
 $('#refresh').addEventListener('click', refresh);
+const moreMenu = $('#more-menu');
+moreMenu.addEventListener('click', event => {
+  if (event.target.closest('.menu-item')) moreMenu.open = false;
+});
+document.addEventListener('click', event => {
+  if (moreMenu.open && !moreMenu.contains(event.target)) moreMenu.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && moreMenu.open) {
+    moreMenu.open = false;
+    moreMenu.querySelector('summary').focus();
+  }
+});
 $('#restart-server').addEventListener('click', async () => {
   const button = $('#restart-server');
   button.disabled = true;
