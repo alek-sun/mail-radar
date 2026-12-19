@@ -1717,32 +1717,34 @@ function updateDocumentTitle() {
 
 // Red dot on the tab icon while there is unread important mail; works without notification permission.
 let faviconBadgeShown = null;
-let faviconImage = null;
+// The tab icon is the pixel logo drawn in the chosen logo colour, with a square red dot while unread mail waits.
 async function setFaviconBadge(show) {
-  if (show === faviconBadgeShown) return;
-  faviconBadgeShown = show;
-  const link = document.querySelector('link[rel="icon"]');
-  if (!show) { link.type = 'image/svg+xml'; link.href = '/favicon.svg?v=2'; return; }
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--logo').trim() || '#ef7d32';
+  const key = `${show}|${color}`;
+  if (key === faviconBadgeShown) return;
+  faviconBadgeShown = key;
   try {
-    if (!faviconImage) {
-      faviconImage = new Image();
-      faviconImage.src = '/favicon.svg?v=2';
-      await faviconImage.decode();
-    }
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const context = canvas.getContext('2d');
-    context.drawImage(faviconImage, 0, 0, 64, 64);
-    context.beginPath();
-    context.arc(50, 14, 13, 0, Math.PI * 2);
-    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
-    context.fill();
-    context.lineWidth = 4;
-    context.strokeStyle = '#ffffff';
-    context.stroke();
-    if (faviconBadgeShown) { link.type = 'image/png'; link.href = canvas.toDataURL('image/png'); }
+    context.imageSmoothingEnabled = false;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 64, 64);
+    context.fillStyle = '#ffffff';
+    for (const [x, y, w, h] of logoPixels) context.fillRect(x * 4, y * 4, w * 4, h * 4);
+    if (show) {
+      context.fillStyle = '#ffffff';
+      context.fillRect(38, 0, 26, 26);
+      context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
+      context.fillRect(42, 4, 18, 18);
+    }
+    const link = document.querySelector('link[rel="icon"]');
+    link.type = 'image/png';
+    link.href = canvas.toDataURL('image/png');
   } catch { }
 }
+// The envelope of the pixel logo, as [x, y, width, height] cells on a 16×16 grid (the same drawing as in the header).
+const logoPixels = [...document.querySelector('.brand-logo path').getAttribute('d').matchAll(/M(\d+) (\d+)h1v1h-1z/g)].map(match => [Number(match[1]), Number(match[2]), 1, 1]);
 
 function renderSkeletons(count) {
   const status = document.createElement('p');
@@ -2942,6 +2944,34 @@ $('#style-switcher').addEventListener('click', event => {
   applyStyleVariant(choice);
 });
 applyStyleVariant((() => { try { return localStorage.getItem(styleKey) || 'minimal'; } catch { return 'minimal'; } })());
+
+// Accent and logo colours from «⋯»: data-accent switches the accent tokens, --logo paints the logo and the tab icon.
+const accentKey = 'mailRadar.accent';
+const logoColorKey = 'mailRadar.logoColor';
+const logoColors = {"blue": "#2f63d8", "violet": "#7a4fe0", "teal": "#138f9a", "green": "#3a944a", "orange": "#ef7d32", "pink": "#d8447f"};
+function applyColors() {
+  let accent = 'blue', logo = 'orange';
+  try { accent = localStorage.getItem(accentKey) || 'blue'; logo = localStorage.getItem(logoColorKey) || 'orange'; } catch { }
+  if (accent === 'blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = accent;
+  document.documentElement.style.setProperty('--logo', logoColors[logo] || logoColors.orange);
+  for (const button of document.querySelectorAll('[data-accent-choice]')) button.setAttribute('aria-pressed', String(button.dataset.accentChoice === accent));
+  for (const button of document.querySelectorAll('[data-logo-choice]')) button.setAttribute('aria-pressed', String(button.dataset.logoChoice === logo));
+  updateDocumentTitle();
+  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+}
+for (const row of document.querySelectorAll('.menu-colors')) {
+  row.addEventListener('click', event => {
+    const button = event.target.closest('[data-accent-choice], [data-logo-choice]');
+    if (!button) return;
+    event.stopPropagation();
+    try {
+      if (button.dataset.accentChoice) localStorage.setItem(accentKey, button.dataset.accentChoice);
+      else localStorage.setItem(logoColorKey, button.dataset.logoChoice);
+    } catch { }
+    applyColors();
+  });
+}
+applyColors();
 
 // Theme: «Авто» follows the system, «Светлая»/«Тёмная» set data-theme on <html> (read early by a script in <head>).
 const themeKey = 'mailRadar.theme';
