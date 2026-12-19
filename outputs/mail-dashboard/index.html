@@ -517,7 +517,7 @@
     .mail-details li { position: relative; padding-left: 16px; color: var(--text-body); font-size: 14px; line-height: 1.5; }
     .details-points li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); }
     .details-actions li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-    .day-popover { position: fixed; z-index: 40; display: grid; gap: 4px; width: min(300px, calc(100vw - 32px)); padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); animation: day-popover-in var(--dur) var(--ease); }
+    .day-popover { position: fixed; z-index: 40; display: grid; gap: 4px; width: min(340px, calc(100vw - 32px)); padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); animation: day-popover-in var(--dur) var(--ease); }
     @keyframes day-popover-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
     .day-popover-title { margin: 0 4px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .day-popover-event { display: flex; align-items: center; gap: 10px; padding: 7px 6px 7px 8px; border-radius: 9px; }
@@ -529,7 +529,12 @@
     .day-popover-event.in-calendar strong { color: var(--text-2); font-weight: 500; }
     .day-popover-add { flex: none; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
     .day-popover-time { justify-self: start; width: auto; margin-top: 3px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text-2); font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; }
-    .day-popover-time:hover { border-color: var(--border-strong); }
+    .day-popover-time:hover:not(:disabled) { border-color: var(--border-strong); }
+    .day-popover-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
+    .day-popover-when .day-popover-time { margin-top: 0; }
+    .day-popover-allday { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
+    .day-popover-allday:hover { border-color: var(--border-strong); color: var(--text-2); }
+    .day-popover-allday[aria-pressed="true"] { border-color: var(--info-line); background: var(--accent-soft); color: var(--accent); }
     .day-popover-trash { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: transparent; color: var(--text-muted); }
     .day-popover-trash:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
     .day-popover-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

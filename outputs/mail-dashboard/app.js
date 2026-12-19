@@ -873,8 +873,30 @@ function renderDayPopover() {
       timeInput.className = 'day-popover-time';
       timeInput.value = eventTimeText(mail, event);
       timeInput.setAttribute('aria-label', `Время события «${event.title}»`);
-      timeInput.title = 'Время в календаре; пусто — на весь день';
-      text.append(timeInput);
+      timeInput.title = 'Время события в календаре';
+      // «Весь день» switches the time off; it starts on when the mail names no time.
+      const allDay = document.createElement('button');
+      allDay.type = 'button';
+      allDay.className = 'day-popover-allday';
+      allDay.textContent = 'Весь день';
+      const setAllDay = on => {
+        allDay.setAttribute('aria-pressed', String(on));
+        timeInput.disabled = on;
+        timeInput.hidden = on;
+      };
+      setAllDay(!timeInput.value);
+      allDay.addEventListener('click', () => {
+        const on = allDay.getAttribute('aria-pressed') !== 'true';
+        setAllDay(on);
+        if (!on) {
+          timeInput.value ||= eventTimeText(mail, event) || '09:00';
+          timeInput.focus();
+        }
+      });
+      const when = document.createElement('div');
+      when.className = 'day-popover-when';
+      when.append(timeInput, allDay);
+      text.append(when);
     } else {
       const meta = document.createElement('span');
       meta.textContent = [eventTimeText(mail, event), inGoogle ? 'в Google Календаре' : ''].filter(Boolean).join(' · ');
@@ -890,7 +912,7 @@ function renderDayPopover() {
       action.addEventListener('click', async () => {
         action.disabled = true;
         try {
-          await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: timeInput?.value || '', location: event.location || '' });
+          await createCalendarEvent(mail, event, { title: event.title, date: event.date, time: timeInput && !timeInput.disabled ? timeInput.value : '', location: event.location || '' });
           renderDayPopover();
         } catch (error) {
           setMessage(error.message, 'error');
