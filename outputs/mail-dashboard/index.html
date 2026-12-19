@@ -511,7 +511,8 @@
     .details-places li { padding-left: 16px; }
     .details-places a { color: var(--accent); font-weight: 600; text-decoration: none; }
     .details-places a:hover { text-decoration: underline; }
-    .details-footer { display: flex; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+    .details-link.is-danger:hover { color: var(--danger); background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
+    .details-footer { flex-wrap: wrap; gap: 6px; display: flex; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
     .calendar-event { cursor: pointer; }
     .card[data-message-id] { scroll-margin-top: 16px; }
     .calendar-event-open { padding: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; }

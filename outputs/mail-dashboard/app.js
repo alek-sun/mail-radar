@@ -1150,7 +1150,13 @@ function renderDetailsNavigation(item) {
   const placeList = places.map(place => `<li><a href="${escapeText(mapsUrl(place))}" target="_blank" rel="noreferrer">${escapeText(place)}</a></li>`).join('');
   return `${eventRows ? `<section class="details-events"><h4>${events.length === 1 ? 'Событие' : 'События'}</h4>${eventRows}</section>` : ''}
     ${placeList ? `<section class="details-places"><h4>Где</h4><ul>${placeList}</ul></section>` : ''}
-    ${item?.viewUrl ? `<div class="details-footer"><a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a></div>` : ''}`;
+    ${item ? `<div class="details-footer">
+      ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
+      ${hiddenMessages.some(mail => mail.id === item.id)
+        ? '<button type="button" class="details-link" data-details-action="restore">Вернуть из архива</button>'
+        : '<button type="button" class="details-link" data-details-action="archive">В архив</button>'}
+      <button type="button" class="details-link is-danger" data-details-action="trash">Удалить</button>
+    </div>` : ''}`;
 }
 
 // Selects the day in the page calendar, paging to its month only when it is not already shown.
@@ -1245,6 +1251,22 @@ async function loadDetails(id, { retry = false } = {}) {
   refill();
 }
 
+// Archive, restore and delete from the details footer behave like the buttons on the card.
+async function runDetailsAction(card, button) {
+  const item = getMailById(card.dataset.messageId);
+  if (!item) return;
+  button.disabled = true;
+  try {
+    const action = button.dataset.detailsAction;
+    if (action === 'trash') await trashMail(item);
+    else if (action === 'restore') { if (!await restoreMails([item.id])) button.disabled = false; }
+    else await archiveMail(item);
+  } catch (error) {
+    setMessage(error.message, 'error');
+    button.disabled = false;
+  }
+}
+
 function toggleCardDetails(card) {
   const id = card.dataset.messageId;
   const expanded = !expandedIds.has(id);
@@ -1259,6 +1281,8 @@ cards.addEventListener('click', event => {
   const card = event.target.closest('.card[data-message-id]');
   if (!card) return;
   if (event.target.closest('.mail-expand')) return toggleCardDetails(card);
+  const detailsAction = event.target.closest('[data-details-action]');
+  if (detailsAction) return void runDetailsAction(card, detailsAction);
   const calendarButton = event.target.closest('[data-calendar-date]');
   if (calendarButton) return showInCalendar(calendarButton.dataset.calendarDate);
   if (event.target.closest('a, button, input, .mail-details')) return;
