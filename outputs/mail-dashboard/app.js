@@ -2825,6 +2825,24 @@ $('#toggle-notifications').addEventListener('click', async () => {
   } catch (error) { setMessage(error.message, 'error'); }
 });
 renderNotificationToggle();
+// Temporary switcher between pixel style variants (data-style on <html>); remove once a variant is chosen.
+const styleKey = 'mailRadar.styleVariant';
+function applyStyleVariant(choice) {
+  if (choice === 'pixel' || choice === 'bit8') document.documentElement.dataset.style = choice;
+  else delete document.documentElement.dataset.style;
+  for (const button of document.querySelectorAll('[data-style-choice]')) button.setAttribute('aria-pressed', String(button.dataset.styleChoice === (choice || 'minimal')));
+  // Widths change with the font: let sliding indicators and tab dividers re-measure.
+  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+}
+$('#style-switcher').addEventListener('click', event => {
+  const button = event.target.closest('[data-style-choice]');
+  if (!button) return;
+  const choice = button.dataset.styleChoice;
+  try { if (choice === 'minimal') localStorage.removeItem(styleKey); else localStorage.setItem(styleKey, choice); } catch { }
+  applyStyleVariant(choice);
+});
+applyStyleVariant((() => { try { return localStorage.getItem(styleKey) || 'minimal'; } catch { return 'minimal'; } })());
+
 // Theme: «Авто» follows the system, «Светлая»/«Тёмная» set data-theme on <html> (read early by a script in <head>).
 const themeKey = 'mailRadar.theme';
 function applyTheme(choice) {

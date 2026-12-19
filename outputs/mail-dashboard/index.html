@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c121c" media="(prefers-color-scheme: dark)">
-  <script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; } catch { }</script>
+  <script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; const style = localStorage.getItem('mailRadar.styleVariant'); if (style === 'pixel' || style === 'bit8') document.documentElement.dataset.style = style; } catch { }</script>
   <script>
     if (location.protocol === 'file:') location.replace('http://localhost:8765/');
   </script>
@@ -63,6 +63,8 @@
       --cheese: #f2c14e;
       --cheese-hole: #d79a26;
       --dot-grid: #dfe4ee;
+      --pixel-shadow: #c3cad8;
+      --pixel-edge: #9aa6ba;
       --pixel-mail: #ffffff;
       --pixel-mail-line: #8d9ab0;
       --info-line: #c9d8f6;
@@ -143,6 +145,8 @@
         --cheese: #f0c45a;
         --cheese-hole: #c9922e;
         --dot-grid: #1a2333;
+        --pixel-shadow: #04070d;
+        --pixel-edge: #3a4863;
         --pixel-mail: #dfe6f2;
         --pixel-mail-line: #6d7a91;
         --info-line: #3a4f78;
@@ -211,6 +215,8 @@
       --cheese: #f0c45a;
       --cheese-hole: #c9922e;
       --dot-grid: #dfe4ee;
+      --pixel-shadow: #c3cad8;
+      --pixel-edge: #9aa6ba;
       --pixel-mail: #dfe6f2;
       --pixel-mail-line: #6d7a91;
       --info-line: #3a4f78;
@@ -1025,6 +1031,31 @@
     input[type="range"]::-moz-range-thumb { border-radius: 0 !important; }
     input[type="range"]::-moz-range-track { border-radius: 0 !important; }
     body { background-image: radial-gradient(var(--dot-grid) 1px, transparent 1.2px); background-size: 8px 8px; background-attachment: fixed; }
+    /* Temporary style variants to compare (data-style on <html>, switcher at the bottom left). Default: «Минимал». */
+    @font-face { font-family: "Departure Mono"; src: url("/fonts/DepartureMono-Regular.woff2") format("woff2"); font-display: swap; }
+    :root[data-style] { --pixel-font: "Departure Mono", ui-monospace, Menlo, monospace; }
+    /* The pixel font has one weight; no faked bold. */
+    :root[data-style] * { font-synthesis: none; }
+    /* Pixel font for the interface chrome only, at its native 11 px grid (22/33 for big numbers); mail text stays in the reading font. */
+    :root[data-style] :is(h1, .calendar-head h2, .calendar-events-head, .day-group-title, .category-tab, .account-tab, .menu-item, .menu-theme, button, .button, kbd, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .progress-percent, .px-num, .status, .model-status, .shortcut-label, .mkt-sender, .mkt-until, .event-chip, .toast, .message, .details-link, .calendar-add, input) {
+      font-family: var(--pixel-font); -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset; letter-spacing: 0; }
+    :root[data-style] :is(.category-tab, .account-tab, .menu-item, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mkt-sender, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: 11px; font-weight: 400; }
+    :root[data-style] :is(h1, .calendar-head h2) { font-size: 22px; font-weight: 400; }
+    :root[data-style] .today-time { font-family: var(--pixel-font); font-size: 33px; font-weight: 400; -webkit-font-smoothing: none; }
+    :root[data-style] .today-date strong { font-size: 11px; font-weight: 400; }
+    :root[data-style] .day-group-title { font-size: 11px; font-weight: 400; letter-spacing: .04em; }
+    /* Line icons drawn without anti-aliasing so they step like pixels. */
+    :root[data-style] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { shape-rendering: crispEdges; }
+    /* «8-бит»: thick hard borders and offset shadows without blur, like old game UIs. */
+    :root[data-style="bit8"] :is(.card, .calendar, .toolbar, .category-tabs, .list-search, .menu-list, .day-popover, .header-button, .status-chip, .model-menu > summary, .account-tabs, .toast) { border: 2px solid var(--pixel-edge) !important; box-shadow: 4px 4px 0 var(--pixel-shadow) !important; }
+    :root[data-style="bit8"] .card:hover:not(.is-leaving) { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--pixel-shadow) !important; }
+    :root[data-style="bit8"] .card:focus { border-color: var(--accent) !important; }
+    :root[data-style="bit8"] .card.unread-mail { border-left: 6px solid var(--accent) !important; }
+    :root[data-style="bit8"] .today-block { box-shadow: inset 0 0 0 2px var(--pixel-edge); background: var(--accent-soft); }
+    /* The switcher itself. */
+    .style-switcher { position: fixed; bottom: 12px; left: 12px; z-index: 60; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-hover); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+    .style-switcher button { min-height: 0; padding: 4px 9px; border: 1px solid transparent; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; }
+    .style-switcher button[aria-pressed="true"] { border-color: var(--border); background: var(--accent-soft); color: var(--accent); }
   </style>
 </head>
 <body>
@@ -1191,6 +1222,7 @@
   <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><svg class="pull-ring" viewBox="0 0 32 32"><circle class="pull-track" cx="16" cy="16" r="12"/><circle class="pull-arc" cx="16" cy="16" r="12"/><path class="pull-check" d="m11 16.5 3.5 3.5 6.5-7"/></svg><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
+  <div class="style-switcher" id="style-switcher" role="group" aria-label="Вариант стиля (временно)"><span>Стиль</span><button type="button" data-style-choice="minimal">Минимал</button><button type="button" data-style-choice="pixel">Пиксель-шрифт</button><button type="button" data-style-choice="bit8">8-бит</button></div>
   <dialog class="dialog" id="add-user-dialog" aria-labelledby="add-user-title">
     <h2 id="add-user-title">Добавить пользователя Google</h2>
     <p>Пока OAuth-приложение Mail Radar в режиме тестирования, войти могут только адреса из списка тестовых пользователей.</p>
