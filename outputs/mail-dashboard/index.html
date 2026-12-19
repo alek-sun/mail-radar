@@ -150,7 +150,19 @@
     .status-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
     .status, .model-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 999px; color: var(--text-2); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
     .status:hover, .model-status:hover { background: var(--surface-3); color: var(--accent); }
-    .model-status { position: relative; }
+    .model-status { position: relative; cursor: pointer; list-style: none; }
+    .model-status::-webkit-details-marker { display: none; }
+    .model-caret { width: 14px; height: 14px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .6; transition: transform var(--dur) var(--ease); }
+    .model-menu[open] .model-caret { transform: rotate(180deg); }
+    .model-menu[open] > .model-status { background: var(--surface-3); color: var(--accent); }
+    .model-menu > .model-list { right: auto; left: 0; min-width: 260px; max-width: calc(100vw - 32px); transform-origin: top left; }
+    .model-item { justify-content: space-between; }
+    .model-item-name { font-weight: 600; }
+    .model-item-meta { margin-left: auto; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .model-item[aria-checked="true"] { color: var(--accent); }
+    .model-item[aria-checked="true"] .model-item-meta::after { content: " ✓"; color: var(--accent); }
+    .model-note { margin: 4px 10px 6px; color: var(--text-muted); font-size: 12px; line-height: 1.4; white-space: normal; }
+    .model-list hr { height: 1px; margin: 4px 6px; border: 0; background: var(--border); }
     .model-status::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; border-left: 1px solid var(--border); }
     .status-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; }
     .status-dot.is-ready { background: #38a96a; box-shadow: 0 0 0 3px #38a96a26; }
@@ -534,7 +546,10 @@
       <div class="header-actions">
         <div class="status-chip">
           <a class="status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" title="Gmail: проверяю подключение. Открыть Google Cloud"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></a>
-          <a class="model-status" id="model-status" href="https://ollama.com/library/qwen3.5:4b" target="_blank" rel="noreferrer" title="Локальная модель: проверяю состояние. Открыть Ollama"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span>Модель</span></a>
+          <details class="menu model-menu" id="model-menu">
+            <summary class="model-status" id="model-status" title="Локальная модель: проверяю состояние"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span>Модель</span><svg class="model-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+            <div class="menu-list model-list" role="menu" id="model-list"></div>
+          </details>
         </div>
         <a class="header-button is-attention hidden" id="reauthorize" href="/auth/start" title="Разрешить синхронизацию прочитанности писем"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a5 5 0 1 1 4.7 5H8"/><path d="M8 16v3h3"/><path d="m14 10 2 2 4-4"/></svg><span>Обновить доступ Gmail</span></a>
         <button class="header-button icon-only header-line-icon" id="restart-server" type="button" aria-label="Перезапустить сервер" title="Перезапустить сервер"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7.05 6.05a7.5 7.5 0 1 0 9.9 0"/></svg></button>

@@ -15,7 +15,8 @@ const accountsDir = path.join(dataDir, 'accounts');
 const accountsPath = path.join(dataDir, 'accounts.json');
 const refreshSettingsPath = path.join(root, '.data', 'refresh-settings.json');
 const ollamaUrl = 'http://127.0.0.1:11434';
-const modelName = 'qwen3.5:4b';
+const defaultModelName = 'qwen3.5:4b';
+let modelName = defaultModelName;
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 const scopes = [gmailModifyScope];
 const states = new Map();
@@ -145,16 +146,17 @@ async function loadRefreshSettings() {
     const settings = JSON.parse(await fs.readFile(refreshSettingsPath, 'utf8'));
     if (supportedRefreshHours.includes(settings.intervalHours)) refreshIntervalHours = settings.intervalHours;
     if (isPeriodDays(settings.mailPeriodDays)) mailPeriodDays = settings.mailPeriodDays;
+    if (typeof settings.modelName === 'string' && settings.modelName.trim()) modelName = settings.modelName.trim();
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays });
+const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailPeriodDays }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailPeriodDays, modelName }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -259,6 +261,17 @@ function decodeBody(part) {
     return Buffer.from(part.body.data, 'base64url').toString('utf8').replace(/<\/(p|div|li|br|tr)>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+\n/g, '\n').trim();
   }
   return '';
+}
+
+// Chat-capable models installed in Ollama; embedding models cannot answer and are left out.
+async function ollamaModels() {
+  const response = await fetch(`${ollamaUrl}/api/tags`, { signal: AbortSignal.timeout(1500) });
+  if (!response.ok) throw new Error('Ollama не отвечает.');
+  const result = await response.json();
+  return (result.models || [])
+    .filter(item => !/embed|bge|minilm/i.test(`${item.name} ${item.details?.family || ''}`))
+    .map(item => ({ name: item.name, size: item.size || 0, parameterSize: item.details?.parameter_size || '' }))
+    .sort((a, b) => a.size - b.size);
 }
 
 async function ollamaStatus() {
@@ -1143,7 +1156,7 @@ async function route(req, res) {
     setTimeout(() => runBackgroundRefresh([id]), 0);
     return send(res, 302, '', { Location: `/?account=${encodeURIComponent(id)}`, 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
-  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup'].includes(url.pathname)) return globalRoute(req, res, url);
+  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
   return withAccount(accountId, () => accountRoute(req, res, url));
@@ -1482,6 +1495,10 @@ async function restoreArchivedMessage(res, id) {
 }
 
 async function globalRoute(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/models') {
+    try { return json(res, 200, { current: modelName, models: await ollamaModels() }); }
+    catch { return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama.', current: modelName, models: [] }); }
+  }
   if (req.method === 'GET' && url.pathname === '/api/settings') {
     return json(res, 200, settingsResponse());
   }
@@ -1535,14 +1552,22 @@ async function globalRoute(req, res, url) {
     catch { return json(res, 400, { error: 'Не удалось прочитать частоту обновления.' }); }
     const intervalHours = values?.intervalHours === undefined ? refreshIntervalHours : Number(values.intervalHours);
     const nextPeriodDays = values?.mailPeriodDays === undefined ? mailPeriodDays : Number(values.mailPeriodDays);
+    const nextModelName = values?.modelName === undefined ? modelName : String(values.modelName).trim();
+    if (nextModelName !== modelName) {
+      let installed;
+      try { installed = await ollamaModels(); }
+      catch { return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama и попробуйте ещё раз.' }); }
+      if (!installed.some(item => item.name === nextModelName)) return json(res, 400, { error: `Модель ${nextModelName} не найдена в Ollama.` });
+    }
     if (!supportedRefreshHours.includes(intervalHours)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
     if (!isPeriodDays(nextPeriodDays)) return json(res, 400, { error: `Выберите период от ${minPeriodDays} до ${maxPeriodDays} дней.` });
-    const previous = { refreshIntervalHours, mailPeriodDays };
+    const previous = { refreshIntervalHours, mailPeriodDays, modelName };
     const intervalChanged = intervalHours !== refreshIntervalHours;
     refreshIntervalHours = intervalHours;
     mailPeriodDays = nextPeriodDays;
+    modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalHours, mailPeriodDays } = previous); throw error; }
+    catch (error) { ({ refreshIntervalHours, mailPeriodDays, modelName } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());

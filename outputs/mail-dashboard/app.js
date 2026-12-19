@@ -706,8 +706,8 @@ async function updateStatus() {
   if (status.googleCloudUrl) $('#status').href = status.googleCloudUrl;
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
-  $('#model-status').title = `${modelState}. Открыть ${status.modelName || 'модель'} в Ollama`;
-  if (status.modelName) $('#model-status').href = `https://ollama.com/library/${encodeURIComponent(status.modelName).replace('%3A', ':')}`;
+  $('#model-status').title = `${modelState}: ${status.modelName || 'модель'}. Нажмите, чтобы выбрать другую`;
+  currentModelName = status.modelName || currentModelName;
   $('#model-indicator').classList.toggle('is-ready', status.modelReady);
   $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
   if (status.accountId && status.accountId !== currentAccountId) {
@@ -1316,6 +1316,46 @@ async function refresh() {
 }
 
 $('#refresh').addEventListener('click', refresh);
+// Model picker: lists chat models installed in Ollama; the choice applies to new analysis right away.
+let currentModelName = '';
+const modelMenu = $('#model-menu');
+const formatSize = bytes => bytes ? `${(bytes / 1024 ** 3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ГБ` : '';
+async function renderModelList() {
+  const list = $('#model-list');
+  list.innerHTML = '<p class="model-note">Загружаю список моделей…</p>';
+  let data;
+  try { data = await api('/api/models'); }
+  catch (error) { list.innerHTML = `<p class="model-note">${escapeText(error.message)}</p>`; return; }
+  currentModelName = data.current;
+  const items = data.models.map(model => `<button class="menu-item model-item" type="button" role="menuitemradio" aria-checked="${model.name === data.current}" data-model="${escapeText(model.name)}"><span class="model-item-name">${escapeText(model.name)}</span><span class="model-item-meta">${escapeText([model.parameterSize, formatSize(model.size)].filter(Boolean).join(' · '))}</span></button>`).join('');
+  list.innerHTML = `${items || '<p class="model-note">В Ollama нет моделей. Загрузите модель командой <code>ollama pull</code>.</p>'}
+    <p class="model-note">Новая модель разберёт новые письма; уже разобранные не меняются.</p><hr>
+    <a class="menu-item" href="https://ollama.com/library/${escapeText(encodeURIComponent(data.current).replace('%3A', ':'))}" target="_blank" rel="noreferrer">Открыть ${escapeText(data.current)} на ollama.com</a>`;
+}
+modelMenu.addEventListener('toggle', () => { if (modelMenu.open) void renderModelList(); });
+$('#model-list').addEventListener('click', async event => {
+  const item = event.target.closest('[data-model]');
+  if (event.target.closest('.menu-item')) modelMenu.open = false;
+  if (!item || item.dataset.model === currentModelName) return;
+  try {
+    await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelName: item.dataset.model }) });
+    currentModelName = item.dataset.model;
+    await updateStatus();
+    showToast(`Модель: ${item.dataset.model}. Новые письма разберёт она.`);
+  } catch (error) {
+    setMessage(error.message, 'error');
+  }
+});
+document.addEventListener('click', event => {
+  if (modelMenu.open && !modelMenu.contains(event.target)) modelMenu.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && modelMenu.open) {
+    modelMenu.open = false;
+    modelMenu.querySelector('summary').focus();
+  }
+});
+
 const moreMenu = $('#more-menu');
 moreMenu.addEventListener('click', event => {
   if (event.target.closest('.menu-item')) moreMenu.open = false;
@@ -1638,7 +1678,7 @@ function focusCardAt(index) {
 // Клавиши определяются по event.code, поэтому работают и в русской раскладке.
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
-  if (moreMenu.open) return;
+  if (moreMenu.open || modelMenu.open) return;
   const list = [...cards.querySelectorAll('.card[data-message-id]')];
   const current = document.activeElement?.closest?.('.card[data-message-id]');
   const index = current ? list.indexOf(current) : -1;
