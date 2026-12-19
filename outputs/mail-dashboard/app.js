@@ -36,7 +36,9 @@ function formatDate(value) {
 }
 
 function showLastUpdated(value) {
-  $('#lastUpdated').textContent = value ? formatDate(value) : '—';
+  if ((!message.textContent || message.classList.contains('success')) && value) {
+    setMessage(`Обновлено ${formatDate(value)}.`, 'success');
+  }
 }
 
 function showCurrentEmail(emailAddress) {
@@ -67,9 +69,8 @@ function renderProgress(progress) {
   }
   panel.classList.remove('hidden', 'active', 'error', 'complete');
   panel.classList.add(progress.active ? 'active' : progress.phase);
-  $('#progressStatus').textContent = progress.status || 'Обрабатываю письма…';
+  $('#progressStatus').textContent = progress.phase === 'complete' ? '' : progress.status || 'Обрабатываю письма…';
   $('#progressCounts').textContent = `Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}`;
-  if (progress.lastUpdated) showLastUpdated(progress.lastUpdated);
 }
 
 function escapeText(value) {
