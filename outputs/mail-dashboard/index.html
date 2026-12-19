@@ -1036,7 +1036,8 @@
     body { background-image: radial-gradient(var(--dot-grid) 1px, transparent 1.2px); background-size: 8px 8px; background-attachment: fixed; }
     /* Temporary style variants to compare (data-style on <html>, switcher at the bottom left). Default: «Минимал». */
     @font-face { font-family: "Departure Mono"; src: url("/fonts/DepartureMono-Regular.woff2") format("woff2"); font-display: swap; }
-    :root[data-style] { --pixel-font: "Departure Mono", ui-monospace, Menlo, monospace; --ui-size: 11px; --ui-weight: 400; --ui-smooth: none; --title-size: 22px; --title-weight: 400; --clock-size: 33px; }
+    /* Readability over the strict pixel grid: Departure Mono at 13 px with smoothing (11 px was crisp but too small). */
+    :root[data-style] { --pixel-font: "Departure Mono", ui-monospace, Menlo, monospace; --ui-size: 13px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 24px; --title-weight: 400; --clock-size: 34px; }
     @font-face { font-family: "Pixelify Sans"; font-weight: 400; font-display: swap; src: url("/fonts/pixelify-sans-cyrillic-400-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
     @font-face { font-family: "Pixelify Sans"; font-weight: 400; font-display: swap; src: url("/fonts/pixelify-sans-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215; }
     @font-face { font-family: "Pixelify Sans"; font-weight: 600; font-display: swap; src: url("/fonts/pixelify-sans-cyrillic-600-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
@@ -1046,8 +1047,8 @@
     @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("/fonts/jetbrains-mono-cyrillic-600-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
     @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215; }
     /* Two cleaner relatives of the pixel font: a readable pixel face and a crisp technical mono, both smoothed. */
-    :root[data-style="pixelsoft"] { --pixel-font: "Pixelify Sans", ui-sans-serif, system-ui, sans-serif; --ui-size: 13px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 24px; --title-weight: 600; --clock-size: 32px; }
-    :root[data-style="mono"] { --pixel-font: "JetBrains Mono", ui-monospace, Menlo, monospace; --ui-size: 12px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 20px; --title-weight: 600; --clock-size: 30px; }
+    :root[data-style="pixelsoft"] { --pixel-font: "Pixelify Sans", ui-sans-serif, system-ui, sans-serif; --ui-size: 14px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 26px; --title-weight: 600; --clock-size: 34px; }
+    :root[data-style="mono"] { --pixel-font: "JetBrains Mono", ui-monospace, Menlo, monospace; --ui-size: 13px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 22px; --title-weight: 600; --clock-size: 32px; }
     /* The pixel font has one weight; no faked bold. */
     :root[data-style] * { font-synthesis: none; }
     /* Pixel font for the interface chrome only, at its native 11 px grid (22/33 for big numbers); mail text stays in the reading font. */
@@ -1060,6 +1061,9 @@
     :root[data-style] .day-group-title { font-size: var(--ui-size); font-weight: var(--title-weight); letter-spacing: .04em; }
     /* Line icons drawn without anti-aliasing so they step like pixels. */
     :root:is([data-style="pixel"], [data-style="bit8"]) svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { shape-rendering: crispEdges; }
+    /* Bigger icons in the style variants: tabs, menus and the calendar 18 px, header and mail actions 20 px. */
+    :root[data-style] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-trash svg, .day-popover-trash svg, .calendar-expand-icon) { width: 18px !important; height: 18px !important; }
+    :root[data-style] :is(.header-button svg, .mail-title-actions svg) { width: 20px !important; height: 20px !important; }
     /* «Пиксель мягкий» и «Моно»: the line icons stay, with square ends and sharp corners to match the square style. */
     :root:is([data-style="pixelsoft"], [data-style="mono"]) svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) :is(path, rect, circle) { stroke-linecap: square !important; stroke-linejoin: miter !important; }
     :root:is([data-style="pixelsoft"], [data-style="mono"]) svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { stroke-linecap: square !important; stroke-linejoin: miter !important; stroke-width: 2 !important; }
