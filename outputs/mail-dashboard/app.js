@@ -7,6 +7,8 @@ const categoryTabs = $('#category-tabs');
 const refreshFrequencyOptions = $('#refresh-frequency-options');
 let allMessages = [];
 let hiddenMessages = [];
+// «Маркетинг»: offers picked from unimportant mailings, kept apart from «Все», the calendar and the counters.
+let marketingMessages = [];
 let newMessageIds = new Set();
 let gmailModifyEnabled = false;
 let readVisibilityObserver;
@@ -124,7 +126,7 @@ function gmailUrl(url) {
 }
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
-const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
+const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив', marketing: 'Маркетинг' };
 
 let mailPeriodDays = 7;
 const periodLabel = days => `${days} ${plural(days, 'день', 'дня', 'дней')}`;
@@ -555,7 +557,7 @@ function renderCalendarEvent(event) {
 
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
 function withKnownReadStatus(list) {
-  const known = new Map([...allMessages, ...hiddenMessages].map(item => [item.id, item.isRead]));
+  const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages].map(item => [item.id, item.isRead]));
   return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id) }));
 }
 
@@ -626,12 +628,14 @@ async function trashMail(item) {
   await leaving;
   allMessages = withKnownReadStatus(result.messages || allMessages.filter(mail => mail.id !== item.id));
   hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== item.id));
+  marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(mail => mail.id !== item.id));
   render();
   showToast(`Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
       const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
       allMessages = withKnownReadStatus(restored.messages || allMessages);
       hiddenMessages = withKnownReadStatus(restored.hiddenMessages || hiddenMessages);
+      marketingMessages = withKnownReadStatus(restored.marketingMessages || marketingMessages);
       render();
       showToast(`Письмо возвращено из корзины.${calendarNote(restored.calendar)}`);
     } catch (error) { setMessage(error.message, 'error'); }
@@ -647,6 +651,7 @@ async function archiveMail(item, text = 'Письмо перемещено в а
   await leaving;
   const nextMessages = result.messages || allMessages.filter(mail => mail.id !== item.id);
   const nextHidden = result.hiddenMessages || [...hiddenMessages, item];
+  marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(mail => mail.id !== item.id));
   allMessages = withKnownReadStatus(nextMessages);
   hiddenMessages = withKnownReadStatus(nextHidden);
   render();
@@ -663,6 +668,7 @@ async function restoreMails(ids, { silent = false } = {}) {
       if (card) await collapseCard(card);
       allMessages = withKnownReadStatus(result.messages || allMessages);
       hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== id));
+      if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
       if (result.calendar?.error) setMessage(result.calendar.error, 'error');
       calendarRestored += result.calendar?.restored || 0;
       restored++;
@@ -957,12 +963,13 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && da
 window.addEventListener('resize', placeDayPopover);
 window.addEventListener('scroll', placeDayPopover, { passive: true });
 
-// The divider before «Архив» makes sense only when the archive shares a row with other tabs.
+// The divider before «Маркетинг» and «Архив» makes sense only when they share a row with other tabs.
 new ResizeObserver(() => {
-  const archive = document.querySelector('.archive-tab');
+  const archive = document.querySelector('.marketing-tab');
   if (!archive) return;
   archive.classList.remove('is-line-start');
-  const previous = [...archive.parentElement.querySelectorAll('.category-tab:not([hidden])')].filter(tab => tab !== archive).at(-1);
+  const tabs = [...archive.parentElement.querySelectorAll('.category-tab:not([hidden])')];
+  const previous = tabs.slice(0, tabs.indexOf(archive)).at(-1);
   archive.classList.toggle('is-line-start', Boolean(previous) && archive.offsetTop > previous.offsetTop + 4);
 }).observe($('#category-tabs'));
 
@@ -1187,7 +1194,7 @@ async function updateStatus() {
 }
 
 function getMailById(id) {
-  return allMessages.find(item => item.id === id) || hiddenMessages.find(item => item.id === id);
+  return allMessages.find(item => item.id === id) || hiddenMessages.find(item => item.id === id) || marketingMessages.find(item => item.id === id);
 }
 
 function clearReadTimer(id) {
@@ -1199,6 +1206,7 @@ function clearReadTimer(id) {
 function updateReadStateLocally(id, isRead) {
   allMessages = allMessages.map(item => item.id === id ? { ...item, isRead } : item);
   hiddenMessages = hiddenMessages.map(item => item.id === id ? { ...item, isRead } : item);
+  marketingMessages = marketingMessages.map(item => item.id === id ? { ...item, isRead } : item);
   if (isRead) {
     newMessageIds.delete(id);
     suppressAutoReadUntilExit.delete(id);
@@ -1304,7 +1312,49 @@ document.addEventListener('visibilitychange', () => {
   } else observeUnreadCards();
 });
 
+// One short line per offer: sender, the gain, last day and promo code; nothing else.
+function renderMarketingCard(item, archived = false) {
+  const card = document.createElement('article');
+  card.dataset.messageId = item.id;
+  card.tabIndex = -1;
+  card.className = `card is-marketing${archived ? ' archived-mail' : ''}${item.isRead !== true ? ' unread-mail' : ''}`;
+  const until = item.until ? eventCountdown(item.until) : null;
+  const untilText = item.until ? `до ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(`${item.until}T12:00:00`)).replace('.', '')}` : '';
+  const actionLabel = archived ? 'Вернуть в список' : 'В архив';
+  card.innerHTML = `<div class="mkt-row">
+      <span class="mkt-sender">${escapeText(item.senderName || '')}</span>
+      <a class="mkt-headline" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="${escapeText(item.subject || '')}">${escapeText(item.headline || item.subject || '')}</a>
+      ${untilText ? `<span class="mkt-until${until?.soon ? ' is-soon' : ''}" title="Последний день предложения">${escapeText(untilText)}</span>` : ''}
+      ${item.code ? `<button type="button" class="mkt-code" title="Скопировать промокод">${escapeText(item.code)}</button>` : ''}
+      <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div>
+    </div>
+    ${item.details ? `<p class="mkt-details">${escapeText(item.details)}</p>` : ''}`;
+  card.querySelector('.mkt-code')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(item.code); showToast(`Промокод ${item.code} скопирован.`); }
+    catch { setMessage('Не удалось скопировать промокод.', 'error'); }
+  });
+  const trashButton = card.querySelector('.mail-trash');
+  trashButton.addEventListener('click', async () => {
+    trashButton.disabled = true;
+    try { await trashMail(item); }
+    catch (error) { setMessage(error.message, 'error'); trashButton.disabled = false; }
+  });
+  const actionButton = card.querySelector('.mail-action');
+  actionButton.addEventListener('click', async () => {
+    actionButton.disabled = true;
+    try {
+      if (archived) { if (!await restoreMails([item.id])) actionButton.disabled = false; }
+      else await archiveMail(item);
+    } catch (error) {
+      setMessage(error.message, 'error');
+      actionButton.disabled = false;
+    }
+  });
+  return card;
+}
+
 function renderMailCard(item, archived = false) {
+  if (item.marketing) return renderMarketingCard(item, archived);
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
   card.tabIndex = -1;
@@ -1492,6 +1542,7 @@ async function runDetailsAction(card, button) {
 }
 
 function toggleCardDetails(card) {
+  if (card.classList.contains('is-marketing')) return;
   const id = card.dataset.messageId;
   const expanded = !expandedIds.has(id);
   if (expanded) expandedIds.add(id);
@@ -1521,6 +1572,7 @@ const customIds = category => new Set(customCategoryFor(category)?.ids || []);
 function categoryMessages() {
   const custom = isCustomCategory(activeCategory) ? customIds(activeCategory) : null;
   const list = activeCategory === 'archive' ? hiddenMessages
+    : activeCategory === 'marketing' ? marketingMessages
     : activeCategory === 'all' ? allMessages
     : custom ? allMessages.filter(item => custom.has(item.id))
     : allMessages.filter(item => categoryOf(item) === activeCategory);
@@ -1608,7 +1660,7 @@ function renderSkeletons(count) {
 // User categories: tabs before the archive, a quiet rule line with delete, polling while the model works.
 function setCustomCategories(list, { rerender = true } = {}) {
   customCategories = list;
-  const archiveTab = $('#category-tab-archive');
+  const archiveTab = $('#category-tab-marketing');
   const existing = new Map([...categoryTabs.querySelectorAll('.custom-tab')].map(tab => [tab.dataset.category, tab]));
   for (const category of customCategories) {
     const key = `custom:${category.id}`;
@@ -1796,10 +1848,10 @@ function firstCardOnScreen() {
 function targetCard() {
   return document.activeElement?.closest?.('.card[data-message-id]') || (isIdleFocus() ? firstCardOnScreen() : null);
 }
-// Nothing else holds the keyboard: no field, menu or popover.
+// Nothing else holds the keyboard: no field, menu or popover. A just-clicked category tab counts as idle too.
 function isIdleFocus() {
   const active = document.activeElement;
-  return (!active || active === document.body || active === document.documentElement) && !moreMenu.open && !modelMenu.open && !dayPopover;
+  return (!active || active === document.body || active === document.documentElement || Boolean(active.closest?.('#category-tabs'))) && !moreMenu.open && !modelMenu.open && !dayPopover;
 }
 // Re-rendering rebuilds the cards: give focus back to the same mail, or pick the first one on screen.
 function restoreCardFocus(focusedId, hadIdleFocus) {
@@ -1819,6 +1871,7 @@ function render() {
     tab.tabIndex = category === activeCategory ? 0 : -1;
     const custom = isCustomCategory(category) ? customIds(category) : null;
     const count = category === 'archive' ? hiddenMessages.length
+      : category === 'marketing' ? marketingMessages.length
       : category === 'all' ? allMessages.length
       : custom ? allMessages.filter(item => custom.has(item.id)).length
       : allMessages.filter(item => categoryOf(item) === category).length;
@@ -1841,7 +1894,7 @@ function render() {
   }
   const searching = Boolean(searchQuery.trim());
   updateListSummary();
-  if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
+  if (!showingArchive && activeCategory !== 'marketing' && visible.length) listActions.append(createArchiveReadButton());
   const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);
   if (!visible.length && sortingNow && !searching) {
     // The sorting banner already explains the empty list.
@@ -1850,11 +1903,12 @@ function render() {
     empty.className = 'empty';
     empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
       : showingArchive ? 'В архиве писем пока нет.'
+      : activeCategory === 'marketing' ? 'Выгодных предложений пока нет. Модель отбирает их из рассылок при каждой проверке почты.'
       : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory] || customCategoryFor(activeCategory)?.name || ''}» пока нет ${isCustomCategory(activeCategory) && customCategoryFor(activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
     cards.append(empty);
   } else {
     const animateNew = knownMessageIds && !reducedMotion.matches;
-    const pinned = showingArchive || !pinnedNewIds ? [] : visible.filter(item => pinnedNewIds.has(item.id));
+    const pinned = showingArchive || activeCategory === 'marketing' || !pinnedNewIds ? [] : visible.filter(item => pinnedNewIds.has(item.id));
     const pinnedIds = new Set(pinned.map(item => item.id));
     const groups = [
       ...(pinned.length ? [{ key: 'new', label: 'Новые', items: pinned }] : []),
@@ -2263,7 +2317,7 @@ categoryTabs.addEventListener('click', event => {
 });
 
 // Reordering: every tab except «Все» and «Архив» can be dragged with the mouse or moved with Alt+arrows.
-const isMovableTab = tab => tab?.classList.contains('category-tab') && !['all', 'archive'].includes(tab.dataset.category);
+const isMovableTab = tab => tab?.classList.contains('category-tab') && !['all', 'archive', 'marketing'].includes(tab.dataset.category);
 const movableTabs = () => [...categoryTabs.querySelectorAll('.category-tab')].filter(isMovableTab);
 let tabOrder = [];
 let suppressTabClick = false;
@@ -2281,7 +2335,7 @@ function decorateTab(tab) {
 
 function applyTabOrder(order = tabOrder) {
   tabOrder = order;
-  const archive = $('#category-tab-archive');
+  const archive = $('#category-tab-marketing');
   const tabs = movableTabs();
   const position = key => { const index = tabOrder.indexOf(key); return index < 0 ? tabOrder.length + tabs.findIndex(tab => tab.dataset.category === key) : index; };
   tabs.sort((a, b) => position(a.dataset.category) - position(b.dataset.category)).forEach(tab => categoryTabs.insertBefore(tab, archive));
@@ -2377,7 +2431,7 @@ categoryTabs.addEventListener('keydown', event => {
     tab.focus();
     return void saveTabOrder();
   }
-  if ((event.key === 'Delete' || event.key === 'Backspace') && isMovableTab(tab)) {
+  if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && isMovableTab(tab)) {
     event.preventDefault();
     return void deleteCategory(tab.dataset.category);
   }
@@ -2547,6 +2601,7 @@ function applyMailData(data) {
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
   resetPinnedNew = false;
   hiddenMessages = data.hiddenMessages || [];
+  marketingMessages = data.marketingMessages || [];
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
@@ -2735,7 +2790,7 @@ document.addEventListener('keydown', event => {
     return;
   } else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
     // Arrows move between mails from a card or from the page itself; other controls keep their own arrow keys.
-    if (!current && event.target !== document.body && event.target !== document.documentElement) return;
+    if (!current && !isIdleFocus()) return;
     if (!list.length) return;
     event.preventDefault();
     if (!current) return focusCardAt(Math.max(0, list.indexOf(firstCardOnScreen())));

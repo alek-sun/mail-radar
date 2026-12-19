@@ -589,10 +589,23 @@
     .mail-meta time::before { content: "·"; margin-right: 8px; color: var(--text-muted); }
     .mail-meta time { font-variant-numeric: tabular-nums; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .archive-tab { position: relative; flex: 0 0 auto; margin-left: 9px; }
-    .archive-tab::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; border-left: 1px solid var(--border-strong); pointer-events: none; }
-    .archive-tab.is-line-start { margin-left: 0; }
-    .archive-tab.is-line-start::before { display: none; }
+    .archive-tab { position: relative; flex: 0 0 auto; }
+    .marketing-tab { position: relative; flex: 0 0 auto; margin-left: 9px; }
+    .marketing-tab::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; border-left: 1px solid var(--border-strong); pointer-events: none; }
+    .marketing-tab.is-line-start { margin-left: 0; }
+    .marketing-tab.is-line-start::before { display: none; }
+    /* «Маркетинг»: one compact line per offer. */
+    .card.is-marketing { padding: 10px 14px 10px 16px; }
+    .mkt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+    .mkt-sender { flex: 0 1 auto; max-width: 14em; overflow: hidden; color: var(--text-muted); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .mkt-headline { flex: 1 1 12em; min-width: 0; color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; }
+    .mkt-headline:hover { color: var(--accent); }
+    .mkt-until { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .mkt-until.is-soon { background: var(--soon-soft); color: var(--soon); }
+    .mkt-code { flex: none; padding: 2px 8px; border: 1px dashed var(--border-strong); border-radius: 6px; background: transparent; color: var(--accent); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .mkt-code:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .card.is-marketing .mail-title-actions { margin: -4px -8px -4px auto; }
+    .mkt-details { margin: 3px 0 0; color: var(--text-muted); font-size: 13.5px; line-height: 1.45; }
     .custom-tab { flex: 0 0 auto; }
     .tab-remove { position: absolute; z-index: 2; top: -3px; right: -3px; display: grid; width: 16px; height: 16px; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text-muted); box-shadow: 0 0 0 1px var(--border), 0 1px 2px #1720331f; opacity: 0; transform: scale(.7); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
     .tab-remove svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
@@ -845,6 +858,7 @@
           <button class="category-tab" id="category-tab-appointments" type="button" role="tab" data-category="appointments" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3"/></svg><span>События</span><span class="category-count" id="category-count-appointments">0</span></button>
           <button class="category-tab" id="category-tab-finance" type="button" role="tab" data-category="finance" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/><path d="M16 14v4"/></svg><span>Финансы</span><span class="category-count" id="category-count-finance">0</span></button>
           <button class="category-tab" id="category-tab-other" type="button" role="tab" data-category="other" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Остальное</span><span class="category-count" id="category-count-other">0</span></button>
+          <button class="category-tab marketing-tab" id="category-tab-marketing" title="Выгодные предложения из рассылок" type="button" role="tab" data-category="marketing" aria-selected="false" aria-controls="cards" tabindex="-1"><span>Маркетинг</span><span class="category-count" id="category-count-marketing">0</span></button>
           <button class="category-tab archive-tab" id="category-tab-archive" title="Архив Mail Radar" type="button" role="tab" data-category="archive" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span class="visually-hidden">Архив</span><span class="category-count" id="category-count-archive">0</span></button>
           <button class="category-add" id="category-add" type="button" aria-label="Своя категория" title="Своя категория: модель сама придумает правило"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
         </div>
