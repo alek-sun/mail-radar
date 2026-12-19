@@ -958,6 +958,15 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && da
 window.addEventListener('resize', placeDayPopover);
 window.addEventListener('scroll', placeDayPopover, { passive: true });
 
+// The divider before «Архив» makes sense only when the archive shares a row with other tabs.
+new ResizeObserver(() => {
+  const archive = document.querySelector('.archive-tab');
+  if (!archive) return;
+  archive.classList.remove('is-line-start');
+  const previous = [...archive.parentElement.querySelectorAll('.category-tab:not([hidden])')].filter(tab => tab !== archive).at(-1);
+  archive.classList.toggle('is-line-start', Boolean(previous) && archive.offsetTop > previous.offsetTop + 4);
+}).observe($('#category-tabs'));
+
 // The calendar follows the open category; «Все» and «Архив» show every active mail.
 function calendarFilterLabel() {
   if (messageCategories.includes(activeCategory)) return categoryLabels[activeCategory];
@@ -1813,6 +1822,7 @@ function render() {
       : custom ? allMessages.filter(item => custom.has(item.id)).length
       : allMessages.filter(item => categoryOf(item) === category).length;
     setOdometer(tab.querySelector('.category-count'), count);
+    tab.querySelector('.category-count')?.classList.toggle('is-zero', count === 0);
   }
   renderCustomRule();
   moveTabIndicator();
