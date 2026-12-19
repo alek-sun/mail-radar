@@ -58,7 +58,6 @@ function renderAccounts() {
   tabs.classList.toggle('hidden', !several);
   $('#current-email').classList.toggle('hidden', several || !currentEmail);
   $('#account-add').classList.toggle('hidden', !accounts.length);
-  $('#add-account').classList.toggle('hidden', !accounts.length);
   $('#shortcut-accounts').classList.toggle('hidden', !several);
   tabs.replaceChildren(...accounts.map((account, index) => {
     const tab = document.createElement('button');
@@ -1149,6 +1148,7 @@ document.addEventListener('keydown', event => {
 $('#restart-server').addEventListener('click', async () => {
   const button = $('#restart-server');
   button.disabled = true;
+  button.classList.add('is-busy');
   try {
     await api('/api/restart', { method: 'POST' });
     setMessage('Перезапускаю сервер…', 'loading');
@@ -1167,6 +1167,7 @@ $('#restart-server').addEventListener('click', async () => {
     setMessage(error.message, 'error');
   } finally {
     button.disabled = false;
+    button.classList.remove('is-busy');
   }
 });
 $('#clear-new-cache').addEventListener('click', async () => {
