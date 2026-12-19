@@ -746,9 +746,11 @@ function renderMailCard(item, archived = false) {
     : '';
   const categoryDot = category === 'other' ? '' : `<span class="category-dot" role="img" aria-label="${escapeText(categoryLabels[category])}" title="${escapeText(categoryLabels[category])}"></span>`;
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${categoryDot}<a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
+    <div class="mail-title-actions"><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta"><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
-    <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
+    <div class="ai-summary">${escapeText(item.summary || '')}</div>
+    <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
+  if (expandedIds.has(item.id)) setCardExpanded(card, true);
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
@@ -763,6 +765,72 @@ function renderMailCard(item, archived = false) {
   });
   return card;
 }
+
+const expandedIds = new Set();
+const detailsById = new Map();
+
+function setCardExpanded(card, expanded) {
+  card.classList.toggle('is-expanded', expanded);
+  const toggle = card.querySelector('.mail-expand');
+  toggle.setAttribute('aria-expanded', String(expanded));
+  toggle.setAttribute('aria-label', expanded ? 'Свернуть' : 'Подробнее');
+  toggle.title = expanded ? 'Свернуть' : 'Подробнее';
+  if (expanded) fillDetails(card);
+}
+
+function fillDetails(card) {
+  const id = card.dataset.messageId;
+  const state = detailsById.get(id);
+  const inner = card.querySelector('.mail-details-inner');
+  if (!state || state.status === 'loading') {
+    inner.innerHTML = `<div class="details-box details-loading" role="status"><span class="skeleton-line"></span><span class="skeleton-line is-short"></span><span class="skeleton-line is-meta"></span><span class="details-note">Читаю письмо целиком…</span></div>`;
+    return;
+  }
+  if (state.status === 'error') {
+    inner.innerHTML = `<div class="details-box details-error"><span>${escapeText(state.error)}</span><button type="button" class="details-retry">Повторить</button></div>`;
+    inner.querySelector('.details-retry').addEventListener('click', () => loadDetails(id, { retry: true }));
+    return;
+  }
+  const { summary, points, actions } = state.data;
+  const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${escapeText(text.trim())}</p>`).join('');
+  const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${escapeText(text)}</li>`).join('')}</ul></section>` : '';
+  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}</div>`;
+}
+
+async function loadDetails(id, { retry = false } = {}) {
+  const current = detailsById.get(id);
+  if (current && (current.status === 'loading' || current.status === 'ready') && !retry) return;
+  detailsById.set(id, { status: 'loading' });
+  const refill = () => { const card = findCard(id); if (card && expandedIds.has(id)) fillDetails(card); };
+  refill();
+  try {
+    // The local model may need a while, especially while a mail check uses it.
+    const data = await api(`/api/messages/${encodeURIComponent(id)}/details`, { method: 'POST', signal: AbortSignal.timeout(240_000) });
+    detailsById.set(id, { status: 'ready', data });
+  } catch (error) {
+    detailsById.set(id, { status: 'error', error: error.message.startsWith('Локальный сервер долго отвечает') ? 'Модель не успела ответить. Попробуйте ещё раз.' : error.message });
+  }
+  refill();
+}
+
+function toggleCardDetails(card) {
+  const id = card.dataset.messageId;
+  const expanded = !expandedIds.has(id);
+  if (expanded) expandedIds.add(id);
+  else expandedIds.delete(id);
+  setCardExpanded(card, expanded);
+  if (expanded) void loadDetails(id);
+}
+
+// A click anywhere on the card body toggles details; links, buttons, text selection and the details text itself do not.
+cards.addEventListener('click', event => {
+  const card = event.target.closest('.card[data-message-id]');
+  if (!card) return;
+  if (event.target.closest('.mail-expand')) return toggleCardDetails(card);
+  if (event.target.closest('a, button, input, .mail-details')) return;
+  if (String(getSelection?.() || '').trim()) return;
+  toggleCardDetails(card);
+});
 
 function categoryMessages() {
   const list = activeCategory === 'archive' ? hiddenMessages
@@ -1267,6 +1335,9 @@ document.addEventListener('keydown', event => {
   } else if (event.code === 'KeyK') {
     event.preventDefault();
     focusCardAt(index < 0 ? 0 : index - 1);
+  } else if ((event.code === 'Enter' || event.code === 'NumpadEnter') && current && event.target === current) {
+    event.preventDefault();
+    toggleCardDetails(current);
   } else if (event.code === 'KeyE') {
     if (!current) return;
     const button = current.querySelector('.mail-action');

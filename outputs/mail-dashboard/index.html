@@ -375,10 +375,34 @@
     .mail-headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; color: var(--text-2); font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; transition: color .5s ease-out; }
     .card.unread-mail .mail-headline { color: var(--text); font-weight: 720; }
     .mail-headline-link { color: inherit; text-decoration: none; }
+    .card[data-message-id] { cursor: pointer; }
+    .card .ai-summary, .mail-details { cursor: auto; }
+    .card:not(.is-expanded) .ai-summary { cursor: pointer; }
+    .card.is-expanded .ai-summary { -webkit-line-clamp: unset; }
+    .mail-expand svg { transition: transform var(--dur-slow) var(--ease); }
+    .card.is-expanded .mail-expand { color: var(--accent); }
+    .card.is-expanded .mail-expand svg { transform: rotate(180deg); }
+    .mail-details { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+    .card.is-expanded .mail-details { grid-template-rows: 1fr; opacity: 1; }
+    .mail-details-inner { min-height: 0; overflow: hidden; }
+    .details-box { margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
+    .details-body p { margin: 0 0 10px; color: var(--text-body); font-size: 14.5px; line-height: 1.6; }
+    .details-body p:last-child { margin-bottom: 0; }
+    .details-points, .details-actions { margin-top: 14px; }
+    .mail-details h4 { margin: 0 0 6px; color: var(--text-2); font-size: 13px; font-weight: 700; }
+    .mail-details ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+    .mail-details li { position: relative; padding-left: 16px; color: var(--text-body); font-size: 14px; line-height: 1.5; }
+    .details-points li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); }
+    .details-actions li::before { content: ""; position: absolute; left: 0; top: .32em; width: 9px; height: 9px; border: 1.5px solid var(--accent); border-radius: 3px; }
+    .details-loading { display: grid; gap: 9px; }
+    .details-note { color: var(--text-muted); font-size: 12.5px; }
+    .details-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; color: var(--danger); font-size: 13.5px; }
+    .details-retry { padding: 6px 12px; border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-size: 13px; box-shadow: inset 0 0 0 1px var(--border); }
     .mail-headline-link:hover { text-decoration: underline; text-decoration-color: var(--text-muted); text-underline-offset: 3px; }
     .mail-title-actions { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; margin: -6px -8px 0 0; }
     .mail-title-actions button { display: inline-grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
     .mail-title-actions button:hover { background: var(--surface-3); color: var(--accent); }
+    .mail-title-actions .mail-expand svg { width: 18px; height: 18px; stroke-width: 2; }
     .mail-title-actions button:disabled { opacity: .5; cursor: wait; }
     .mail-title-actions svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .mail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; color: var(--text-muted); font-size: 13px; }
