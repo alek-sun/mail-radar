@@ -367,14 +367,16 @@ function setPixelNumber(element, value) {
 // It plays on every manual check (the pull gesture), on a click on the owl and when a background check ends.
 // Browsers play sound only after the page has had a click or key press; until then it stays silent.
 let owlHootAudio = null;
-let manualHootRun = false;
+const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.m4a'), { volume: 0.7, preload: 'auto' }));
 function playOwlHoot() {
   try {
-    owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.m4a'), { volume: 0.7, preload: 'auto' });
-    owlHootAudio.currentTime = 0;
-    void owlHootAudio.play().catch(() => {});
+    const audio = owlHoot();
+    audio.currentTime = 0;
+    void audio.play().catch(() => {});
   } catch { }
 }
+// The first click or key press lets the page make sound later on its own; load the hoot then, so the end of a check can play it.
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { try { owlHoot().load(); } catch { } }, { once: true, capture: true });
 
 function renderProgress(progress) {
   const wasActive = mailRefreshActive;
@@ -392,8 +394,8 @@ function renderProgress(progress) {
   const panel = $('#progress');
   const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
-  // A manual check already hooted when it started; background checks hoot at the end.
-  if (finished && progress?.phase === 'complete') { if (!manualHootRun) playOwlHoot(); manualHootRun = false; }
+  // Every finished check ends with a hoot (a manual one also hooted when it started).
+  if (finished && progress?.phase === 'complete') playOwlHoot();
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
     panel.classList.remove('hidden', 'is-leaving');
@@ -2262,7 +2264,6 @@ async function releasePull() {
   if (!ready) { setPullState('idle'); setPullTarget(0); return; }
   setPullState('loading', 'Проверяю почту…');
   setPullTarget(pullHold);
-  manualHootRun = true;
   playOwlHoot();
   let label = 'Готово';
   try {
