@@ -734,6 +734,10 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'app.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  if (req.method === 'GET' && url.pathname === '/mail-helpers.js') {
+    const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
+    return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
   if (req.method === 'GET' && url.pathname === '/favicon.svg') {
     const icon = await fs.readFile(path.join(root, 'favicon.svg'));
     return send(res, 200, icon, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
@@ -1049,39 +1053,54 @@ async function route(req, res) {
   }
   const hideMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/hide$/);
   if (hideMatch) {
-    const id = decodeURIComponent(hideMatch[1]);
-    const archived = await archiveImportantMessage(id);
-    if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
-    return json(res, 200, { hidden: true, ...archived });
+    if (updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    updatingMailState = true;
+    try {
+      const id = decodeURIComponent(hideMatch[1]);
+      const archived = await archiveImportantMessage(id);
+      if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
+      return json(res, 200, { hidden: true, ...archived });
+    } finally {
+      updatingMailState = false;
+    }
   }
   const restoreMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/restore$/);
   if (restoreMatch) {
-    const id = decodeURIComponent(restoreMatch[1]);
-    const saved = await loadImportantMail();
-    const cache = await loadSummaryCache();
-    const excludedEvents = saved.calendarEventExclusions?.[id] || [];
-    let hiddenMessage = (saved.hiddenMessages || []).find(item => item.id === id);
-    if (!hiddenMessage && saved.hiddenById?.[id]) {
-      const decision = cache[id];
-      if (decision?.important) hiddenMessage = { id, threadId: decision.threadId || id, senderName: decision.senderName || '', subject: decision.subject || decision.headline, date: saved.hiddenById[id], headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: decision.events || [], viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || id}` };
+    if (updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    updatingMailState = true;
+    try {
+      return await restoreArchivedMessage(res, decodeURIComponent(restoreMatch[1]));
+    } finally {
+      updatingMailState = false;
     }
-    if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - 7 * 24 * 60 * 60 * 1000) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
-    const restoredEvents = normalizeCalendarEvents(restoreExcludedEvents(hiddenMessage.events, excludedEvents), { emailDate: hiddenMessage.date, headline: hiddenMessage.headline });
-    hiddenMessage = { ...hiddenMessage, events: restoredEvents };
-    if (cache[id]) cache[id] = { ...cache[id], events: normalizeCalendarEvents(restoreExcludedEvents(cache[id].events, excludedEvents), { emailDate: cache[id].date, headline: cache[id].headline }) };
-    const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
-    messagesById.set(id, hiddenMessage);
-    const hiddenMessages = (saved.hiddenMessages || []).filter(item => item.id !== id && Date.parse(item.date) >= Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const messages = [...messagesById.values()].filter(item => Date.parse(item.date) >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
-    const hiddenById = Object.fromEntries(Object.entries(saved.hiddenById || {}).filter(([hiddenId, date]) => hiddenId !== id && Date.parse(date) >= cutoff));
-    const calendarEventExclusions = { ...(saved.calendarEventExclusions || {}) };
-    delete calendarEventExclusions[id];
-    await saveSummaryCache(cache);
-    await saveImportantMail({ ...saved, messages, hiddenMessages, hiddenById, calendarEventExclusions });
-    return json(res, 200, { messages, hiddenMessages });
   }
   return json(res, 404, { error: 'Не найдено.' });
+}
+
+async function restoreArchivedMessage(res, id) {
+  const saved = await loadImportantMail();
+  const cache = await loadSummaryCache();
+  const excludedEvents = saved.calendarEventExclusions?.[id] || [];
+  let hiddenMessage = (saved.hiddenMessages || []).find(item => item.id === id);
+  if (!hiddenMessage && saved.hiddenById?.[id]) {
+    const decision = cache[id];
+    if (decision?.important) hiddenMessage = { id, threadId: decision.threadId || id, senderName: decision.senderName || '', subject: decision.subject || decision.headline, date: saved.hiddenById[id], headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: decision.events || [], viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || id}` };
+  }
+  if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - 7 * 24 * 60 * 60 * 1000) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
+  const restoredEvents = normalizeCalendarEvents(restoreExcludedEvents(hiddenMessage.events, excludedEvents), { emailDate: hiddenMessage.date, headline: hiddenMessage.headline });
+  hiddenMessage = { ...hiddenMessage, events: restoredEvents };
+  if (cache[id]) cache[id] = { ...cache[id], events: normalizeCalendarEvents(restoreExcludedEvents(cache[id].events, excludedEvents), { emailDate: cache[id].date, headline: cache[id].headline }) };
+  const messagesById = new Map((saved.messages || []).map(item => [item.id, item]));
+  messagesById.set(id, hiddenMessage);
+  const hiddenMessages = (saved.hiddenMessages || []).filter(item => item.id !== id && Date.parse(item.date) >= Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const messages = [...messagesById.values()].filter(item => Date.parse(item.date) >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
+  const hiddenById = Object.fromEntries(Object.entries(saved.hiddenById || {}).filter(([hiddenId, date]) => hiddenId !== id && Date.parse(date) >= cutoff));
+  const calendarEventExclusions = { ...(saved.calendarEventExclusions || {}) };
+  delete calendarEventExclusions[id];
+  await saveSummaryCache(cache);
+  await saveImportantMail({ ...saved, messages, hiddenMessages, hiddenById, calendarEventExclusions });
+  return json(res, 200, { messages, hiddenMessages });
 }
 
 const server = http.createServer((req, res) => {

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, nearestUpcomingEvent } from './mail-helpers.js';
+
+const now = new Date(2026, 11, 19, 15, 30);
+
+test('countdown labels and the 48-hour highlight', () => {
+  assert.deepEqual(eventCountdown('2026-12-19', now), { days: 0, label: 'сегодня', soon: true });
+  assert.deepEqual(eventCountdown('2026-12-20', now), { days: 1, label: 'завтра', soon: true });
+  assert.deepEqual(eventCountdown('2026-12-22', now), { days: 3, label: 'через 3 дня', soon: false });
+  assert.equal(eventCountdown('2026-12-24', now).label, 'через 5 дней');
+  assert.equal(eventCountdown('2027-01-09', now).label, 'через 21 день');
+  assert.equal(eventCountdown('2026-12-18', now), null);
+  assert.equal(eventCountdown('не дата', now), null);
+});
+
+test('nearest upcoming event skips past events', () => {
+  const events = [
+    { date: '2026-12-18', title: 'Прошло' },
+    { date: '2026-12-25', title: 'Позже' },
+    { date: '2026-12-21', title: 'Ближе' }
+  ];
+  assert.equal(nearestUpcomingEvent(events, now).title, 'Ближе');
+  assert.equal(nearestUpcomingEvent([{ date: '2026-12-01', title: 'Прошло' }], now), null);
+});
+
+test('event time comes only from HH:MM', () => {
+  assert.deepEqual(extractEventTime('Приём у врача в 9:30'), { hours: 9, minutes: 30 });
+  assert.deepEqual(extractEventTime('Встреча 18:05, офис'), { hours: 18, minutes: 5 });
+  assert.equal(extractEventTime('Оплата до 12.01'), null);
+  assert.equal(extractEventTime('Код 123:45'), null);
+  assert.equal(extractEventTime('Дедлайн по проекту'), null);
+});
+
+test('Google Calendar link: all-day and timed events', () => {
+  const allDay = new URL(googleCalendarUrl({ date: '2026-12-31', title: 'Оплатить аренду', location: '' }, { details: 'Саммари\nhttps://mail.google.com/x' }));
+  assert.equal(allDay.origin + allDay.pathname, 'https://calendar.google.com/calendar/render');
+  assert.equal(allDay.searchParams.get('action'), 'TEMPLATE');
+  assert.equal(allDay.searchParams.get('text'), 'Оплатить аренду');
+  assert.equal(allDay.searchParams.get('dates'), '20261231/20270101');
+  assert.equal(allDay.searchParams.get('details'), 'Саммари\nhttps://mail.google.com/x');
+  assert.equal(allDay.searchParams.has('location'), false);
+
+  const timed = new URL(googleCalendarUrl({ date: '2027-01-11', title: 'Занятие А2 в 23:30', location: 'Невский пр., 1 & 2' }));
+  assert.equal(timed.searchParams.get('dates'), '20270111T233000/20270112T003000');
+  assert.equal(timed.searchParams.get('location'), 'Невский пр., 1 & 2');
+  assert.equal(googleCalendarUrl({ date: 'плохая', title: 'x' }), '');
+});
+
+test('grouping by day keeps order', () => {
+  const items = [
+    { id: 'a', date: new Date(2026, 11, 19, 10).toISOString() },
+    { id: 'b', date: new Date(2026, 11, 19, 1).toISOString() },
+    { id: 'c', date: new Date(2026, 11, 18, 23).toISOString() },
+    { id: 'd', date: new Date(2026, 11, 15, 9).toISOString() }
+  ];
+  assert.deepEqual(groupByDay(items, now).map(group => [group.label, group.items.map(item => item.id).join('')]), [
+    ['Сегодня', 'ab'], ['Вчера', 'c'], ['Ранее', 'd']
+  ]);
+});
+
+test('search matches every word in sender, subject, headline and summary', () => {
+  const item = { senderName: 'Сбербанк', subject: 'Выписка', headline: 'Ежемесячная выписка по карте', summary: 'Ёлка и счёт за декабрь' };
+  assert.equal(matchesSearch(item, ''), true);
+  assert.equal(matchesSearch(item, 'сбер'), true);
+  assert.equal(matchesSearch(item, 'ВЫПИСКА карте'), true);
+  assert.equal(matchesSearch(item, 'елка счет'), true);
+  assert.equal(matchesSearch(item, 'выписка отпуск'), false);
+});
+
+test('next refresh time is relative to today', () => {
+  assert.equal(formatNextRefresh(new Date(2026, 11, 19, 16, 35).getTime(), now), 'в 16:35');
+  assert.equal(formatNextRefresh(new Date(2026, 11, 20, 9, 0).getTime(), now), 'завтра в 09:00');
+  assert.equal(formatNextRefresh(now.getTime() - 1, now), '');
+  assert.equal(formatNextRefresh(0, now), '');
+});
