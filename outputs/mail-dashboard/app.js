@@ -11,6 +11,7 @@ let readVisibilityObserver;
 let readStatusQueue = Promise.resolve();
 let mailRefreshActive = false;
 const pendingReadTimers = new Map();
+const readBorderRemovalTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
 let refreshIntervalHours = 1;
@@ -269,6 +270,31 @@ function clearReadTimer(id) {
   pendingReadTimers.delete(id);
 }
 
+function clearReadBorderRemoval(id) {
+  const timer = readBorderRemovalTimers.get(id);
+  if (timer) clearTimeout(timer);
+  readBorderRemovalTimers.delete(id);
+}
+
+function scheduleReadBorderRemoval(id) {
+  clearReadBorderRemoval(id);
+  const timer = setTimeout(() => {
+    readBorderRemovalTimers.delete(id);
+    if (getMailById(id)?.isRead !== true) return;
+    for (const card of document.querySelectorAll('.card[data-message-id]')) {
+      if (card.dataset.messageId === id) card.classList.remove('unread-mail');
+    }
+  }, 6_000);
+  readBorderRemovalTimers.set(id, timer);
+}
+
+function scheduleReadBorderTransitions(nextMessages, nextHiddenMessages = []) {
+  const previous = new Map([...allMessages, ...hiddenMessages].map(item => [item.id, item]));
+  for (const item of [...nextMessages, ...nextHiddenMessages]) {
+    if (previous.get(item.id)?.isRead === false && item.isRead === true) scheduleReadBorderRemoval(item.id);
+  }
+}
+
 function updateReadStateLocally(id, isRead) {
   allMessages = allMessages.map(item => item.id === id ? { ...item, isRead } : item);
   hiddenMessages = hiddenMessages.map(item => item.id === id ? { ...item, isRead } : item);
@@ -280,9 +306,11 @@ function updateReadStateLocally(id, isRead) {
     suppressAutoReadUntilExit.add(id);
   }
   clearReadTimer(id);
+  if (isRead) scheduleReadBorderRemoval(id);
+  else clearReadBorderRemoval(id);
   for (const card of document.querySelectorAll('.card[data-message-id]')) {
     if (card.dataset.messageId !== id) continue;
-    card.classList.toggle('unread-mail', !isRead);
+    card.classList.toggle('unread-mail', !isRead || readBorderRemovalTimers.has(id));
   }
   renderCalendar();
 }
@@ -358,7 +386,8 @@ function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
   const isRead = item.isRead === true;
-  card.className = `card${archived ? ' archived-mail' : ''}${isRead ? '' : ' unread-mail'}`;
+  const showUnreadBorder = !isRead || readBorderRemovalTimers.has(item.id);
+  card.className = `card${archived ? ' archived-mail' : ''}${showUnreadBorder ? ' unread-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
   const archiveIcon = archived
@@ -448,8 +477,9 @@ async function archiveReadMessages() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ category: activeCategory })
     });
-    allMessages = result.messages || allMessages;
-    hiddenMessages = result.hiddenMessages || hiddenMessages;
+    const previousReadStatus = new Map([...allMessages, ...hiddenMessages].map(item => [item.id, item.isRead]));
+    allMessages = (result.messages || allMessages).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : previousReadStatus.get(item.id) }));
+    hiddenMessages = (result.hiddenMessages || hiddenMessages).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : previousReadStatus.get(item.id) }));
     if (result.newMessageIds) newMessageIds = new Set(result.newMessageIds);
     render();
     setMessage(result.archivedCount
@@ -474,6 +504,7 @@ async function refresh() {
       if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
     } while (progress.active);
     const data = await api('/api/messages');
+    scheduleReadBorderTransitions(data.messages, data.hiddenMessages || []);
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
     newMessageIds = new Set(data.newMessageIds || []);
@@ -521,6 +552,7 @@ $('#clear-new-cache').addEventListener('click', async () => {
     const data = await api('/api/messages');
     newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
     const resetUnreadIds = new Set(result.newMessageIds || []);
+    for (const id of resetUnreadIds) clearReadBorderRemoval(id);
     allMessages = data.messages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
     hiddenMessages = (data.hiddenMessages || []).map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
     suppressAutoReadUntilExit.clear();
@@ -616,6 +648,7 @@ updateStatus().catch(error => {
 async function loadSavedMessages() {
   try {
     const data = await api('/api/messages');
+    scheduleReadBorderTransitions(data.messages, data.hiddenMessages || []);
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
     newMessageIds = new Set(data.newMessageIds || []);
