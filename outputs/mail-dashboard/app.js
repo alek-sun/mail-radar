@@ -63,10 +63,9 @@ function renderProgress(progress) {
   $('#progressPercent').textContent = `${percent}%`;
   $('#progressFill').style.width = `${percent}%`;
   $('#progressBar').setAttribute('aria-valuenow', String(percent));
-  $('#progressLoaded').textContent = `${progress.loaded || 0} / ${progress.total || 0}`;
-  $('#progressBodies').textContent = `${progress.bodyLoaded || 0} / ${progress.bodyTotal || 0}`;
-  $('#progressAnalyzed').textContent = `${progress.analyzed || 0} / ${progress.total || 0}`;
-  $('#progressSaved').textContent = String(progress.saved || 0);
+  $('#progressNewMail').textContent = String(progress.newMailTotal || 0);
+  $('#progressHeadersOnly').textContent = String(progress.headerOnly || 0);
+  $('#progressFullText').textContent = String(progress.fullText || 0);
   if (progress.lastUpdated) showLastUpdated(progress.lastUpdated);
 }
 
@@ -155,21 +154,18 @@ function renderCalendar() {
     const removeButton = document.createElement('button');
     removeButton.className = 'calendar-event-remove';
     removeButton.type = 'button';
-    removeButton.setAttribute('aria-label', 'Удалить событие из календаря');
-    removeButton.title = 'Удалить событие из календаря';
+    removeButton.setAttribute('aria-label', 'Переместить письмо в архив');
+    removeButton.title = 'Переместить письмо в архив';
     removeButton.textContent = '×';
     removeButton.addEventListener('click', async () => {
       removeButton.disabled = true;
       try {
-        await api(`/api/messages/${encodeURIComponent(event.mail.id)}/events/delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date: event.date, title: event.title, kind: event.kind, location: event.location || '' })
-        });
-        const mail = allMessages.find(item => item.id === event.mail.id);
-        if (mail) mail.events = (mail.events || []).filter(item => item.date !== event.date || item.title !== event.title || item.kind !== event.kind || (item.location || '') !== (event.location || ''));
-        renderCalendar();
-        setMessage('Событие удалено из календаря. Письмо в Gmail не изменено.', 'success');
+        const result = await api(`/api/messages/${encodeURIComponent(event.mail.id)}/hide`, { method: 'POST' });
+        allMessages = result.messages || allMessages.filter(item => item.id !== event.mail.id);
+        hiddenMessages = result.hiddenMessages || [...hiddenMessages, event.mail];
+        archiveOpen = true;
+        render();
+        setMessage('Письмо перемещено в архив. При восстановлении события вернутся в календарь.', 'success');
       } catch (error) {
         removeButton.disabled = false;
         setMessage(error.message, 'error');
@@ -299,7 +295,7 @@ function render() {
 
 async function refresh() {
   $('#refresh').disabled = true;
-  setMessage('Запускаю проверку последних 100 писем…', 'loading');
+  setMessage('Запускаю проверку почты…', 'loading');
   try {
     await api('/api/refresh', { method: 'POST' });
     let progress;

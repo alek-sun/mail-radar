@@ -84,3 +84,22 @@ export function filterExcludedEvents(events, excludedKeys = []) {
   const excluded = new Set(excludedKeys);
   return (events || []).filter(event => !excluded.has(calendarEventKey(event)));
 }
+
+export function restoreExcludedEvents(events, excludedKeys = []) {
+  const restored = [...(events || [])];
+  const knownKeys = new Set(restored.map(calendarEventKey));
+  for (const key of excludedKeys) {
+    let values;
+    try { values = JSON.parse(key); }
+    catch { continue; }
+    if (!Array.isArray(values) || values.length !== 4) continue;
+    const [date, title, kind, location] = values;
+    const event = { date, title, kind, location };
+    if (typeof date !== 'string' || typeof title !== 'string' || !['appointment', 'meeting', 'reminder', 'deadline'].includes(kind)) continue;
+    const eventKey = calendarEventKey(event);
+    if (knownKeys.has(eventKey)) continue;
+    knownKeys.add(eventKey);
+    restored.push(event);
+  }
+  return restored;
+}

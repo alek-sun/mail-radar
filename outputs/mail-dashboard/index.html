@@ -99,7 +99,7 @@
     @keyframes progress-shimmer { to { transform: translateX(100%); } }
     .progress.error .progress-fill { background: linear-gradient(90deg, #cf5159, #ea8589); }
     .progress.complete .progress-fill { background: linear-gradient(90deg, #3974df, #61a3f8); }
-    .progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .progress-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
     .progress-stat { display: grid; gap: 3px; min-width: 0; padding: 7px 8px; border: 1px solid #e6ecf6; border-radius: 9px; background: #ffffffb8; }
     .progress-stat span { color: #77849a; font-size: 11px; }
     .progress-stat strong { color: #2c3b55; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -249,10 +249,9 @@
         </div>
         <div class="progress-track" id="progressBar" role="progressbar" aria-label="Прогресс обновления почты" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="progress-fill" id="progressFill"></span></div>
         <div class="progress-stats">
-          <div class="progress-stat"><span>Загружено</span><strong id="progressLoaded">0 / 0</strong></div>
-          <div class="progress-stat"><span>Тексты писем</span><strong id="progressBodies">0 / 0</strong></div>
-          <div class="progress-stat"><span>Обработано</span><strong id="progressAnalyzed">0 / 0</strong></div>
-          <div class="progress-stat"><span>Сохранено важных</span><strong id="progressSaved">0</strong></div>
+          <div class="progress-stat"><span>Новые письма</span><strong id="progressNewMail">0</strong></div>
+          <div class="progress-stat"><span>Только заголовки</span><strong id="progressHeadersOnly">0</strong></div>
+          <div class="progress-stat"><span>Прочитан весь текст</span><strong id="progressFullText">0</strong></div>
         </div>
       </section>
       <p class="message" id="message" role="status"></p>
@@ -304,7 +303,7 @@
         <section class="archive-section" aria-label="Архив писем">
           <button class="archive-button" id="archive-toggle" type="button" aria-expanded="false" aria-controls="archive-panel">Архив писем <span class="archive-count" id="archive-count">0</span></button>
           <div class="archive-panel hidden" id="archive-panel">
-            <div class="archive-heading"><h2>Архив писем</h2><span>Письма в архиве хранятся 7 дней</span></div>
+            <div class="archive-heading"><span>Важные письма хранятся 7 дней</span></div>
             <section class="cards" id="archive-cards"></section>
           </div>
         </section>
