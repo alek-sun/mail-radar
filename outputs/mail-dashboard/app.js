@@ -2390,6 +2390,10 @@ $('#calendar-today').addEventListener('click', () => {
   renderCalendar();
   slideCalendar(direction);
 });
+// The month title and the clock block bring the calendar back to today (the «Сегодня» button is hidden on desktop).
+$('#calendar-title').addEventListener('click', () => $('#calendar-today').click());
+$('#today-block').addEventListener('click', () => $('#calendar-today').click());
+$('#calendar-title').title = 'Вернуться к текущему месяцу';
 $('#setup').addEventListener('submit', async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button[type=submit]');
@@ -2566,17 +2570,42 @@ $('#toggle-notifications').addEventListener('click', async () => {
   } catch (error) { setMessage(error.message, 'error'); }
 });
 renderNotificationToggle();
-$('#show-shortcuts').addEventListener('click', () => {
-  setShortcutBarVisible(true);
-});
-
+// With a mouse or trackpad the shortcut hints live under the keyboard icon in the header and open on hover;
+// on touch screens they stay a row above the tabs that can be closed.
+const shortcutMenu = $('#shortcut-menu');
+const hoverDevice = matchMedia('(hover: hover) and (pointer: fine)');
+function placeShortcutBar() {
+  const bar = $('#shortcut-bar');
+  if (hoverDevice.matches) {
+    shortcutMenu.append(bar);
+    bar.classList.remove('hidden');
+  } else {
+    $('#category-tabs').before(bar);
+    let visible = true;
+    try { visible = localStorage.getItem(shortcutBarKey) !== '0'; } catch { }
+    bar.classList.toggle('hidden', !visible);
+  }
+}
 const shortcutBarKey = 'mailRadar.shortcutBar';
 function setShortcutBarVisible(visible) {
   $('#shortcut-bar').classList.toggle('hidden', !visible);
   try { localStorage.setItem(shortcutBarKey, visible ? '1' : '0'); } catch { }
 }
+$('#show-shortcuts').addEventListener('click', clickEvent => {
+  if (!hoverDevice.matches) return setShortcutBarVisible(true);
+  clickEvent.stopPropagation();
+  moreMenu.open = false;
+  shortcutMenu.classList.add('is-open');
+});
+$('#shortcut-button').addEventListener('click', clickEvent => {
+  clickEvent.stopPropagation();
+  shortcutMenu.classList.toggle('is-open');
+});
+document.addEventListener('click', clickEvent => { if (!shortcutMenu.contains(clickEvent.target)) shortcutMenu.classList.remove('is-open'); });
+shortcutMenu.addEventListener('mouseleave', () => shortcutMenu.classList.remove('is-open'));
 $('#shortcut-close').addEventListener('click', () => setShortcutBarVisible(false));
-try { setShortcutBarVisible(localStorage.getItem(shortcutBarKey) !== '0'); } catch { setShortcutBarVisible(true); }
+hoverDevice.addEventListener('change', placeShortcutBar);
+placeShortcutBar();
 
 $('#mail-period').addEventListener('input', event => showPeriod(Number(event.target.value)));
 // Saved on release, not on every step of the drag. A longer period needs a check, a shorter one only trims the list.

@@ -314,6 +314,7 @@
     .calendar-nav { display: flex; gap: 4px; }
     .calendar-nav button { display: grid; min-width: 36px; height: 36px; place-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text-2); font-size: 18px; line-height: 1; }
     .calendar-nav .calendar-today-button { font-size: 13px; }
+    .calendar-expand-icon { display: none; }
     .calendar-nav button:hover { background: var(--accent-soft); color: var(--accent); }
     .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
     .calendar-weekday { padding: 4px 0; text-align: center; color: var(--text-muted); font-size: 12px; font-weight: 600; }
@@ -693,6 +694,45 @@
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }
     }
+    /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus. */
+    .shortcut-menu { position: relative; display: none; }
+    .menu-item .menu-github { fill: currentColor; stroke: none; }
+    @media (hover: hover) and (pointer: fine) {
+      .shortcut-menu { display: block; }
+      .shortcut-menu > .shortcut-bar { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; display: flex; width: max-content; max-width: min(640px, calc(100vw - 32px)); margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: top right; transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease), visibility 0s linear var(--dur); }
+      .shortcut-menu:hover > .shortcut-bar, .shortcut-menu:focus-within > .shortcut-bar, .shortcut-menu.is-open > .shortcut-bar { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+      .shortcut-menu > .shortcut-bar .shortcut-close { display: none; }
+      .shortcut-menu > .shortcut-bar .shortcut-optional { display: inline-flex; }
+
+      /* Auto refresh: only the chosen interval until the pointer comes. */
+      .frequency-option { max-width: 5em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), min-width var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease), opacity var(--dur) var(--ease), background .15s, color .15s, box-shadow .15s; }
+      .frequency-options { gap: 0; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
+      .frequency-settings:not(:hover):not(:focus-within) .frequency-options { border-color: transparent; background: transparent; }
+      .frequency-settings:not(:hover):not(:focus-within) .frequency-option[aria-pressed="false"] { min-width: 0; max-width: 0; padding-inline: 0; border-width: 0; opacity: 0; pointer-events: none; }
+
+      /* Mail card actions. */
+      .mail-title-actions { opacity: 0; transform: translateX(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+      .card:hover .mail-title-actions, .card:focus-within .mail-title-actions, .card.is-expanded .mail-title-actions { opacity: 1; transform: none; }
+
+      /* Period: the slider slides out next to «За». */
+      .period-control input[type="range"] { width: 0; opacity: 0; transition: width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+      .period-control:hover input[type="range"], .period-control:focus-within input[type="range"], .list-toolbar:hover .period-control input[type="range"] { width: 96px; opacity: 1; }
+      .list-actions { opacity: 0; transition: opacity var(--dur) var(--ease); }
+      .list-toolbar:hover .list-actions, .list-actions:focus-within { opacity: 1; }
+
+      /* Calendar: navigation and event buttons. */
+      .calendar-head { flex-wrap: nowrap; align-items: center; }
+      .calendar-heading h2 { cursor: pointer; white-space: nowrap; }
+      .today-block { cursor: pointer; }
+      #calendar-today, .calendar-expand-text { display: none; }
+      .calendar-nav button { min-width: 32px; height: 32px; padding: 0 8px; }
+      .calendar-expand-icon { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+      #calendar-expand[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+      .calendar-nav { opacity: 0; transform: translateY(-3px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+      .calendar:hover .calendar-nav, .calendar-nav:focus-within { opacity: 1; transform: none; }
+      .calendar-event .calendar-event-remove, .calendar-event .calendar-event-trash { opacity: 0; transition: opacity var(--dur-fast) var(--ease), background .15s, color .15s; }
+      .calendar-event:hover .calendar-event-remove, .calendar-event:hover .calendar-event-trash, .calendar-event:focus-within .calendar-event-remove, .calendar-event:focus-within .calendar-event-trash { opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -715,7 +755,9 @@
             <button class="menu-item" id="shutdown-server" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7.05 6.05a7.5 7.5 0 1 0 9.9 0"/></svg><span>Выключить сервер</span></button>
           </div>
         </details>
-        <a class="header-button icon-only" id="github-link" href="https://github.com/alek-sun/mail-dashboard" target="_blank" rel="noreferrer" aria-label="Исходный код на GitHub" title="Исходный код на GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+        <div class="shortcut-menu hover-only" id="shortcut-menu">
+          <button class="header-button icon-only header-line-icon" id="shortcut-button" type="button" aria-label="Горячие клавиши" title="Горячие клавиши" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg></button>
+        </div>
         <details class="menu" id="more-menu">
           <summary class="header-button icon-only" aria-label="Ещё действия" title="Ещё действия"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></summary>
           <div class="menu-list" role="menu">
@@ -723,6 +765,7 @@
             <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
             <button class="menu-item" id="add-google-user" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M18 14v6M15 17h6"/></svg><span>Добавить пользователя Google</span></button>
+            <a class="menu-item" id="github-link" href="https://github.com/alek-sun/mail-dashboard" target="_blank" rel="noreferrer" role="menuitem"><svg class="menu-github" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>Исходный код на GitHub</span></a>
           </div>
         </details>
       </div>
@@ -840,7 +883,7 @@
               <h2 id="calendar-title">Календарь</h2>
             </div>
             <div class="calendar-nav">
-              <button id="calendar-expand" type="button" class="calendar-today-button" aria-pressed="false" title="Показать ещё два следующих месяца">3 месяца</button>
+              <button id="calendar-expand" type="button" class="calendar-today-button" aria-pressed="false" title="Показать ещё два следующих месяца"><span class="calendar-expand-text">3 месяца</span><svg class="calendar-expand-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="5" rx="1.5"/><rect x="4" y="9.5" width="16" height="5" rx="1.5"/><rect x="4" y="15.5" width="16" height="5" rx="1.5"/></svg></button>
               <button id="calendar-today" type="button" class="calendar-today-button">Сегодня</button>
               <button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button>
               <button id="calendar-next" type="button" aria-label="Следующий месяц">›</button>
