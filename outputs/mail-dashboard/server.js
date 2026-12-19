@@ -941,7 +941,7 @@ function withCustomLock(action) {
 
 const publicCustomCategory = category => ({
   id: category.id, name: category.name, keyword: category.keyword, description: category.description || '',
-  status: category.status, error: category.error || '',
+  status: category.status, error: category.error || '', total: category.total || 0, decided: Object.keys(category.matches || {}).length,
   ids: Object.entries(category.matches || {}).filter(([, match]) => match).map(([id]) => id)
 });
 
@@ -1026,6 +1026,12 @@ async function runCustomCategoryJobs() {
     const saved = await loadImportantMail();
     const mail = [...(saved.messages || []), ...(saved.hiddenMessages || [])];
     const pending = mail.filter(item => !Object.hasOwn(category.matches || {}, item.id));
+    // Total for the pixel progress bar: everything this pass will have decided.
+    await withCustomLock(async () => {
+      const categories = await loadCustomCategories();
+      const current = categories.find(item => item.id === id);
+      if (current) { current.total = Object.keys(current.matches || {}).length + pending.length; await saveCustomCategories(categories); }
+    });
     for (const batch of chunks(pending, 15)) {
       const decisions = await matchCustomCategory(category, batch);
       const alive = await withCustomLock(async () => {

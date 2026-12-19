@@ -152,6 +152,11 @@
     .account-tabs::-webkit-scrollbar { display: none; }
     .account-tab { flex: 0 0 auto; max-width: 240px; min-height: 28px; padding: 4px 12px; overflow: hidden; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
     .account-tab:hover { color: var(--accent); }
+    .account-tab { display: inline-flex; align-items: center; }
+    .account-caret { width: 14px; height: 14px; flex: 0 0 auto; margin: 0 -4px 0 3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; transition: transform var(--dur) var(--ease); }
+    .account-tab[aria-selected="false"] .account-caret { display: none; }
+    .account-tab[aria-expanded="true"] .account-caret, .header-current-mail[aria-expanded="true"] .account-caret { transform: rotate(180deg); }
+    .header-current-mail .account-caret { margin: 0 0 0 2px; vertical-align: -2px; }
     .account-tab[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
     .account-tab { position: relative; z-index: 1; }
     .has-indicator > .account-tab[aria-selected="true"] { background: transparent; box-shadow: none; }
@@ -413,7 +418,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-sorter .px-mail, .pixel-sorter .px-pile, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -514,8 +519,19 @@
     .category-tab[hidden] { display: none; }
     .custom-hint { flex: 1 0 100%; margin: 0; color: var(--text-muted); font-size: 12px; }
     .custom-rule { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: -4px 2px 10px; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
-    .custom-rule-main { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-    .custom-rule:not(.is-working) .pixel-sorter { display: none; }
+    .sorting-banner { display: grid; justify-items: center; gap: 6px; margin: 0 0 12px; padding: 22px 16px 18px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); text-align: center; animation: page-in var(--dur-slow) var(--ease) both; }
+    .sorting-banner .pixel-sorter { width: 120px; height: 35px; margin-bottom: 4px; }
+    .sorting-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .pixel-bar { display: flex; gap: 2px; }
+    .pixel-bar > i { display: block; width: 6px; height: 6px; background: var(--border-strong); }
+    .pixel-bar > i.is-on { background: var(--accent-bg); }
+    .pixel-bar > i.is-head { animation: px-pile .6s steps(1) infinite; }
+    .pixel-bar.is-unknown > i { animation: px-pile 1.2s steps(1) infinite; }
+    .pixel-bar.is-unknown > i:nth-child(odd) { animation-delay: -.6s; }
+    .sorting-count:empty { display: none; }
+    .sorting-title { margin: 0; color: var(--text-2); font-size: 14px; font-weight: 650; }
+    .sorting-rule { max-width: 52ch; margin: 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.5; }
+    .sorting-rule:empty { display: none; }
     /* Pixel scene: envelopes hop in steps into a tray while the model sorts mail. */
     .pixel-sorter { display: inline-block; flex: 0 0 auto; width: 96px; height: 28px; color: var(--accent); }
     .pixel-sorter svg { width: 100%; height: 100%; overflow: visible; }
@@ -536,8 +552,6 @@
       100% { transform: translate(38px, 8px); opacity: 0; }
     }
     @keyframes px-pile { 50% { opacity: .45; } }
-    .custom-delete { padding: 0; background: none; color: var(--text-muted); font-size: 12.5px; font-weight: 500; }
-    .custom-delete:hover { color: var(--danger); text-decoration: underline; text-underline-offset: 3px; }
     @container (max-width: 690px) { .category-tab:not(.archive-tab) svg { display: none; } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .empty { color: var(--text-muted); padding: 30px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px; }
@@ -685,7 +699,7 @@
           <p class="custom-hint">Модель сама придумает правило и разложит по нему важные письма.</p>
           <div class="custom-restore" id="custom-restore"></div>
         </form>
-        <div class="custom-rule hidden" id="custom-rule"><span class="custom-rule-main"><span class="pixel-sorter" aria-hidden="true"><svg viewBox="0 0 48 14" shape-rendering="crispEdges"><path class="px-tray" d="M36 8h1v1h-1zM36 9h1v1h-1zM36 10h1v1h-1zM36 11h1v1h-1zM36 12h1v1h-1zM36 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM40 13h1v1h-1zM41 13h1v1h-1zM42 13h1v1h-1zM43 13h1v1h-1zM44 13h1v1h-1zM45 13h1v1h-1zM46 13h1v1h-1zM47 8h1v1h-1zM47 9h1v1h-1zM47 10h1v1h-1zM47 11h1v1h-1zM47 12h1v1h-1zM47 13h1v1h-1z"/><path class="px-pile" d="M38 11h1v1h-1zM38 12h1v1h-1zM39 11h1v1h-1zM39 12h1v1h-1zM40 11h1v1h-1zM40 12h1v1h-1zM41 11h1v1h-1zM41 12h1v1h-1zM42 11h1v1h-1zM42 12h1v1h-1zM43 11h1v1h-1zM43 12h1v1h-1zM44 11h1v1h-1zM44 12h1v1h-1zM45 11h1v1h-1zM45 12h1v1h-1z"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/></svg></span><span id="custom-rule-text"></span></span><button type="button" class="custom-delete" id="custom-delete">Удалить категорию</button></div>
+        <div class="custom-rule hidden" id="custom-rule"><span id="custom-rule-text"></span></div>
         <div class="list-search" role="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
           <input type="search" id="mail-search" placeholder="Поиск по письмам" title="Ищет по отправителю, теме, заголовку и саммари" aria-label="Поиск по письмам: отправитель, тема, заголовок и саммари" autocomplete="off" spellcheck="false">
@@ -702,6 +716,12 @@
             <span class="list-summary" id="list-summary"></span>
           </div>
           <div class="list-actions" id="list-actions"></div>
+        </div>
+        <div class="sorting-banner hidden" id="sorting-banner" role="status">
+          <span class="pixel-sorter" aria-hidden="true"><svg viewBox="0 0 48 14" shape-rendering="crispEdges"><path class="px-tray" d="M36 8h1v1h-1zM36 9h1v1h-1zM36 10h1v1h-1zM36 11h1v1h-1zM36 12h1v1h-1zM36 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM40 13h1v1h-1zM41 13h1v1h-1zM42 13h1v1h-1zM43 13h1v1h-1zM44 13h1v1h-1zM45 13h1v1h-1zM46 13h1v1h-1zM47 8h1v1h-1zM47 9h1v1h-1zM47 10h1v1h-1zM47 11h1v1h-1zM47 12h1v1h-1zM47 13h1v1h-1z"/><path class="px-pile" d="M38 11h1v1h-1zM38 12h1v1h-1zM39 11h1v1h-1zM39 12h1v1h-1zM40 11h1v1h-1zM40 12h1v1h-1zM41 11h1v1h-1zM41 12h1v1h-1zM42 11h1v1h-1zM42 12h1v1h-1zM43 11h1v1h-1zM43 12h1v1h-1zM44 11h1v1h-1zM44 12h1v1h-1zM45 11h1v1h-1zM45 12h1v1h-1z"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/></svg></span>
+          <div class="sorting-progress" id="sorting-progress"><span class="pixel-bar" id="pixel-bar" aria-hidden="true"></span><span class="sorting-count" id="sorting-count"></span></div>
+          <p class="sorting-title" id="sorting-title">Модель раскладывает письма</p>
+          <p class="sorting-rule" id="sorting-rule"></p>
         </div>
         <section class="cards" id="cards" role="tabpanel" aria-live="polite"></section>
       </div>

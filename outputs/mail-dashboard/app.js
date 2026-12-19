@@ -101,7 +101,8 @@ function renderAccounts() {
     const domainElement = document.createElement('span');
     domainElement.className = 'account-domain';
     domainElement.textContent = domain || '';
-    tab.append(local, domainElement);
+    tab.append(local, domainElement, accountCaret());
+    if (selected) tab.setAttribute('aria-haspopup', 'menu');
     tab.title = `${account.email || 'Аккаунт Gmail'}${index < 9 ? ` (${index + 1})` : ''}`;
     tab.addEventListener('click', () => (account.id === currentAccountId ? openAccountMenu(account, tab) : switchAccount(account.id)));
     tab.addEventListener('contextmenu', event => { event.preventDefault(); openAccountMenu(account, tab); });
@@ -268,12 +269,22 @@ function showToast(text, { actionLabel = '', onAction } = {}) {
   toastTimer = setTimeout(() => toast.classList.remove('is-visible', 'has-action'), actionLabel ? 6_000 : 4_500);
 }
 
+// The open account carries a caret: clicking it opens the account menu.
+function accountCaret() {
+  const caret = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  caret.setAttribute('viewBox', '0 0 24 24');
+  caret.setAttribute('aria-hidden', 'true');
+  caret.classList.add('account-caret');
+  caret.innerHTML = '<path d="m7 10 5 5 5-5"/>';
+  return caret;
+}
+
 function showCurrentEmail(emailAddress) {
   const element = $('#current-email');
   const visible = Boolean(emailAddress);
   const value = visible ? emailAddress : '';
-  element.textContent = value;
-  element.title = value;
+  element.replaceChildren(value, ...(visible ? [accountCaret()] : []));
+  element.title = visible ? `${value}: меню аккаунта` : '';
   element.classList.toggle('hidden', !visible);
 }
 
@@ -1116,19 +1127,34 @@ function setCustomCategories(list, { rerender = true } = {}) {
   if (rerender) render();
 }
 
+// 24 square pixels; the newest filled one blinks. Before the rule exists the amount of work is unknown.
+function renderPixelBar(category) {
+  const bar = $('#pixel-bar');
+  if (bar.childElementCount !== 24) bar.replaceChildren(...Array.from({ length: 24 }, () => document.createElement('i')));
+  const known = category.status === 'sorting' && category.total > 0;
+  const filled = known ? Math.round(24 * Math.min(1, category.decided / category.total)) : 0;
+  bar.classList.toggle('is-unknown', !known);
+  [...bar.children].forEach((pixel, index) => {
+    pixel.classList.toggle('is-on', index < filled);
+    pixel.classList.toggle('is-head', known && index === filled - 1 && filled < 24);
+  });
+  setRollingText($('#sorting-count'), known ? `${Math.min(category.decided, category.total)} из ${category.total}` : '');
+}
+
+// While the model works, a banner sits where the sorted mail appears; afterwards a quiet rule line stays.
 function renderCustomRule() {
-  const builtIn = messageCategories.includes(activeCategory);
   const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
-  $('#custom-rule').classList.toggle('hidden', !category && !builtIn);
-  $('#custom-rule').classList.toggle('is-working', category?.status === 'rule' || category?.status === 'sorting');
-  if (builtIn) {
-    $('#custom-rule-text').textContent = 'Категорию определяет модель при разборе писем.';
+  const working = category?.status === 'rule' || category?.status === 'sorting';
+  $('#sorting-banner').classList.toggle('hidden', !working);
+  $('#custom-rule').classList.toggle('hidden', !category || working);
+  if (!category) return;
+  if (working) {
+    renderPixelBar(category);
+    $('#sorting-title').textContent = category.status === 'rule' ? 'Модель придумывает правило' : 'Модель раскладывает письма';
+    $('#sorting-rule').textContent = category.description ? `Отбирает: ${category.description}` : `По слову «${category.keyword}»`;
     return;
   }
-  if (!category) return;
-  $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}`
-    : category.status === 'rule' ? 'Модель придумывает правило…'
-    : `${category.status === 'sorting' ? 'Раскладываю письма. ' : ''}Модель отбирает: ${category.description}`;
+  $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}` : `Модель отбирает: ${category.description}`;
 }
 
 let customPollTimer = 0;
@@ -1208,7 +1234,6 @@ async function saveHiddenCategories(list, toast) {
   }
 }
 
-$('#custom-delete').addEventListener('click', () => deleteCategory(activeCategory));
 
 // No confirmation: the toast offers «Отменить» instead.
 async function deleteCategory(key) {
@@ -1285,7 +1310,10 @@ function render() {
   const searching = Boolean(searchQuery.trim());
   updateListSummary();
   if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
-  if (!visible.length) {
+  const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);
+  if (!visible.length && sortingNow && !searching) {
+    // The sorting banner already explains the empty list.
+  } else if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
