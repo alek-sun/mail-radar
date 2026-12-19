@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,8 @@ const mailCategories = ['security', 'appointments', 'finance', 'other'];
 const mailCategoryVersion = 2;
 let lastRefreshAt = 0;
 let refreshInProgress;
+let restartScheduled = false;
+let gmailAccountEmail = null;
 let refreshIntervalHours = 1;
 let backgroundRefreshTimer;
 let nextBackgroundRefreshAt = 0;
@@ -116,6 +119,18 @@ async function accessToken() {
   token = { ...token, ...result, refresh_token: token.refresh_token, expiry_date: Date.now() + result.expires_in * 1000 };
   await saveToken(token);
   return token.access_token;
+}
+
+async function getGmailAccountEmail() {
+  if (gmailAccountEmail !== null) return gmailAccountEmail;
+  try {
+    const profile = await gmail('profile', await accessToken());
+    gmailAccountEmail = profile.emailAddress || '';
+  } catch (error) {
+    console.error(`Не удалось определить адрес Gmail: ${error.message}`);
+    return '';
+  }
+  return gmailAccountEmail;
 }
 
 async function gmail(pathname, token, options = {}) {
@@ -684,12 +699,48 @@ async function route(req, res) {
     if (!response.ok) return htmlError(res, 400, token.error_description || token.error || 'Google не выдал токен.');
     const previous = await loadToken();
     await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000 });
+    gmailAccountEmail = null;
     setTimeout(runBackgroundRefresh, 0);
     return send(res, 302, '', { Location: '/', 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaStatus();
-    return json(res, 200, { configured: configured(), connected: Boolean(await loadToken()), ...model, modelName, lastRefreshAt });
+    const connected = Boolean(await loadToken());
+    if (!connected) gmailAccountEmail = null;
+    const emailAddress = connected ? await getGmailAccountEmail() : '';
+    return json(res, 200, { configured: configured(), connected, emailAddress, ...model, modelName, lastRefreshAt });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/restart') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Перезапуск разрешён только с этой локальной страницы.' });
+    if (restartScheduled) return json(res, 409, { error: 'Перезапуск уже выполняется.' });
+    restartScheduled = true;
+    json(res, 202, { restarting: true });
+    setTimeout(() => {
+      server.close(error => {
+        if (error) {
+          console.error(`Не удалось остановить сервер: ${error.message}`);
+          restartScheduled = false;
+          return;
+        }
+        const child = spawn(process.execPath, [path.join(root, 'server.js')], {
+          cwd: root,
+          env: process.env,
+          detached: true,
+          stdio: 'ignore'
+        });
+        child.once('error', spawnError => {
+          console.error(`Не удалось перезапустить сервер: ${spawnError.message}`);
+          restartScheduled = false;
+          server.listen(port, '127.0.0.1', onListening);
+        });
+        child.once('spawn', () => {
+          child.unref();
+          process.exit(0);
+        });
+      });
+    }, 350);
+    return;
   }
   if (req.method === 'POST' && url.pathname === '/api/settings') {
     const origin = req.headers.origin;
@@ -740,6 +791,7 @@ async function route(req, res) {
   }
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     await fs.rm(tokenPath, { force: true });
+    gmailAccountEmail = null;
     return json(res, 200, { connected: false });
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') {
@@ -826,8 +878,10 @@ try {
 }
 catch (error) { console.error(`Локальные данные не обновлены: ${error.message}`); }
 
-server.listen(port, '127.0.0.1', () => {
+function onListening() {
   console.log(`Mail Radar: http://localhost:${port}`);
   scheduleBackgroundRefresh();
   runBackgroundRefresh();
-});
+}
+
+server.listen(port, '127.0.0.1', onListening);

@@ -36,7 +36,16 @@ function formatDate(value) {
 }
 
 function showLastUpdated(value) {
-  $('#lastUpdated').textContent = value ? `Последнее обновление: ${formatDate(value)}` : 'Последнее обновление: ещё не выполнялось';
+  $('#lastUpdated').textContent = value ? formatDate(value) : '—';
+}
+
+function showCurrentEmail(emailAddress) {
+  const element = $('#current-email');
+  const visible = Boolean(emailAddress);
+  const value = visible ? `Проверяется: ${emailAddress}` : '';
+  element.textContent = value;
+  element.title = value;
+  element.classList.toggle('hidden', !visible);
 }
 
 function setMessage(text, kind = '') {
@@ -52,7 +61,6 @@ function clearConnectionNotice() {
 
 function renderProgress(progress) {
   const panel = $('#progress');
-  $('#refresh').classList.toggle('is-refreshing', Boolean(progress?.active));
   if (!progress || progress.phase === 'idle') {
     panel.classList.add('hidden');
     return;
@@ -212,6 +220,7 @@ async function updateStatus() {
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Нужно подключить Gmail' : 'Нужна настройка Google OAuth';
   const modelState = status.modelReady ? 'локальная модель готова' : status.available ? 'модель не загружена' : 'Ollama не запущена';
   $('#status').textContent = `${gmailState} · ${modelState}`;
+  showCurrentEmail(status.connected ? status.emailAddress : '');
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
   $('#disconnect').classList.toggle('hidden', !status.connected);
@@ -315,6 +324,29 @@ async function refresh() {
 }
 
 $('#refresh').addEventListener('click', refresh);
+$('#restart-server').addEventListener('click', async () => {
+  const button = $('#restart-server');
+  button.disabled = true;
+  try {
+    await api('/api/restart', { method: 'POST' });
+    setMessage('Перезапускаю сервер…', 'loading');
+    await new Promise(resolve => setTimeout(resolve, 900));
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        await api('/api/status');
+        location.reload();
+        return;
+      } catch {
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+    throw new Error('Сервер не ответил после перезапуска. Обновите страницу через несколько секунд.');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
 refreshFrequencyOptions.addEventListener('click', async event => {
   const option = event.target.closest('[data-interval-hours]');
   if (!option) return;
