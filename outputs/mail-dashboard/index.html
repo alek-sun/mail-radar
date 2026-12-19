@@ -329,6 +329,8 @@
     .cards { display: grid; gap: 10px; }
     .day-group-title { display: flex; align-items: center; gap: 8px; margin: 8px 2px -2px; color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
     .day-group-title:first-child { margin-top: 0; }
+    .day-group-title.is-new { color: var(--accent); }
+    .day-group-title.is-new span { background: var(--accent-soft); color: var(--accent); }
     .day-group-title span { padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
     .card:focus { outline: none; }
     .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

@@ -106,6 +106,15 @@ export function groupByDay(items, now = new Date()) {
   return groups;
 }
 
+// Unread mail is pinned to the top section; it leaves only when the pin set is rebuilt after a mail check.
+export function updatePinnedNew(pinned, items, { reset = false, knownIds = null } = {}) {
+  const unread = items.filter(item => item.isRead !== true).map(item => item.id);
+  if (reset || !pinned) return new Set(unread);
+  const present = new Set(items.map(item => item.id));
+  const arrived = unread.filter(id => !knownIds || !knownIds.has(id));
+  return new Set([...[...pinned].filter(id => present.has(id)), ...arrived]);
+}
+
 export function normalizeSearch(value) {
   return String(value || '').toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').replace(/\s+/g, ' ').trim();
 }

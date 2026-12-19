@@ -1,4 +1,4 @@
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, nearestUpcomingEvent, plural } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -235,6 +235,8 @@ function renderProgress(progress) {
   mailRefreshActive = Boolean(progress?.active);
   if (!mailRefreshActive && wasActive) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
+    // Прочитанные письма уходят из секции «Новые» в свои дни только сейчас.
+    resetPinnedNew = true;
     void loadSavedMessages();
     loadRefreshSettings().catch(() => {});
   }
@@ -866,9 +868,15 @@ function render() {
     cards.append(empty);
   } else {
     const animateNew = knownMessageIds && !reducedMotion.matches;
-    for (const group of groupByDay(visible)) {
+    const pinned = showingArchive || !pinnedNewIds ? [] : visible.filter(item => pinnedNewIds.has(item.id));
+    const pinnedIds = new Set(pinned.map(item => item.id));
+    const groups = [
+      ...(pinned.length ? [{ key: 'new', label: 'Новые', items: pinned }] : []),
+      ...groupByDay(visible.filter(item => !pinnedIds.has(item.id)))
+    ];
+    for (const group of groups) {
       const heading = document.createElement('h3');
-      heading.className = 'day-group-title';
+      heading.className = `day-group-title${group.key === 'new' ? ' is-new' : ''}`;
       heading.textContent = group.label;
       const count = document.createElement('span');
       count.textContent = String(group.items.length);
@@ -1104,9 +1112,14 @@ $('#disconnect').addEventListener('click', async () => {
 render();
 scheduleClock();
 
+let pinnedNewIds = null;
+let resetPinnedNew = false;
+
 function applyMailData(data) {
   const previousIds = knownMessageIds;
   allMessages = data.messages || [];
+  pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
+  resetPinnedNew = false;
   hiddenMessages = data.hiddenMessages || [];
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;

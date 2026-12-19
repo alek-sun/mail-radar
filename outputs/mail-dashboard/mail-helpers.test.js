@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, nearestUpcomingEvent } from './mail-helpers.js';
+import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -73,4 +73,16 @@ test('next refresh time is relative to today', () => {
   assert.equal(formatNextRefresh(new Date(2026, 11, 20, 9, 0).getTime(), now), 'завтра в 09:00');
   assert.equal(formatNextRefresh(now.getTime() - 1, now), '');
   assert.equal(formatNextRefresh(0, now), '');
+});
+
+test('updatePinnedNew keeps read mail pinned until reset and adds only arrivals', () => {
+  const items = [{ id: 'a', isRead: false }, { id: 'b', isRead: true }, { id: 'c', isRead: false }];
+  const first = updatePinnedNew(null, items);
+  assert.deepEqual([...first], ['a', 'c']);
+  const afterRead = updatePinnedNew(first, [{ id: 'a', isRead: true }, { id: 'b', isRead: true }, { id: 'c', isRead: false }, { id: 'd', isRead: false }, { id: 'e', isRead: false }], { knownIds: new Set(['a', 'b', 'c', 'e']) });
+  assert.deepEqual([...afterRead].sort(), ['a', 'c', 'd']);
+  const archived = updatePinnedNew(afterRead, [{ id: 'c', isRead: false }, { id: 'd', isRead: false }], { knownIds: new Set(['c', 'd']) });
+  assert.deepEqual([...archived].sort(), ['c', 'd']);
+  const reset = updatePinnedNew(afterRead, [{ id: 'a', isRead: true }, { id: 'c', isRead: false }], { reset: true });
+  assert.deepEqual([...reset], ['c']);
 });
