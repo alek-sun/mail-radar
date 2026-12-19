@@ -2957,26 +2957,24 @@ applyStyleVariant((() => { try { return localStorage.getItem(styleKey) || 'minim
 // Accent and logo colours from «⋯»: data-accent switches the accent tokens, --logo paints the logo and the tab icon.
 const accentKey = 'mailRadar.accent';
 const logoColorKey = 'mailRadar.logoColor';
-const logoColors = {"blue": "#2f63d8", "violet": "#7a4fe0", "teal": "#138f9a", "green": "#3a944a", "orange": "#ef7d32", "pink": "#d8447f", "red": "#d63a33", "amber": "#e0a21a", "lime": "#7ab51e", "sky": "#1e92d6", "indigo": "#4b4fd0", "graphite": "#4b5566"};
+const logoColors = {"blue": "#2f63d8", "violet": "#7a4fe0", "teal": "#138f9a", "green": "#3a944a", "orange": "#ef7d32", "pink": "#d8447f", "red": "#d63a33", "amber": "#e0a21a", "lime": "#7ab51e", "sky": "#1e92d6", "indigo": "#4b4fd0", "graphite": "#4b5566", "mint": "#2aa37a", "coral": "#e8644f", "plum": "#a13d8f", "coffee": "#8a5a35", "olive": "#7d8c1f", "navy": "#24488f"};
 function applyColors() {
-  let accent = 'blue', logo = 'orange';
-  try { accent = localStorage.getItem(accentKey) || 'blue'; logo = localStorage.getItem(logoColorKey) || 'orange'; } catch { }
+  // One choice colours both the accent and the logo.
+  let accent = 'blue';
+  try { accent = localStorage.getItem(accentKey) || 'blue'; } catch { }
+  if (!logoColors[accent]) accent = 'blue';
   if (accent === 'blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = accent;
-  document.documentElement.style.setProperty('--logo', logoColors[logo] || logoColors.orange);
+  document.documentElement.style.setProperty('--logo', logoColors[accent]);
   for (const button of document.querySelectorAll('[data-accent-choice]')) button.setAttribute('aria-pressed', String(button.dataset.accentChoice === accent));
-  for (const button of document.querySelectorAll('[data-logo-choice]')) button.setAttribute('aria-pressed', String(button.dataset.logoChoice === logo));
   updateDocumentTitle();
   requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
 }
 for (const row of document.querySelectorAll('.menu-colors')) {
   row.addEventListener('click', event => {
-    const button = event.target.closest('[data-accent-choice], [data-logo-choice]');
+    const button = event.target.closest('[data-accent-choice]');
     if (!button) return;
     event.stopPropagation();
-    try {
-      if (button.dataset.accentChoice) localStorage.setItem(accentKey, button.dataset.accentChoice);
-      else localStorage.setItem(logoColorKey, button.dataset.logoChoice);
-    } catch { }
+    try { localStorage.setItem(accentKey, button.dataset.accentChoice); localStorage.removeItem(logoColorKey); } catch { }
     applyColors();
   });
 }
