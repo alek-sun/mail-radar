@@ -383,6 +383,7 @@ function renderProgress(progress) {
   }
   panel.classList.toggle('is-active', mailRefreshActive);
   panel.classList.toggle('is-error', failed);
+  panel.classList.toggle('is-cancelled', progress?.phase === 'cancelled');
   const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
   $('#progress-phase').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
     : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`

@@ -420,7 +420,9 @@
     .progress-stat { gap: 5px; font-size: 12px; font-weight: 500; }
     .progress-phase::before { border-radius: 0; }
     .progress-stats { gap: 6px 14px; }
-    .toolbar-progress:not(.is-active) #progress-bar-fill { opacity: 0; }
+    /* After the check the bar stays full while the mouse eats and runs off; only a stopped check hides it. The mark itself fades out. */
+    .toolbar-progress.is-cancelled #progress-bar-fill { opacity: 0; }
+    .toolbar-progress:not(.is-active) .progress-marker { background: transparent; transition: left 1.5s linear, background var(--dur) var(--ease); }
     /* Each digit column is exactly one line box tall, so rolling numbers sit on the text baseline. */
     .odometer { display: inline-flex; vertical-align: top; font-variant-numeric: tabular-nums; }
     .odo-columns { display: inline-flex; }
