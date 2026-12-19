@@ -34,7 +34,7 @@
     .restart-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .panel, .card { background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
     .calendar { width: 100%; margin: 0; padding: 16px; background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
-    .current-date-time { margin: 10px 0 0; color: #78859a; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .current-date-time { margin: 0 0 12px; color: #78859a; font-size: 12px; font-variant-numeric: tabular-nums; }
     .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .calendar-head h2 { margin: 0; font-size: 18px; }
     .calendar-nav { display: flex; gap: 6px; }
@@ -263,7 +263,6 @@
         <button type="submit">Сохранить настройки</button>
       </form>
       <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
-      <p class="current-date-time" id="current-date-time"></p>
     </section>
 
     <div class="dashboard-layout">
@@ -281,6 +280,7 @@
       </div>
       <aside class="calendar-column" aria-label="Календарь событий из писем">
         <section class="calendar">
+        <p class="current-date-time" id="current-date-time"></p>
         <div class="calendar-head">
           <h2 id="calendar-title">Календарь</h2>
           <div class="calendar-nav"><button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><button id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div>
