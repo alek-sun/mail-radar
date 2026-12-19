@@ -340,14 +340,16 @@
     .cheese-y { fill: var(--cheese); } .cheese-o { fill: var(--cheese-hole); } .cheese-heart { fill: var(--danger); }
     .cheese-2, .cheese-3 { opacity: 0; }
     .mouse-heart { position: absolute; bottom: 34px; left: -2px; width: 10px; height: 8px; opacity: 0; }
-    .toolbar-progress:not(.is-active):not(.is-error) .cheese-1 { animation: cheese-1 3s steps(1) forwards; }
-    .toolbar-progress:not(.is-active):not(.is-error) .cheese-2 { animation: cheese-2 3s steps(1) forwards; }
-    .toolbar-progress:not(.is-active):not(.is-error) .cheese-3 { animation: cheese-3 3s steps(1) forwards; }
-    .toolbar-progress:not(.is-active):not(.is-error) .owlet { animation: mouse-eat 3s steps(1) forwards, mouse-away 1.2s cubic-bezier(.5, 0, .9, .6) 3s forwards; }
-    .toolbar-progress:not(.is-active):not(.is-error) .mouse-heart { animation: mouse-heart 3s steps(8) forwards; }
+    /* The mouse needs up to 1.5 s (the bar transition) to reach the cheese; eating waits for her. */
+    .toolbar-progress:not(.is-active):not(.is-error) .cheese-1 { animation: cheese-1 3s steps(1) 1.5s forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .cheese-2 { animation: cheese-2 3s steps(1) 1.5s forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .cheese-3 { animation: cheese-3 3s steps(1) 1.5s forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .owlet { animation: mouse-eat 3s steps(1) 1.5s forwards, mouse-away 1.2s cubic-bezier(.5, 0, .9, .6) 4.5s forwards; }
+    .toolbar-progress:not(.is-active):not(.is-error) .mouse-heart { animation: mouse-heart 3s steps(8) 1.5s forwards; }
     /* Done eating: the mouse runs off past the edge, legs going. */
-    .toolbar-progress:not(.is-active):not(.is-error) .feet-a, .toolbar-progress:not(.is-active):not(.is-error) .tail-up { animation: mouse-step .2s steps(1) 3s infinite; }
-    .toolbar-progress:not(.is-active):not(.is-error) .feet-b { animation: mouse-step .2s steps(1) 3s infinite reverse; }
+    /* Legs run on the way to the cheese, rest while she eats, and run again when she leaves. */
+    .toolbar-progress:not(.is-active):not(.is-error) .feet-a, .toolbar-progress:not(.is-active):not(.is-error) .tail-up { animation: mouse-step .2s steps(1) 7, mouse-step .2s steps(1) 4.5s infinite; }
+    .toolbar-progress:not(.is-active):not(.is-error) .feet-b { animation: mouse-step .2s steps(1) 7 reverse, mouse-step .2s steps(1) 4.5s infinite reverse; }
     @keyframes mouse-away { from { translate: 0 0; } to { translate: 90px 0; } }
     @keyframes cheese-1 { 0%, 18% { opacity: 1; } 20%, 100% { opacity: 0; } }
     @keyframes cheese-2 { 0%, 18% { opacity: 0; } 20%, 38% { opacity: 1; } 40%, 100% { opacity: 0; } }
