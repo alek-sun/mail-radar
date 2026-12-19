@@ -369,7 +369,9 @@ function setPixelNumber(element, value) {
 let owlHootAudio = null;
 // Completion time of the last check the owl has hooted for; null until the first progress answer (no hoot on page load).
 let lastHootedCheck = null;
-const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.m4a'), { volume: 0.7, preload: 'auto' }));
+// Bump when sounds/owl-hoot.m4a changes: old copies may sit in the browser cache (the file used to be cached for a week).
+const owlHootVersion = 4;
+const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
 function playOwlHoot() {
   // «Классический» has no owl.
   if (document.documentElement.dataset.style !== 'mono') return;
