@@ -1,6 +1,8 @@
 # Mail Radar
 
-Mail Radar runs on `http://localhost:8765`. While the local server is running, it checks the 100 newest received Gmail messages every hour, regardless of age. For uncached messages, it first checks the sender, subject, date, and Gmail excerpt with a local Ollama model; it downloads full text only for likely-important candidates, then summarizes those messages in batches of three. Results are saved after each batch, and the dashboard polls progress while the background refresh runs. Unchanged messages reuse their local metadata and classification cache. Gmail requests use up to three concurrent workers and retry temporary rate limits with exponential backoff. Important messages from the last seven days are saved locally. You can move a message into the in-app archive and restore it to the main list; neither action changes the Gmail message.
+Для описания архитектуры, потока обработки и локального состояния см. [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md).
+
+Mail Radar runs on `http://localhost:8765`. While the local server is running, it checks up to 100 recent non-sent Gmail messages plus explicit Mail Radar test messages at the selected interval (one hour by default), regardless of age. For uncached messages, it first checks the sender, subject, date, and Gmail excerpt with a local Ollama model; it downloads full text only for likely-important candidates, then summarizes those messages in batches of three. Results are saved after each batch, and the dashboard polls progress while the background refresh runs. Unchanged messages reuse their local metadata and classification cache. Gmail requests use up to three concurrent workers and retry temporary rate limits with exponential backoff. Important messages from the last seven days are saved locally. You can move a message into the in-app archive and restore it to the main list; neither action changes the Gmail message.
 
 Requires Node.js 22 or later. No npm packages are required.
 
