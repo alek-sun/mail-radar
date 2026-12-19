@@ -14,13 +14,12 @@ const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
 let refreshIntervalHours = 1;
-let archiveOpen = false;
 let activeCategory = 'all';
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
-const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное' };
+const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
 
 function renderRefreshSettings(intervalHours) {
   refreshIntervalHours = Number(intervalHours);
@@ -40,6 +39,28 @@ function categoryOf(item) {
 
 function formatDate(value) {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+}
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function formatRelativeDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
+  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
+  if (days === 0) return `Сегодня, ${time}`;
+  if (days === 1) return `Вчера, ${time}`;
+  if (days > 1 && days < 7) {
+    const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date);
+    return `${weekday[0].toLocaleUpperCase('ru-RU')}${weekday.slice(1)}, ${time}`;
+  }
+  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
+function categoryIcon(category) {
+  return categoryTabs.querySelector(`[data-category="${category}"] svg`)?.outerHTML || '';
 }
 
 function updateCurrentDateTime() {
@@ -191,7 +212,6 @@ function renderCalendar() {
         const result = await api(`/api/messages/${encodeURIComponent(event.mail.id)}/hide`, { method: 'POST' });
         allMessages = result.messages || allMessages.filter(item => item.id !== event.mail.id);
         hiddenMessages = result.hiddenMessages || [...hiddenMessages, event.mail];
-        archiveOpen = true;
         render();
         setMessage('Письмо перемещено в архив. При восстановлении события вернутся в календарь.', 'success');
       } catch (error) {
@@ -295,6 +315,7 @@ function updateReadStateLocally(id, isRead) {
     if (card.dataset.messageId !== id) continue;
     card.classList.toggle('unread-mail', !isRead);
   }
+  updateListSummary();
   renderCalendar();
 }
 
@@ -389,9 +410,12 @@ function renderMailCard(item, archived = false) {
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
-  card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline"><a class="mail-headline-link" href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2></div>
-    <div class="mail-title-actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
-    <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
+  const category = categoryOf(item);
+  const viewUrl = escapeText(item.viewUrl || '#');
+  card.dataset.category = category;
+  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><span class="unread-dot" aria-hidden="true"></span><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
+    <div class="mail-title-actions"><a href="${viewUrl}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
+    <p class="mail-meta"><span class="category-badge">${categoryIcon(category)}${escapeText(categoryLabels[category])}</span><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time></p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
   card.querySelector('.mail-action').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
@@ -409,50 +433,63 @@ function renderMailCard(item, archived = false) {
   return card;
 }
 
+function visibleMessages() {
+  if (activeCategory === 'archive') return hiddenMessages;
+  return activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
+}
+
+function updateListSummary() {
+  const summary = $('#list-summary');
+  if (!summary) return;
+  const visible = visibleMessages();
+  const unread = visible.filter(item => item.isRead !== true).length;
+  summary.textContent = activeCategory === 'archive'
+    ? 'Важные письма хранятся 7 дней'
+    : `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`;
+}
+
 function render() {
-  const visible = activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
-  const archived = hiddenMessages;
-  const archive = $('#archive-cards');
-  const archiveReadTop = $('#archive-read-top');
-  const archiveReadBottom = $('#archive-read-bottom');
-  $('#archive-count').textContent = String(hiddenMessages.length);
+  const showingArchive = activeCategory === 'archive';
+  const visible = visibleMessages();
+  const listToolbar = $('#list-toolbar');
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
     tab.setAttribute('aria-selected', String(category === activeCategory));
     tab.tabIndex = category === activeCategory ? 0 : -1;
-    const count = category === 'all'
-      ? allMessages.length
+    const count = category === 'archive' ? hiddenMessages.length
+      : category === 'all' ? allMessages.length
       : allMessages.filter(item => categoryOf(item) === category).length;
     $(`#category-count-${category}`).textContent = String(count);
   }
-  $('#archive-toggle').setAttribute('aria-expanded', String(archiveOpen));
-  $('#archive-panel').classList.toggle('hidden', !archiveOpen);
   renderCalendar();
   cards.replaceChildren();
-  archiveReadTop.replaceChildren();
-  archiveReadBottom.replaceChildren();
-  archive.replaceChildren();
+  listToolbar.replaceChildren();
   if (visible.length) {
-    archiveReadTop.append(createArchiveReadButton());
-    archiveReadBottom.append(createArchiveReadButton());
+    const summary = document.createElement('span');
+    summary.className = 'list-summary';
+    summary.id = 'list-summary';
+    listToolbar.append(summary);
+    updateListSummary();
+    if (!showingArchive) listToolbar.append(createArchiveReadButton());
   }
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory]}» пока нет важных писем.`;
+    empty.textContent = showingArchive ? 'В архиве писем пока нет.'
+      : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory]}» пока нет важных писем.`;
     cards.append(empty);
   } else {
-    for (const item of visible) cards.append(renderMailCard(item));
-  }
-  if (!archived.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty';
-    empty.textContent = 'В архиве писем пока нет.';
-    archive.append(empty);
-  } else {
-    for (const item of archived) archive.append(renderMailCard(item, true));
+    for (const item of visible) cards.append(renderMailCard(item, showingArchive));
   }
   observeUnreadCards();
+}
+
+function plural(count, one, few, many) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
 }
 
 function createArchiveReadButton() {
@@ -578,10 +615,6 @@ refreshFrequencyOptions.addEventListener('click', async event => {
   } finally {
     options.forEach(item => { item.disabled = false; });
   }
-});
-$('#archive-toggle').addEventListener('click', () => {
-  archiveOpen = !archiveOpen;
-  render();
 });
 categoryTabs.addEventListener('click', event => {
   const tab = event.target.closest('.category-tab');
