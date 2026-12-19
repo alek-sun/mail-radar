@@ -86,9 +86,10 @@
       --dur-fast: 150ms;
       --dur: 240ms;
       --dur-slow: 400ms;
-      --radius-lg: 16px;
-      --radius-md: 10px;
-      --radius-sm: 8px;
+      /* Pixel style: no rounded corners anywhere (see the rule at the end of the styles). */
+      --radius-lg: 0;
+      --radius-md: 0;
+      --radius-sm: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: var(--text);
       background: var(--bg);
@@ -1006,6 +1007,14 @@
     /* Pixel meets modern: a faint dot grid like pixel paper behind the scene, stepped pixel corners on chips and buttons. */
     .toolbar-progress { background-color: var(--surface-2); background-image: radial-gradient(var(--border) 1px, transparent 1.2px); background-size: 8px 8px; background-position: 4px 4px; }
     .progress-stop, .progress-stat { box-shadow: 0 -2px 0 0 var(--border), 0 2px 0 0 var(--border), -2px 0 0 0 var(--border), 2px 0 0 0 var(--border); background: var(--surface); }
+    /* Pixel-modern page: square corners everywhere and a faint dot grid on the page background. */
+    *, *::before, *::after { border-radius: 0 !important; }
+    /* Separate rules: an unknown vendor selector would drop the whole list in the other engine. */
+    input[type="range"]::-webkit-slider-thumb { border-radius: 0 !important; }
+    input[type="range"]::-webkit-slider-runnable-track { border-radius: 0 !important; }
+    input[type="range"]::-moz-range-thumb { border-radius: 0 !important; }
+    input[type="range"]::-moz-range-track { border-radius: 0 !important; }
+    body { background-image: radial-gradient(var(--border) 1px, transparent 1.2px); background-size: 8px 8px; background-attachment: fixed; }
   </style>
 </head>
 <body>
