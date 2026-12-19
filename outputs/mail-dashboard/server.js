@@ -30,6 +30,7 @@ let updatingMailState = false;
 let restartScheduled = false;
 let gmailAccountEmail = null;
 let unreadStatusCache = { expiresAt: 0, ids: new Set() };
+const gmailReadStatusOverrides = new Map();
 let refreshIntervalHours = 1;
 let backgroundRefreshTimer;
 let nextBackgroundRefreshAt = 0;
@@ -261,8 +262,23 @@ async function getUnreadMessageIds(token, { forceRefresh = false } = {}) {
     for (const message of page.messages || []) if (message.id) ids.add(message.id);
     pageToken = page.nextPageToken || '';
   } while (pageToken);
+  const now = Date.now();
+  for (const [id, override] of gmailReadStatusOverrides) {
+    if (override.expiresAt <= now) gmailReadStatusOverrides.delete(id);
+    else if (override.isRead) ids.delete(id);
+    else ids.add(id);
+  }
   unreadStatusCache = { expiresAt: Date.now() + 30_000, ids };
   return ids;
+}
+
+function rememberGmailReadStatus(id, isRead) {
+  gmailReadStatusOverrides.set(id, { isRead, expiresAt: Date.now() + 30_000 });
+  if (Date.now() >= unreadStatusCache.expiresAt) return;
+  const ids = new Set(unreadStatusCache.ids);
+  if (isRead) ids.delete(id);
+  else ids.add(id);
+  unreadStatusCache = { expiresAt: Date.now() + 30_000, ids };
 }
 
 async function setGmailReadStatus(id, isRead, token) {
@@ -748,6 +764,7 @@ async function route(req, res) {
     await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000 });
     gmailAccountEmail = null;
     unreadStatusCache = { expiresAt: 0, ids: new Set() };
+    gmailReadStatusOverrides.clear();
     setTimeout(runBackgroundRefresh, 0);
     return send(res, 302, '', { Location: '/', 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
@@ -842,6 +859,7 @@ async function route(req, res) {
     await fs.rm(tokenPath, { force: true });
     gmailAccountEmail = null;
     unreadStatusCache = { expiresAt: 0, ids: new Set() };
+    gmailReadStatusOverrides.clear();
     return json(res, 200, { connected: false });
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') {
@@ -924,6 +942,7 @@ async function route(req, res) {
         });
       }
       unreadStatusCache = { expiresAt: 0, ids: new Set() };
+      for (const id of newMessageIds) rememberGmailReadStatus(id, false);
       await saveSummaryCache(cache);
       await saveImportantMail({ ...saved, messages: restoredMessages, hiddenMessages: [], hiddenById: {}, calendarEventExclusions, newMessageIds });
       return json(res, 200, { marked: newMessageIds.length, restored: restoredIds.size, newMessageIds });
@@ -955,6 +974,7 @@ async function route(req, res) {
       else newMessageIds.add(id);
       await saveImportantMail({ ...saved, newMessageIds: [...newMessageIds] });
       unreadStatusCache = { expiresAt: 0, ids: new Set() };
+      rememberGmailReadStatus(id, values.isRead);
       return json(res, 200, { isRead: values.isRead });
     } finally {
       updatingMailState = false;

@@ -284,7 +284,7 @@ function scheduleReadBorderRemoval(id) {
     for (const card of document.querySelectorAll('.card[data-message-id]')) {
       if (card.dataset.messageId === id) card.classList.remove('unread-mail');
     }
-  }, 6_000);
+  }, 3_000);
   readBorderRemovalTimers.set(id, timer);
 }
 
@@ -356,7 +356,7 @@ function observeUnreadCards() {
         pendingReadTimers.delete(id);
         if (!card.isConnected || document.visibilityState !== 'visible' || mailRefreshActive || getMailById(id)?.isRead) return;
         void syncReadStatusWithGmail(id, true);
-      }, 2_000);
+      }, 1_000);
       pendingReadTimers.set(id, timer);
     }
   }, { threshold: [0, 0.5] });
