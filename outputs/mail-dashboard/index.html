@@ -153,7 +153,11 @@
     .calendar-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 12px; margin-bottom: 8px; }
     @container (max-width: 360px) { .calendar-nav { width: 100%; } .calendar-nav .calendar-today-button { margin-right: auto; } }
     .calendar-heading { min-width: 0; }
-    .current-date-time { margin: 0 0 2px; white-space: nowrap; color: var(--text-muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .today-block { position: relative; display: flex; align-items: center; gap: 16px; margin: -4px -4px 10px; padding: 14px 16px; overflow: hidden; border-radius: 14px; background: linear-gradient(135deg, var(--accent-soft) 0%, var(--surface-2) 75%); flex: 0 0 auto; }
+    .today-time { color: var(--accent); font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+    .today-date { display: grid; gap: 3px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--border-strong); }
+    .today-date strong { color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.2; }
+    .today-date span { color: var(--text-muted); font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .calendar-head h2 { margin: 0; color: var(--text); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
     .calendar-nav { display: flex; gap: 4px; }
     .calendar-nav button { display: grid; min-width: 36px; height: 36px; place-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text-2); font-size: 18px; line-height: 1; }
@@ -279,7 +283,6 @@
       .mail-title-actions { margin: -8px -6px 0 0; }
       .mail-title-actions button { width: 40px; height: 40px; }
       .calendar { padding: 14px 12px; }
-      .current-date-time { font-size: 12px; }
       .calendar-nav .calendar-today-button { padding: 0 8px; }
       .category-tabs { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
       .calendar-day { width: 40px; height: 40px; }
@@ -357,9 +360,12 @@
       </div>
       <aside class="calendar-column" aria-label="Календарь событий из писем">
         <section class="calendar">
+          <div class="today-block" id="today-block">
+            <time class="today-time" id="today-time"></time>
+            <div class="today-date"><strong id="today-weekday"></strong><span id="today-date"></span></div>
+          </div>
           <div class="calendar-head">
             <div class="calendar-heading">
-              <p class="current-date-time" id="current-date-value"></p>
               <h2 id="calendar-title">Календарь</h2>
             </div>
             <div class="calendar-nav">

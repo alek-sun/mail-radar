@@ -65,11 +65,22 @@ function categoryIcon(category) {
 
 function updateCurrentDateTime() {
   const now = new Date();
-  const date = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
-  const element = $('#current-date-value');
-  element.textContent = `${capitalize(date)}, ${time}`;
-  element.title = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  $('#today-time').textContent = time;
+  $('#today-time').dateTime = now.toISOString();
+  $('#today-weekday').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
+  $('#today-date').textContent = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, '');
+  $('#today-block').title = `Часовой пояс: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+}
+
+let clockDate = isoDate(new Date());
+function scheduleClock() {
+  const now = new Date();
+  if (isoDate(now) !== clockDate) {
+    clockDate = isoDate(now);
+    renderCalendar();
+  } else updateCurrentDateTime();
+  setTimeout(scheduleClock, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
 }
 
 function showLastUpdated(value) {
@@ -736,7 +747,7 @@ $('#disconnect').addEventListener('click', async () => {
   setMessage('Локальное подключение Gmail удалено.');
 });
 renderCalendar();
-setInterval(updateCurrentDateTime, 60_000);
+scheduleClock();
 
 async function loadSavedMessages() {
   try {
