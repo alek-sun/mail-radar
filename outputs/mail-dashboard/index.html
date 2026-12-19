@@ -145,7 +145,7 @@
     .calendar { display: grid; gap: 6px; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
     .calendar-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
     .calendar-heading { min-width: 0; }
-    .current-date-time { margin: 0 0 2px; color: var(--text-muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .current-date-time { margin: 0 0 2px; white-space: nowrap; color: var(--text-muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
     .calendar-head h2 { margin: 0; color: var(--text); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
     .calendar-nav { display: flex; gap: 4px; }
     .calendar-nav button { display: grid; min-width: 36px; height: 36px; place-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text-2); font-size: 18px; line-height: 1; }
@@ -184,7 +184,7 @@
     .calendar-event:hover .calendar-event-remove, .calendar-event-remove:focus-visible { opacity: 1; }
     .calendar-event-remove:hover { background: var(--danger-soft); color: var(--danger); }
     .panel { padding: 22px; margin-bottom: 18px; }
-    .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 4px; }
+    .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; }
     .setup input, input[type=date] { min-height: 42px; padding: 9px 10px; border: 1px solid var(--border-strong); border-radius: 9px; color: var(--text); background: var(--surface); font: inherit; }
     .setup button { justify-self: start; }
     .setup-help { grid-column: 1 / -1; color: var(--text-muted); font-size: 13px; margin: 0; }
@@ -236,13 +236,46 @@
     .card[data-category="appointments"] .category-badge { --badge: var(--cat-appointments); --badge-soft: var(--cat-appointments-soft); }
     .card[data-category="finance"] .category-badge { --badge: var(--cat-finance); --badge-soft: var(--cat-finance-soft); }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-body); font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .archive-tab { flex: 0 0 auto; margin-left: 4px; }
+    .archive-tab { position: relative; flex: 0 0 auto; margin-left: 4px; }
     @container (max-width: 690px) { .category-tab:not(.archive-tab) svg { display: none; } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .empty { color: var(--text-muted); padding: 30px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px; }
     .hidden { display: none !important; }
-    @media (max-width: 1040px) { .dashboard-layout { grid-template-columns: 1fr; } .calendar-column { grid-row: 1; } .mail-column { grid-row: 2; } }
-    @media (max-width: 620px) { body { padding: 16px 12px; } header { flex-wrap: wrap; } .brand { flex: 1 1 100%; } .header-current-mail { font-size: 13px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .toolbar-status { flex-basis: calc(100% - 140px); } .frequency-settings { width: 100%; margin-left: 0; justify-content: space-between; } .frequency-option { min-width: 0; padding: 5px 7px; } .category-tabs { gap: 2px; padding: 3px; } .category-tab { gap: 4px; min-height: 36px; padding: 6px; font-size: 12px; } .category-tab svg { width: 14px; height: 14px; } .category-count { display: none; } }
+    @media (max-width: 1040px) { .dashboard-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 620px) {
+      body { padding: 14px 10px 32px; }
+      header { flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+      .brand { flex: 1 1 100%; }
+      h1 { font-size: 20px; }
+      .header-current-mail { font-size: 13px; }
+      .header-actions { width: 100%; }
+      .header-actions .menu { margin-left: auto; }
+      .header-button, .status-chip { min-height: 40px; }
+      .header-button.icon-only { width: 40px; }
+      .toolbar { gap: 10px; padding: 8px; }
+      #refresh { min-height: 40px; }
+      .toolbar-status { flex-basis: calc(100% - 150px); }
+      .frequency-settings { width: 100%; margin-left: 0; justify-content: space-between; }
+      .frequency-options { flex: 1 1 auto; justify-content: space-between; }
+      .frequency-option { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 5px 4px; }
+      .setup { grid-template-columns: 1fr; }
+      .panel { padding: 14px; }
+      .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; scroll-snap-type: x proximity; }
+      .category-tab { flex: 0 0 auto; gap: 5px; min-height: 40px; padding: 6px 10px; font-size: 13px; scroll-snap-align: start; }
+      .card { padding: 14px 12px 12px 16px; }
+      .mail-headline { font-size: 16px; }
+      .ai-summary { font-size: 14.5px; }
+      .mail-title-actions { margin: -8px -6px 0 0; }
+      .mail-title-actions a, .mail-title-actions button { width: 40px; height: 40px; }
+      .calendar { padding: 14px 12px; }
+      .current-date-time { font-size: 12px; }
+      .calendar-nav .calendar-today-button { padding: 0 8px; }
+      .category-tabs { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+      .calendar-day { width: 40px; height: 40px; }
+      .calendar-nav button { min-width: 40px; height: 40px; }
+      .calendar-event-remove { width: 36px; height: 36px; opacity: 1; }
+      .toast { bottom: 16px; }
+    }
     @media (prefers-color-scheme: dark) {
     }
   </style>
