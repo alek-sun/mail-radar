@@ -1124,22 +1124,6 @@
     .menu-swatches button { width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; background: var(--swatch); box-shadow: none; }
     .menu-swatches button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
     :root { --logo: #ef7d32; }
-    /* Split-flap clock in the today block. */
-    .today-time { display: inline-flex; align-items: center; gap: 3px; letter-spacing: 0 !important; }
-    /* Cards in the page background colour stand out on the calendar card; the split is a slot of the calendar card colour. */
-    .flip { position: relative; display: inline-block; width: .8em; height: 1.2em; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); perspective: 240px; }
-    .flip-half { position: absolute; right: 0; left: 0; height: 50%; overflow: hidden; background: var(--bg); text-align: center; backface-visibility: hidden; }
-    .flip-half > span { display: block; height: 1.2em; line-height: 1.2em; }
-    .flip-top { top: 0; }
-    .flip-bottom { bottom: 0; }
-    .flip-bottom > span { margin-top: -.6em; }
-    .flip::after { content: ""; position: absolute; top: calc(50% - 1px); right: 0; left: 0; z-index: 3; height: 2px; background: var(--surface); }
-    .flip-fold { z-index: 2; transform-origin: 50% 100%; animation: flip-fold .3s ease-in forwards; }
-    .flip-unfold { z-index: 2; transform-origin: 50% 0; transform: rotateX(90deg); animation: flip-unfold .3s ease-out .3s forwards; }
-    @keyframes flip-fold { to { transform: rotateX(-90deg); } }
-    @keyframes flip-unfold { to { transform: rotateX(0); } }
-    .flip-colon { padding: 0 1px; opacity: .8; }
-    @media (prefers-reduced-motion: reduce) { .flip-fold, .flip-unfold { animation: none; } }
   </style>
 </head>
 <body>

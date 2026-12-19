@@ -262,23 +262,10 @@ function categoryIcon(category) {
   return categoryTabs.querySelector(`[data-category="${category}"] svg`)?.outerHTML || '';
 }
 
-// Split-flap clock: each digit is a card cut in half; on change the old top half folds down over the new one.
-function setFlipClock(element, text) {
-  if (element.dataset.value === text) return;
-  const previous = element.dataset.value || '';
-  element.dataset.value = text;
-  element.setAttribute('aria-label', text);
-  const card = (from, to, animate) => `<span class="flip" aria-hidden="true"><span class="flip-half flip-top"><span>${to}</span></span><span class="flip-half flip-bottom"><span>${animate ? from : to}</span></span>${animate ? `<span class="flip-half flip-top flip-fold"><span>${from}</span></span><span class="flip-half flip-bottom flip-unfold"><span>${to}</span></span>` : ''}</span>`;
-  const animate = Boolean(previous) && !reducedMotion.matches;
-  element.innerHTML = [...text].map((char, index) => /\d/.test(char) ? card(previous[index] || char, char, animate && previous[index] !== char) : `<span class="flip-colon" aria-hidden="true">${char}</span>`).join('');
-  // When the fold is over, leave plain cards behind.
-  if (animate) setTimeout(() => { if (element.dataset.value === text) element.innerHTML = [...text].map(char => /\d/.test(char) ? card(char, char, false) : `<span class="flip-colon" aria-hidden="true">${char}</span>`).join(''); }, 650);
-}
-
 function updateCurrentDateTime() {
   const now = new Date();
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
-  setFlipClock($('#today-time'), time);
+  setRollingText($('#today-time'), time);
   $('#today-time').dateTime = now.toISOString();
   $('#today-weekday').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
   setRollingText($('#today-date'), new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, ''));
