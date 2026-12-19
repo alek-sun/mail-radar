@@ -367,6 +367,8 @@ function setPixelNumber(element, value) {
 // It plays on every manual check (the pull gesture), on a click on the owl and when a background check ends.
 // Browsers play sound only after the page has had a click or key press; until then it stays silent.
 let owlHootAudio = null;
+// Completion time of the last check the owl has hooted for; null until the first progress answer (no hoot on page load).
+let lastHootedCheck = null;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.m4a'), { volume: 0.7, preload: 'auto' }));
 function playOwlHoot() {
   try {
@@ -394,8 +396,14 @@ function renderProgress(progress) {
   const panel = $('#progress');
   const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
-  // Every finished check ends with a hoot (a manual one also hooted when it started).
-  if (finished && progress?.phase === 'complete') playOwlHoot();
+  // Every finished check ends with a hoot (a manual one also hooted when it started). A quick check can start and end
+  // between two polls, so the trigger is a new completion time from the server, not the active→done change seen here.
+  // The hoot waits 1.5 s: that is when the mouse reaches the cheese.
+  if (lastHootedCheck === null) lastHootedCheck = progress?.lastUpdated || 0;
+  else if (progress?.phase === 'complete' && progress.lastUpdated && progress.lastUpdated !== lastHootedCheck) {
+    lastHootedCheck = progress.lastUpdated;
+    setTimeout(playOwlHoot, 1_500);
+  }
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
     panel.classList.remove('hidden', 'is-leaving');

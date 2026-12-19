@@ -2,5 +2,5 @@ owl-hoot.m4a — one call of a Eurasian eagle-owl (Bubo bubo).
 Cut from "Bubo bubo - Eurasian Eagle-Owl XC461330.mp3" by Mirko Tomasi (xeno-canto XC461330), Wikimedia Commons,
 https://commons.wikimedia.org/wiki/File:Bubo_bubo_-_Eurasian_Eagle-Owl_XC461330.mp3
 License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
-Changes: a single 1.1 s call cut out (2.55–3.65 s); filtered (low-pass 1.2 kHz, high-pass 150 Hz) to remove other birds in the background; quiet parts softened; short fade in and out; volume normalised; mono AAC.
+Changes: the cleanest single call cut out (33.55–34.75 s, 1.2 s); filtered (8th-order low-pass 1 kHz, high-pass 170 Hz) to remove other birds; background between sounds gated down to about 5 %; short fade in and out; volume normalised; mono AAC.
 This clip is shared under the same CC BY-SA 4.0 license.
