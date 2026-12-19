@@ -1,11 +1,20 @@
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
 const message = $('#message');
+const categoryTabs = $('#category-tabs');
 let allMessages = [];
 let hiddenMessages = [];
 let archiveOpen = false;
+let activeCategory = 'all';
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
+
+const messageCategories = ['security', 'appointments', 'finance', 'other'];
+const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное' };
+
+function categoryOf(item) {
+  return messageCategories.includes(item.category) ? item.category : 'other';
+}
 
 function formatDate(value) {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -209,10 +218,22 @@ function renderMailCard(item, archived = false) {
 }
 
 function render() {
-  const visible = allMessages;
+  const visible = activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
+  const archived = activeCategory === 'all' ? hiddenMessages : hiddenMessages.filter(item => categoryOf(item) === activeCategory);
   const archive = $('#archive-cards');
-  $('#summary').textContent = visible.length ? `Важных писем: ${visible.length}` : '';
+  $('#summary').textContent = visible.length
+    ? activeCategory === 'all' ? `Важных писем: ${visible.length}` : `Важных писем · ${categoryLabels[activeCategory]}: ${visible.length}`
+    : '';
   $('#archive-count').textContent = String(hiddenMessages.length);
+  for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
+    const category = tab.dataset.category;
+    tab.setAttribute('aria-selected', String(category === activeCategory));
+    tab.tabIndex = category === activeCategory ? 0 : -1;
+    const count = category === 'all'
+      ? allMessages.length + hiddenMessages.length
+      : [...allMessages, ...hiddenMessages].filter(item => categoryOf(item) === category).length;
+    $(`#category-count-${category}`).textContent = String(count);
+  }
   $('#archive-toggle').setAttribute('aria-expanded', String(archiveOpen));
   $('#archive-panel').classList.toggle('hidden', !archiveOpen);
   renderCalendar();
@@ -221,18 +242,18 @@ function render() {
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'Важных писем не найдено.';
+    empty.textContent = activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory]}» пока нет важных писем.`;
     cards.append(empty);
   } else {
     for (const item of visible) cards.append(renderMailCard(item));
   }
-  if (!hiddenMessages.length) {
+  if (!archived.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'В архиве писем пока нет.';
+    empty.textContent = activeCategory === 'all' ? 'В архиве писем пока нет.' : `В архиве категории «${categoryLabels[activeCategory]}» пока нет писем.`;
     archive.append(empty);
   } else {
-    for (const item of hiddenMessages) archive.append(renderMailCard(item, true));
+    for (const item of archived) archive.append(renderMailCard(item, true));
   }
 }
 
@@ -265,6 +286,28 @@ $('#refresh').addEventListener('click', refresh);
 $('#archive-toggle').addEventListener('click', () => {
   archiveOpen = !archiveOpen;
   render();
+});
+categoryTabs.addEventListener('click', event => {
+  const tab = event.target.closest('.category-tab');
+  if (!tab) return;
+  activeCategory = tab.dataset.category;
+  render();
+});
+categoryTabs.addEventListener('keydown', event => {
+  const tab = event.target.closest('.category-tab');
+  if (!tab) return;
+  const tabs = [...categoryTabs.querySelectorAll('.category-tab')];
+  const index = tabs.indexOf(tab);
+  let nextIndex = index;
+  if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+  else if (event.key === 'Home') nextIndex = 0;
+  else if (event.key === 'End') nextIndex = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  activeCategory = tabs[nextIndex].dataset.category;
+  render();
+  tabs[nextIndex].focus();
 });
 $('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); });
 $('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); });
