@@ -1606,6 +1606,60 @@ async function runRefresh() {
 }
 
 $('#refresh').addEventListener('click', () => void refresh());
+
+// Pull to refresh at the top of the page, like Apple Mail: touch drag on phones, two-finger scroll on trackpads.
+const pullIndicator = $('#pull-indicator');
+const pullThreshold = 72;
+let pullDistance = 0;
+let pullLoading = false;
+function showPull(distance) {
+  pullDistance = Math.max(0, Math.min(distance, 120));
+  const ready = pullDistance >= pullThreshold;
+  pullIndicator.classList.remove('is-settling');
+  pullIndicator.style.setProperty('--pull', `${pullDistance}px`);
+  pullIndicator.style.setProperty('--pull-turn', String(pullDistance / pullThreshold * 0.75));
+  pullIndicator.style.opacity = String(Math.min(1, pullDistance / 40));
+  pullIndicator.classList.toggle('is-ready', ready);
+  $('#pull-label').textContent = ready ? 'Отпустите, чтобы проверить' : 'Потяните, чтобы проверить почту';
+}
+function settlePull(loading) {
+  pullIndicator.classList.add('is-settling');
+  pullIndicator.classList.toggle('is-loading', loading);
+  pullIndicator.classList.toggle('is-ready', loading);
+  pullIndicator.style.setProperty('--pull', loading ? '64px' : '0px');
+  pullIndicator.style.opacity = loading ? '1' : '0';
+  if (loading) $('#pull-label').textContent = 'Проверяю почту…';
+}
+async function releasePull() {
+  if (pullLoading) return;
+  if (pullDistance < pullThreshold || $('#refresh').disabled) { pullDistance = 0; settlePull(false); return; }
+  pullLoading = true;
+  pullDistance = 0;
+  settlePull(true);
+  try { await refresh(); } finally { pullLoading = false; settlePull(false); }
+}
+const pullBlocked = () => pullLoading || window.scrollY > 0 || Boolean(document.querySelector('dialog[open]')) || isTypingTarget(document.activeElement);
+let touchStartY = null;
+addEventListener('touchstart', event => { touchStartY = !pullBlocked() && event.touches.length === 1 ? event.touches[0].clientY : null; }, { passive: true });
+addEventListener('touchmove', event => {
+  if (touchStartY === null) return;
+  const dy = event.touches[0].clientY - touchStartY;
+  if (dy <= 0 || window.scrollY > 0) return;
+  event.preventDefault();
+  showPull(dy * 0.5);
+}, { passive: false });
+addEventListener('touchend', () => { if (touchStartY !== null && pullDistance > 0) void releasePull(); touchStartY = null; });
+let wheelTimer = 0;
+addEventListener('wheel', event => {
+  if (event.deltaY >= 0 || event.ctrlKey || pullBlocked()) {
+    if (pullDistance && !pullLoading) { pullDistance = 0; settlePull(false); }
+    return;
+  }
+  showPull(pullDistance + Math.min(-event.deltaY, 40) * 0.6);
+  clearTimeout(wheelTimer);
+  // The trackpad gesture has no release event: a short pause in scrolling counts as letting go.
+  wheelTimer = setTimeout(() => void releasePull(), 180);
+}, { passive: true });
 $('#progress-stop').addEventListener('click', async () => {
   const button = $('#progress-stop');
   button.disabled = true;

@@ -106,7 +106,14 @@
       }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 32px 18px; }
+    body { margin: 0; padding: 32px 18px; overscroll-behavior-y: contain; }
+    /* Pull to refresh: the pill follows the pull distance, then spins while the check runs. */
+    .pull-indicator { position: fixed; z-index: 40; top: 0; left: 50%; display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-hover); opacity: 0; pointer-events: none; transform: translate(-50%, calc(var(--pull, 0px) - 52px)); }
+    .pull-indicator.is-settling { transition: transform var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+    .pull-spinner { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+    .pull-spinner svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transform: rotate(calc(var(--pull-turn, 0) * 1turn)); }
+    .pull-indicator.is-ready .pull-spinner { background: var(--accent-bg); color: #fff; }
+    .pull-indicator.is-loading .pull-spinner svg { animation: refresh-spin .9s linear infinite; }
     main { max-width: 1240px; margin: auto; animation: page-in var(--dur-slow) var(--ease) both; }
     @keyframes page-in { from { opacity: 0; } }
     button, .button, a, input, .card, .calendar-event, .calendar-day, .category-tab, .frequency-option, .account-tab, .header-button, .menu-item, .status, .model-status {
@@ -440,7 +447,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-spinner svg, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -777,6 +784,7 @@
       </aside>
     </div>
   </main>
+  <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><span class="pull-spinner"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg></span><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
   <dialog class="dialog" id="add-user-dialog" aria-labelledby="add-user-title">
