@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
+import { parseListUnsubscribe } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -113,4 +114,12 @@ test('matchCalendarEvent needs the same day, a shared specific word and the same
   assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Консультация 10:00' }, calendar), null);
   // A bare generic word is not enough: a false «in calendar» mark is worse than an extra «add» button.
   assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Запись' }, calendar), null);
+});
+
+test('parseListUnsubscribe prefers one-click, then mailto, then a link', () => {
+  assert.deepEqual(parseListUnsubscribe('<mailto:u@shop.example?subject=stop>, <https://shop.example/u/1>', 'List-Unsubscribe=One-Click'), { method: 'one-click', url: 'https://shop.example/u/1' });
+  assert.deepEqual(parseListUnsubscribe('<mailto:u@shop.example?subject=stop>, <https://shop.example/u/1>'), { method: 'mailto', to: 'u@shop.example', subject: 'stop', body: 'unsubscribe' });
+  assert.deepEqual(parseListUnsubscribe('<https://shop.example/u/1>'), { method: 'link', url: 'https://shop.example/u/1' });
+  assert.equal(parseListUnsubscribe('<http://insecure.example/u>'), null);
+  assert.equal(parseListUnsubscribe(''), null);
 });

@@ -7,7 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
-import { matchCalendarEvent } from './mail-helpers.js';
+import { matchCalendarEvent, parseListUnsubscribe } from './mail-helpers.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8765);
@@ -1981,6 +1981,38 @@ async function accountRoute(req, res, url) {
     } finally {
       acct().updatingMailState = false;
     }
+  }
+  // «Отписаться» in «Маркетинг»: reads the mail's List-Unsubscribe headers and leaves the mailing on the user's click.
+  const unsubscribeMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/unsubscribe$/);
+  if (unsubscribeMatch) {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Отписка разрешена только с этой локальной страницы.' });
+    const id = decodeURIComponent(unsubscribeMatch[1]);
+    const saved = await loadImportantMail();
+    if (!(saved.marketingMessages || []).some(item => item.id === id)) return json(res, 404, { error: 'Отписаться можно только от рассылок из «Маркетинга».' });
+    const access = await accessToken();
+    const params = new URLSearchParams({ format: 'metadata' });
+    for (const name of ['List-Unsubscribe', 'List-Unsubscribe-Post']) params.append('metadataHeaders', name);
+    let meta;
+    try { meta = await gmail(`messages/${encodeURIComponent(id)}?${params}`, access); }
+    catch (error) { return gmailFailure(res, error); }
+    const plan = parseListUnsubscribe(header(meta, 'List-Unsubscribe'), header(meta, 'List-Unsubscribe-Post'));
+    if (!plan) return json(res, 404, { error: 'В письме нет ссылки для отписки. Откройте его и отпишитесь вручную.' });
+    if (plan.method === 'link') return json(res, 200, plan);
+    try {
+      if (plan.method === 'one-click') {
+        const response = await fetch(plan.url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click', redirect: 'follow', signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) return json(res, 502, { error: `Рассылка не приняла отписку (${response.status}). Откройте письмо и отпишитесь вручную.` });
+      } else {
+        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(plan.to)) return json(res, 400, { error: 'В письме неверный адрес для отписки.' });
+        const me = await getGmailAccountEmail();
+        const raw = [`From: ${me}`, `To: ${plan.to}`, `Subject: =?UTF-8?B?${Buffer.from(plan.subject.slice(0, 200)).toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', plan.body.slice(0, 500)].join('\r\n');
+        await gmail('messages/send', access, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
+      }
+    } catch (error) {
+      return json(res, 502, { error: `Не удалось отписаться: ${error.message}` });
+    }
+    return json(res, 200, { method: plan.method });
   }
   // «Удалить все» in «Маркетинг»: the listed mailings go to the Gmail Trash; «Отменить» untrashes them one by one.
   if (req.method === 'POST' && url.pathname === '/api/messages/trash-many') {

@@ -1367,6 +1367,23 @@ document.addEventListener('visibilitychange', () => {
   } else observeUnreadCards();
 });
 
+// Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like clearing the cache.
+function unsubscribeMarketing(item) {
+  const sender = item.senderName || 'рассылки';
+  let cancelled = false;
+  const timer = setTimeout(async () => {
+    if (cancelled) return;
+    try {
+      const result = await api(`/api/messages/${encodeURIComponent(item.id)}/unsubscribe`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
+      if (result.method === 'link') {
+        window.open(result.url, '_blank', 'noopener');
+        showToast(`Открыта страница отписки от ${sender}: подтвердите отписку там.`);
+      } else showToast(result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено.` : `Вы отписались от ${sender}.`);
+    } catch (error) { setMessage(error.message, 'error'); }
+  }, 6_000);
+  showToast(`Отписываюсь от ${sender}…`, { actionLabel: 'Отменить', onAction: () => { cancelled = true; clearTimeout(timer); showToast('Отписка отменена.'); } });
+}
+
 // One short line per offer: sender, the gain, last day and promo code; nothing else.
 function renderMarketingCard(item, archived = false) {
   const card = document.createElement('article');
@@ -1381,9 +1398,10 @@ function renderMarketingCard(item, archived = false) {
       <a class="mkt-headline" href="${escapeText(/^https?:\/\//i.test(item.url || '') ? item.url : gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer nofollow" title="${escapeText(item.url ? `Перейти к предложению: ${(() => { try { return new URL(item.url).host; } catch { return ''; } })()}` : 'Открыть письмо в Gmail')}">${escapeText(item.headline || item.subject || '')}</a>
       ${untilText ? `<span class="mkt-until${until?.soon ? ' is-soon' : ''}" title="Последний день предложения">${escapeText(untilText)}</span>` : ''}
       ${item.code ? `<button type="button" class="mkt-code" title="Скопировать промокод">${escapeText(item.code)}</button>` : ''}
-      <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div>
+      <div class="mail-title-actions"><button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l2 2H8"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div>
     </div>
     ${item.details ? `<p class="mkt-details">${escapeText(item.details)}</p>` : ''}`;
+  card.querySelector('.mkt-unsub').addEventListener('click', () => unsubscribeMarketing(item));
   card.querySelector('.mkt-code')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(item.code); showToast(`Промокод ${item.code} скопирован.`); }
     catch { setMessage('Не удалось скопировать промокод.', 'error'); }

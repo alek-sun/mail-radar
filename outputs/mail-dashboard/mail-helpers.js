@@ -195,3 +195,19 @@ export function matchCalendarEvent(event, calendarEvents) {
   }
   return null;
 }
+
+// List-Unsubscribe (RFC 2369) with the one-click flag (RFC 8058): the best way to leave a mailing.
+// One-click https first, then a mailto address, then a page the user confirms in the browser.
+export function parseListUnsubscribe(header, postHeader = '') {
+  const entries = [...String(header || '').matchAll(/<\s*([^>\s]+)\s*>/g)].map(match => match[1]);
+  const https = entries.find(entry => /^https:\/\//i.test(entry));
+  const mailto = entries.find(entry => /^mailto:/i.test(entry));
+  if (https && /list-unsubscribe=one-click/i.test(String(postHeader || ''))) return { method: 'one-click', url: https };
+  if (mailto) {
+    const [address, query = ''] = mailto.slice(7).split('?');
+    const params = new URLSearchParams(query);
+    return { method: 'mailto', to: decodeURIComponent(address), subject: params.get('subject') || 'unsubscribe', body: params.get('body') || 'unsubscribe' };
+  }
+  if (https) return { method: 'link', url: https };
+  return null;
+}
