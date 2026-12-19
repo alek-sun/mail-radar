@@ -10,16 +10,20 @@ const redirectUri = `http://localhost:${port}/oauth2callback`;
 const tokenPath = path.join(root, '.data', 'token.json');
 const summaryCachePath = path.join(root, '.data', 'summary-cache.json');
 const importantMailPath = path.join(root, '.data', 'important-mail.json');
+const refreshSettingsPath = path.join(root, '.data', 'refresh-settings.json');
 const ollamaUrl = 'http://127.0.0.1:11434';
 const modelName = 'qwen3.5:4b';
 const scopes = ['https://www.googleapis.com/auth/gmail.readonly'];
 const states = new Map();
-const refreshInterval = 60 * 60 * 1000;
+const supportedRefreshHours = [1, 6, 12, 24, 72];
 const refreshLimit = 100;
 const mailCategories = ['security', 'appointments', 'finance', 'other'];
 const mailCategoryVersion = 2;
 let lastRefreshAt = 0;
 let refreshInProgress;
+let refreshIntervalHours = 1;
+let backgroundRefreshTimer;
+let nextBackgroundRefreshAt = 0;
 let refreshProgress = {
   active: false,
   phase: 'idle',
@@ -36,6 +40,32 @@ let refreshProgress = {
 
 function updateRefreshProgress(update) {
   refreshProgress = { ...refreshProgress, ...update, updatedAt: Date.now() };
+}
+
+function scheduleBackgroundRefresh() {
+  clearTimeout(backgroundRefreshTimer);
+  const intervalMs = refreshIntervalHours * 60 * 60 * 1000;
+  nextBackgroundRefreshAt = Date.now() + intervalMs;
+  backgroundRefreshTimer = setTimeout(async () => {
+    await runBackgroundRefresh();
+    scheduleBackgroundRefresh();
+  }, intervalMs);
+  backgroundRefreshTimer.unref?.();
+}
+
+async function loadRefreshSettings() {
+  try {
+    const settings = JSON.parse(await fs.readFile(refreshSettingsPath, 'utf8'));
+    if (supportedRefreshHours.includes(settings.intervalHours)) refreshIntervalHours = settings.intervalHours;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+async function saveRefreshSettings() {
+  await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours }, null, 2), { mode: 0o600 });
+  await fs.chmod(refreshSettingsPath, 0o600);
 }
 
 const send = (res, status, body, headers = {}) => {
@@ -146,7 +176,7 @@ async function saveSummaryCache(cache) {
 
 async function loadImportantMail() {
   try { return JSON.parse(await fs.readFile(importantMailPath, 'utf8')); }
-  catch (error) { if (error.code === 'ENOENT') return { messages: [], hiddenById: {}, hiddenMessages: [] }; throw error; }
+  catch (error) { if (error.code === 'ENOENT') return { messages: [], hiddenById: {}, hiddenMessages: [], newMessageIds: [] }; throw error; }
 }
 
 async function saveImportantMail(data) {
@@ -176,6 +206,11 @@ async function refreshImportantMail() {
     const start = end - 7 * 24 * 60 * 60 * 1000;
     const query = '-in:sent';
     const saved = await loadImportantMail();
+    const previouslyKnownIds = new Set([
+      ...(saved.messages || []).map(item => item.id),
+      ...(saved.hiddenMessages || []).map(item => item.id),
+      ...Object.keys(saved.hiddenById || {})
+    ]);
     const list = await gmail(`messages?${new URLSearchParams({ q: query, maxResults: String(refreshLimit) })}`, token);
     const listedMessages = list.messages || [];
     const cache = await loadSummaryCache();
@@ -233,7 +268,8 @@ async function refreshImportantMail() {
     const nextHiddenById = Object.fromEntries(Object.entries(hiddenById).filter(([, date]) => Date.parse(date) >= start));
     const cacheMetadata = item => ({ date: item.date, threadId: item.threadId, senderName: item.senderName, senderEmail: item.senderEmail, subject: item.subject, snippet: item.snippet });
     const currentMessages = () => [...messagesById.values()].filter(item => Date.parse(item.date) >= start).sort((a, b) => b.date.localeCompare(a.date));
-    const saveCheckpoint = async () => saveImportantMail({ messages: currentMessages(), hiddenById: nextHiddenById, hiddenMessages: [...hiddenMessagesById.values()], lastRefreshAt: saved.lastRefreshAt || lastRefreshAt });
+    const discoveredNewMessageIds = () => [...new Set([...currentMessages(), ...hiddenMessagesById.values()].filter(item => !previouslyKnownIds.has(item.id)).map(item => item.id))];
+    const saveCheckpoint = async (overrides = {}) => saveImportantMail({ messages: currentMessages(), hiddenById: nextHiddenById, hiddenMessages: [...hiddenMessagesById.values()], newMessageIds: [...new Set([...(saved.newMessageIds || []), ...discoveredNewMessageIds()])], lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, ...overrides });
     const persistDecision = (item, decision) => {
       const events = (decision.events || []).filter(event => event && typeof event.title === 'string' && event.title.trim() && typeof event.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(event.date) && ['appointment', 'meeting', 'reminder', 'deadline'].includes(event.kind)).map(event => ({ date: event.date, title: event.title.trim().slice(0, 160), kind: event.kind, location: typeof event.location === 'string' ? event.location.trim().slice(0, 300) : '' }));
       const important = decision.important || events.length > 0;
@@ -354,9 +390,10 @@ async function refreshImportantMail() {
     updateRefreshProgress({ phase: 'save', status: 'Сохраняю результаты и даты календаря…', percent: 95 });
     await saveSummaryCache(cache);
     lastRefreshAt = Date.now();
-    await saveCheckpoint();
     const messages = currentMessages();
     const hiddenMessages = [...hiddenMessagesById.values()];
+    const newMessageIds = discoveredNewMessageIds();
+    await saveCheckpoint({ newMessageIds, lastRefreshAt });
     const savedCount = messages.length + hiddenMessages.length;
     updateRefreshProgress({ active: false, phase: 'complete', status: `Готово: проверено ${selected.length} писем, прочитано тел ${bodyLoaded}, сохранено важных ${savedCount}`, percent: 100, analyzed: selected.length, saved: savedCount, lastUpdated: lastRefreshAt });
     return { messages, hiddenMessages, truncated: false, lastRefreshAt };
@@ -376,7 +413,7 @@ async function runBackgroundRefresh() {
     if (!model.available || !model.modelReady) return;
     await refreshImportantMail();
   } catch (error) {
-    console.error(`Почасовое обновление не выполнено: ${error.message}`);
+    console.error(`Автоматическое обновление не выполнено: ${error.message}`);
   }
 }
 
@@ -535,6 +572,9 @@ async function route(req, res) {
   if (req.method === 'GET' && url.pathname === '/api/progress') {
     return json(res, 200, refreshProgress);
   }
+  if (req.method === 'GET' && url.pathname === '/api/settings') {
+    return json(res, 200, { intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt });
+  }
   if (req.method === 'GET' && url.pathname === '/auth/start') {
     if (!configured()) return htmlError(res, 503, 'Сначала добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в файл .env.');
     const state = randomBytes(24).toString('hex');
@@ -563,6 +603,28 @@ async function route(req, res) {
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaStatus();
     return json(res, 200, { configured: configured(), connected: Boolean(await loadToken()), ...model, modelName, lastRefreshAt });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/settings') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
+    const requestChunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 4_096) return json(res, 413, { error: 'Слишком большой запрос.' });
+      requestChunks.push(chunk);
+    }
+    let values;
+    try { values = JSON.parse(Buffer.concat(requestChunks).toString('utf8')); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать частоту обновления.' }); }
+    const intervalHours = Number(values?.intervalHours);
+    if (!supportedRefreshHours.includes(intervalHours)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
+    const previousIntervalHours = refreshIntervalHours;
+    refreshIntervalHours = intervalHours;
+    try { await saveRefreshSettings(); }
+    catch (error) { refreshIntervalHours = previousIntervalHours; throw error; }
+    scheduleBackgroundRefresh();
+    return json(res, 200, { intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt });
   }
   if (req.method === 'POST' && url.pathname === '/api/setup') {
     const origin = req.headers.origin;
@@ -597,17 +659,18 @@ async function route(req, res) {
     const saved = await loadImportantMail();
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
     const cache = await loadSummaryCache();
-    const withCategory = item => ({ ...item, category: isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other' });
+    const newMessageIds = new Set(saved.newMessageIds || []);
+    const withCategory = item => ({ ...item, category: isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other', isNew: newMessageIds.has(item.id) });
     const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
     const hiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
     const knownHiddenIds = new Set(hiddenMessages.map(item => item.id));
     for (const [id, date] of Object.entries(saved.hiddenById || {})) {
       const decision = cache[id];
       if (knownHiddenIds.has(id) || Date.parse(date) < cutoff || !decision?.important || !decision.events?.length) continue;
-      hiddenMessages.push({ id, date, senderName: '', headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: decision.events, viewUrl: `https://mail.google.com/mail/u/0/#all/${id}` });
+      hiddenMessages.push({ id, date, senderName: '', headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', isNew: newMessageIds.has(id), events: decision.events, viewUrl: `https://mail.google.com/mail/u/0/#all/${id}` });
     }
     hiddenMessages.sort((a, b) => b.date.localeCompare(a.date));
-    return json(res, 200, { messages, hiddenMessages, lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
+    return json(res, 200, { messages, hiddenMessages, newMessageIds: [...newMessageIds], lastRefreshAt: saved.lastRefreshAt || lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
     const localModel = await ollamaStatus();
@@ -658,8 +721,11 @@ const server = http.createServer((req, res) => {
   });
 });
 
+try { await loadRefreshSettings(); }
+catch (error) { console.error(`Настройки автопроверки не загружены: ${error.message}`); }
+
 server.listen(port, '127.0.0.1', () => {
   console.log(`Mail Radar: http://localhost:${port}`);
-  setInterval(runBackgroundRefresh, refreshInterval);
+  scheduleBackgroundRefresh();
   runBackgroundRefresh();
 });

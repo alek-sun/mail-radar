@@ -15,6 +15,7 @@
     main { max-width: 1240px; margin: auto; }
     .dashboard-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(470px, 1fr); align-items: start; gap: 18px; }
     .mail-column { min-width: 0; }
+    .calendar-column { display: grid; gap: 14px; min-width: 0; }
     header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 24px; }
     h1 { margin: 0; font-size: 30px; letter-spacing: -.03em; }
     .sub { margin: 7px 0 0; color: #687386; }
@@ -37,13 +38,14 @@
     .calendar-cell.outside { pointer-events: none; }
     .calendar-day { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; color: #344158; font-size: 13px; }
     .calendar-day:hover, .calendar-day.selected { background: #e8eefb; }
-    .calendar-day.has-events { background: #ffebeb; color: #c62828; font-weight: 700; }
-    .calendar-day.hidden-events { background: #fff0f0; color: #c97c83; }
-    .calendar-dot { position: absolute; bottom: 1px; width: 5px; height: 5px; background: #d32f2f; border-radius: 50%; pointer-events: none; }
+    .calendar-day.has-events { background: #e8f5eb; color: #287648; font-weight: 700; }
+    .calendar-day.hidden-events { background: #f0f6f1; color: #83a990; }
+    .calendar-day.new-events { box-shadow: inset 0 0 0 1px #98d3aa; }
+    .calendar-dot { position: absolute; bottom: 1px; width: 5px; height: 5px; background: #35a45c; border-radius: 50%; pointer-events: none; }
     .calendar-events { display: grid; align-content: start; gap: 8px; min-width: 0; min-height: 120px; padding: 10px; border: 1px solid #e8edf5; border-radius: 12px; background: #f8faff; color: #687386; font-size: 12px; }
-    .calendar-event-date { color: #bd2525; }
-    .calendar-event { display: grid; gap: 6px; padding: 9px; background: #fff6f6; border-radius: 9px; color: #3d495b; }
-    .calendar-event.hidden-event { background: #fff0f0; color: #3d495b; }
+    .calendar-event-date { color: #287648; }
+    .calendar-event { display: grid; gap: 6px; padding: 9px; background: #f0f8f2; border-radius: 9px; color: #3d495b; }
+    .calendar-event.hidden-event { background: #f3f7f3; color: #3d495b; }
     .calendar-event a { color: #2457c5; text-decoration: none; font-weight: 600; }
     .calendar-event-location { color: #2457c5; text-decoration: none; font-weight: 600; }
     .panel { padding: 22px; margin-bottom: 18px; }
@@ -51,7 +53,15 @@
     .setup input { min-height: 42px; padding: 9px 10px; border: 1px solid #ccd4e0; border-radius: 9px; color: #172033; background: white; font: inherit; }
     .setup button { justify-self: start; }
     .setup-help { grid-column: 1 / -1; color: #687386; font-size: 13px; margin: 0; }
-    .controls { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding: 18px; border: 1px solid #dfe8f7; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #edf3ff); }
+    .controls { display: grid; gap: 14px; padding: 18px; border: 1px solid #dfe8f7; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #edf3ff); }
+    .frequency-settings { display: grid; gap: 9px; }
+    .frequency-heading { color: #273750; font-size: 14px; font-weight: 650; }
+    .frequency-options { display: flex; flex-wrap: wrap; gap: 7px; }
+    .frequency-option { min-height: 36px; padding: 8px 12px; border: 1px solid #dfe5ef; border-radius: 999px; background: #fff; color: #596579; font-size: 12px; font-weight: 600; transition: background .15s, border-color .15s, color .15s, box-shadow .15s; }
+    .frequency-option:hover { border-color: #9ab5eb; color: #2457c5; }
+    .frequency-option[aria-pressed="true"] { border-color: #2457c5; background: #2457c5; color: #fff; box-shadow: 0 2px 6px #2457c533; }
+    .refresh-actions { display: flex; align-items: center; gap: 13px; }
+    .refresh-actions span { color: #6a7890; font-size: 13px; line-height: 1.45; }
     .refresh-info { display: grid; gap: 4px; color: #273750; }
     .refresh-info strong { font-size: 15px; font-weight: 650; }
     .refresh-info span { color: #6a7890; font-size: 13px; line-height: 1.45; }
@@ -106,13 +116,18 @@
     .category-tab svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .category-count { min-width: 18px; padding: 2px 5px; border-radius: 999px; background: #dfe5ef; color: #596579; font-size: 11px; font-variant-numeric: tabular-nums; text-align: center; }
     .category-tab[aria-selected="true"] .category-count { background: #e8eefb; color: #2457c5; }
-    .archive-panel { display: grid; gap: 12px; margin-bottom: 14px; padding: 14px; border: 1px solid #efdfa8; border-radius: 14px; background: #fff9e8; }
-    .archive-panel h2 { margin: 0; color: #604900; font-size: 17px; }
-    .archive-panel .card { background: #fffdf6; box-shadow: none; }
+    .archive-section { display: grid; gap: 10px; }
+    .archive-panel { display: grid; gap: 12px; padding: 14px; border: 1px solid #e1e6ef; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px #1720330a; }
+    .archive-panel h2 { margin: 0; color: #273750; font-size: 17px; }
+    .archive-panel .card { background: #fff; box-shadow: none; }
     .archive-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .archive-heading span { color: #88733a; font-size: 12px; }
+    .archive-heading span { color: #77849a; font-size: 12px; }
     .cards { display: grid; gap: 12px; }
     .card { padding: 18px; }
+    .card.new-mail { border-color: #b7dfc2; box-shadow: inset 3px 0 #46a769, 0 5px 18px #1720330a; }
+    .mail-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+    .mail-heading .mail-headline { margin: 0; }
+    .new-mail-badge { flex: 0 0 auto; padding: 3px 7px; border: 1px solid #bfe2ca; border-radius: 999px; background: #eff9f1; color: #287648; font-size: 10px; font-weight: 700; line-height: 1.2; }
     .mail-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
     .mail-title-row .mail-headline { min-width: 0; margin: 0; }
     .mail-title-actions { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; margin: -4px -6px 0 0; }
@@ -137,12 +152,17 @@
     .empty { color: #687386; padding: 30px; text-align: center; border: 1px dashed #cbd3df; border-radius: 14px; }
     #connect { margin-top: 14px; }
     .hidden { display: none !important; }
-    @media (max-width: 1040px) { .dashboard-layout { grid-template-columns: 1fr; } .calendar { grid-row: 1; } .mail-column { grid-row: 2; } }
-    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .controls { grid-template-columns: 1fr; gap: 12px; padding: 14px; } .controls button { justify-self: start; } .progress { padding: 13px; } .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-layout { grid-template-columns: 1fr; } .calendar-events { min-height: 0; } .category-tabs { gap: 2px; padding: 3px; } .category-tab { gap: 4px; min-height: 36px; padding: 6px; font-size: 11px; } .category-tab svg { width: 14px; height: 14px; } .category-count { display: none; } }
+    @media (max-width: 1040px) { .dashboard-layout { grid-template-columns: 1fr; } .calendar-column { grid-row: 1; } .mail-column { grid-row: 2; } }
+    @media (max-width: 620px) { body { padding: 22px 12px; } header { display: block; } .header-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; } .row { display: block; } time { display: block; margin-top: 6px; } .setup { grid-template-columns: 1fr; } .panel { padding: 14px; } .controls { gap: 12px; padding: 14px; } .refresh-actions { align-items: flex-start; flex-direction: column; } .refresh-actions span { font-size: 12px; } .frequency-options { gap: 6px; } .frequency-option { flex: 1 1 auto; padding: 7px 9px; font-size: 11px; } .progress { padding: 13px; } .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-layout { grid-template-columns: 1fr; } .calendar-events { min-height: 0; } .category-tabs { gap: 2px; padding: 3px; } .category-tab { gap: 4px; min-height: 36px; padding: 6px; font-size: 11px; } .category-tab svg { width: 14px; height: 14px; } .category-count { display: none; } }
     @media (prefers-color-scheme: dark) {
       :root { color: #e8edf7; background: #111827; }
       .panel, .card, .status { background: #1c2636; border-color: #303b4e; }
       .controls { background: linear-gradient(135deg, #202d41, #1a2639); border-color: #35435b; }
+      .frequency-heading { color: #e8edf7; }
+      .frequency-option { border-color: #3a465b; background: #202b3d; color: #c3ccda; }
+      .frequency-option:hover { border-color: #6484bd; color: #c8dcff; }
+      .frequency-option[aria-pressed="true"] { border-color: #477be0; background: #315eb9; color: #fff; }
+      .refresh-actions span { color: #b7c1d1; }
       .refresh-info { color: #e8edf7; }
       .refresh-info span { color: #b7c1d1; }
       .last-updated { background: #202b3d; color: #b7c1d1; }
@@ -170,16 +190,21 @@
       .category-tab[aria-selected="true"] { background: #2b374b; color: #9dbdff; box-shadow: 0 1px 3px #00000024; }
       .category-count { background: #303d52; color: #b7c1d1; }
       .category-tab[aria-selected="true"] .category-count { background: #364d70; color: #c8dcff; }
-      .archive-panel { border-color: #594c2d; background: #302a1b; }
-      .archive-panel h2 { color: #f0d47a; }
-      .archive-panel .card { background: #272536; }
-      .archive-heading span { color: #cabb91; }
+      .archive-panel { border-color: #303b4e; background: #1c2636; }
+      .archive-panel h2 { color: #e8edf7; }
+      .archive-panel .card { background: #1c2636; }
+      .archive-heading span { color: #aab8cd; }
+      .card.new-mail { border-color: #315b43; box-shadow: inset 3px 0 #56b878, 0 5px 18px #00000014; }
+      .new-mail-badge { border-color: #315b43; background: #1d3428; color: #9cdbb1; }
       .calendar-day { color: #d3dae6; }
       .calendar-day:hover, .calendar-day.selected { background: #2b374b; }
-      .calendar-day.has-events { background: #512b35; color: #ff8a80; }
-      .calendar-day.hidden-events { background: #392a31; color: #d7969e; }
-      .calendar-event { background: #33232a; color: #e8edf7; }
-      .calendar-event.hidden-event { background: #30252b; color: #e8edf7; }
+      .calendar-day.has-events { background: #1d3a2a; color: #a3dfb4; }
+      .calendar-day.hidden-events { background: #25342b; color: #91b29a; }
+      .calendar-day.new-events { box-shadow: inset 0 0 0 1px #4c9f69; }
+      .calendar-dot { background: #62c77f; }
+      .calendar-event-date { color: #9cdbb1; }
+      .calendar-event { background: #1d342e; color: #e8edf7; }
+      .calendar-event.hidden-event { background: #25342b; color: #e8edf7; }
       .interval-control input, .interval-control select { background: #111827; color: #e8edf7; border-color: #46536a; }
       .sub, .status, label, .message, .summary, .from, time, .snippet, .body, .email, .mail-meta { color: #b7c1d1; }
       .from strong { color: #e8edf7; }
@@ -197,39 +222,51 @@
       <div class="header-actions"><div class="status" id="status">Проверяю подключение…</div><button class="secondary hidden" id="disconnect">Отключить Gmail</button></div>
     </header>
 
+    <section class="panel">
+      <div class="controls">
+        <div class="frequency-settings">
+          <strong class="frequency-heading">Частота автообновления почты</strong>
+          <div class="frequency-options" id="refresh-frequency-options" role="group" aria-label="Частота автоматического обновления">
+            <button class="frequency-option" type="button" data-interval-hours="1" aria-pressed="true">Каждый час</button>
+            <button class="frequency-option" type="button" data-interval-hours="6" aria-pressed="false">Каждые 6 часов</button>
+            <button class="frequency-option" type="button" data-interval-hours="12" aria-pressed="false">Каждые 12 часов</button>
+            <button class="frequency-option" type="button" data-interval-hours="24" aria-pressed="false">Раз в сутки</button>
+            <button class="frequency-option" type="button" data-interval-hours="72" aria-pressed="false">Раз в 3 дня</button>
+          </div>
+        </div>
+        <div class="refresh-actions">
+          <button id="refresh">Обновить</button>
+          <span>Последние 100 входящих писем · важные хранятся 7 дней</span>
+        </div>
+      </div>
+      <p class="last-updated" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
+      <section class="progress hidden" id="progress" aria-live="polite">
+        <div class="progress-head">
+          <div class="progress-copy"><span class="progress-kicker">Обновление почты</span><strong class="progress-status" id="progressStatus">Ожидает обновления</strong></div>
+          <span class="progress-percent" id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track" id="progressBar" role="progressbar" aria-label="Прогресс обновления почты" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="progress-fill" id="progressFill"></span></div>
+        <div class="progress-stats">
+          <div class="progress-stat"><span>Загружено</span><strong id="progressLoaded">0 / 0</strong></div>
+          <div class="progress-stat"><span>Тексты писем</span><strong id="progressBodies">0 / 0</strong></div>
+          <div class="progress-stat"><span>Обработано</span><strong id="progressAnalyzed">0 / 0</strong></div>
+          <div class="progress-stat"><span>Сохранено важных</span><strong id="progressSaved">0</strong></div>
+        </div>
+      </section>
+      <p class="message" id="message" role="status"></p>
+      <form class="setup hidden" id="setup">
+        <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
+        <label>Client secret<input id="clientSecret" type="password" autocomplete="new-password" required></label>
+        <p class="setup-help">Вставьте значения из Google Cloud. Они сохранятся только на этом компьютере; не отправляйте secret в чат.</p>
+        <button type="submit">Сохранить настройки</button>
+      </form>
+      <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
+    </section>
+
     <div class="dashboard-layout">
       <div class="mail-column">
-        <section class="panel">
-          <div class="controls">
-            <button id="refresh">Обновить</button>
-            <div class="refresh-info"><strong>Автоматическая проверка каждый час</strong><span>Последние 100 входящих писем · важные хранятся 7 дней</span></div>
-          </div>
-          <p class="last-updated" id="lastUpdated">Последнее обновление: ещё не выполнялось</p>
-          <section class="progress hidden" id="progress" aria-live="polite">
-            <div class="progress-head">
-              <div class="progress-copy"><span class="progress-kicker">Обновление почты</span><strong class="progress-status" id="progressStatus">Ожидает обновления</strong></div>
-              <span class="progress-percent" id="progressPercent">0%</span>
-            </div>
-            <div class="progress-track" id="progressBar" role="progressbar" aria-label="Прогресс обновления почты" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="progress-fill" id="progressFill"></span></div>
-            <div class="progress-stats">
-              <div class="progress-stat"><span>Загружено</span><strong id="progressLoaded">0 / 0</strong></div>
-              <div class="progress-stat"><span>Тексты писем</span><strong id="progressBodies">0 / 0</strong></div>
-              <div class="progress-stat"><span>Обработано</span><strong id="progressAnalyzed">0 / 0</strong></div>
-              <div class="progress-stat"><span>Сохранено важных</span><strong id="progressSaved">0</strong></div>
-            </div>
-          </section>
-          <p class="message" id="message" role="status"></p>
-          <form class="setup hidden" id="setup">
-            <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
-            <label>Client secret<input id="clientSecret" type="password" autocomplete="new-password" required></label>
-            <p class="setup-help">Вставьте значения из Google Cloud. Они сохранятся только на этом компьютере; не отправляйте secret в чат.</p>
-            <button type="submit">Сохранить настройки</button>
-          </form>
-          <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
-        </section>
         <div class="mail-list-header">
           <p class="summary" id="summary"></p>
-          <button class="archive-button" id="archive-toggle" type="button" aria-expanded="false" aria-controls="archive-panel">Архив писем <span class="archive-count" id="archive-count">0</span></button>
         </div>
         <div class="category-tabs" id="category-tabs" role="tablist" aria-label="Категории писем">
           <button class="category-tab" id="category-tab-all" type="button" role="tab" data-category="all" aria-selected="true" aria-controls="cards archive-cards" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span>Все</span><span class="category-count" id="category-count-all">0</span></button>
@@ -238,13 +275,10 @@
           <button class="category-tab" id="category-tab-finance" type="button" role="tab" data-category="finance" aria-selected="false" aria-controls="cards archive-cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/><path d="M16 14v4"/></svg><span>Финансы</span><span class="category-count" id="category-count-finance">0</span></button>
           <button class="category-tab" id="category-tab-other" type="button" role="tab" data-category="other" aria-selected="false" aria-controls="cards archive-cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Остальное</span><span class="category-count" id="category-count-other">0</span></button>
         </div>
-        <section class="archive-panel hidden" id="archive-panel" aria-label="Архив писем">
-          <div class="archive-heading"><h2>Архив писем</h2><span>Письма в архиве хранятся 7 дней</span></div>
-          <section class="cards" id="archive-cards"></section>
-        </section>
         <section class="cards" id="cards"></section>
       </div>
-      <aside class="calendar" aria-label="Календарь событий из писем">
+      <aside class="calendar-column" aria-label="Календарь событий из писем">
+        <section class="calendar">
         <div class="calendar-head">
           <h2 id="calendar-title">Календарь</h2>
           <div class="calendar-nav"><button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><button id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div>
@@ -267,6 +301,14 @@
           </div>
           <div class="calendar-events" id="calendar-events" aria-live="polite"></div>
         </div>
+        </section>
+        <section class="archive-section" aria-label="Архив писем">
+          <button class="archive-button" id="archive-toggle" type="button" aria-expanded="false" aria-controls="archive-panel">Архив писем <span class="archive-count" id="archive-count">0</span></button>
+          <div class="archive-panel hidden" id="archive-panel">
+            <div class="archive-heading"><h2>Архив писем</h2><span>Письма в архиве хранятся 7 дней</span></div>
+            <section class="cards" id="archive-cards"></section>
+          </div>
+        </section>
       </aside>
     </div>
   </main>

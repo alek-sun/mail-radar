@@ -2,8 +2,11 @@ const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
 const message = $('#message');
 const categoryTabs = $('#category-tabs');
+const refreshFrequencyOptions = $('#refresh-frequency-options');
 let allMessages = [];
 let hiddenMessages = [];
+let newMessageIds = new Set();
+let refreshIntervalHours = 1;
 let archiveOpen = false;
 let activeCategory = 'all';
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -11,6 +14,19 @@ let selectedCalendarDate = '';
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное' };
+const refreshIntervalLabels = { 1: 'каждый час', 6: 'каждые 6 часов', 12: 'каждые 12 часов', 24: 'раз в сутки', 72: 'раз в 3 дня' };
+
+function renderRefreshSettings(intervalHours) {
+  refreshIntervalHours = Number(intervalHours);
+  for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
+    option.setAttribute('aria-pressed', String(Number(option.dataset.intervalHours) === refreshIntervalHours));
+  }
+}
+
+async function loadRefreshSettings() {
+  const settings = await api('/api/settings');
+  renderRefreshSettings(settings.intervalHours);
+}
 
 function categoryOf(item) {
   return messageCategories.includes(item.category) ? item.category : 'other';
@@ -64,7 +80,7 @@ function renderCalendar() {
   for (const mail of [...allMessages, ...hiddenMessages.map(item => ({ ...item, hidden: true }))]) {
     for (const event of mail.events || []) {
       if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
-      eventsByDate.get(event.date).push({ ...event, mail, hidden: Boolean(mail.hidden) });
+      eventsByDate.get(event.date).push({ ...event, mail, hidden: Boolean(mail.hidden), isNew: newMessageIds.has(mail.id) });
     }
   }
   const firstMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
@@ -94,10 +110,11 @@ function renderCalendar() {
       const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const events = eventsByDate.get(date) || [];
       const hasVisibleEvents = events.some(event => !event.hidden);
+      const hasNewVisibleEvents = events.some(event => !event.hidden && event.isNew);
       const onlyHiddenEvents = events.length > 0 && !hasVisibleEvents;
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `calendar-day${hasVisibleEvents ? ' has-events' : ''}${onlyHiddenEvents ? ' hidden-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+      button.className = `calendar-day${hasVisibleEvents ? ' has-events' : ''}${hasNewVisibleEvents ? ' new-events' : ''}${onlyHiddenEvents ? ' hidden-events' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
       button.textContent = String(day);
       button.setAttribute('aria-label', events.length ? `${day}, событий: ${events.map(event => event.title).join(', ')}` : String(day));
       const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
@@ -107,7 +124,7 @@ function renderCalendar() {
         renderCalendar();
       });
       cell.append(button);
-      if (hasVisibleEvents) {
+      if (hasNewVisibleEvents) {
         const marker = document.createElement('span');
         marker.className = 'calendar-dot';
         cell.append(marker);
@@ -178,7 +195,7 @@ async function updateStatus() {
   const status = await api('/api/status');
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Нужно подключить Gmail' : 'Нужна настройка Google OAuth';
   const modelState = status.modelReady ? 'локальная модель готова' : status.available ? 'модель не загружена' : 'Ollama не запущена';
-  $('#status').textContent = `${gmailState} · ${modelState} · проверка каждый час`;
+  $('#status').textContent = `${gmailState} · ${modelState}`;
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
   $('#disconnect').classList.toggle('hidden', !status.connected);
@@ -191,13 +208,14 @@ async function updateStatus() {
 
 function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
-  card.className = `card${archived ? ' archived-mail' : ''}`;
+  const isNew = newMessageIds.has(item.id);
+  card.className = `card${archived ? ' archived-mail' : ''}${isNew ? ' new-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
-  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>
+  card.innerHTML = `<div class="mail-title-row"><div class="mail-heading"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>${isNew ? '<span class="new-mail-badge">Новое</span>' : ''}</div>
     <div class="mail-title-actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
@@ -272,6 +290,7 @@ async function refresh() {
     const data = await api('/api/messages');
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
+    newMessageIds = new Set(data.newMessageIds || []);
     showLastUpdated(data.lastRefreshAt);
     render();
     setMessage(`Обновлено ${formatDate(data.lastRefreshAt || new Date())}.`, 'success');
@@ -283,6 +302,27 @@ async function refresh() {
 }
 
 $('#refresh').addEventListener('click', refresh);
+refreshFrequencyOptions.addEventListener('click', async event => {
+  const option = event.target.closest('[data-interval-hours]');
+  if (!option) return;
+  const intervalHours = Number(option.dataset.intervalHours);
+  if (intervalHours === refreshIntervalHours) return;
+  const options = [...refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')];
+  options.forEach(item => { item.disabled = true; });
+  try {
+    const settings = await api('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intervalHours })
+    });
+    renderRefreshSettings(settings.intervalHours);
+    setMessage(`Автопроверка почты настроена: ${refreshIntervalLabels[settings.intervalHours]}.`, 'success');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  } finally {
+    options.forEach(item => { item.disabled = false; });
+  }
+});
 $('#archive-toggle').addEventListener('click', () => {
   archiveOpen = !archiveOpen;
   render();
@@ -329,6 +369,7 @@ $('#setup').addEventListener('submit', async event => {
 $('#disconnect').addEventListener('click', async () => {
   await api('/api/disconnect', { method: 'POST' });
   allMessages = [];
+  newMessageIds = new Set();
   cards.replaceChildren();
   await updateStatus();
   setMessage('Локальное подключение Gmail удалено.');
@@ -347,6 +388,7 @@ async function loadSavedMessages() {
     const data = await api('/api/messages');
     allMessages = data.messages;
     hiddenMessages = data.hiddenMessages || [];
+    newMessageIds = new Set(data.newMessageIds || []);
     showLastUpdated(data.lastRefreshAt);
     render();
     clearConnectionNotice();
@@ -357,6 +399,7 @@ async function loadSavedMessages() {
 
 loadSavedMessages();
 setInterval(loadSavedMessages, 60_000);
+loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
 async function loadProgress() {
   try {
