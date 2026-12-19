@@ -262,7 +262,7 @@ function renderMailCard(item, archived = false) {
 
 function render() {
   const visible = activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
-  const archived = activeCategory === 'all' ? hiddenMessages : hiddenMessages.filter(item => categoryOf(item) === activeCategory);
+  const archived = hiddenMessages;
   const archive = $('#archive-cards');
   $('#archive-count').textContent = String(hiddenMessages.length);
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
@@ -270,8 +270,8 @@ function render() {
     tab.setAttribute('aria-selected', String(category === activeCategory));
     tab.tabIndex = category === activeCategory ? 0 : -1;
     const count = category === 'all'
-      ? allMessages.length + hiddenMessages.length
-      : [...allMessages, ...hiddenMessages].filter(item => categoryOf(item) === category).length;
+      ? allMessages.length
+      : allMessages.filter(item => categoryOf(item) === category).length;
     $(`#category-count-${category}`).textContent = String(count);
   }
   $('#archive-toggle').setAttribute('aria-expanded', String(archiveOpen));
@@ -290,7 +290,7 @@ function render() {
   if (!archived.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = activeCategory === 'all' ? 'В архиве писем пока нет.' : `В архиве категории «${categoryLabels[activeCategory]}» пока нет писем.`;
+    empty.textContent = 'В архиве писем пока нет.';
     archive.append(empty);
   } else {
     for (const item of archived) archive.append(renderMailCard(item, true));
