@@ -1,0 +1,28 @@
+#!/bin/sh
+# Builds ~/Applications/Mail Radar.app: launcher for the local server and sender of macOS notifications.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+project=$(cd "$here/.." && pwd)
+node_dir=$(dirname "$(command -v node)")
+app="$HOME/Applications/Mail Radar.app"
+tmp=$(mktemp -d)
+sed -e "s|PROJECT_DIR|$project|" -e "s|NODE_DIR|$node_dir|" "$here/MailRadar.applescript" > "$tmp/MailRadar.applescript"
+rm -rf "$app"
+osacompile -o "$app" "$tmp/MailRadar.applescript"
+mkdir -p "$tmp/icon.iconset"
+for size in 16 32 128 256 512; do
+  sips -z $size $size "$project/icon-512.png" --out "$tmp/icon.iconset/icon_${size}x${size}.png" >/dev/null
+  double=$((size * 2))
+  sips -z $double $double "$project/icon-512.png" --out "$tmp/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$tmp/icon.iconset" -o "$app/Contents/Resources/applet.icns"
+plutil -replace CFBundleIdentifier -string "local.mailradar.app" "$app/Contents/Info.plist"
+plutil -replace CFBundleName -string "Mail Radar" "$app/Contents/Info.plist"
+# Our icon instead of the default script icon from Assets.car.
+plutil -remove CFBundleIconName "$app/Contents/Info.plist" 2>/dev/null || true
+rm -f "$app/Contents/Resources/Assets.car"
+plutil -replace CFBundleIconFile -string "applet" "$app/Contents/Info.plist"
+codesign --force --sign - "$app" >/dev/null 2>&1 || true
+touch "$app"
+rm -rf "$tmp"
+echo "$app"

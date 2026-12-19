@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -22,6 +23,10 @@ let modelName = defaultModelName;
 let hiddenCategories = [];
 // Tab order chosen by dragging: built-in keys and custom:<id>.
 let categoryOrder = [];
+// macOS notifications sent by the server through «Mail Radar.app»: on for every account except the listed ones.
+let notifyEnabled = true;
+let notifyDisabledAccounts = [];
+const macAppPath = path.join(process.env.HOME || '', 'Applications', 'Mail Radar.app');
 const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 // Calendar: read the primary calendar and add events; Mail Radar never edits or deletes existing ones.
@@ -165,16 +170,18 @@ async function loadRefreshSettings() {
     if (typeof settings.modelName === 'string' && settings.modelName.trim()) modelName = settings.modelName.trim();
     if (Array.isArray(settings.hiddenCategories)) hiddenCategories = settings.hiddenCategories.filter(isMailCategory);
     if (Array.isArray(settings.categoryOrder)) categoryOrder = settings.categoryOrder.filter(isTabKey);
+    if (typeof settings.notifyEnabled === 'boolean') notifyEnabled = settings.notifyEnabled;
+    if (Array.isArray(settings.notifyDisabledAccounts)) notifyDisabledAccounts = settings.notifyDisabledAccounts.filter(id => typeof id === 'string');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder });
+const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, notificationsAvailable: macNotificationsAvailable() });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -312,6 +319,33 @@ async function ollamaModels() {
     .filter(item => !/embed|bge|minilm/i.test(`${item.name} ${item.details?.family || ''}`))
     .map(item => ({ name: item.name, size: item.size || 0, parameterSize: item.details?.parameter_size || '' }))
     .sort((a, b) => a.size - b.size);
+}
+
+function macNotificationsAvailable() {
+  return process.platform === 'darwin' && fsSync.existsSync(macAppPath);
+}
+
+// The server writes the message into a queue folder and wakes «Mail Radar.app», which shows it as a macOS notification
+// from Mail Radar (not from the browser) and quits.
+let macNotifyTimer = null;
+async function sendMacNotification(title, subtitle, body) {
+  if (!macNotificationsAvailable()) return false;
+  const queue = path.join(dataDir, 'notify');
+  await fs.mkdir(queue, { recursive: true, mode: 0o700 });
+  const clean = text => String(text || '').replace(/[\r\n]+/g, ' ').slice(0, 300);
+  await fs.writeFile(path.join(queue, `${Date.now()}-${randomBytes(3).toString('hex')}.txt`), [clean(title), clean(subtitle), String(body || '').slice(0, 600)].join('\n'), { mode: 0o600 });
+  clearTimeout(macNotifyTimer);
+  macNotifyTimer = setTimeout(() => spawn('open', ['-g', '-a', macAppPath], { stdio: 'ignore', detached: true }).unref(), 300);
+  return true;
+}
+
+async function notifyNewImportantMail(items) {
+  if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
+  const email = await getGmailAccountEmail();
+  const count = items.length === 1 ? 'Новое важное письмо' : `Новых важных писем: ${items.length}`;
+  const subtitle = accountList.length > 1 && email ? `${count} · ${email}` : count;
+  const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
+  await sendMacNotification('Mail Radar', subtitle, body);
 }
 
 async function ollamaStatus() {
@@ -799,6 +833,16 @@ async function refreshImportantMail() {
     const hiddenMessages = [...hiddenMessagesById.values()];
     const newMessageIds = discoveredNewMessageIds();
     await saveCheckpoint({ newMessageIds, lastRefreshAt: acct().lastRefreshAt });
+    // Notify about important mail first seen in this check and still unread (not on the very first check of an account).
+    if (previouslyKnownIds.size) {
+      const fresh = messages.filter(item => !previouslyKnownIds.has(item.id));
+      if (fresh.length) {
+        try {
+          const unread = await getUnreadMessageIds(token, { forceRefresh: true });
+          await notifyNewImportantMail(fresh.filter(item => unread.has(item.id)));
+        } catch (error) { console.error(`Уведомление не отправлено: ${error.message}`); }
+      }
+    }
     const savedCount = messages.length + hiddenMessages.length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
     refreshContext.exit(() => queueCustomCategoryJobs());
@@ -1306,7 +1350,7 @@ async function route(req, res) {
     setTimeout(() => runBackgroundRefresh([id]), 0);
     return send(res, 302, '', { Location: `/?account=${encodeURIComponent(id)}`, 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
-  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models'].includes(url.pathname)) return globalRoute(req, res, url);
+  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
   return withAccount(accountId, () => accountRoute(req, res, url));
@@ -1775,6 +1819,21 @@ async function globalRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/settings') {
     return json(res, 200, settingsResponse());
   }
+  if (req.method === 'POST' && url.pathname === '/api/notifications/test') {
+    const sent = await sendMacNotification('Mail Radar', 'Уведомления включены', 'Так будут приходить новые важные письма.');
+    return json(res, sent ? 200 : 503, sent ? { sent: true } : { error: 'Приложение Mail Radar для macOS не найдено: соберите его командой mac/build-app.sh.' });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/shutdown') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Выключение разрешено только с этой локальной страницы.' });
+    json(res, 202, { stopping: true });
+    setTimeout(() => {
+      server.close();
+      server.closeIdleConnections();
+      setTimeout(() => process.exit(0), 300).unref();
+    }, 200);
+    return;
+  }
   if (req.method === 'POST' && url.pathname === '/api/restart') {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Перезапуск разрешён только с этой локальной страницы.' });
@@ -1844,15 +1903,19 @@ async function globalRoute(req, res, url) {
       if (!Array.isArray(values.categoryOrder) || values.categoryOrder.length > 32 || !values.categoryOrder.every(isTabKey)) return json(res, 400, { error: 'Не удалось сохранить порядок категорий.' });
       nextOrder = [...new Set(values.categoryOrder)];
     }
-    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder };
+    const nextNotifyEnabled = typeof values?.notifyEnabled === 'boolean' ? values.notifyEnabled : notifyEnabled;
+    const nextNotifyDisabled = Array.isArray(values?.notifyDisabledAccounts) ? values.notifyDisabledAccounts.filter(id => typeof id === 'string').slice(0, 32) : notifyDisabledAccounts;
+    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts };
     hiddenCategories = nextHidden;
     categoryOrder = nextOrder;
+    notifyEnabled = nextNotifyEnabled;
+    notifyDisabledAccounts = nextNotifyDisabled;
     const intervalChanged = intervalMinutes !== refreshIntervalMinutes;
     refreshIntervalMinutes = intervalMinutes;
     mailPeriodDays = nextPeriodDays;
     modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder } = previous); throw error; }
+    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());

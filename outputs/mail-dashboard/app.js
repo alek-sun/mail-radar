@@ -50,7 +50,6 @@ let knownMessageIds = null;
 let lastRefreshAtValue = '';
 let nextRefreshAt = 0;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const notificationsKey = 'mailRadar.notifications';
 const accountKey = 'mailRadar.account';
 const skipAutoRefreshKey = 'mailRadar.skipAutoRefresh';
 const storage = {
@@ -112,7 +111,6 @@ function renderAccounts() {
   }));
   accountIndicator.move();
   renderNotificationToggle();
-  scheduleOtherAccountsWatch();
 }
 
 // Gmail links open in the account the message belongs to, not in the browser's default one.
@@ -162,6 +160,7 @@ function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPerio
   refreshIntervalMinutes = Number(intervalMinutes);
   if (Array.isArray(hidden)) applyHiddenCategories(hidden);
   if (Array.isArray(order)) applyTabOrder(order);
+  applyNotifySettings(arguments[0]);
   if (period) {
     mailPeriodDays = Number(period);
     if (!$('#mail-period').matches(':active')) showPeriod(mailPeriodDays);
@@ -1669,6 +1668,7 @@ async function archiveReadMessages() {
 // One check run at a time on the client; stopping and restarting awaits it.
 let refreshRun = null;
 function refresh() {
+  if (serverStopped) return Promise.resolve();
   refreshRun ??= runRefresh().finally(() => { refreshRun = null; });
   return refreshRun;
 }
@@ -1857,9 +1857,21 @@ document.addEventListener('keydown', event => {
     moreMenu.querySelector('summary').focus();
   }
 });
+// After shutdown the polls stay quiet so the shutdown message stays visible.
+let serverStopped = false;
+const powerMenu = $('#power-menu');
+document.addEventListener('click', event => {
+  if (powerMenu.open && !powerMenu.contains(event.target)) powerMenu.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && powerMenu.open) {
+    powerMenu.open = false;
+    powerMenu.querySelector('summary').focus();
+  }
+});
 $('#restart-server').addEventListener('click', async () => {
-  const button = $('#restart-server');
-  button.disabled = true;
+  const button = $('#power-button');
+  powerMenu.open = false;
   button.classList.add('is-busy');
   try {
     await api('/api/restart', { method: 'POST' });
@@ -1878,8 +1890,17 @@ $('#restart-server').addEventListener('click', async () => {
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
-    button.disabled = false;
     button.classList.remove('is-busy');
+  }
+});
+$('#shutdown-server').addEventListener('click', async () => {
+  powerMenu.open = false;
+  try {
+    await api('/api/shutdown', { method: 'POST' });
+    serverStopped = true;
+    setMessage('Сервер выключен. Чтобы включить, откройте Mail Radar в Dock или Launchpad.', 'error');
+  } catch (error) {
+    setMessage(error.message, 'error');
   }
 });
 // Clearing rewrites the whole list, so it cannot run inside a mail check; it waits for the check to end instead.
@@ -2258,121 +2279,59 @@ function applyMailData(data) {
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
-  if (previousIds) notifyAboutNewMail(allMessages.filter(item => !previousIds.has(item.id) && item.isRead !== true));
   render();
   void loadCalendarSync();
 }
 
-// Notifications: one switch for all accounts in «⋯», plus an opt-out per account in the account menu.
-const accountNotifyKey = 'mailRadar.notifyAccounts';
-const readAccountNotify = () => { try { return JSON.parse(localStorage.getItem(accountNotifyKey) || '{}'); } catch { return {}; } };
-const writeAccountNotify = map => { try { localStorage.setItem(accountNotifyKey, JSON.stringify(map)); } catch { } };
-const notificationsAllowed = () => 'Notification' in window && Notification.permission === 'granted' && storage.get('localStorage', notificationsKey) === '1';
+// Notifications are macOS notifications sent by the server through «Mail Radar.app» (no browser, no page address).
+// One switch for all accounts in «⋯», plus an opt-out per account in the account menu; both live in server settings.
+let serverNotify = { enabled: false, disabled: [], available: false };
+function applyNotifySettings(settings) {
+  if (typeof settings.notifyEnabled !== 'boolean') return;
+  serverNotify = { enabled: settings.notifyEnabled, disabled: settings.notifyDisabledAccounts || [], available: Boolean(settings.notificationsAvailable) };
+  renderNotificationToggle();
+}
 function notificationsEnabled(accountId = currentAccountId) {
-  return notificationsAllowed() && readAccountNotify()[accountId] !== false;
+  return serverNotify.available && serverNotify.enabled && !serverNotify.disabled.includes(accountId);
 }
 
-async function ensureNotificationPermission() {
-  if (!('Notification' in window)) return false;
-  const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-  if (permission !== 'granted') {
-    setMessage('Браузер запретил уведомления для этой страницы. Разрешите их в настройках сайта и попробуйте снова.', 'error');
-    return false;
-  }
-  return true;
-}
-
-function sampleNotification(body) {
-  // If this does not show up, notifications for the browser are off in the system settings.
-  try { new Notification('Mail Radar', { body, icon: '/icon-192.png', tag: 'mail-radar-test' }); } catch { }
+async function saveNotifySettings(enabled, disabled) {
+  renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notifyEnabled: enabled, notifyDisabledAccounts: disabled }) }));
 }
 
 async function setAccountNotifications(account, enabled) {
-  if (enabled && !notificationsAllowed()) {
-    if (!await ensureNotificationPermission()) return;
-    // Turning one account on with the global switch off: the others stay off.
-    const map = Object.fromEntries(accounts.map(entry => [entry.id, false]));
-    storage.set('localStorage', notificationsKey, '1');
-    writeAccountNotify({ ...map, [account.id]: true });
-    sampleNotification(`Уведомления для ${account.email} включены.`);
-  } else {
-    writeAccountNotify({ ...readAccountNotify(), [account.id]: enabled });
-  }
-  renderNotificationToggle();
-  scheduleOtherAccountsWatch();
-  showToast(enabled ? `Уведомления для ${account.email} включены.` : `Уведомления для ${account.email} выключены.`);
-}
-
-// Accounts that are not open are checked quietly once a minute, so their new mail also notifies.
-const otherAccountsKnown = new Map();
-let otherAccountsTimer = 0;
-function scheduleOtherAccountsWatch() {
-  clearInterval(otherAccountsTimer);
-  if (!accounts.some(account => account.id !== currentAccountId && notificationsEnabled(account.id))) return;
-  void watchOtherAccounts();
-  otherAccountsTimer = setInterval(watchOtherAccounts, 60_000);
-}
-async function watchOtherAccounts() {
-  for (const account of accounts) {
-    if (account.id === currentAccountId || !notificationsEnabled(account.id)) continue;
-    try {
-      const data = await api('/api/messages', { headers: { 'X-Mail-Account': account.id }, signal: AbortSignal.timeout(20_000) });
-      const known = otherAccountsKnown.get(account.id);
-      otherAccountsKnown.set(account.id, new Set(data.messages.map(item => item.id)));
-      if (known) notifyAboutNewMail(data.messages.filter(item => !known.has(item.id) && item.isRead !== true), account);
-    } catch { }
-  }
+  try {
+    if (enabled && !serverNotify.enabled) {
+      // Turning one account on with the global switch off: the others stay off.
+      await saveNotifySettings(true, accounts.map(entry => entry.id).filter(id => id !== account.id));
+      void api('/api/notifications/test', { method: 'POST' }).catch(() => {});
+    } else {
+      const disabled = new Set(serverNotify.disabled);
+      if (enabled) disabled.delete(account.id); else disabled.add(account.id);
+      await saveNotifySettings(serverNotify.enabled, [...disabled]);
+    }
+    showToast(enabled ? `Уведомления для ${account.email} включены.` : `Уведомления для ${account.email} выключены.`);
+  } catch (error) { setMessage(error.message, 'error'); }
 }
 
 function renderNotificationToggle() {
   const button = $('#toggle-notifications');
-  if (!('Notification' in window)) {
-    button.classList.add('hidden');
-    return;
-  }
-  const enabled = notificationsAllowed() && accounts.some(account => notificationsEnabled(account.id));
-  button.querySelector('span').textContent = enabled ? 'Выключить уведомления для всех' : 'Включить уведомления для всех';
+  const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
+  button.disabled = !serverNotify.available;
+  button.querySelector('span').textContent = !serverNotify.available ? 'Уведомления недоступны' : enabled ? 'Выключить уведомления для всех' : 'Включить уведомления для всех';
   button.setAttribute('aria-pressed', String(enabled));
-  button.title = Notification.permission === 'denied'
-    ? 'Уведомления запрещены в настройках браузера для этого сайта'
-    : 'Сообщать о новом важном письме, пока вкладка в фоне';
-}
-
-function notifyAboutNewMail(items, account = null) {
-  const accountId = account?.id || currentAccountId;
-  // A visible tab in a window behind another app still counts as "away": only skip when the open account has focus.
-  if (!items.length || !notificationsEnabled(accountId) || (!account && document.visibilityState === 'visible' && document.hasFocus())) return;
-  const [first] = items;
-  const count = items.length === 1 ? 'Новое важное письмо' : `${items.length} ${plural(items.length, 'новое важное письмо', 'новых важных письма', 'новых важных писем')}`;
-  const title = accounts.length > 1 ? `${count} · ${account?.email || currentEmail}` : count;
-  const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
-  try {
-    const notification = new Notification(title, { body, icon: '/icon-192.png', tag: `mail-radar-${first.id}` });
-    notification.addEventListener('click', () => {
-      window.focus();
-      notification.close();
-      if (account) switchAccount(account.id);
-    });
-  } catch { }
+  button.title = serverNotify.available ? 'Уведомления macOS от Mail Radar о новых важных письмах' : 'Нужно приложение Mail Radar для macOS: соберите его командой mac/build-app.sh';
 }
 
 // The global switch turns every account on or off at once.
 $('#toggle-notifications').addEventListener('click', async () => {
-  if (notificationsAllowed() && accounts.some(account => notificationsEnabled(account.id))) {
-    storage.remove('localStorage', notificationsKey);
-    writeAccountNotify({});
-    renderNotificationToggle();
-    scheduleOtherAccountsWatch();
-    showToast('Уведомления выключены для всех аккаунтов.');
-    return;
-  }
-  if (!await ensureNotificationPermission()) return renderNotificationToggle();
-  storage.set('localStorage', notificationsKey, '1');
-  writeAccountNotify({});
-  showToast('Уведомления включены для всех аккаунтов: сообщу о новом важном письме, когда вы не смотрите на Mail Radar.');
-  sampleNotification('Уведомления включены. Так будут приходить новые важные письма.');
-  renderNotificationToggle();
-  scheduleOtherAccountsWatch();
+  const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
+  try {
+    await saveNotifySettings(!enabled, []);
+    if (enabled) return showToast('Уведомления выключены для всех аккаунтов.');
+    showToast('Уведомления включены для всех аккаунтов. Пробное уведомление уже отправлено.');
+    await api('/api/notifications/test', { method: 'POST' });
+  } catch (error) { setMessage(error.message, 'error'); }
 });
 renderNotificationToggle();
 $('#show-shortcuts').addEventListener('click', () => {
@@ -2492,6 +2451,7 @@ document.addEventListener('keydown', event => {
 });
 
 async function loadSavedMessages() {
+  if (serverStopped) return;
   try {
     const data = await api('/api/messages');
     applyMailData(data);
@@ -2526,6 +2486,7 @@ loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 async function loadProgress() {
   try {
     const progress = await api('/api/progress');
+    if (serverStopped) return location.reload();
     renderProgress(progress);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (error && message.textContent !== error) setMessage(error, 'error');

@@ -14,6 +14,7 @@ The Gmail connector in Codex is not available to a local web server, so this app
 2. Add `http://localhost:8765/oauth2callback` as an authorized redirect URI. Configure the OAuth consent screen and add your account as a test user.
 3. Run `npm start` from this folder, then open `http://localhost:8765`. Paste the Client ID and Client secret into the local setup form; it stores them in `.env` with owner-only permissions.
 4. Choose **Подключить Gmail через Google** and approve access.
+5. On macOS, run `mac/build-app.sh` once. It builds `~/Applications/Mail Radar.app`: open it from the Dock or Launchpad to start the server and the page, and allow its notifications in System Settings → Notifications. The server uses it to show macOS notifications about new important mail. Stop or restart the server from the power menu in the header.
 
 ## Local model
 
