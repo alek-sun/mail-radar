@@ -317,6 +317,11 @@
     .period-control input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--accent-bg); border-radius: 50%; background: var(--surface); }
     .period-control input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
     .period-value { min-width: 4.6em; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .period-since { display: inline-flex; align-items: baseline; gap: 4px; margin-left: -2px; padding: 2px 9px; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+    .period-since .odometer { color: var(--text-2); }
+    .period-since-month { display: inline-block; color: var(--text-2); }
+    .period-since-month.is-changing { animation: since-month-in var(--dur-slow) var(--ease); }
+    @keyframes since-month-in { from { opacity: 0; transform: translateY(calc(var(--dir, 1) * 0.6em)); } }
     .category-tabs { position: relative; display: flex; gap: 2px; margin: 0 0 12px; padding: 4px; overflow-x: auto; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-3); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
     .category-tabs::-webkit-scrollbar { height: 4px; }
     .category-tabs::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border-strong); }
@@ -370,7 +375,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg { animation: none; }
+      .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -592,6 +597,7 @@
               <span>За</span>
               <input type="range" id="mail-period" min="1" max="30" step="1" value="7" aria-label="Период проверки почты" aria-valuetext="7 дней">
               <output class="period-value" id="mail-period-value" for="mail-period">7 дней</output>
+              <span class="period-since" id="mail-period-since" aria-live="polite"><span>с</span><span class="odometer" id="mail-period-since-day"></span><span class="period-since-month" id="mail-period-since-month"></span></span>
             </label>
             <span class="list-summary" id="list-summary"></span>
           </div>

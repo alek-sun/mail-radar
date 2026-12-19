@@ -97,6 +97,27 @@ function showPeriod(days) {
   slider.style.setProperty('--fill', `${(days - min) / (max - min) * 100}%`);
   slider.setAttribute('aria-valuetext', periodLabel(days));
   $('#mail-period-value').textContent = periodLabel(days);
+  showPeriodStart(days);
+}
+
+// "с 5 декабря": the day rolls like the progress counters, the month slides in when it changes.
+function showPeriodStart(days) {
+  const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const sameYear = start.getFullYear() === new Date().getFullYear();
+  const month = new Intl.DateTimeFormat('ru-RU', sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })
+    .format(start).replace(/^\d+\s*/, '');
+  setOdometer($('#mail-period-since-day'), start.getDate());
+  const monthElement = $('#mail-period-since-month');
+  $('#mail-period-since').title = `Письма с ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(start)}`;
+  if (monthElement.textContent === month) return;
+  const previous = Number(monthElement.dataset.days || days);
+  monthElement.dataset.days = String(days);
+  monthElement.textContent = month;
+  if (reducedMotion.matches) return;
+  monthElement.style.setProperty('--dir', days > previous ? '-1' : '1');
+  monthElement.classList.remove('is-changing');
+  void monthElement.offsetWidth;
+  monthElement.classList.add('is-changing');
 }
 
 function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period }) {
