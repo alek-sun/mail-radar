@@ -744,9 +744,10 @@ function renderMailCard(item, archived = false) {
   const eventChip = countdown
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
-  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
+  const categoryDot = category === 'other' ? '' : `<span class="category-dot" role="img" aria-label="${escapeText(categoryLabels[category])}" title="${escapeText(categoryLabels[category])}"></span>`;
+  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${categoryDot}<a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
-    <p class="mail-meta"><span class="category-badge">${categoryIcon(category)}${escapeText(categoryLabels[category])}</span><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
+    <p class="mail-meta"><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
     <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
@@ -819,6 +820,7 @@ function moveTabIndicator() {
   tabIndicator.style.width = `${tab.offsetWidth}px`;
   tabIndicator.style.height = `${tab.offsetHeight}px`;
   tabIndicator.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
+  tabIndicator.style.setProperty('--tab', getComputedStyle(tab).getPropertyValue('--tab'));
   if (!tabIndicator.classList.contains('is-ready')) requestAnimationFrame(() => tabIndicator.classList.add('is-ready'));
 }
 new ResizeObserver(moveTabIndicator).observe(categoryTabs);
