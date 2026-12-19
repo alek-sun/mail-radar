@@ -22,7 +22,10 @@ plutil -replace CFBundleName -string "Mail Radar" "$app/Contents/Info.plist"
 plutil -remove CFBundleIconName "$app/Contents/Info.plist" 2>/dev/null || true
 rm -f "$app/Contents/Resources/Assets.car"
 plutil -replace CFBundleIconFile -string "applet" "$app/Contents/Info.plist"
+# mailradar://start lets the page start a stopped server.
+plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"local.mailradar.start","CFBundleURLSchemes":["mailradar"]}]' "$app/Contents/Info.plist"
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
 touch "$app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 rm -rf "$tmp"
 echo "$app"

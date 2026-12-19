@@ -1898,7 +1898,12 @@ $('#shutdown-server').addEventListener('click', async () => {
   try {
     await api('/api/shutdown', { method: 'POST' });
     serverStopped = true;
-    setMessage('Сервер выключен. Чтобы включить, откройте Mail Radar в Dock или Launchpad.', 'error');
+    setMessage('Сервер выключен. ', 'error');
+    const start = document.createElement('a');
+    start.href = 'mailradar://start';
+    start.textContent = 'Включить сервер';
+    start.title = 'Запускает приложение Mail Radar для macOS; страница обновится сама';
+    message.append(start);
   } catch (error) {
     setMessage(error.message, 'error');
   }

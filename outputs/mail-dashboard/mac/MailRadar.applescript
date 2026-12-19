@@ -32,6 +32,16 @@ on run
 		return
 	end if
 	-- Launched by the user: start the server when it is not running, then open the page.
+	startServer()
+	open location "http://localhost:8765"
+end run
+
+-- mailradar://start from the page's «Включить сервер» button: the page reloads itself once the server answers.
+on open location theURL
+	startServer()
+end open location
+
+on startServer()
 	set httpStatus to "000"
 	try
 		set httpStatus to do shell script "curl -s -o /dev/null -w '%{http_code}' -m 2 http://127.0.0.1:8765/api/status"
@@ -45,5 +55,4 @@ on run
 			end try
 		end repeat
 	end if
-	open location "http://localhost:8765"
-end run
+end startServer
