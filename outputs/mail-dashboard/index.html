@@ -23,7 +23,7 @@
     .header-current-mail { max-width: min(520px, 55vw); overflow: hidden; color: #7a8799; font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
     .header-current-mail::before { content: "·"; margin-right: 10px; color: #98a3b4; }
     .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-    .status, .model-status { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 11px; border: 1px solid #e1e6ef; border-radius: 999px; background: white; color: #5e6b7d; font-size: 13px; white-space: nowrap; }
+    .status, .model-status { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 11px; border: 1px solid #e1e6ef; border-radius: 999px; background: white; color: #344158; font-size: 13px; white-space: nowrap; }
     .status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; }
     .status-dot.is-ready { background: #38a96a; box-shadow: 0 0 0 3px #38a96a22; }
     .status-dot.is-offline { background: #d84f59; box-shadow: 0 0 0 3px #d84f5922; }
@@ -153,6 +153,7 @@
     @media (prefers-color-scheme: dark) {
       :root { color: #e8edf7; background: #111827; }
       .panel, .card, .status, .model-status { background: #1c2636; border-color: #303b4e; }
+      .status, .model-status { color: #d3dae6; }
       .frequency-options { border-color: #303b4e; background: #172131; }
       .frequency-option { color: #c3ccda; }
       .frequency-option:hover { color: #c8dcff; }
@@ -214,7 +215,7 @@
         <div class="status" id="status" role="status" aria-label="Gmail: проверяю подключение"><span>Gmail</span><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span></div>
         <div class="model-status" id="model-status" role="status" aria-label="Локальная модель: проверяю состояние" title="Локальная модель: проверяю состояние"><span>Локальная модель</span><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span></div>
         <button class="restart-button" id="restart-server" type="button" title="Перезапустить локальный сервер"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0 2 5"/><path d="M20 4v7h-7"/></svg><span>Перезапустить сервер</span></button>
-        <button class="secondary hidden" id="disconnect">Отключить Gmail</button>
+        <button class="restart-button hidden" id="disconnect">Отключить Gmail</button>
       </div>
     </header>
     <p class="message" id="message" role="status"></p>
