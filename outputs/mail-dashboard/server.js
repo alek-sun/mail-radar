@@ -734,6 +734,10 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'app.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  if (req.method === 'GET' && url.pathname === '/favicon.svg') {
+    const icon = await fs.readFile(path.join(root, 'favicon.svg'));
+    return send(res, 200, icon, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
+  }
   if (req.method === 'GET' && url.pathname === '/api/progress') {
     return json(res, 200, refreshProgress);
   }

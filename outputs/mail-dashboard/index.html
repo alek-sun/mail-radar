@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Mail Radar</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <script>
     if (location.protocol === 'file:') location.replace('http://localhost:8765/');
   </script>
@@ -34,7 +35,8 @@
     .restart-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .panel, .card { background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
     .calendar { width: 100%; margin: 0; padding: 16px; background: white; border: 1px solid #e1e6ef; border-radius: 16px; box-shadow: 0 5px 18px #1720330a; }
-    .current-date-time { margin: 0 0 12px; color: #78859a; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .current-date-time { display: flex; flex-wrap: wrap; gap: 0 7px; margin: 0 0 12px; color: #65738a; font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums; }
+    .current-date-label { color: #40516c; font-weight: 700; }
     .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .calendar-head h2 { margin: 0; font-size: 18px; }
     .calendar-nav { display: flex; gap: 6px; }
@@ -180,6 +182,8 @@
       .progress-counts { color: #aab8cd; }
       .header-refresh-indicator { border-color: #46536a; border-top-color: #76a3f4; }
       .calendar { background: #1c2636; border-color: #303b4e; }
+      .current-date-time { color: #b7c1d1; }
+      .current-date-label { color: #e8edf7; }
       .next-month { border-color: #303b4e; }
       .calendar-events { background: #172131; border-color: #303b4e; }
       .archive-button { background: #2b374b; color: #e8edf7; }
@@ -280,7 +284,7 @@
       </div>
       <aside class="calendar-column" aria-label="Календарь событий из писем">
         <section class="calendar">
-        <p class="current-date-time" id="current-date-time"></p>
+        <p class="current-date-time"><strong class="current-date-label">Сегодня</strong><span id="current-date-value"></span></p>
         <div class="calendar-head">
           <h2 id="calendar-title">Календарь</h2>
           <div class="calendar-nav"><button id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><button id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div>

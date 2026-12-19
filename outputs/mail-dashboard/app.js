@@ -47,7 +47,7 @@ function updateCurrentDateTime() {
   const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' }).format(now);
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  $('#current-date-time').textContent = `Сегодня · ${date} · ${time} · ${timeZone}`;
+  $('#current-date-value').textContent = `· ${date} · ${time} · ${timeZone}`;
 }
 
 function showLastUpdated(value) {
