@@ -356,14 +356,13 @@ function renderCalendarEvent(event) {
   body.append(title, meta);
   const links = document.createElement('div');
   links.className = 'calendar-event-links';
-  if (event.mail.viewUrl) {
-    const link = document.createElement('a');
-    link.href = gmailUrl(event.mail.viewUrl);
-    link.target = '_blank';
-    link.rel = 'noreferrer';
-    link.textContent = 'Письмо';
-    links.append(link);
-  }
+  const mailButton = document.createElement('button');
+  mailButton.type = 'button';
+  mailButton.className = 'calendar-event-mail';
+  mailButton.textContent = 'Письмо';
+  mailButton.title = 'Открыть письмо в списке с подробным саммари';
+  mailButton.addEventListener('click', () => openMailCard(event.mail.id));
+  links.append(mailButton);
   const calendarUrl = googleCalendarUrl(event, {
     details: [event.mail.headline, event.mail.summary, event.mail.viewUrl ? `Письмо: ${gmailUrl(event.mail.viewUrl)}` : ''].filter(Boolean).join('\n\n')
   });
@@ -403,6 +402,11 @@ function renderCalendarEvent(event) {
     }
   });
   row.append(dateBlock, body, removeButton);
+  // The whole row leads to the mail; its own links and buttons keep their actions.
+  row.addEventListener('click', clickEvent => {
+    if (clickEvent.target.closest('a, button')) return;
+    openMailCard(event.mail.id);
+  });
   return row;
 }
 
@@ -864,7 +868,7 @@ function openMailCard(id) {
   }
   if (!card) return;
   if (!expandedIds.has(id)) toggleCardDetails(card);
-  card.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  card.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   card.focus({ preventScroll: true });
   card.classList.add('is-located');
   card.addEventListener('animationend', event => { if (event.animationName === 'card-located') card.classList.remove('is-located'); });
