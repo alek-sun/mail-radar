@@ -420,8 +420,7 @@
     .progress-stop:hover:not(:disabled) { box-shadow: 0 -2px 0 0 var(--danger-line), 0 2px 0 0 var(--danger-line), -2px 0 0 0 var(--danger-line), 2px 0 0 0 var(--danger-line); }
     /* Pixel feel through the digits only; words stay in the interface font for easy reading. */
     /* Pixel digits (3×5 glyphs drawn by setPixelNumber()) and pixel icons instead of words. */
-    .px-num { display: inline-flex; align-items: center; }
-    .px-num svg { display: block; height: 10px; width: auto; fill: currentColor; }
+    .px-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .px-icon { display: block; height: 10px; width: auto; fill: currentColor; opacity: .75; }
     .progress-stat { align-items: center; color: var(--text); }
     .progress-stat.is-new { color: var(--accent); }

@@ -357,15 +357,10 @@ function clearConnectionNotice() {
   if (text === 'Failed to fetch' || text.startsWith('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
 }
 
-// A 3×5 pixel font for the progress strip: each glyph is 15 bits, row by row.
-const pixelGlyphs = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111', '%': '101001010100101' };
+// Progress numbers in a bold monospace face: readable, and the digits keep their width while counting.
 function setPixelNumber(element, value) {
   const text = String(value);
-  if (element.dataset.value === text) return;
-  element.dataset.value = text;
-  const glyphs = [...text].filter(char => pixelGlyphs[char]);
-  const cells = glyphs.flatMap((char, index) => [...pixelGlyphs[char]].map((bit, i) => bit === '1' ? `M${index * 4 + i % 3} ${Math.floor(i / 3)}h1v1h-1z` : '')).join('');
-  element.innerHTML = `<svg viewBox="0 0 ${Math.max(1, glyphs.length * 4 - 1)} 5" shape-rendering="crispEdges" aria-hidden="true"><path d="${cells}"/></svg><span class="visually-hidden">${text}</span>`;
+  if (element.textContent !== text) element.textContent = text;
 }
 
 function renderProgress(progress) {
