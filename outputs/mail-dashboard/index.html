@@ -584,7 +584,8 @@
       .period-control input[type="range"] { width: 110px; height: 34px; }
       .shortcut-bar { display: none; }
       .frequency-options { flex: 1 1 auto; justify-content: space-between; }
-      .frequency-option { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 5px 4px; }
+      .frequency-option { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 5px 0; font-size: 11.5px; }
+      .frequency-settings .frequency-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       .setup { grid-template-columns: 1fr; }
       .panel { padding: 14px; }
       .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; }
@@ -640,12 +641,14 @@
       <div class="frequency-settings">
         <span class="frequency-label" id="frequency-label">Автообновление</span>
         <div class="frequency-options" id="refresh-frequency-options" role="group" aria-labelledby="frequency-label">
-          <button class="frequency-option" type="button" data-interval-hours="1" aria-pressed="true">1 ч</button>
-          <button class="frequency-option" type="button" data-interval-hours="3" aria-pressed="false">3 ч</button>
-          <button class="frequency-option" type="button" data-interval-hours="6" aria-pressed="false">6 ч</button>
-          <button class="frequency-option" type="button" data-interval-hours="12" aria-pressed="false">12 ч</button>
-          <button class="frequency-option" type="button" data-interval-hours="24" aria-pressed="false">1 д</button>
-          <button class="frequency-option" type="button" data-interval-hours="72" aria-pressed="false">3 д</button>
+          <button class="frequency-option" type="button" data-interval-minutes="5" aria-pressed="false">5 м</button>
+          <button class="frequency-option" type="button" data-interval-minutes="15" aria-pressed="false">15 м</button>
+          <button class="frequency-option" type="button" data-interval-minutes="60" aria-pressed="true">1 ч</button>
+          <button class="frequency-option" type="button" data-interval-minutes="180" aria-pressed="false">3 ч</button>
+          <button class="frequency-option" type="button" data-interval-minutes="360" aria-pressed="false">6 ч</button>
+          <button class="frequency-option" type="button" data-interval-minutes="720" aria-pressed="false">12 ч</button>
+          <button class="frequency-option" type="button" data-interval-minutes="1440" aria-pressed="false">1 д</button>
+          <button class="frequency-option" type="button" data-interval-minutes="4320" aria-pressed="false">3 д</button>
         </div>
       </div>
       <div class="toolbar-progress hidden" id="progress">

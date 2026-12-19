@@ -25,7 +25,7 @@ const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^cus
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
 const scopes = [gmailModifyScope];
 const states = new Map();
-const supportedRefreshHours = [1, 3, 6, 12, 24, 72];
+const supportedRefreshMinutes = [5, 15, 60, 180, 360, 720, 1440, 4320];
 const minPeriodDays = 1;
 const maxPeriodDays = 30;
 // Safety cap so a long period on a busy inbox does not keep the local model busy for hours.
@@ -39,7 +39,7 @@ const mailCategoryVersion = 2;
 const mailTriageVersion = 2;
 const mailPromoVersion = 1;
 let restartScheduled = false;
-let refreshIntervalHours = 1;
+let refreshIntervalMinutes = 60;
 let backgroundRefreshTimer;
 let nextBackgroundRefreshAt = 0;
 const initialRefreshProgress = () => ({
@@ -137,7 +137,7 @@ function updateRefreshProgress(update) {
 
 function scheduleBackgroundRefresh() {
   clearTimeout(backgroundRefreshTimer);
-  const intervalMs = refreshIntervalHours * 60 * 60 * 1000;
+  const intervalMs = refreshIntervalMinutes * 60 * 1000;
   nextBackgroundRefreshAt = Date.now() + intervalMs;
   backgroundRefreshTimer = setTimeout(async () => {
     await runBackgroundRefresh();
@@ -149,7 +149,9 @@ function scheduleBackgroundRefresh() {
 async function loadRefreshSettings() {
   try {
     const settings = JSON.parse(await fs.readFile(refreshSettingsPath, 'utf8'));
-    if (supportedRefreshHours.includes(settings.intervalHours)) refreshIntervalHours = settings.intervalHours;
+    // Older settings stored hours.
+    const minutes = Number(settings.intervalMinutes ?? (settings.intervalHours === undefined ? NaN : settings.intervalHours * 60));
+    if (supportedRefreshMinutes.includes(minutes)) refreshIntervalMinutes = minutes;
     if (isPeriodDays(settings.mailPeriodDays)) mailPeriodDays = settings.mailPeriodDays;
     if (typeof settings.modelName === 'string' && settings.modelName.trim()) modelName = settings.modelName.trim();
     if (Array.isArray(settings.hiddenCategories)) hiddenCategories = settings.hiddenCategories.filter(isMailCategory);
@@ -159,11 +161,11 @@ async function loadRefreshSettings() {
   }
 }
 
-const settingsResponse = () => ({ intervalHours: refreshIntervalHours, supportedIntervalsHours: supportedRefreshHours, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder });
+const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalHours: refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories, categoryOrder }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -1582,7 +1584,7 @@ async function globalRoute(req, res, url) {
     let values;
     try { values = JSON.parse(Buffer.concat(requestChunks).toString('utf8')); }
     catch { return json(res, 400, { error: 'Не удалось прочитать частоту обновления.' }); }
-    const intervalHours = values?.intervalHours === undefined ? refreshIntervalHours : Number(values.intervalHours);
+    const intervalMinutes = values?.intervalMinutes !== undefined ? Number(values.intervalMinutes) : values?.intervalHours !== undefined ? Number(values.intervalHours) * 60 : refreshIntervalMinutes;
     const nextPeriodDays = values?.mailPeriodDays === undefined ? mailPeriodDays : Number(values.mailPeriodDays);
     const nextModelName = values?.modelName === undefined ? modelName : String(values.modelName).trim();
     if (nextModelName !== modelName) {
@@ -1591,7 +1593,7 @@ async function globalRoute(req, res, url) {
       catch { return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama и попробуйте ещё раз.' }); }
       if (!installed.some(item => item.name === nextModelName)) return json(res, 400, { error: `Модель ${nextModelName} не найдена в Ollama.` });
     }
-    if (!supportedRefreshHours.includes(intervalHours)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
+    if (!supportedRefreshMinutes.includes(intervalMinutes)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
     if (!isPeriodDays(nextPeriodDays)) return json(res, 400, { error: `Выберите период от ${minPeriodDays} до ${maxPeriodDays} дней.` });
     let nextHidden = hiddenCategories;
     if (values?.hiddenCategories !== undefined) {
@@ -1603,15 +1605,15 @@ async function globalRoute(req, res, url) {
       if (!Array.isArray(values.categoryOrder) || values.categoryOrder.length > 32 || !values.categoryOrder.every(isTabKey)) return json(res, 400, { error: 'Не удалось сохранить порядок категорий.' });
       nextOrder = [...new Set(values.categoryOrder)];
     }
-    const previous = { refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories, categoryOrder };
+    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder };
     hiddenCategories = nextHidden;
     categoryOrder = nextOrder;
-    const intervalChanged = intervalHours !== refreshIntervalHours;
-    refreshIntervalHours = intervalHours;
+    const intervalChanged = intervalMinutes !== refreshIntervalMinutes;
+    refreshIntervalMinutes = intervalMinutes;
     mailPeriodDays = nextPeriodDays;
     modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalHours, mailPeriodDays, modelName, hiddenCategories, categoryOrder } = previous); throw error; }
+    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());

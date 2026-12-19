@@ -38,7 +38,7 @@ let customCategories = [];
 const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
-let refreshIntervalHours = 1;
+let refreshIntervalMinutes = 60;
 let activeCategory = 'all';
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = '';
@@ -154,8 +154,8 @@ function showPeriodStart(days) {
   monthElement.classList.add('is-changing');
 }
 
-function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order }) {
-  refreshIntervalHours = Number(intervalHours);
+function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order }) {
+  refreshIntervalMinutes = Number(intervalMinutes);
   if (Array.isArray(hidden)) applyHiddenCategories(hidden);
   if (Array.isArray(order)) applyTabOrder(order);
   if (period) {
@@ -164,12 +164,12 @@ function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailPeriodD
   }
   nextRefreshAt = Number(next) || 0;
   showLastUpdated();
-  markFrequency(refreshIntervalHours);
+  markFrequency(refreshIntervalMinutes);
 }
 
-function markFrequency(hours) {
-  for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
-    option.setAttribute('aria-pressed', String(Number(option.dataset.intervalHours) === hours));
+function markFrequency(minutes) {
+  for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-minutes]')) {
+    option.setAttribute('aria-pressed', String(Number(option.dataset.intervalMinutes) === minutes));
   }
   frequencyIndicator ??= createSlidingIndicator(refreshFrequencyOptions, '[aria-pressed="true"]');
   frequencyIndicator.move();
@@ -1590,23 +1590,23 @@ async function clearCache() {
 }
 let frequencySaving = false;
 refreshFrequencyOptions.addEventListener('click', async event => {
-  const option = event.target.closest('[data-interval-hours]');
+  const option = event.target.closest('[data-interval-minutes]');
   if (!option || frequencySaving) return;
-  const intervalHours = Number(option.dataset.intervalHours);
-  if (intervalHours === refreshIntervalHours) return;
-  const previousHours = refreshIntervalHours;
+  const intervalMinutes = Number(option.dataset.intervalMinutes);
+  if (intervalMinutes === refreshIntervalMinutes) return;
+  const previousMinutes = refreshIntervalMinutes;
   // Optimistic: the pill moves at once and moves back if saving fails.
-  markFrequency(intervalHours);
+  markFrequency(intervalMinutes);
   frequencySaving = true;
   try {
     const settings = await api('/api/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ intervalHours })
+      body: JSON.stringify({ intervalMinutes })
     });
     renderRefreshSettings(settings);
   } catch (error) {
-    markFrequency(previousHours);
+    markFrequency(previousMinutes);
     setMessage(error.message, 'error');
   } finally {
     frequencySaving = false;
