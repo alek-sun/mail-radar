@@ -860,11 +860,12 @@ function renderDayPopover() {
     const row = document.createElement('div');
     const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
     row.className = `day-popover-event${inGoogle ? ' in-calendar' : ''}`;
-    const text = document.createElement('div');
-    text.className = 'day-popover-text';
+    // Layout: the title with the trash on top, then one line of controls: time, «Весь день», «Добавить».
     const name = document.createElement('strong');
+    name.className = 'day-popover-name';
     name.textContent = event.title;
-    text.append(name);
+    const controls = document.createElement('div');
+    controls.className = 'day-popover-controls';
     // Before adding, the time can be corrected right here; empty means an all-day event.
     let timeInput = null;
     if (calendarSync.status === 'ok' && !inGoogle) {
@@ -893,16 +894,13 @@ function renderDayPopover() {
           timeInput.focus();
         }
       });
-      const when = document.createElement('div');
-      when.className = 'day-popover-when';
-      when.append(timeInput, allDay);
-      text.append(when);
+      controls.append(timeInput, allDay);
     } else {
       const meta = document.createElement('span');
+      meta.className = 'day-popover-meta';
       meta.textContent = [eventTimeText(mail, event), inGoogle ? 'в Google Календаре' : ''].filter(Boolean).join(' · ');
-      text.append(meta);
+      controls.append(meta);
     }
-    row.append(text);
     if (calendarSync.status === 'ok' && !inGoogle) {
       const action = document.createElement('button');
       action.type = 'button';
@@ -919,7 +917,7 @@ function renderDayPopover() {
           action.disabled = false;
         }
       });
-      row.append(action);
+      controls.append(action);
     }
     const trash = document.createElement('button');
     trash.type = 'button';
@@ -937,7 +935,7 @@ function renderDayPopover() {
         trash.disabled = false;
       }
     });
-    row.append(trash);
+    row.append(name, trash, controls);
     dayPopover.append(row);
   }
   placeDayPopover();

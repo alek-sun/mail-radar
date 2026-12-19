@@ -520,22 +520,22 @@
     .day-popover { position: fixed; z-index: 40; display: grid; gap: 4px; width: min(340px, calc(100vw - 32px)); padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); animation: day-popover-in var(--dur) var(--ease); }
     @keyframes day-popover-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
     .day-popover-title { margin: 0 4px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
-    .day-popover-event { display: flex; align-items: center; gap: 10px; padding: 7px 6px 7px 8px; border-radius: 9px; }
+    .day-popover-event { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 8px; padding: 9px 6px 9px 10px; border-radius: 10px; }
     .day-popover-event:hover { background: var(--surface-2); }
-    .day-popover-text { display: grid; flex: 1 1 auto; min-width: 0; }
-    .day-popover-text strong { display: -webkit-box; overflow: hidden; color: var(--text); font-size: 13.5px; font-weight: 600; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-    .day-popover-text span { color: var(--text-muted); font-size: 12px; }
-    .day-popover-text span:empty { display: none; }
-    .day-popover-event.in-calendar strong { color: var(--text-2); font-weight: 500; }
-    .day-popover-add { flex: none; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
-    .day-popover-time { justify-self: start; width: auto; margin-top: 3px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text-2); font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; }
-    .day-popover-time:hover:not(:disabled) { border-color: var(--border-strong); }
-    .day-popover-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
-    .day-popover-when .day-popover-time { margin-top: 0; }
-    .day-popover-allday { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
+    .day-popover-name { display: -webkit-box; overflow: hidden; padding-top: 3px; color: var(--text); font-size: 13.5px; font-weight: 600; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .day-popover-event.in-calendar .day-popover-name { color: var(--text-2); font-weight: 500; }
+    .day-popover-controls { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; }
+    .day-popover-meta { color: var(--text-muted); font-size: 12px; }
+    .day-popover-meta:empty { display: none; }
+    .day-popover-time { height: 28px; padding: 0 4px 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .day-popover-time:hover { border-color: var(--border-strong); }
+    .day-popover-time:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .day-popover-time::-webkit-calendar-picker-indicator { margin-left: 2px; opacity: .45; cursor: pointer; }
+    .day-popover-allday { height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 500; }
     .day-popover-allday:hover { border-color: var(--border-strong); color: var(--text-2); }
     .day-popover-allday[aria-pressed="true"] { border-color: var(--info-line); background: var(--accent-soft); color: var(--accent); }
-    .day-popover-trash { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: transparent; color: var(--text-muted); }
+    .day-popover-add { height: 28px; margin-left: auto; padding: 0 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+    .day-popover-trash { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: transparent; color: var(--text-muted); }
     .day-popover-trash:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
     .day-popover-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .details-loading { display: grid; gap: 9px; }
