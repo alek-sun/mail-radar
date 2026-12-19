@@ -59,11 +59,8 @@ function renderProgress(progress) {
   }
   panel.classList.remove('hidden', 'active', 'error', 'complete');
   panel.classList.add(progress.active ? 'active' : progress.phase);
-  const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
   $('#progressStatus').textContent = progress.status || 'Обрабатываю письма…';
-  $('#progressPercent').textContent = `${percent}%`;
-  $('#progressFill').style.width = `${percent}%`;
-  $('#progressBar').setAttribute('aria-valuenow', String(percent));
+  $('#progressCounts').textContent = `Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}`;
   if (progress.lastUpdated) showLastUpdated(progress.lastUpdated);
 }
 
