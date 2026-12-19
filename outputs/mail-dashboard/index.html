@@ -319,20 +319,14 @@
     .category-tabs::-webkit-scrollbar { height: 4px; }
     .category-tabs::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border-strong); }
     .category-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 0 auto; min-height: 38px; padding: 7px 8px; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
-    .category-tab { --tab: var(--accent); --tab-soft: var(--accent-soft); }
-    #category-tab-security { --tab: var(--cat-security); --tab-soft: var(--cat-security-soft); }
-    #category-tab-appointments { --tab: var(--cat-appointments); --tab-soft: var(--cat-appointments-soft); }
-    #category-tab-finance { --tab: var(--cat-finance); --tab-soft: var(--cat-finance-soft); }
-    #category-tab-other { --tab: var(--cat-other); --tab-soft: var(--cat-other-soft); }
-    #category-tab-archive { --tab: var(--text-2); --tab-soft: var(--border); }
-    .category-tab[aria-selected="true"] { color: var(--tab); }
+    .category-tab[aria-selected="true"] { color: var(--accent); }
     .category-tab:hover:not([aria-selected="true"]) { color: var(--text-2); }
     .category-tabs:not(.has-indicator) .category-tab[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 3px #17203312; }
-    .tab-indicator { --tab: var(--accent); position: absolute; z-index: 0; top: 0; left: 0; border-radius: 9px; background: var(--surface); box-shadow: inset 0 -2px 0 var(--tab), 0 1px 3px #17203317; pointer-events: none; }
-    .tab-indicator.is-ready { transition: transform var(--dur-slow) var(--ease), width var(--dur-slow) var(--ease), height var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease); }
-    .category-tab svg { color: var(--tab); width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .tab-indicator { position: absolute; z-index: 0; top: 0; left: 0; border-radius: 9px; background: var(--surface); box-shadow: 0 1px 3px #17203317; pointer-events: none; }
+    .tab-indicator.is-ready { transition: transform var(--dur-slow) var(--ease), width var(--dur-slow) var(--ease), height var(--dur-slow) var(--ease); }
+    .category-tab svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .category-count { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: var(--border); color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: center; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
-    .category-tab .category-count { background: var(--tab-soft); color: var(--tab); }
+    .category-tab[aria-selected="true"] .category-count { background: var(--accent-soft); color: var(--accent); }
     h2 { margin: 0 0 5px; font-size: 17px; }
     .list-search { position: relative; margin: 0 0 10px; }
     .list-search svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; transform: translateY(-50%); pointer-events: none; }
@@ -448,10 +442,6 @@
     .mail-sender { color: var(--text-2); font-weight: 600; }
     .mail-meta time::before { content: "·"; margin-right: 8px; color: var(--text-muted); }
     .mail-meta time { font-variant-numeric: tabular-nums; }
-    .category-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--cat-other)); transform: translateY(-2px); }
-    .card[data-category="security"] .category-dot { --dot: var(--cat-security); }
-    .card[data-category="appointments"] .category-dot { --dot: var(--cat-appointments); }
-    .card[data-category="finance"] .category-dot { --dot: var(--cat-finance); }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; margin-left: 4px; }
     @container (max-width: 690px) { .category-tab:not(.archive-tab) svg { display: none; } }
