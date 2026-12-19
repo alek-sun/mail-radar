@@ -194,15 +194,18 @@
     .toolbar-progress:not(.is-active) .progress-percent { display: none; }
     .progress-stats { display: flex; flex-wrap: wrap; gap: 4px 20px; }
     .progress-stat { display: inline-flex; align-items: baseline; gap: 6px; color: var(--text-muted); font-size: 12px; }
-    .progress-stat .odometer { color: var(--text); font-size: 18px; font-weight: 700; }
+    .progress-stat .odometer { color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.15; }
     .progress-stat.is-new .odometer { color: var(--accent); }
     .progress-bar { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; }
     .progress-bar > span { display: block; width: 0; height: 100%; border-radius: 0 3px 3px 0; background: var(--accent-bg); transition: width 700ms var(--ease), opacity var(--dur) var(--ease); }
     .toolbar-progress:not(.is-active) .progress-bar > span { opacity: 0; }
-    .odometer { display: inline-flex; font-variant-numeric: tabular-nums; line-height: 1.15; }
-    .odo-digit { display: inline-block; height: 1.15em; overflow: hidden; }
+    /* Each digit column is exactly one line box tall, so rolling numbers sit on the text baseline. */
+    .odometer { display: inline-flex; vertical-align: top; font-variant-numeric: tabular-nums; }
+    .odo-columns { display: inline-flex; }
+    .category-count.odometer, .day-group-title > span.odometer { justify-content: center; vertical-align: baseline; }
+    .odo-digit { display: inline-block; height: 1lh; overflow: hidden; }
     .odo-strip { display: flex; flex-direction: column; transition: transform 650ms var(--ease); }
-    .odo-strip > span { display: block; height: 1.15em; text-align: center; }
+    .odo-strip > span { display: block; height: 1lh; text-align: center; }
     .frequency-settings { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .frequency-label { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
     .frequency-options { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
@@ -230,7 +233,7 @@
     .today-time { color: var(--accent); font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
     .today-date { display: grid; gap: 3px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--border-strong); }
     .today-date strong { color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.2; }
-    .today-date span { color: var(--text-muted); font-size: 13px; line-height: 1.2; white-space: nowrap; }
+    .today-date > span { color: var(--text-muted); font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .calendar-head h2 { margin: 0; color: var(--text); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
     .calendar-nav { display: flex; gap: 4px; }
     .calendar-nav button { display: grid; min-width: 36px; height: 36px; place-items: center; padding: 0 10px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text-2); font-size: 18px; line-height: 1; }
@@ -354,8 +357,8 @@
     .day-group-title { display: flex; align-items: center; gap: 8px; margin: 8px 2px -2px; color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
     .day-group-title:first-child { margin-top: 0; }
     .day-group-title.is-new { color: var(--accent); }
-    .day-group-title.is-new span { background: var(--accent-soft); color: var(--accent); }
-    .day-group-title span { padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+    .day-group-title.is-new > span { background: var(--accent-soft); color: var(--accent); }
+    .day-group-title > span { padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 11px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
     .card:focus { outline: none; }
     .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: scale(.98); pointer-events: none; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), height 320ms var(--ease) 90ms, padding 320ms var(--ease) 90ms, margin 320ms var(--ease) 90ms, border-width 320ms var(--ease) 90ms; }

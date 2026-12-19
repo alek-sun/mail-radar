@@ -96,7 +96,7 @@ function showPeriod(days) {
   slider.value = String(days);
   slider.style.setProperty('--fill', `${(days - min) / (max - min) * 100}%`);
   slider.setAttribute('aria-valuetext', periodLabel(days));
-  $('#mail-period-value').textContent = periodLabel(days);
+  setRollingText($('#mail-period-value'), periodLabel(days));
   showPeriodStart(days);
 }
 
@@ -170,10 +170,10 @@ function categoryIcon(category) {
 function updateCurrentDateTime() {
   const now = new Date();
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
-  $('#today-time').textContent = time;
+  setRollingText($('#today-time'), time);
   $('#today-time').dateTime = now.toISOString();
   $('#today-weekday').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
-  $('#today-date').textContent = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, '');
+  setRollingText($('#today-date'), new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, ''));
   $('#today-block').title = `Часовой пояс: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 }
 
@@ -199,7 +199,7 @@ function showLastUpdated(value = lastRefreshAtValue) {
     if (label) parts.push(`Обновлено ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`);
   }
   if (next) parts.push(parts.length ? `следующая ${next}` : `следующая автопроверка ${next}`);
-  element.textContent = parts.length ? capitalize(parts.join(' · ')) : '';
+  setRollingText(element, parts.length ? capitalize(parts.join(' · ')) : '');
   element.title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 
@@ -302,27 +302,61 @@ function renderProgress(progress) {
 
 let progressHideTimer = 0;
 // Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
-function setOdometer(element, value) {
+function setOdometer(element, value, { from } = {}) {
   const text = String(value);
   if (element.dataset.value === text) return;
   element.dataset.value = text;
-  element.setAttribute('aria-label', text);
+  element.classList.add('odometer');
+  let columns = element.querySelector(':scope > .odo-columns');
+  let label = element.querySelector(':scope > .visually-hidden');
+  if (!columns) {
+    columns = document.createElement('span');
+    columns.className = 'odo-columns';
+    columns.setAttribute('aria-hidden', 'true');
+    label = document.createElement('span');
+    label.className = 'visually-hidden';
+    element.replaceChildren(columns, label);
+  }
+  label.textContent = text;
   const digits = [...text];
-  while (element.children.length < digits.length) {
+  const created = !columns.children.length;
+  while (columns.children.length < digits.length) {
     const column = document.createElement('span');
     column.className = 'odo-digit';
-    column.setAttribute('aria-hidden', 'true');
     const strip = document.createElement('span');
     strip.className = 'odo-strip';
     strip.innerHTML = [...'0123456789'].map(digit => `<span>${digit}</span>`).join('');
     column.append(strip);
-    element.prepend(column);
+    columns.prepend(column);
   }
-  while (element.children.length > digits.length) element.firstElementChild.remove();
-  requestAnimationFrame(() => {
-    [...element.children].forEach((column, index) => {
-      column.firstElementChild.style.transform = `translateY(${-Number(digits[index]) * 1.15}em)`;
-    });
+  while (columns.children.length > digits.length) columns.firstElementChild.remove();
+  const place = (strip, digit) => { strip.style.transform = `translateY(calc(${-Number(digit)} * 1lh))`; };
+  const strips = [...columns.children].map(column => column.firstElementChild);
+  // A new counter starts from its previous value (when known) instead of rolling up from zero.
+  if (created && from !== undefined) {
+    const start = String(from).padStart(digits.length, '0').slice(-digits.length);
+    strips.forEach((strip, index) => { strip.style.transition = 'none'; place(strip, start[index]); });
+    void columns.offsetWidth;
+    strips.forEach(strip => { strip.style.transition = ''; });
+  }
+  requestAnimationFrame(() => strips.forEach((strip, index) => place(strip, digits[index])));
+}
+
+// Any text with numbers: digit groups roll, words change in place. The layout is rebuilt only when the
+// sequence of words and numbers changes.
+function setRollingText(element, text) {
+  if (element.dataset.rolling === text) return;
+  element.dataset.rolling = text;
+  const parts = text.split(/(\d+)/).filter(Boolean);
+  const shape = parts.map(part => /^\d+$/.test(part) ? 'n' : 's').join('');
+  if (element.dataset.shape !== shape) {
+    element.dataset.shape = shape;
+    element.replaceChildren(...parts.map(() => document.createElement('span')));
+  }
+  parts.forEach((part, index) => {
+    const span = element.children[index];
+    if (/^\d+$/.test(part)) setOdometer(span, part);
+    else if (span.textContent !== part) span.textContent = part;
   });
 }
 
@@ -506,9 +540,10 @@ function renderCalendar() {
   const monthName = (date, withYear) => new Intl.DateTimeFormat('ru-RU', withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }).format(date);
   const first = months[0];
   const last = months.at(-1);
-  $('#calendar-title').textContent = monthCount === 1 ? capitalize(monthName(first, true))
+  const calendarTitle = monthCount === 1 ? capitalize(monthName(first, true))
     : first.getFullYear() === last.getFullYear() ? `${capitalize(monthName(first))} – ${monthName(last, true)}`
     : `${capitalize(monthName(first, true))} – ${monthName(last, true)}`;
+  setRollingText($('#calendar-title'), calendarTitle);
   const container = $('#calendar-days');
   container.classList.toggle('is-multi', monthCount > 1);
   container.replaceChildren(...months.map(date => renderCalendarMonth(date, eventsByDate, todayDate)));
@@ -972,10 +1007,10 @@ function updateListSummary() {
   const visible = visibleMessages();
   const unread = visible.filter(item => item.isRead !== true).length;
   const count = `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`;
-  if (searchQuery.trim()) summary.textContent = `Найдено ${visible.length} из ${categoryMessages().length}`;
-  else summary.textContent = activeCategory === 'archive'
+  if (searchQuery.trim()) setRollingText(summary, `Найдено ${visible.length} из ${categoryMessages().length}`);
+  else setRollingText(summary, activeCategory === 'archive'
     ? `${count} в архиве`
-    : `${count}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`;
+    : `${count}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`);
 }
 
 function updateDocumentTitle() {
@@ -998,6 +1033,8 @@ function renderSkeletons(count) {
 }
 
 let animateListSwitch = false;
+// Last count per day group, so a re-rendered heading rolls from the old number.
+const groupCounts = new Map();
 
 // A single pill slides under the selected category tab.
 const tabIndicator = document.createElement('span');
@@ -1033,7 +1070,7 @@ function render() {
     const count = category === 'archive' ? hiddenMessages.length
       : category === 'all' ? allMessages.length
       : allMessages.filter(item => categoryOf(item) === category).length;
-    $(`#category-count-${category}`).textContent = String(count);
+    setOdometer($(`#category-count-${category}`), count);
   }
   moveTabIndicator();
   const switching = animateListSwitch;
@@ -1071,7 +1108,8 @@ function render() {
       heading.className = `day-group-title${group.key === 'new' ? ' is-new' : ''}`;
       heading.textContent = group.label;
       const count = document.createElement('span');
-      count.textContent = String(group.items.length);
+      setOdometer(count, group.items.length, { from: groupCounts.get(group.key) ?? group.items.length });
+      groupCounts.set(group.key, group.items.length);
       heading.append(count);
       cards.append(heading);
       for (const item of group.items) {
