@@ -937,7 +937,6 @@ function renderDayPopover() {
   if (!dayPopover) return;
   const date = dayPopover.dataset.date;
   const items = dayEvents(date);
-  if (!items.length) return closeDayPopover();
   const heading = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
   dayPopover.replaceChildren();
   const title = document.createElement('p');
@@ -1026,7 +1025,96 @@ function renderDayPopover() {
     row.append(name, trash, controls);
     dayPopover.append(row);
   }
+  dayPopover.append(dayFactsBlock(date));
   placeDayPopover();
+}
+
+// «Этот день»: Dutch and world holidays and a few facts about the date (/api/day-facts), kept for the session.
+const dayFactsCache = new Map();
+function loadDayFacts(date) {
+  if (dayFactsCache.has(date)) return;
+  dayFactsCache.set(date, { status: 'loading' });
+  fetch(`/api/day-facts?date=${date}`)
+    .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+    .then(data => {
+      dayFactsCache.set(date, { status: 'ok', data });
+      // Without Wikipedia or the model the answer is partial: ask again a bit later.
+      if (!data.complete) setTimeout(() => dayFactsCache.delete(date), 60_000);
+    }, () => {
+      dayFactsCache.set(date, { status: 'error' });
+      setTimeout(() => dayFactsCache.delete(date), 30_000);
+    })
+    .finally(() => {
+      // Swap only this block, so a time being edited in the popover stays as it is.
+      const block = dayPopover?.dataset.date === date && dayPopover.querySelector('.day-facts');
+      if (block) { block.replaceWith(dayFactsBlock(date)); placeDayPopover(); }
+    });
+}
+function dayFactsBlock(date) {
+  loadDayFacts(date);
+  const entry = dayFactsCache.get(date);
+  const section = document.createElement('section');
+  section.className = 'day-facts';
+  section.setAttribute('aria-label', 'Этот день');
+  const head = document.createElement('p');
+  head.className = 'day-facts-head';
+  head.textContent = 'Этот день';
+  section.append(head);
+  if (entry?.status === 'loading') {
+    section.setAttribute('aria-busy', 'true');
+    for (const width of ['92%', '76%', '84%']) {
+      const line = document.createElement('span');
+      line.className = 'skeleton-line';
+      line.style.width = width;
+      section.append(line);
+    }
+    return section;
+  }
+  const data = entry?.data;
+  if (!data) {
+    const note = document.createElement('p');
+    note.className = 'day-facts-empty';
+    note.textContent = 'Факты об этом дне не загрузились. Откройте день ещё раз чуть позже.';
+    section.append(note);
+    return section;
+  }
+  const holidays = [...data.dutchHolidays.map(name => ({ name, dutch: true })), ...data.holidays.map(name => ({ name, dutch: false }))];
+  if (holidays.length) {
+    const list = document.createElement('div');
+    list.className = 'day-holidays';
+    for (const holiday of holidays) {
+      const chip = document.createElement('span');
+      chip.className = `day-holiday${holiday.dutch ? ' is-dutch' : ''}`;
+      chip.textContent = holiday.name;
+      if (holiday.dutch) chip.title = 'Праздник в Нидерландах';
+      list.append(chip);
+    }
+    section.append(list);
+  }
+  if (data.facts.length) {
+    const list = document.createElement('ul');
+    list.className = 'day-facts-list';
+    for (const fact of data.facts) {
+      const item = document.createElement('li');
+      item.className = `day-fact${fact.dutch ? ' is-dutch' : ''}`;
+      const year = document.createElement('span');
+      year.className = 'day-fact-year';
+      year.textContent = fact.year ? String(fact.year) : '';
+      if (fact.dutch) year.title = 'Связано с Нидерландами';
+      const text = document.createElement('span');
+      text.textContent = fact.text;
+      item.append(year, text);
+      list.append(item);
+    }
+    section.append(list);
+  }
+  if (!holidays.length && !data.facts.length) {
+    const note = document.createElement('p');
+    note.className = 'day-facts-empty';
+    note.textContent = 'Ничего примечательного об этом дне не нашлось.';
+    section.append(note);
+  }
+  return section;
 }
 
 function openDayPopover(date) {
@@ -1143,7 +1231,7 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
       clickEvent.stopPropagation();
       selectedCalendarDate = selectedCalendarDate === date ? '' : date;
       renderCalendar();
-      if (selectedCalendarDate && events.length) openDayPopover(date);
+      if (selectedCalendarDate) openDayPopover(date);
       else closeDayPopover();
     });
     cell.append(button);

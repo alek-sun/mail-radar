@@ -999,6 +999,126 @@ async function ollamaJson(messages, schema, numPredict) {
   catch { throw new Error('Локальная модель не вернула структурированный ответ. Потяните страницу вниз, чтобы проверить почту ещё раз.'); }
 }
 
+// «Этот день» in the calendar day popover: Dutch holidays (Nager.Date), Wikipedia «on this day»,
+// picked and put into short Russian lines by the local model. Only the date leaves the computer.
+const dayFactsDir = path.join(dataDir, 'day-facts');
+const dayFactsVersion = 1;
+const nlHolidayYears = new Map();
+const dayFactsPending = new Map();
+const dutchPattern = /Netherlands|Dutch|Holland|Amsterdam|Rotterdam|The Hague|Utrecht|Eindhoven|Leiden|Delft|Groningen|Maastricht|Haarlem|Zeeland|Friesland|Frisian|Rembrandt|Vermeer|Van Gogh|Orange-Nassau|William of Orange/i;
+
+function nthWeekday(year, month, weekday, n) {
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const day = 1 + ((weekday - first.getUTCDay() + 7) % 7) + (n - 1) * 7;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+function lastWeekday(year, month, weekday) {
+  const last = new Date(Date.UTC(year, month, 0));
+  const day = last.getUTCDate() - ((last.getUTCDay() - weekday + 7) % 7);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+// Well-known Dutch days that are not public holidays, so Nager.Date does not list them.
+function dutchObservances(date) {
+  const year = Number(date.slice(0, 4));
+  const fixed = { '05-04': 'Dodenherdenking', '07-01': 'Keti Koti', '10-04': 'Dierendag', '11-11': 'Sint-Maarten', '12-05': 'Sinterklaasavond', '12-06': 'Sinterklaas', '12-31': 'Oudejaarsavond' };
+  const moving = {
+    [nthWeekday(year, 5, 0, 2)]: 'Moederdag',
+    [nthWeekday(year, 6, 0, 3)]: 'Vaderdag',
+    [lastWeekday(year, 6, 6)]: 'Veteranendag',
+    [nthWeekday(year, 9, 2, 3)]: 'Prinsjesdag'
+  };
+  return [fixed[date.slice(5)], moving[date]].filter(Boolean);
+}
+
+async function dutchPublicHolidays(year) {
+  const cached = nlHolidayYears.get(year);
+  if (cached && (cached.ok || Date.now() - cached.at < 10 * 60_000)) return cached.list;
+  try {
+    const response = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/NL`, { signal: AbortSignal.timeout(8_000) });
+    if (!response.ok) throw new Error(String(response.status));
+    const list = (await response.json()).map(item => ({ date: item.date, name: item.localName || item.name }));
+    nlHolidayYears.set(year, { ok: true, at: Date.now(), list });
+    return list;
+  } catch {
+    nlHolidayYears.set(year, { ok: false, at: Date.now(), list: [] });
+    return [];
+  }
+}
+
+async function wikipediaOnThisDay(date) {
+  const [, month, day] = date.split('-');
+  const response = await fetch(`https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/all/${month}/${day}`, { headers: { 'User-Agent': 'MailRadar/1.0 (local mail dashboard)', Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`Wikipedia ${response.status}`);
+  const data = await response.json();
+  const line = item => ({ year: item.year || null, text: String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 300) });
+  const events = (data.events || []).map(line);
+  const births = (data.births || []).map(line);
+  const deaths = (data.deaths || []).map(line);
+  const holidays = (data.holidays || []).map(line).map(item => item.text);
+  const dutch = [...events, ...births, ...deaths].filter(item => dutchPattern.test(item.text)).slice(0, 16);
+  // A spread of other events across the centuries, newest first, so the model has a choice.
+  const others = events.filter(item => !dutchPattern.test(item.text));
+  const step = Math.max(1, Math.floor(others.length / 24));
+  return { dutch, events: others.filter((_, index) => index % step === 0).slice(0, 24), births: births.slice(0, 10), holidays: holidays.slice(0, 14) };
+}
+
+async function buildDayFacts(date) {
+  const year = Number(date.slice(0, 4));
+  const [publicHolidays, wiki] = await Promise.all([
+    dutchPublicHolidays(year),
+    wikipediaOnThisDay(date).catch(() => null)
+  ]);
+  const dutchHolidays = [...publicHolidays.filter(item => item.date === date).map(item => item.name), ...dutchObservances(date)];
+  const base = { date, version: dayFactsVersion, dutchHolidays, holidays: [], facts: [], complete: Boolean(wiki) };
+  if (!wiki) return base;
+  const schema = {
+    type: 'object',
+    properties: {
+      dutchHolidays: { type: 'array', items: { type: 'string' } },
+      holidays: { type: 'array', items: { type: 'string' } },
+      facts: { type: 'array', items: { type: 'object', properties: { year: { type: 'integer' }, text: { type: 'string' }, dutch: { type: 'boolean' } }, required: ['year', 'text', 'dutch'], additionalProperties: false } }
+    },
+    required: ['dutchHolidays', 'holidays', 'facts'],
+    additionalProperties: false
+  };
+  try {
+    const data = await ollamaJson([
+      { role: 'system', content: 'Ты готовишь блок «Этот день» для человека, который живёт в Нидерландах и читает по-русски. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». holidays: до 2 самых известных в мире праздников или памятных дней из списка holidays, по-русски, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: от 3 до 5 самых интересных фактов этого числа: сначала всё заметное, что связано с Нидерландами (dutch=true), потом яркие мировые события и рождения известных людей. Каждый факт — одно короткое предложение по-русски до 110 знаков, без года в тексте (год — в поле year), без оценок и восклицаний.' },
+      { role: 'user', content: JSON.stringify({ date, dutchHolidays, ...wiki }) }
+    ], schema, 900);
+    return {
+      ...base,
+      dutchHolidays: (data.dutchHolidays || []).map(String).filter(Boolean).slice(0, 3),
+      holidays: (data.holidays || []).map(String).filter(Boolean).slice(0, 2),
+      facts: (data.facts || []).filter(item => item.text).slice(0, 5).map(item => ({ year: Number(item.year) || null, text: String(item.text).slice(0, 160), dutch: Boolean(item.dutch) }))
+    };
+  } catch {
+    // No model: the Dutch-related lines in English are still better than nothing.
+    return { ...base, facts: wiki.dutch.slice(0, 4).map(item => ({ ...item, dutch: true })), complete: false };
+  }
+}
+
+async function dayFacts(date) {
+  const file = path.join(dayFactsDir, `${date}.json`);
+  try {
+    const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    if (saved.version === dayFactsVersion) return saved;
+  } catch { }
+  if (!dayFactsPending.has(date)) {
+    dayFactsPending.set(date, (async () => {
+      try {
+        const facts = await buildDayFacts(date);
+        if (facts.complete) {
+          await fs.mkdir(dayFactsDir, { recursive: true });
+          await fs.writeFile(file, JSON.stringify(facts), { mode: 0o600 });
+        }
+        return facts;
+      } finally { dayFactsPending.delete(date); }
+    })());
+  }
+  return dayFactsPending.get(date);
+}
+
 async function classifyHeadersWithOllama(items) {
   const forcedCandidates = new Set(items.filter(item => {
     const text = `${item.senderName || ''} ${item.senderEmail || ''} ${item.subject || ''} ${item.snippet || ''}`;
@@ -1861,6 +1981,11 @@ async function accountRoute(req, res, url) {
     const archived = await withMailFileLock(() => archiveImportantMessage(id));
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
     return json(res, 200, { hidden: true, ...archived });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/day-facts') {
+    const date = url.searchParams.get('date') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) return json(res, 400, { error: 'Нужна дата в формате ГГГГ-ММ-ДД.' });
+    return json(res, 200, await dayFacts(date));
   }
   if (req.method === 'GET' && url.pathname === '/api/calendar/match') {
     return json(res, 200, await calendarMatches());

@@ -797,6 +797,19 @@
     .details-actions li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
     .day-popover { position: fixed; z-index: 40; display: grid; gap: 4px; width: min(340px, calc(100vw - 32px)); padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); animation: day-popover-in var(--dur) var(--ease); }
     @keyframes day-popover-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+    .day-popover { max-height: calc(100vh - 16px); overflow-y: auto; }
+    .day-facts { display: grid; gap: 8px; padding: 10px 6px 4px 10px; border-top: 1px solid var(--border-soft); }
+    .day-popover-title + .day-facts { padding-top: 0; border-top: 0; }
+    .day-facts-head { margin: 0; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+    .day-facts .skeleton-line { height: 10px; }
+    .day-holidays { display: flex; flex-wrap: wrap; gap: 6px; }
+    .day-holiday { padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+    .day-holiday.is-dutch { background: var(--soon-soft); color: var(--soon); }
+    .day-facts-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+    .day-fact { display: grid; grid-template-columns: 2.9em minmax(0, 1fr); gap: 8px; color: var(--text-body); font-size: 13px; line-height: 1.4; }
+    .day-fact-year { color: var(--text-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .day-fact.is-dutch .day-fact-year { color: var(--soon); }
+    .day-facts-empty { margin: 0; color: var(--text-muted); font-size: 12.5px; }
     .day-popover-title { margin: 0 4px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .day-popover-event { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 8px; padding: 9px 6px 9px 10px; border-radius: 10px; }
     .day-popover-event:hover { background: var(--surface-2); }
