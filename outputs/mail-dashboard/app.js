@@ -321,6 +321,7 @@ function renderProgress(progress) {
     if (clearCachePending) void loadSavedMessages().then(clearCache);
     else void loadSavedMessages();
     loadRefreshSettings().catch(() => {});
+    void refreshAccountCounts();
   }
   $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
   const panel = $('#progress');
@@ -2741,8 +2742,8 @@ async function initializePage() {
 
 initializePage();
 setInterval(loadSavedMessages, 60_000);
-// Other accounts' counters follow the server's own checks.
-setInterval(async () => {
+// Other accounts' counters follow the server's own checks: every 15 s and right after a check ends.
+async function refreshAccountCounts() {
   if (serverStopped || accounts.length < 2) return;
   try {
     const status = await api('/api/status');
@@ -2750,7 +2751,8 @@ setInterval(async () => {
       if (account.id !== currentAccountId) setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(account.id)}"]`), account.newCount);
     }
   } catch { }
-}, 60_000);
+}
+setInterval(refreshAccountCounts, 15_000);
 loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
 async function loadProgress() {
