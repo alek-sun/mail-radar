@@ -706,8 +706,8 @@ async function updateStatus() {
   const status = await api('/api/status');
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
   const modelState = status.modelReady ? 'Локальная модель готова' : status.available ? 'Модель не загружена' : 'Ollama не запущена';
-  $('#status').title = gmailState;
-  if (status.googleCloudUrl) $('#cloud-console').href = status.googleCloudUrl;
+  $('#status').title = `${gmailState}. Открыть Google Cloud Console`;
+  if (status.googleCloudUrl) $('#status').href = status.googleCloudUrl;
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
   $('#model-status').title = `${modelState}: ${status.modelName || 'модель'}. Нажмите, чтобы выбрать другую`;

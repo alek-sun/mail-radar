@@ -153,7 +153,7 @@
     .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
     .status-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
     .status, .model-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 999px; color: var(--text-2); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
-    .model-status:hover { background: var(--surface-3); color: var(--accent); }
+    .status:hover, .model-status:hover { background: var(--surface-3); color: var(--accent); }
     .model-status { position: relative; cursor: pointer; list-style: none; }
     .model-status::-webkit-details-marker { display: none; }
     .model-caret { width: 14px; height: 14px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .6; transition: transform var(--dur) var(--ease); }
@@ -564,7 +564,7 @@
       <div class="brand"><img class="brand-logo" src="/favicon.svg?v=2" alt="" width="32" height="32"><h1>Mail Radar</h1><button type="button" class="header-current-mail hidden" id="current-email" title="Меню аккаунта" aria-haspopup="menu"></button><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
       <div class="header-actions">
         <div class="status-chip">
-          <span class="status" id="status" title="Gmail: проверяю подключение"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></span>
+          <a class="status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" title="Google Cloud Console"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Google Cloud</span></a>
           <details class="menu model-menu" id="model-menu">
             <summary class="model-status" id="model-status" title="Локальная модель: проверяю состояние"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span>Модель</span><svg class="model-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
             <div class="menu-list model-list" role="menu" id="model-list"></div>
@@ -576,7 +576,6 @@
         <details class="menu" id="more-menu">
           <summary class="header-button icon-only" aria-label="Ещё действия" title="Ещё действия"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></summary>
           <div class="menu-list" role="menu">
-            <a class="menu-item" id="cloud-console" role="menuitem" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 9.2 4.5 4.5 0 0 0 7 18Z"/></svg><span>Google Cloud Console</span></a>
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
