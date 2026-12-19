@@ -272,6 +272,8 @@ function render() {
   const visible = activeCategory === 'all' ? allMessages : allMessages.filter(item => categoryOf(item) === activeCategory);
   const archived = hiddenMessages;
   const archive = $('#archive-cards');
+  const archiveReadTop = $('#archive-read-top');
+  const archiveReadBottom = $('#archive-read-bottom');
   $('#archive-count').textContent = String(hiddenMessages.length);
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
@@ -286,7 +288,13 @@ function render() {
   $('#archive-panel').classList.toggle('hidden', !archiveOpen);
   renderCalendar();
   cards.replaceChildren();
+  archiveReadTop.replaceChildren();
+  archiveReadBottom.replaceChildren();
   archive.replaceChildren();
+  if (visible.length) {
+    archiveReadTop.append(createArchiveReadButton());
+    archiveReadBottom.append(createArchiveReadButton());
+  }
   if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
@@ -302,6 +310,37 @@ function render() {
     archive.append(empty);
   } else {
     for (const item of archived) archive.append(renderMailCard(item, true));
+  }
+}
+
+function createArchiveReadButton() {
+  const button = document.createElement('button');
+  button.className = 'bulk-archive-button';
+  button.type = 'button';
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span>Архивировать прочитанные</span>';
+  button.addEventListener('click', archiveReadMessages);
+  return button;
+}
+
+async function archiveReadMessages() {
+  const buttons = [...document.querySelectorAll('.bulk-archive-button')];
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    const result = await api('/api/messages/archive-read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: activeCategory })
+    });
+    allMessages = result.messages || allMessages;
+    hiddenMessages = result.hiddenMessages || hiddenMessages;
+    render();
+    setMessage(result.archivedCount
+      ? `В архив Mail Radar перемещено прочитанных писем: ${result.archivedCount}.`
+      : 'Прочитанных писем в этой категории нет.', 'success');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
   }
 }
 
@@ -354,9 +393,9 @@ $('#restart-server').addEventListener('click', async () => {
     button.disabled = false;
   }
 });
-$('#mark-all-new').addEventListener('click', async () => {
-  if (!window.confirm('Пометить все сохранённые письма и события новыми? На письмах и событиях появятся зелёные индикаторы.')) return;
-  const button = $('#mark-all-new');
+$('#clear-new-cache').addEventListener('click', async () => {
+  if (!window.confirm('Очистить кэш отметок «Новое»? Все сохранённые письма и события будут помечены новыми.')) return;
+  const button = $('#clear-new-cache');
   button.disabled = true;
   try {
     const result = await api('/api/new-marks/mark-all', { method: 'POST' });

@@ -25,7 +25,7 @@ const mailCategoryVersion = 2;
 const mailTriageVersion = 2;
 let lastRefreshAt = 0;
 let refreshInProgress;
-let updatingNewMarks = false;
+let updatingMailState = false;
 let restartScheduled = false;
 let gmailAccountEmail = null;
 let refreshIntervalHours = 1;
@@ -246,6 +246,19 @@ async function archiveImportantMessage(id) {
   return { messages: updatedMessages, hiddenMessages: updatedHiddenMessages };
 }
 
+async function getReadMessageIds(token) {
+  const ids = new Set();
+  let pageToken = '';
+  do {
+    const params = new URLSearchParams({ q: 'is:read newer_than:7d', maxResults: '500' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const page = await gmail(`messages?${params}`, token);
+    for (const message of page.messages || []) if (message.id) ids.add(message.id);
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  return ids;
+}
+
 async function archiveMessagesWithRemovedEvents() {
   const saved = await loadImportantMail();
   const excludedIds = new Set(Object.entries(saved.calendarEventExclusions || {})
@@ -294,7 +307,7 @@ function hasCachedDecision(item) {
 
 async function refreshImportantMail() {
   if (refreshInProgress) return refreshInProgress;
-  if (updatingNewMarks) throw new Error('Дождитесь завершения обновления отметок «Новое».');
+  if (updatingMailState) throw new Error('Дождитесь завершения текущей операции с письмами.');
   updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '' });
   refreshInProgress = (async () => {
     const token = await accessToken();
@@ -833,8 +846,8 @@ async function route(req, res) {
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Обновление отметок разрешено только с этой локальной страницы.' });
-    if (refreshInProgress || updatingNewMarks) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
-    updatingNewMarks = true;
+    if (refreshInProgress || updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    updatingMailState = true;
     try {
       const saved = await loadImportantMail();
       const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -847,11 +860,52 @@ async function route(req, res) {
       await saveImportantMail({ ...saved, newMessageIds });
       return json(res, 200, { marked: newMessageIds.length, newMessageIds });
     } finally {
-      updatingNewMarks = false;
+      updatingMailState = false;
+    }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/messages/archive-read') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Архивация разрешена только с этой локальной страницы.' });
+    if (refreshInProgress || updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    let values;
+    try { values = await readJsonBody(req); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать категорию писем.' }); }
+    const category = values?.category;
+    if (category !== 'all' && !isMailCategory(category)) return json(res, 400, { error: 'Выберите категорию писем для архивации.' });
+    updatingMailState = true;
+    try {
+      const saved = await loadImportantMail();
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const cache = await loadSummaryCache();
+      const getCategory = item => isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other';
+      const currentMessages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff);
+      const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
+      const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
+      if (!eligible.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
+      const readIds = await getReadMessageIds(await accessToken());
+      const archivedMessages = eligible.filter(item => readIds.has(item.id));
+      if (!archivedMessages.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
+      const archivedIds = new Set(archivedMessages.map(item => item.id));
+      const updatedMessages = (saved.messages || []).filter(item => !archivedIds.has(item.id));
+      const hiddenById = { ...(saved.hiddenById || {}) };
+      const hiddenByIdMessages = new Map((saved.hiddenMessages || []).map(item => [item.id, item]));
+      for (const item of archivedMessages) {
+        hiddenById[item.id] = item.date;
+        hiddenByIdMessages.set(item.id, item);
+      }
+      const updatedHiddenMessages = [...hiddenByIdMessages.values()].sort((a, b) => b.date.localeCompare(a.date));
+      await saveImportantMail({ ...saved, messages: updatedMessages, hiddenById, hiddenMessages: updatedHiddenMessages });
+      return json(res, 200, {
+        archivedCount: archivedMessages.length,
+        messages: updatedMessages.filter(item => Date.parse(item.date) >= cutoff),
+        hiddenMessages: updatedHiddenMessages.filter(item => Date.parse(item.date) >= cutoff)
+      });
+    } finally {
+      updatingMailState = false;
     }
   }
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
-    if (updatingNewMarks) return json(res, 409, { error: 'Дождитесь завершения обновления отметок «Новое».' });
+    if (updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции с письмами.' });
     const localModel = await ollamaStatus();
     if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и нажмите «Обновить» ещё раз.' });
     if (!localModel.modelReady) return json(res, 503, { error: `В Ollama не найдена модель ${modelName}. Выполните команду: ollama run ${modelName}` });
