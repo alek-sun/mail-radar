@@ -33,8 +33,36 @@ on run
 	end if
 	-- Launched by the user: start the server when it is not running, then open the page.
 	startServer()
-	open location "http://localhost:8765"
+	openPage()
 end run
+
+-- A click on a notification also lands here: bring the open Mail Radar tab in Chrome to the front instead of opening another one.
+on openPage()
+	try
+		if application id "com.google.Chrome" is running then
+			tell application id "com.google.Chrome"
+				repeat with w in windows
+					set tabIndex to 0
+					repeat with t in tabs of w
+						set tabIndex to tabIndex + 1
+						set tabURL to URL of t
+						if tabURL starts with "http://localhost:8765" or tabURL starts with "http://127.0.0.1:8765" then
+							set active tab index of w to tabIndex
+							set index of w to 1
+							activate
+							return
+						end if
+					end repeat
+				end repeat
+				if (count of windows) is 0 then make new window
+				tell front window to make new tab with properties {URL:"http://localhost:8765"}
+				activate
+				return
+			end tell
+		end if
+	end try
+	open location "http://localhost:8765"
+end openPage
 
 -- mailradar://start from the page's «Включить сервер» button: the page reloads itself once the server answers.
 on open location theURL
