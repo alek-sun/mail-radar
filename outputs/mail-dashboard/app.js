@@ -18,6 +18,7 @@ const marketingLevelOptions = [
 ];
 const marketingLevelKey = 'mailRadar.marketingLevel';
 let marketingLevel = (() => { try { const value = Number(localStorage.getItem(marketingLevelKey)); return Number.isInteger(value) && value >= 0 && value <= 3 && localStorage.getItem(marketingLevelKey) !== null ? value : 2; } catch { return 2; } })();
+let marketingEnabled = true;
 const marketingVisible = () => marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel);
 let newMessageIds = new Set();
 let gmailModifyEnabled = false;
@@ -176,6 +177,10 @@ function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPerio
   if (Array.isArray(hidden)) applyHiddenCategories(hidden);
   if (Array.isArray(order)) applyTabOrder(order);
   applyNotifySettings(arguments[0]);
+  if (typeof arguments[0].marketingEnabled === 'boolean' && arguments[0].marketingEnabled !== marketingEnabled) {
+    marketingEnabled = arguments[0].marketingEnabled;
+    if (activeCategory === 'marketing') render();
+  }
   if (period) {
     mailPeriodDays = Number(period);
     if (!$('#mail-period').matches(':active')) showPeriod(mailPeriodDays);
@@ -1952,7 +1957,7 @@ function render() {
     empty.className = 'empty';
     empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
       : showingArchive ? 'В архиве писем пока нет.'
-      : activeCategory === 'marketing' ? 'Выгодных предложений пока нет. Модель отбирает их из рассылок при каждой проверке почты.'
+      : activeCategory === 'marketing' ? (marketingEnabled ? 'Выгодных предложений пока нет. Модель отбирает их из рассылок при каждой проверке почты.' : 'Отбор маркетинга приостановлен. Нажмите «Возобновить отбор», чтобы модель снова искала выгодные предложения.')
       : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory] || customCategoryFor(activeCategory)?.name || ''}» пока нет ${isCustomCategory(activeCategory) && customCategoryFor(activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
     cards.append(empty);
   } else {
@@ -2020,7 +2025,27 @@ function createMarketingControls(visible) {
   remove.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg><span>Удалить все</span>${visible.length ? `<span class="bulk-count">${visible.length}</span>` : ''}`;
   remove.title = 'Перенести в корзину Gmail все письма, которые сейчас видны в «Маркетинге»';
   remove.addEventListener('click', () => trashAllMarketing(visible.map(item => item.id), remove));
-  return [group, remove];
+  // Pausing skips the marketing stage of every check; the offers already picked stay in the list.
+  const pause = document.createElement('button');
+  pause.type = 'button';
+  pause.className = `bulk-archive-button marketing-pause${marketingEnabled ? '' : ' is-paused'}`;
+  pause.setAttribute('aria-pressed', String(!marketingEnabled));
+  pause.innerHTML = marketingEnabled
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Приостановить отбор</span>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg><span>Возобновить отбор</span>';
+  pause.title = marketingEnabled ? 'Не отбирать рассылки при проверке почты: проверка пойдёт быстрее, уже отобранное останется' : 'Снова отбирать выгодные предложения при каждой проверке почты';
+  pause.addEventListener('click', async () => {
+    pause.disabled = true;
+    try {
+      renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ marketingEnabled: !marketingEnabled }) }));
+      showToast(marketingEnabled ? 'Отбор маркетинга снова включён.' : 'Отбор маркетинга приостановлен: проверка почты его пропускает.');
+      render();
+    } catch (error) {
+      setMessage(error.message, 'error');
+      pause.disabled = false;
+    }
+  });
+  return [group, remove, pause];
 }
 
 async function trashAllMarketing(ids, button) {

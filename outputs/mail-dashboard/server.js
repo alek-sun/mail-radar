@@ -25,6 +25,8 @@ let hiddenCategories = [];
 let categoryOrder = [];
 // macOS notifications sent by the server through «Mail Radar.app»: on for every account except the listed ones.
 let notifyEnabled = true;
+// «Маркетинг» can be paused to make checks lighter; the offers already picked stay.
+let marketingEnabled = true;
 let notifyDisabledAccounts = [];
 const macAppPath = path.join(process.env.HOME || '', 'Applications', 'Mail Radar.app');
 const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
@@ -189,17 +191,18 @@ async function loadRefreshSettings() {
     if (Array.isArray(settings.hiddenCategories)) hiddenCategories = settings.hiddenCategories.filter(isMailCategory);
     if (Array.isArray(settings.categoryOrder)) categoryOrder = settings.categoryOrder.filter(isTabKey);
     if (typeof settings.notifyEnabled === 'boolean') notifyEnabled = settings.notifyEnabled;
+    if (typeof settings.marketingEnabled === 'boolean') marketingEnabled = settings.marketingEnabled;
     if (Array.isArray(settings.notifyDisabledAccounts)) notifyDisabledAccounts = settings.notifyDisabledAccounts.filter(id => typeof id === 'string');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, notificationsAvailable: macNotificationsAvailable() });
+const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, notificationsAvailable: macNotificationsAvailable() });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -883,7 +886,8 @@ async function refreshImportantMail() {
       const decision = cache[item.id];
       return Boolean(decision) && !decision.important && Boolean(decision.promotional || decision.promoLabel || decision.bulk) && Date.parse(item.date) >= start && !nextHiddenById[item.id] && !trashedIds.has(item.id);
     };
-    const marketingHeaders = selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion !== mailMarketingVersion);
+    // Paused: nothing is read or rated, and the list keeps the offers picked before.
+    const marketingHeaders = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion !== mailMarketingVersion);
     // Bodies are read only from «Выгодные» (level 2) up; lower levels keep the line written from the subject.
     let marketingDone = 0;
     for (const batch of chunks(marketingHeaders, 15)) {
@@ -897,7 +901,7 @@ async function refreshImportantMail() {
       marketingDone += batch.length;
       await saveSummaryCache(cache);
     }
-    const marketingBodies = selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion === mailMarketingVersion && cache[item.id].marketingStage === 'candidate');
+    const marketingBodies = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion === mailMarketingVersion && cache[item.id].marketingStage === 'candidate');
     marketingDone = 0;
     for (const batch of chunks(marketingBodies, 3)) {
       check();
@@ -915,8 +919,8 @@ async function refreshImportantMail() {
       marketingDone += batch.length;
       await saveSummaryCache(cache);
     }
-    marketingById.clear();
-    for (const item of selected) {
+    if (marketingEnabled) marketingById.clear();
+    for (const item of marketingEnabled ? selected : []) {
       const decision = cache[item.id];
       if (!inMarketingPool(item) || decision.marketingVersion !== mailMarketingVersion) continue;
       const offer = decision.marketing || {};
@@ -2197,7 +2201,9 @@ async function globalRoute(req, res, url) {
     }
     const nextNotifyEnabled = typeof values?.notifyEnabled === 'boolean' ? values.notifyEnabled : notifyEnabled;
     const nextNotifyDisabled = Array.isArray(values?.notifyDisabledAccounts) ? values.notifyDisabledAccounts.filter(id => typeof id === 'string').slice(0, 32) : notifyDisabledAccounts;
-    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts };
+    const nextMarketingEnabled = typeof values?.marketingEnabled === 'boolean' ? values.marketingEnabled : marketingEnabled;
+    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled };
+    marketingEnabled = nextMarketingEnabled;
     hiddenCategories = nextHidden;
     categoryOrder = nextOrder;
     notifyEnabled = nextNotifyEnabled;
@@ -2207,7 +2213,7 @@ async function globalRoute(req, res, url) {
     mailPeriodDays = nextPeriodDays;
     modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts } = previous); throw error; }
+    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());
