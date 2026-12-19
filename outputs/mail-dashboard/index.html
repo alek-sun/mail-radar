@@ -337,11 +337,11 @@
     .calendar-synced:hover span { text-decoration: underline; text-underline-offset: 3px; }
     .calendar-event-links .calendar-add { padding: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; }
     .calendar-event-links .calendar-add:hover { text-decoration: underline; text-underline-offset: 3px; }
-    /* Already in Google Calendar: a calm ring; a filled day still needs adding. */
-    .calendar-day.has-events.in-calendar { background: transparent; box-shadow: inset 0 0 0 1.5px var(--success-line); }
-    .calendar-day.has-events.in-calendar.soon-events { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--soon) 45%, transparent); }
-    .calendar-day.has-events.in-calendar.today { box-shadow: inset 0 0 0 2px var(--accent); }
-    .calendar-day.has-events.in-calendar.selected { background: var(--accent-bg); box-shadow: none; }
+    /* Not in Google Calendar yet: framed, it needs adding. Already there: pale, the user follows it in their own calendar. */
+    .calendar-day.has-events { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 55%, transparent); }
+    .calendar-day.has-events.in-calendar { background: var(--surface-3); color: var(--text-muted); font-weight: 500; box-shadow: none; }
+    .calendar-day.has-events.today { box-shadow: inset 0 0 0 2px var(--accent); }
+    .calendar-day.has-events.selected, .calendar-day.has-events.in-calendar.selected { background: var(--accent-bg); color: #fff; box-shadow: none; }
     .calendar-day.is-new-flash { animation: new-event-flash 1.5s var(--ease) both; }
     @keyframes new-event-flash { 0%, 35% { background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); } }
     .calendar-sync-hint { margin: 0 0 6px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
@@ -368,7 +368,9 @@
     .calendar-event[data-category="finance"] .calendar-event-day { background: var(--cat-finance-soft); color: var(--cat-finance); }
     .calendar-event[data-category="other"] .calendar-event-day { background: var(--cat-other-soft); color: var(--cat-other); }
     .calendar-event.is-soon .calendar-event-day { background: var(--soon-soft); color: var(--soon); }
-    .calendar-event.in-calendar .calendar-event-day { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
+    .calendar-event:not(.in-calendar) .calendar-event-day { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 55%, transparent); }
+    .calendar-event.in-calendar .calendar-event-day { background: var(--surface-3); color: var(--text-muted); }
+    .calendar-event.in-calendar .calendar-event-open { color: var(--text-2); font-weight: 500; }
     .event-new-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; vertical-align: 2px; }
     .event-new-badge.is-fading { animation: new-badge-fade 6s var(--ease) both; }
     @keyframes new-badge-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
