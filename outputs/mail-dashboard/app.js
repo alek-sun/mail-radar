@@ -384,6 +384,8 @@ let owlHootAudio = null;
 let lastHootedCheck = null;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.m4a'), { volume: 0.7, preload: 'auto' }));
 function playOwlHoot() {
+  // «Классический» has no owl.
+  if (document.documentElement.dataset.style !== 'mono') return;
   try {
     const audio = owlHoot();
     audio.currentTime = 0;
@@ -1743,23 +1745,40 @@ let faviconBadgeShown = null;
 // The tab icon is the pixel logo drawn in the chosen logo colour, with a square red dot while unread mail waits.
 async function setFaviconBadge(show) {
   const color = getComputedStyle(document.documentElement).getPropertyValue('--logo').trim() || '#ef7d32';
-  const key = `${show}|${color}`;
+  const classic = document.documentElement.dataset.style !== 'mono';
+  const key = `${show}|${color}|${classic}`;
   if (key === faviconBadgeShown) return;
   faviconBadgeShown = key;
   try {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const context = canvas.getContext('2d');
-    context.imageSmoothingEnabled = false;
-    context.fillStyle = color;
-    context.fillRect(0, 0, 64, 64);
-    context.fillStyle = '#ffffff';
-    for (const [x, y, w, h] of logoPixels) context.fillRect(x * 4, y * 4, w * 4, h * 4);
-    if (show) {
+    const badge = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
+    if (classic) {
+      // The smooth logo of «Классический» with a round dot.
+      context.fillStyle = color;
+      context.beginPath(); context.roundRect(0, 0, 64, 64, 16); context.fill();
       context.fillStyle = '#ffffff';
-      context.fillRect(38, 0, 26, 26);
-      context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--badge-dot').trim() || 'red';
-      context.fillRect(42, 4, 18, 18);
+      context.beginPath(); context.roundRect(12, 20, 40, 28, 6); context.fill();
+      context.strokeStyle = color; context.lineWidth = 3.5; context.lineCap = 'round'; context.lineJoin = 'round';
+      context.beginPath(); context.moveTo(15, 24); context.lineTo(32, 36.5); context.lineTo(49, 24); context.stroke();
+      if (show) {
+        context.beginPath(); context.arc(50, 14, 13, 0, Math.PI * 2);
+        context.fillStyle = badge; context.fill();
+        context.lineWidth = 4; context.strokeStyle = '#ffffff'; context.stroke();
+      }
+    } else {
+      context.imageSmoothingEnabled = false;
+      context.fillStyle = color;
+      context.fillRect(0, 0, 64, 64);
+      context.fillStyle = '#ffffff';
+      for (const [x, y, w, h] of logoPixels) context.fillRect(x * 4, y * 4, w * 4, h * 4);
+      if (show) {
+        context.fillStyle = '#ffffff';
+        context.fillRect(38, 0, 26, 26);
+        context.fillStyle = badge;
+        context.fillRect(42, 4, 18, 18);
+      }
     }
     const link = document.querySelector('link[rel="icon"]');
     link.type = 'image/png';
@@ -1767,7 +1786,7 @@ async function setFaviconBadge(show) {
   } catch { }
 }
 // The envelope of the pixel logo, as [x, y, width, height] cells on a 16×16 grid (the same drawing as in the header).
-const logoPixels = [...document.querySelector('.brand-logo path').getAttribute('d').matchAll(/M(\d+) (\d+)h1v1h-1z/g)].map(match => [Number(match[1]), Number(match[2]), 1, 1]);
+const logoPixels = [...document.querySelector('.brand-logo-pixel path').getAttribute('d').matchAll(/M(\d+) (\d+)h1v1h-1z/g)].map(match => [Number(match[1]), Number(match[2]), 1, 1]);
 
 function renderSkeletons(count) {
   const status = document.createElement('p');
@@ -2901,6 +2920,7 @@ function applyStyleVariant(choice) {
   if (choice === 'classic') delete document.documentElement.dataset.style;
   else document.documentElement.dataset.style = 'mono';
   for (const button of document.querySelectorAll('[data-style-choice]')) button.setAttribute('aria-pressed', String(button.dataset.styleChoice === (choice === 'classic' ? 'classic' : 'mono')));
+  updateDocumentTitle();
   // Widths change with the font: let sliding indicators and tab dividers re-measure.
   requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
 }

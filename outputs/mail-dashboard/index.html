@@ -1066,6 +1066,21 @@
     /* The line icons stay, with square ends and sharp corners to match the square style. */
     :root[data-style="mono"] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) :is(path, rect, circle) { stroke-linecap: square !important; stroke-linejoin: miter !important; }
     :root[data-style="mono"] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { stroke-linecap: square !important; stroke-linejoin: miter !important; stroke-width: 2 !important; }
+    /* «Классический»: the plain check strip from before the pixel owl (no owl, mouse or cheese; thin bar, round dot, pill, word labels) and the smooth logo. */
+    :root:not([data-style="mono"]) :is(.owl-scene, .progress-marker, .cheese, .px-icon, .brand-logo-pixel) { display: none; }
+    :root[data-style="mono"] .brand-logo-classic { display: none; }
+    :root:not([data-style="mono"]) .toolbar-progress { justify-content: space-between; column-gap: 24px; padding-bottom: 13px; background-image: none; }
+    :root:not([data-style="mono"]) .progress-bar { right: 0; bottom: 0; left: 0; height: 3px; background: none; }
+    :root:not([data-style="mono"]) #progress-bar-fill { border-radius: 0 3px 3px 0; background: var(--accent-bg); transition: width 1.5s var(--ease), opacity var(--dur) var(--ease); }
+    :root:not([data-style="mono"]) .toolbar-progress:not(.is-active) #progress-bar-fill { opacity: 0; }
+    :root:not([data-style="mono"]) .progress-phase::before { border-radius: 50%; }
+    :root:not([data-style="mono"]) .progress-stop { border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+    :root:not([data-style="mono"]) .progress-stop:hover:not(:disabled) { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
+    :root:not([data-style="mono"]) .progress-stat { align-items: baseline; gap: 4px; padding: 0; background: transparent; box-shadow: none; color: var(--text-muted); }
+    :root:not([data-style="mono"]) .progress-stat .visually-hidden { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+    :root:not([data-style="mono"]) .progress-stat .px-num { color: var(--text); font-family: inherit; font-weight: 600; letter-spacing: normal; }
+    :root:not([data-style="mono"]) .progress-stat.is-new .px-num { color: var(--accent); }
+    :root:not([data-style="mono"]) :is(.progress-phase, .progress-percent, .progress-stop, .progress-percent .px-num) { font-family: inherit; letter-spacing: normal; }
     /* Accent colour picked in «⋯» (data-accent on <html>; blue is the default tokens). Each has light and dark shades. */
     :root[data-accent="violet"] { --accent: #6a3fc8; --accent-bg: #6a3fc8; --accent-soft: #efe9fb; --focus: #8a63e0; --info-line: #d8ccf3; }
     @media (prefers-color-scheme: dark) { :root[data-accent="violet"]:not([data-theme="light"]) { --accent: #c3aaff; --accent-bg: #7c55e0; --accent-soft: #352b55; --focus: #a487f0; --info-line: #4b3d78; } }
@@ -1130,7 +1145,7 @@
 <body>
   <main>
     <header>
-      <div class="brand"><svg class="brand-logo" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" fill="var(--logo)"/><path fill="#fff" d="M2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM13 9h1v1h-1zM2 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM13 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1z"/></svg><h1>Mail Radar</h1><button type="button" class="header-current-mail hidden" id="current-email" title="Меню аккаунта" aria-haspopup="menu"></button><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
+      <div class="brand"><svg class="brand-logo brand-logo-pixel" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" fill="var(--logo)"/><path fill="#fff" d="M2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM13 9h1v1h-1zM2 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM13 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1z"/></svg><svg class="brand-logo brand-logo-classic" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--logo)"/><rect x="12" y="20" width="40" height="28" rx="6" fill="#fff"/><path d="m15 24 17 12.5L49 24" fill="none" stroke="var(--logo)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Mail Radar</h1><button type="button" class="header-current-mail hidden" id="current-email" title="Меню аккаунта" aria-haspopup="menu"></button><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
       <div class="header-actions">
         <div class="status-chip">
           <details class="menu model-menu" id="model-menu">
