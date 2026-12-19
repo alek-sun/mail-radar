@@ -363,14 +363,14 @@ function setPixelNumber(element, value) {
   if (element.textContent !== text) element.textContent = text;
 }
 
-// The owl's «у-ху»: a real tawny owl recording (sounds/owl-hoot.ogg, CC BY-SA 3.0, Guido Gerding, Wikimedia Commons).
+// The owl's «у-ху»: one short, low call of a real eagle-owl (sounds/owl-hoot.m4a, cut from Mirko Tomasi's recording, CC BY-SA 4.0).
 // It plays on every manual check (the pull gesture), on a click on the owl and when a background check ends.
 // Browsers play sound only after the page has had a click or key press; until then it stays silent.
 let owlHootAudio = null;
 let manualHootRun = false;
 function playOwlHoot() {
   try {
-    owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.ogg'), { volume: 0.7, preload: 'auto' });
+    owlHootAudio ??= Object.assign(new Audio('/sounds/owl-hoot.m4a'), { volume: 0.7, preload: 'auto' });
     owlHootAudio.currentTime = 0;
     void owlHootAudio.play().catch(() => {});
   } catch { }

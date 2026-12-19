@@ -1,5 +1,6 @@
-owl-hoot.ogg — call of a male tawny owl (Strix aluco).
-Original: "XN Strix aluco 003.ogg" by Guido Gerding (User:XN), Wikimedia Commons,
-https://commons.wikimedia.org/wiki/File:XN_Strix_aluco_003.ogg
-License: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0), https://creativecommons.org/licenses/by-sa/3.0/
-Used unchanged.
+owl-hoot.m4a — one call of a Eurasian eagle-owl (Bubo bubo).
+Cut from "Bubo bubo - Eurasian Eagle-Owl XC461330.mp3" by Mirko Tomasi (xeno-canto XC461330), Wikimedia Commons,
+https://commons.wikimedia.org/wiki/File:Bubo_bubo_-_Eurasian_Eagle-Owl_XC461330.mp3
+License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
+Changes: a single 1.1 s call cut out (2.55–3.65 s), short fade in and out, volume normalised, mono AAC.
+This clip is shared under the same CC BY-SA 4.0 license.

@@ -1547,10 +1547,10 @@ async function route(req, res) {
       return send(res, 200, font, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
     } catch { return json(res, 404, { error: 'Не найдено.' }); }
   }
-  // Owl hoot for the check progress (sounds/CREDITS.txt: CC BY-SA 3.0, Guido Gerding, Wikimedia Commons).
-  if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.ogg') {
-    const sound = await fs.readFile(path.join(root, 'sounds', 'owl-hoot.ogg'));
-    return send(res, 200, sound, { 'Content-Type': 'audio/ogg', 'Cache-Control': 'public, max-age=604800' });
+  // Owl hoot for the check progress (sounds/CREDITS.txt: eagle-owl call, Mirko Tomasi, CC BY-SA 4.0).
+  if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.m4a') {
+    const sound = await fs.readFile(path.join(root, 'sounds', 'owl-hoot.m4a'));
+    return send(res, 200, sound, { 'Content-Type': 'audio/mp4', 'Cache-Control': 'public, max-age=604800' });
   }
   if (req.method === 'GET' && url.pathname === '/favicon.svg') {
     const icon = await fs.readFile(path.join(root, 'favicon.svg'));
