@@ -61,6 +61,16 @@
       --mouse-pink: #f29cb6;
       --cheese: #f2c14e;
       --cheese-hole: #d79a26;
+      --w95-face: #c0c0c0;
+      --w95-light: #ffffff;
+      --w95-shadow: #808080;
+      --w95-dark: #0a0a0a;
+      --w95-title1: #000080;
+      --w95-title2: #1084d0;
+      --w95-field: #ffffff;
+      --w95-text: #000000;
+      --w95-titletext: #ffffff;
+      --w95-highlight: #000080;
       --pixel-mail: #ffffff;
       --pixel-mail-line: #8d9ab0;
       --info-line: #c9d8f6;
@@ -139,6 +149,16 @@
         --mouse-pink: #f08cab;
         --cheese: #f0c45a;
         --cheese-hole: #c9922e;
+        --w95-face: #3b3b45;
+        --w95-light: #6b6b78;
+        --w95-shadow: #22222a;
+        --w95-dark: #050507;
+        --w95-title1: #0d2a66;
+        --w95-title2: #2b6fc8;
+        --w95-field: #17171d;
+        --w95-text: #e9e9ee;
+        --w95-titletext: #ffffff;
+        --w95-highlight: #7aa7ff;
         --pixel-mail: #dfe6f2;
         --pixel-mail-line: #6d7a91;
         --info-line: #3a4f78;
@@ -932,6 +952,38 @@
       .calendar-event .calendar-event-remove, .calendar-event .calendar-event-trash { opacity: 0; transition: opacity var(--dur-fast) var(--ease), background .15s, color .15s; }
       .calendar-event:hover .calendar-event-remove, .calendar-event:hover .calendar-event-trash, .calendar-event:focus-within .calendar-event-remove, .calendar-event:focus-within .calendar-event-trash { opacity: 1; }
     }
+    /* 90s look for the check panel: Windows 95-style bevels, a navy title bar, Tahoma, a sunken well with navy blocks. */
+    .toolbar.retro { --bevel-out: inset -1px -1px 0 var(--w95-dark), inset 1px 1px 0 var(--w95-light), inset -2px -2px 0 var(--w95-shadow), inset 2px 2px 0 var(--w95-face);
+      --bevel-in: inset -1px -1px 0 var(--w95-light), inset 1px 1px 0 var(--w95-shadow), inset -2px -2px 0 var(--w95-face), inset 2px 2px 0 var(--w95-dark);
+      padding: 3px 3px 8px; border: 0; border-radius: 0; background: var(--w95-face); box-shadow: var(--bevel-out), 4px 4px 0 #0000002e; color: var(--w95-text); font-family: Tahoma, Verdana, "Segoe UI", Geneva, sans-serif; }
+    .retro-title { display: flex; flex: 1 0 100%; align-items: center; justify-content: space-between; height: 20px; padding: 0 3px 0 6px; background: linear-gradient(90deg, var(--w95-title1), var(--w95-title2)); color: var(--w95-titletext); font-size: 12px; font-weight: 700; letter-spacing: .01em; user-select: none; }
+    .retro-window-buttons { display: flex; gap: 2px; }
+    .retro-window-buttons i { display: inline-grid; place-items: center; width: 16px; height: 14px; background: var(--w95-face); color: var(--w95-text); font: 700 10px/1 Tahoma, sans-serif; font-style: normal; box-shadow: var(--bevel-out); }
+    .retro-window-buttons i:last-child { margin-left: 2px; }
+    .toolbar.retro .toolbar-status { padding-left: 8px; }
+    .toolbar.retro .last-updated { color: var(--w95-text); font-size: 12px; font-weight: 400; }
+    .toolbar.retro .frequency-settings { padding-right: 6px; }
+    .toolbar.retro .frequency-label { color: var(--w95-text); font-size: 12px; font-weight: 400; }
+    .toolbar.retro .frequency-options { gap: 2px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+    .toolbar.retro .frequency-options > .slide-indicator { display: none; }
+    .toolbar.retro .frequency-option { min-height: 23px; border: 0; border-radius: 0; background: var(--w95-face); color: var(--w95-text); font-size: 12px; font-weight: 400; box-shadow: var(--bevel-out); }
+    .toolbar.retro .frequency-option[aria-pressed="true"] { background: var(--w95-face); color: var(--w95-text); font-weight: 700; box-shadow: var(--bevel-in); }
+    .toolbar.retro .frequency-option:hover { color: var(--w95-highlight); }
+    .toolbar.retro .toolbar-progress { margin: 6px 5px 0; padding: 10px 12px 44px; border: 0; border-radius: 0; background: var(--w95-face); box-shadow: var(--bevel-in); flex-basis: calc(100% - 10px); }
+    .toolbar.retro .progress-phase { color: var(--w95-text); font-size: 12px; font-weight: 700; }
+    .toolbar.retro .progress-phase::before { background: var(--w95-highlight); }
+    .toolbar.retro .progress-percent { color: var(--w95-text); }
+    .toolbar.retro .progress-stop { padding: 3px 10px; border-radius: 0; background: var(--w95-face); color: var(--w95-text); font-size: 12px; font-weight: 400; box-shadow: var(--bevel-out); }
+    .toolbar.retro .progress-stop:hover:not(:disabled) { background: var(--w95-face); color: var(--w95-text); box-shadow: var(--bevel-out); }
+    .toolbar.retro .progress-stop:active:not(:disabled) { box-shadow: var(--bevel-in); transform: none; }
+    .toolbar.retro .progress-stat { padding: 3px 8px; border-radius: 0; background: var(--w95-field); color: var(--w95-text); box-shadow: var(--bevel-in); }
+    .toolbar.retro .progress-stat.is-new { color: var(--w95-highlight); }
+    .toolbar.retro .progress-bar { left: 12px; right: 12px; bottom: 8px; height: 14px; padding: 2px; background: var(--w95-field); box-shadow: var(--bevel-in); }
+    .toolbar.retro #progress-bar-fill { background: repeating-linear-gradient(90deg, var(--w95-highlight) 0 8px, transparent 8px 10px); }
+    .toolbar.retro .progress-marker { bottom: 0; height: 16px; background: var(--w95-highlight); }
+    .toolbar.retro .owlet { bottom: 16px; }
+    .toolbar.retro .cheese { bottom: 16px; }
+    .toolbar.retro .toolbar-progress.is-error .progress-phase { color: var(--danger); }
   </style>
 </head>
 <body>
@@ -970,7 +1022,8 @@
       </div>
     </header>
 
-    <section class="toolbar" aria-label="Обновление почты">
+    <section class="toolbar retro" aria-label="Обновление почты">
+      <div class="retro-title" aria-hidden="true"><span class="retro-title-text">Mail Radar — проверка почты</span><span class="retro-window-buttons"><i>_</i><i>□</i><i>×</i></span></div>
       <button id="refresh" class="hidden" type="button" title="Проверить почту сейчас" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg><span>Обновить</span></button>
       <div class="toolbar-status">
         <span class="last-updated" id="last-updated"></span>
