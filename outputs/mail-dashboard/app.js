@@ -238,15 +238,68 @@ function renderProgress(progress) {
     void loadSavedMessages();
     loadRefreshSettings().catch(() => {});
   }
-  const panel = $('#progress');
   $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
-  if (!progress || progress.phase === 'idle') {
-    panel.classList.add('hidden');
+  const panel = $('#progress');
+  const finished = !mailRefreshActive && wasActive && progress?.phase === 'complete';
+  const failed = progress?.phase === 'error';
+  if (mailRefreshActive || finished || failed) {
+    clearTimeout(progressHideTimer);
+    panel.classList.remove('hidden', 'is-leaving');
+  } else {
+    // Idle or a finished check seen on page load: nothing to report.
+    if (!progressHideTimer) panel.classList.add('hidden');
     return;
   }
-  panel.classList.remove('hidden', 'active');
-  if (progress.active) panel.classList.add('active');
-  $('#progressCounts').textContent = `${progress.active ? 'Проверяю почту… ' : ''}Новых писем: ${progress.newMailTotal || 0} · Только заголовки: ${progress.headerOnly || 0} · Полный текст: ${progress.fullText || 0}${progress.truncated ? ` · за период больше ${progress.maxMessages} писем, обработаны самые новые` : ''}`;
+  panel.classList.toggle('is-active', mailRefreshActive);
+  panel.classList.toggle('is-error', failed);
+  const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
+  $('#progress-phase').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
+    : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`
+    : `Проверка завершена.${note}`;
+  setOdometer($('#progress-percent'), Math.round(progress.percent || 0));
+  setOdometer($('#stat-new'), progress.newMailTotal || 0);
+  setOdometer($('#stat-headers'), progress.headerOnly || 0);
+  setOdometer($('#stat-full'), progress.fullText || 0);
+  $('#progress-bar-fill').style.width = `${Math.max(2, Math.min(100, progress.percent || 0))}%`;
+  if (finished) {
+    progressHideTimer = setTimeout(() => {
+      panel.classList.add('is-leaving');
+      panel.addEventListener('animationend', () => {
+        if (panel.classList.contains('is-leaving')) panel.classList.add('hidden');
+        progressHideTimer = 0;
+      }, { once: true });
+      if (reducedMotion.matches) {
+        panel.classList.add('hidden');
+        progressHideTimer = 0;
+      }
+    }, 6_000);
+  }
+}
+
+let progressHideTimer = 0;
+// Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
+function setOdometer(element, value) {
+  const text = String(value);
+  if (element.dataset.value === text) return;
+  element.dataset.value = text;
+  element.setAttribute('aria-label', text);
+  const digits = [...text];
+  while (element.children.length < digits.length) {
+    const column = document.createElement('span');
+    column.className = 'odo-digit';
+    column.setAttribute('aria-hidden', 'true');
+    const strip = document.createElement('span');
+    strip.className = 'odo-strip';
+    strip.innerHTML = [...'0123456789'].map(digit => `<span>${digit}</span>`).join('');
+    column.append(strip);
+    element.prepend(column);
+  }
+  while (element.children.length > digits.length) element.firstElementChild.remove();
+  requestAnimationFrame(() => {
+    [...element.children].forEach((column, index) => {
+      column.firstElementChild.style.transform = `translateY(${-Number(digits[index]) * 1.15}em)`;
+    });
+  });
 }
 
 function escapeText(value) {
