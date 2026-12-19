@@ -879,13 +879,12 @@ function renderReauth(status) {
   const button = $('#reauthorize');
   const email = status.emailAddress || currentEmail;
   const href = `/auth/start${email ? `?email=${encodeURIComponent(email)}` : ''}`;
-  const soon = status.accessExpiresAt && status.accessExpiresAt - Date.now() < 24 * 60 * 60 * 1000;
-  const label = status.needsReauth ? 'Войти заново' : !status.canModifyGmail ? 'Обновить доступ Gmail' : soon ? 'Продлить доступ' : '';
+  // The OAuth app is published, so refresh tokens no longer expire after 7 days: no early warning, only recovery.
+  const label = status.needsReauth ? 'Войти заново' : !status.canModifyGmail ? 'Обновить доступ Gmail' : '';
   button.classList.toggle('hidden', !status.connected || !label);
   button.href = href;
   button.querySelector('span').textContent = label;
   button.title = status.needsReauth ? `Доступ Google для ${email} истёк (тестовое приложение выдаёт его на 7 дней). Войти заново — пара кликов.`
-    : soon ? `Доступ Google для ${email} истекает ${formatRelativeDate(new Date(status.accessExpiresAt).toISOString()).toLowerCase()}. Повторный вход продлит его на 7 дней.`
     : 'Разрешить синхронизацию прочитанности писем';
   if (status.needsReauth) setMessage(`Доступ Google для ${email} истёк: тестовое OAuth-приложение выдаёт его на 7 дней. Нажмите «Войти заново» в шапке — почта снова начнёт проверяться.`, 'error');
 }
