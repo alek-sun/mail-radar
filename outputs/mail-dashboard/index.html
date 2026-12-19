@@ -109,15 +109,23 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; padding: 32px 18px; overscroll-behavior-y: contain; }
-    /* Pull to refresh: the page slides down and the empty space above it shows the arrow and a hint. */
-    html.is-pulling main { transform: translateY(var(--pull, 0px)); }
-    html.is-pull-settling main { transition: transform var(--dur-slow) var(--ease); }
-    .pull-indicator { position: fixed; z-index: 0; top: 0; right: 0; left: 0; display: flex; align-items: center; justify-content: center; gap: 8px; height: var(--pull, 0px); overflow: hidden; color: var(--text-muted); font-size: 12.5px; font-weight: 600; opacity: 0; pointer-events: none; }
-    html.is-pull-settling .pull-indicator { transition: height var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
-    .pull-spinner { display: grid; place-items: center; }
-    .pull-spinner svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(calc(var(--pull-turn, 0) * 1turn)); }
-    .pull-indicator.is-ready { color: var(--accent); }
-    .pull-indicator.is-loading .pull-spinner svg { animation: refresh-spin .9s linear infinite; }
+    /* Pull to refresh: the page follows the gesture frame by frame (app.js), a ring draws itself in the space above. */
+    html.is-pulling main { transform: translate3d(0, var(--pull, 0px), 0); will-change: transform; }
+    .pull-indicator { --progress: 0; position: fixed; z-index: 0; top: 0; right: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: var(--pull, 0px); overflow: hidden; color: var(--text-muted); font-size: 12px; font-weight: 600; pointer-events: none; }
+    .pull-ring { width: 26px; height: 26px; flex: 0 0 auto; overflow: visible; opacity: min(1, calc(var(--progress) * 2)); transform: scale(calc(.6 + var(--progress) * .4)); }
+    .pull-ring circle { fill: none; stroke-width: 2.4; }
+    .pull-track { stroke: var(--border-strong); opacity: .6; }
+    .pull-arc { stroke: var(--accent-bg); stroke-linecap: round; stroke-dasharray: 75.4; stroke-dashoffset: calc(75.4 * (1 - var(--progress))); transform: rotate(-90deg); transform-origin: 16px 16px; transition: stroke-dashoffset 120ms linear; }
+    .pull-check { fill: none; stroke: var(--accent-bg); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; }
+    .pull-label { opacity: clamp(0, calc((var(--progress) - .35) * 2.5), 1); transform: translateY(calc((1 - var(--progress)) * 6px)); white-space: nowrap; }
+    .pull-indicator.is-ready .pull-ring { animation: pull-pop 360ms var(--ease-spring); }
+    .pull-indicator.is-ready .pull-label { color: var(--accent); }
+    .pull-indicator.is-loading .pull-arc { stroke-dashoffset: 54; animation: refresh-spin .8s linear infinite; transition: none; }
+    .pull-indicator.is-done .pull-arc { stroke-dashoffset: 0; animation: none; transition: stroke-dashoffset var(--dur) var(--ease); }
+    .pull-indicator.is-done .pull-check { stroke-dashoffset: 0; transition: stroke-dashoffset var(--dur) var(--ease) 120ms; }
+    .pull-indicator.is-done .pull-label { color: var(--success); }
+    .pull-indicator.is-done .pull-arc, .pull-indicator.is-done .pull-check { stroke: var(--success-line); }
+    @keyframes pull-pop { 40% { transform: scale(1.15); } }
     main { max-width: 1240px; margin: auto; animation: page-in var(--dur-slow) var(--ease) both; }
     @keyframes page-in { from { opacity: 0; } }
     button, .button, a, input, .card, .calendar-event, .calendar-day, .category-tab, .frequency-option, .account-tab, .header-button, .menu-item, .status, .model-status {
@@ -451,7 +459,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-spinner svg, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #restart-server.is-busy svg, .period-since-month.is-changing { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -788,7 +796,7 @@
       </aside>
     </div>
   </main>
-  <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><span class="pull-spinner"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg></span><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
+  <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><svg class="pull-ring" viewBox="0 0 32 32"><circle class="pull-track" cx="16" cy="16" r="12"/><circle class="pull-arc" cx="16" cy="16" r="12"/><path class="pull-check" d="m11 16.5 3.5 3.5 6.5-7"/></svg><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
   <dialog class="dialog" id="add-user-dialog" aria-labelledby="add-user-title">

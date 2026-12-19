@@ -1638,41 +1638,73 @@ async function runRefresh() {
 $('#refresh').addEventListener('click', () => void refresh());
 
 // Pull to refresh at the top of the page, like Apple Mail: touch drag on phones, two-finger scroll on trackpads.
+// The gesture sets a target; a frame loop eases the page towards it, so discrete wheel steps still move smoothly.
 const pullIndicator = $('#pull-indicator');
-const pullThreshold = 72;
-let pullDistance = 0;
-let pullLoading = false;
 const pageRoot = document.documentElement;
-function showPull(distance) {
-  pullDistance = Math.max(0, Math.min(distance, 120));
-  const ready = pullDistance >= pullThreshold;
-  pageRoot.classList.remove('is-pull-settling');
-  pageRoot.classList.toggle('is-pulling', pullDistance > 0);
-  pageRoot.style.setProperty('--pull', `${pullDistance}px`);
-  pullIndicator.style.setProperty('--pull-turn', String(pullDistance / pullThreshold * 0.75));
-  pullIndicator.style.opacity = String(Math.min(1, pullDistance / 40));
-  pullIndicator.classList.toggle('is-ready', ready);
-  $('#pull-label').textContent = ready ? 'Отпустите, чтобы проверить' : 'Потяните, чтобы проверить почту';
+const pullThreshold = 64;
+const pullHold = 56;
+let pullRaw = 0;
+let pullTarget = 0;
+let pullShown = 0;
+let pullState = 'idle';
+let pullFrame = 0;
+// Rubber band: the further you pull, the tighter it gets.
+const rubber = raw => 120 * (1 - Math.exp(-raw / 110));
+
+function drawPull() {
+  pullFrame = 0;
+  const instant = reducedMotion.matches;
+  pullShown = instant ? pullTarget : pullShown + (pullTarget - pullShown) * 0.3;
+  if (Math.abs(pullTarget - pullShown) < 0.3) pullShown = pullTarget;
+  pageRoot.classList.toggle('is-pulling', pullShown > 0.3);
+  pageRoot.style.setProperty('--pull', `${pullShown}px`);
+  const progress = pullState === 'pulling' ? Math.min(1, pullShown / pullThreshold) : pullState === 'idle' ? Math.min(1, pullShown / pullThreshold) : 1;
+  pullIndicator.style.setProperty('--progress', progress.toFixed(3));
+  if (pullShown !== pullTarget) pullFrame = requestAnimationFrame(drawPull);
 }
-function settlePull(loading) {
-  pageRoot.classList.add('is-pull-settling', 'is-pulling');
-  pullIndicator.classList.toggle('is-loading', loading);
-  pullIndicator.classList.toggle('is-ready', loading);
-  pageRoot.style.setProperty('--pull', loading ? '48px' : '0px');
-  pullIndicator.style.opacity = loading ? '1' : '0';
-  if (loading) $('#pull-label').textContent = 'Проверяю почту…';
-  // Drop the transform once the page is back, so sticky and fixed parts behave as usual.
-  else setTimeout(() => { if (!pullDistance && !pullLoading) pageRoot.classList.remove('is-pulling', 'is-pull-settling'); }, 450);
+function setPullTarget(value) {
+  pullTarget = value;
+  if (!pullFrame) pullFrame = requestAnimationFrame(drawPull);
+}
+function setPullState(state, label) {
+  pullState = state;
+  pullIndicator.classList.toggle('is-loading', state === 'loading');
+  pullIndicator.classList.toggle('is-done', state === 'done');
+  if (state !== 'pulling') pullIndicator.classList.remove('is-ready');
+  if (label) $('#pull-label').textContent = label;
+}
+function showPull(raw) {
+  if (pullState !== 'idle' && pullState !== 'pulling') return;
+  pullRaw = Math.max(0, raw);
+  const distance = rubber(pullRaw);
+  const ready = distance >= pullThreshold;
+  if (pullState === 'idle') setPullState('pulling');
+  if (ready !== pullIndicator.classList.contains('is-ready')) {
+    pullIndicator.classList.toggle('is-ready', ready);
+    $('#pull-label').textContent = ready ? 'Отпустите, чтобы проверить' : 'Потяните, чтобы проверить почту';
+  }
+  setPullTarget(distance);
 }
 async function releasePull() {
-  if (pullLoading) return;
-  if (pullDistance < pullThreshold || $('#refresh').disabled) { pullDistance = 0; settlePull(false); return; }
-  pullLoading = true;
-  pullDistance = 0;
-  settlePull(true);
-  try { await refresh(); } finally { pullLoading = false; settlePull(false); }
+  if (pullState !== 'pulling') return;
+  const ready = rubber(pullRaw) >= pullThreshold && !$('#refresh').disabled;
+  pullRaw = 0;
+  if (!ready) { setPullState('idle'); setPullTarget(0); return; }
+  setPullState('loading', 'Проверяю почту…');
+  setPullTarget(pullHold);
+  let label = 'Готово';
+  try {
+    await refresh();
+    const progress = await api('/api/progress').catch(() => null);
+    if (progress?.phase === 'complete') label = progress.newMailTotal ? `Новых писем: ${progress.newMailTotal}` : 'Новых писем нет';
+    else if (progress?.phase === 'cancelled') label = 'Проверка остановлена';
+  } catch { label = 'Не удалось проверить'; }
+  setPullState('done', label);
+  await new Promise(resolve => setTimeout(resolve, 900));
+  setPullState('idle');
+  setPullTarget(0);
 }
-const pullBlocked = () => pullLoading || window.scrollY > 0 || Boolean(document.querySelector('dialog[open]')) || isTypingTarget(document.activeElement);
+const pullBlocked = () => (pullState !== 'idle' && pullState !== 'pulling') || window.scrollY > 0 || Boolean(document.querySelector('dialog[open]')) || isTypingTarget(document.activeElement);
 let touchStartY = null;
 addEventListener('touchstart', event => { touchStartY = !pullBlocked() && event.touches.length === 1 ? event.touches[0].clientY : null; }, { passive: true });
 addEventListener('touchmove', event => {
@@ -1680,19 +1712,19 @@ addEventListener('touchmove', event => {
   const dy = event.touches[0].clientY - touchStartY;
   if (dy <= 0 || window.scrollY > 0) return;
   event.preventDefault();
-  showPull(dy * 0.5);
+  showPull(dy);
 }, { passive: false });
-addEventListener('touchend', () => { if (touchStartY !== null && pullDistance > 0) void releasePull(); touchStartY = null; });
+addEventListener('touchend', () => { if (touchStartY !== null) void releasePull(); touchStartY = null; });
 let wheelTimer = 0;
 addEventListener('wheel', event => {
   if (event.deltaY >= 0 || event.ctrlKey || pullBlocked()) {
-    if (pullDistance && !pullLoading) { pullDistance = 0; settlePull(false); }
+    if (pullState === 'pulling' && event.deltaY > 0) { pullRaw = 0; setPullState('idle'); setPullTarget(0); }
     return;
   }
-  showPull(pullDistance + Math.min(-event.deltaY, 40) * 0.6);
+  showPull(pullRaw + Math.min(-event.deltaY, 60));
   clearTimeout(wheelTimer);
   // The trackpad gesture has no release event: a short pause in scrolling counts as letting go.
-  wheelTimer = setTimeout(() => void releasePull(), 180);
+  wheelTimer = setTimeout(() => void releasePull(), 160);
 }, { passive: true });
 $('#progress-stop').addEventListener('click', async () => {
   const button = $('#progress-stop');
