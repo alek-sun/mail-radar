@@ -247,8 +247,14 @@
     .shortcut-close:hover { background: var(--surface-3); color: var(--text); }
     .shortcut-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .limit-settings { display: flex; align-items: center; gap: 8px; }
-    .limit-settings select { min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-2); font: 600 12px/1.2 inherit; }
-    .limit-settings select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+    .limit-settings input[type="range"] { width: 96px; height: 20px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
+    .limit-settings input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--accent-bg) var(--fill, 33%), var(--border-strong) var(--fill, 33%)); }
+    .limit-settings input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-strong); }
+    .limit-settings input[type="range"]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--accent-bg); }
+    .limit-settings input[type="range"]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--accent-bg); border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px #17203329; -webkit-appearance: none; appearance: none; }
+    .limit-settings input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--accent-bg); border-radius: 50%; background: var(--surface); }
+    .limit-settings input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+    .limit-value { min-width: 28px; color: var(--text-2); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
     .category-tabs { display: flex; gap: 2px; margin: 0 0 12px; padding: 4px; overflow-x: auto; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-3); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
     .category-tabs::-webkit-scrollbar { height: 4px; }
     .category-tabs::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border-strong); }
@@ -347,7 +353,7 @@
       .toolbar-status { flex-basis: calc(100% - 150px); }
       .frequency-settings { width: 100%; margin-left: 0; justify-content: space-between; }
       .limit-settings { order: 3; margin-left: 0; }
-      .limit-settings select { min-height: 34px; }
+      .limit-settings input[type="range"] { width: 72px; height: 34px; }
       .frequency-settings { order: 4; flex: 1 1 0; width: auto; min-width: 0; }
       .frequency-settings .frequency-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
       .shortcut-bar { display: none; }
@@ -406,12 +412,8 @@
       </div>
       <label class="limit-settings" title="Сколько последних писем за 7 дней просматривать при каждой проверке">
         <span class="frequency-label">Писем</span>
-        <select id="mail-limit">
-          <option value="50">50</option>
-          <option value="100" selected>100</option>
-          <option value="200">200</option>
-          <option value="300">300</option>
-        </select>
+        <input type="range" id="mail-limit" min="0" max="3" step="1" value="1" aria-valuetext="100 писем">
+        <output class="limit-value" id="mail-limit-value" for="mail-limit">100</output>
       </label>
       <div class="frequency-settings">
         <span class="frequency-label" id="frequency-label">Автообновление</span>

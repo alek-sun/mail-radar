@@ -86,9 +86,19 @@ function gmailUrl(url) {
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
 
+const mailLimitSteps = [50, 100, 200, 300];
+function showMailLimit(step) {
+  if (step < 0) return;
+  const slider = $('#mail-limit');
+  slider.value = String(step);
+  slider.style.setProperty('--fill', `${step / (mailLimitSteps.length - 1) * 100}%`);
+  slider.setAttribute('aria-valuetext', `${mailLimitSteps[step]} писем`);
+  $('#mail-limit-value').textContent = String(mailLimitSteps[step]);
+}
+
 function renderRefreshSettings({ intervalHours, nextRefreshAt: next, mailLimit }) {
   refreshIntervalHours = Number(intervalHours);
-  if (mailLimit) $('#mail-limit').value = String(mailLimit);
+  if (mailLimit) showMailLimit(mailLimitSteps.indexOf(Number(mailLimit)));
   nextRefreshAt = Number(next) || 0;
   showLastUpdated();
   for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-hours]')) {
@@ -1062,21 +1072,20 @@ function setShortcutBarVisible(visible) {
 $('#shortcut-close').addEventListener('click', () => setShortcutBarVisible(false));
 try { setShortcutBarVisible(localStorage.getItem(shortcutBarKey) !== '0'); } catch { setShortcutBarVisible(true); }
 
+$('#mail-limit').addEventListener('input', event => showMailLimit(Number(event.target.value)));
+// Saved on release, not on every step of the drag.
 $('#mail-limit').addEventListener('change', async event => {
-  const select = event.target;
-  select.disabled = true;
+  const mailLimit = mailLimitSteps[Number(event.target.value)];
   try {
     renderRefreshSettings(await api('/api/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mailLimit: Number(select.value) })
+      body: JSON.stringify({ mailLimit })
     }));
-    showToast(`При следующей проверке будет просмотрено до ${select.value} писем.`);
+    showToast(`При следующей проверке будет просмотрено до ${mailLimit} писем.`);
   } catch (error) {
     setMessage(error.message, 'error');
     loadRefreshSettings().catch(() => {});
-  } finally {
-    select.disabled = false;
   }
 });
 
