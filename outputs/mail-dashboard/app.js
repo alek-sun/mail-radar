@@ -1602,7 +1602,8 @@ async function runDetailsAction(card, button) {
 }
 
 function toggleCardDetails(card) {
-  if (card.classList.contains('is-marketing')) return;
+  // Enter on a marketing card opens the offer, as a click does.
+  if (card.classList.contains('is-marketing')) return void card.querySelector('.mkt-headline')?.click();
   const id = card.dataset.messageId;
   const expanded = !expandedIds.has(id);
   if (expanded) expandedIds.add(id);
@@ -1622,6 +1623,8 @@ cards.addEventListener('click', event => {
   if (calendarButton) return showInCalendar(calendarButton.dataset.calendarDate);
   if (event.target.closest('a, button, input, .mail-details')) return;
   if (String(getSelection?.() || '').trim()) return;
+  // A marketing card opens the offer itself (its headline link: the site, or the mail when no link was found).
+  if (card.classList.contains('is-marketing')) return void card.querySelector('.mkt-headline')?.click();
   toggleCardDetails(card);
 });
 
