@@ -1,0 +1,31 @@
+# Mail Radar — Privacy Policy
+
+Last updated: 19 December 2026
+
+Mail Radar (OAuth client "Local Gmail Dashboard") is a personal application that runs entirely on the user's own computer. It is not a hosted service: there is no Mail Radar server on the internet, and no data is sent to the developer.
+
+## What the app accesses
+
+With the user's consent through Google OAuth, the app uses:
+
+- **Gmail (`gmail.modify`)** — to read message metadata (sender, subject, date, snippet) and, for messages that may need attention, the message text; to mark messages as read or unread when the user reads them in the app. The app never deletes, sends or moves messages in Gmail.
+- **Google Calendar (`calendar.events`)** — to read events of the user's primary calendar, so the app can show which dates from mail are already in the calendar, and to create an event only after the user confirms it in the app. The app only removes an event it has just created when the user presses "Undo".
+
+## How the data is processed
+
+- All processing happens on the user's computer. Message text is analysed by a local language model (Ollama) running on the same computer; it is not sent to any third-party AI service.
+- Full message bodies are kept only in memory while they are analysed and are not written to disk.
+- The app stores on the local disk only: OAuth tokens, short summaries, categories and dates extracted from important messages, and the user's settings. These files stay on the user's computer and can be removed by deleting the app's `.data` folder or by disconnecting the account in the app.
+- No data is sold, shared with third parties, used for advertising, or used to train AI models.
+
+## Google API Services User Data Policy
+
+Mail Radar's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+## Revoking access
+
+The user can disconnect an account in the app at any time, and can revoke the app's access in the Google Account settings: <https://myaccount.google.com/permissions>.
+
+## Contact
+
+const.sunrise@gmail.com
