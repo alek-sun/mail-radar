@@ -356,13 +356,6 @@ function renderCalendarEvent(event) {
   body.append(title, meta);
   const links = document.createElement('div');
   links.className = 'calendar-event-links';
-  const mailButton = document.createElement('button');
-  mailButton.type = 'button';
-  mailButton.className = 'calendar-event-mail';
-  mailButton.textContent = 'Письмо';
-  mailButton.title = 'Открыть письмо в списке с подробным саммари';
-  mailButton.addEventListener('click', () => openMailCard(event.mail.id));
-  links.append(mailButton);
   const calendarUrl = googleCalendarUrl(event, {
     details: [event.mail.headline, event.mail.summary, event.mail.viewUrl ? `Письмо: ${gmailUrl(event.mail.viewUrl)}` : ''].filter(Boolean).join('\n\n')
   });
