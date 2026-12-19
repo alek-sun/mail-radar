@@ -847,7 +847,7 @@ async function archiveReadMessages() {
   const buttons = [...document.querySelectorAll('.bulk-archive-button')];
   buttons.forEach(button => { button.disabled = true; });
   try {
-    const result = await api('/api/messages/archive-read', {
+    const result = await apiWhenIdle('/api/messages/archive-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ category: activeCategory })
@@ -878,7 +878,7 @@ async function archiveReadMessages() {
 async function refresh() {
   $('#refresh').disabled = true;
   try {
-    await api('/api/refresh', { method: 'POST' });
+    await apiWhenIdle('/api/refresh', { method: 'POST' });
     let progress;
     do {
       progress = await api('/api/progress');

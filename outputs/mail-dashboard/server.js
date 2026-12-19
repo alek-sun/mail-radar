@@ -62,6 +62,8 @@ function accountState(id) {
       importantMailPath: path.join(dir, 'important-mail.json'),
       lastRefreshAt: 0,
       refreshInProgress: null,
+      archiveOps: [],
+      mailFileLock: Promise.resolve(),
       updatingMailState: false,
       gmailAccountEmail: null,
       unreadStatusCache: { expiresAt: 0, ids: new Set() },
@@ -304,6 +306,19 @@ async function saveImportantMail(data) {
   await fs.chmod(acct().importantMailPath, 0o600);
 }
 
+// Serializes read-modify-write of the account's mail file between routes and the refresh checkpoints.
+function withMailFileLock(action) {
+  const state = acct();
+  const run = state.mailFileLock.then(action, action);
+  state.mailFileLock = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+// A running refresh works on its own copy of the mail file and replays these changes before each save.
+function recordArchiveOp(op) {
+  if (acct().refreshInProgress) acct().archiveOps.push(op);
+}
+
 async function archiveImportantMessage(id) {
   const saved = await loadImportantMail();
   const messages = saved.messages || [];
@@ -317,6 +332,7 @@ async function archiveImportantMessage(id) {
   const hiddenById = { ...(saved.hiddenById || {}) };
   if (message) hiddenById[id] = message.date;
   await saveImportantMail({ ...saved, messages: updatedMessages, hiddenById, hiddenMessages: updatedHiddenMessages });
+  if (message) recordArchiveOp({ type: 'hide', item: message });
   return { messages: updatedMessages, hiddenMessages: updatedHiddenMessages };
 }
 
@@ -409,6 +425,7 @@ async function refreshImportantMail() {
   if (acct().refreshInProgress) return acct().refreshInProgress;
   if (acct().updatingMailState) throw new Error('Дождитесь завершения текущей операции с письмами.');
   updateRefreshProgress({ active: true, phase: 'list', status: 'Ищу новые входящие письма…', percent: 0, total: 0, loaded: 0, bodyTotal: 0, bodyLoaded: 0, newMailTotal: 0, headerOnly: 0, fullText: 0, analyzed: 0, saved: 0, error: '' });
+  acct().archiveOps = [];
   acct().refreshInProgress = (async () => {
     const token = await accessToken();
     const accountEmail = (await getGmailAccountEmail()).toLowerCase();
@@ -491,7 +508,29 @@ async function refreshImportantMail() {
     const discoveredNewMessageIds = () => [...new Set([...currentMessages(), ...hiddenMessagesById.values()].filter(item => !previouslyKnownIds.has(item.id)).map(item => item.id))];
     const eventExclusions = saved.calendarEventExclusions || {};
     const withoutExcludedEvents = (id, events) => filterExcludedEvents(events, eventExclusions[id] || []);
-    const saveCheckpoint = async (overrides = {}) => saveImportantMail({ messages: currentMessages(), hiddenById: nextHiddenById, hiddenMessages: [...hiddenMessagesById.values()], calendarEventExclusions: eventExclusions, newMessageIds: [...new Set([...(saved.newMessageIds || []), ...discoveredNewMessageIds()])], lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, ...overrides });
+    const droppedNewIds = new Set();
+    const applyArchiveOps = () => {
+      for (const op of acct().archiveOps.splice(0)) {
+        const { id } = op.item;
+        if (op.type === 'hide') {
+          hiddenMessagesById.set(id, messagesById.get(id) || hiddenMessagesById.get(id) || op.item);
+          messagesById.delete(id);
+          nextHiddenById[id] = op.item.date;
+          if (op.dropNew) droppedNewIds.add(id);
+        } else {
+          hiddenMessagesById.delete(id);
+          delete nextHiddenById[id];
+          delete eventExclusions[id];
+          messagesById.set(id, op.item);
+          if (cache[id] && op.cacheEvents) cache[id] = { ...cache[id], events: op.cacheEvents };
+        }
+      }
+    };
+    const saveCheckpoint = (overrides = {}) => withMailFileLock(async () => {
+      applyArchiveOps();
+      const newMessageIds = overrides.newMessageIds || [...new Set([...(saved.newMessageIds || []), ...discoveredNewMessageIds()])];
+      await saveImportantMail({ messages: currentMessages(), hiddenById: nextHiddenById, hiddenMessages: [...hiddenMessagesById.values()], calendarEventExclusions: eventExclusions, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, ...overrides, newMessageIds: newMessageIds.filter(id => !droppedNewIds.has(id)) });
+    });
     const persistDecision = (item, decision) => {
       const summary = normalizeSummaryDateYear(decision.summary, { emailDate: item.date, headline: decision.headline });
       const events = withoutExcludedEvents(item.id, normalizeCalendarEvents(
@@ -614,6 +653,7 @@ async function refreshImportantMail() {
     const candidateIds = new Set(selected.map(item => item.id));
     for (const id of Object.keys(cache)) if (!candidateIds.has(id)) delete cache[id];
     updateRefreshProgress({ phase: 'save', status: 'Сохраняю результаты и даты календаря…', percent: 95 });
+    applyArchiveOps();
     await saveSummaryCache(cache);
     acct().lastRefreshAt = Date.now();
     const messages = currentMessages();
@@ -629,7 +669,10 @@ async function refreshImportantMail() {
     updateRefreshProgress({ active: false, phase: 'error', status: error.message, error: error.message });
     throw error;
   }
-  finally { acct().refreshInProgress = null; }
+  finally {
+    acct().refreshInProgress = null;
+    acct().archiveOps = [];
+  }
 }
 
 async function runBackgroundRefresh(ids = accountList.map(account => account.id)) {
@@ -1027,7 +1070,7 @@ async function accountRoute(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/messages/archive-read') {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Архивация разрешена только с этой локальной страницы.' });
-    if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     let values;
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать категорию писем.' }); }
@@ -1035,6 +1078,7 @@ async function accountRoute(req, res, url) {
     if (category !== 'all' && !isMailCategory(category)) return json(res, 400, { error: 'Выберите категорию писем для архивации.' });
     acct().updatingMailState = true;
     try {
+      return await withMailFileLock(async () => {
       const saved = await loadImportantMail();
       const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
       const cache = await loadSummaryCache();
@@ -1058,11 +1102,13 @@ async function accountRoute(req, res, url) {
       }
       const updatedHiddenMessages = [...hiddenByIdMessages.values()].sort((a, b) => b.date.localeCompare(a.date));
       await saveImportantMail({ ...saved, messages: updatedMessages, hiddenById, hiddenMessages: updatedHiddenMessages, newMessageIds: [...newMessageIds] });
+      for (const item of archivedMessages) recordArchiveOp({ type: 'hide', item, dropNew: true });
       return json(res, 200, {
         archivedCount: archivedMessages.length,
         messages: updatedMessages.filter(item => Date.parse(item.date) >= cutoff),
         hiddenMessages: updatedHiddenMessages.filter(item => Date.parse(item.date) >= cutoff),
         newMessageIds: [...newMessageIds]
+      });
       });
     } finally {
       acct().updatingMailState = false;
@@ -1081,17 +1127,17 @@ async function accountRoute(req, res, url) {
     try { await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать событие календаря.' }); }
     const id = decodeURIComponent(deleteEventMatch[1]);
-    const archived = await archiveImportantMessage(id);
+    const archived = await withMailFileLock(() => archiveImportantMessage(id));
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
     return json(res, 200, { hidden: true, ...archived });
   }
   const hideMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/hide$/);
   if (hideMatch) {
-    if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
     try {
       const id = decodeURIComponent(hideMatch[1]);
-      const archived = await archiveImportantMessage(id);
+      const archived = await withMailFileLock(() => archiveImportantMessage(id));
       if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
       return json(res, 200, { hidden: true, ...archived });
     } finally {
@@ -1100,10 +1146,10 @@ async function accountRoute(req, res, url) {
   }
   const restoreMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/restore$/);
   if (restoreMatch) {
-    if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
+    if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
     try {
-      return await restoreArchivedMessage(res, decodeURIComponent(restoreMatch[1]));
+      return await withMailFileLock(() => restoreArchivedMessage(res, decodeURIComponent(restoreMatch[1])));
     } finally {
       acct().updatingMailState = false;
     }
@@ -1134,6 +1180,7 @@ async function restoreArchivedMessage(res, id) {
   delete calendarEventExclusions[id];
   await saveSummaryCache(cache);
   await saveImportantMail({ ...saved, messages, hiddenMessages, hiddenById, calendarEventExclusions });
+  recordArchiveOp({ type: 'restore', item: hiddenMessage, cacheEvents: cache[id]?.events });
   return json(res, 200, { messages, hiddenMessages });
 }
 
