@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c121c" media="(prefers-color-scheme: dark)">
-  <script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; const accent = localStorage.getItem('mailRadar.accent'); if (/^(red|orange|amber|lime|green|teal|sky|violet|pink|coffee|graphite)$/.test(accent || '')) document.documentElement.dataset.accent = accent; const logo = {"red": "#d63a33", "orange": "#ef7d32", "amber": "#e0a21a", "lime": "#7ab51e", "green": "#3a944a", "teal": "#138f9a", "sky": "#1e92d6", "blue": "#2f63d8", "violet": "#7a4fe0", "pink": "#d8447f", "coffee": "#8a5a35", "graphite": "#4b5566"}[accent || 'blue']; if (logo) document.documentElement.style.setProperty('--logo', logo); const style = localStorage.getItem('mailRadar.styleVariant'); if (['pixel', 'pixelsoft', 'mono', 'bit8'].includes(style)) document.documentElement.dataset.style = style; } catch { }</script>
+  <script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; const accent = localStorage.getItem('mailRadar.accent'); if (/^(red|orange|amber|lime|green|teal|sky|violet|pink|coffee|graphite)$/.test(accent || '')) document.documentElement.dataset.accent = accent; const logo = {"red": "#d63a33", "orange": "#ef7d32", "amber": "#e0a21a", "lime": "#7ab51e", "green": "#3a944a", "teal": "#138f9a", "sky": "#1e92d6", "blue": "#2f63d8", "violet": "#7a4fe0", "pink": "#d8447f", "coffee": "#8a5a35", "graphite": "#4b5566"}[accent || 'blue']; if (logo) document.documentElement.style.setProperty('--logo', logo); if (localStorage.getItem('mailRadar.styleVariant') !== 'classic') document.documentElement.dataset.style = 'mono'; } catch { }</script>
   <script>
     if (location.protocol === 'file:') location.replace('http://localhost:8765/');
   </script>
@@ -89,10 +89,10 @@
       --dur-fast: 150ms;
       --dur: 240ms;
       --dur-slow: 400ms;
-      /* Pixel style: no rounded corners anywhere (see the rule at the end of the styles). */
-      --radius-lg: 0;
-      --radius-md: 0;
-      --radius-sm: 0;
+      /* «Моно» zeroes these and squares every corner (rules at the end of the styles). */
+      --radius-lg: 16px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: var(--text);
       background: var(--bg);
@@ -1027,67 +1027,45 @@
     /* Pixel meets modern: a faint dot grid like pixel paper behind the scene, stepped pixel corners on chips and buttons. */
     .toolbar-progress { background-color: var(--surface-2); background-image: radial-gradient(color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1.2px); background-size: 8px 8px; background-position: 4px 4px; }
     .progress-stop, .progress-stat { box-shadow: 0 -2px 0 0 var(--border), 0 2px 0 0 var(--border), -2px 0 0 0 var(--border), 2px 0 0 0 var(--border); background: var(--surface); }
-    /* Pixel-modern page: square corners everywhere and a faint dot grid on the page background. */
-    *, *::before, *::after { border-radius: 0 !important; }
+    /* Two page styles, picked in «⋯» → «Стиль»: «Классический» (no data-style: rounded corners, system font) and «Моно» (data-style="mono"). */
+    /* «Моно»: square corners everywhere and a faint dot grid on the page background. */
+    :root[data-style="mono"] *, :root[data-style="mono"] *::before, :root[data-style="mono"] *::after { border-radius: 0 !important; }
     /* Separate rules: an unknown vendor selector would drop the whole list in the other engine. */
-    input[type="range"]::-webkit-slider-thumb { border-radius: 0 !important; }
-    input[type="range"]::-webkit-slider-runnable-track { border-radius: 0 !important; }
-    input[type="range"]::-moz-range-thumb { border-radius: 0 !important; }
-    input[type="range"]::-moz-range-track { border-radius: 0 !important; }
-    body { background-image: radial-gradient(var(--dot-grid) 1px, transparent 1.2px); background-size: 8px 8px; background-attachment: fixed; }
-    /* Temporary style variants to compare (data-style on <html>, switcher at the bottom left). Default: «Минимал». */
-    @font-face { font-family: "Departure Mono"; src: url("/fonts/DepartureMono-Regular.woff2") format("woff2"); font-display: swap; }
-    /* Readability over the strict pixel grid: Departure Mono at 13 px with smoothing (11 px was crisp but too small). */
-    :root[data-style] { --pixel-font: "Departure Mono", ui-monospace, Menlo, monospace; --ui-size: 14px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 24px; --title-weight: 400; --clock-size: 34px; }
-    @font-face { font-family: "Pixelify Sans"; font-weight: 400; font-display: swap; src: url("/fonts/pixelify-sans-cyrillic-400-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-    @font-face { font-family: "Pixelify Sans"; font-weight: 400; font-display: swap; src: url("/fonts/pixelify-sans-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215; }
-    @font-face { font-family: "Pixelify Sans"; font-weight: 600; font-display: swap; src: url("/fonts/pixelify-sans-cyrillic-600-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-    @font-face { font-family: "Pixelify Sans"; font-weight: 600; font-display: swap; src: url("/fonts/pixelify-sans-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215; }
+    :root[data-style="mono"] input[type="range"]::-webkit-slider-thumb { border-radius: 0 !important; }
+    :root[data-style="mono"] input[type="range"]::-webkit-slider-runnable-track { border-radius: 0 !important; }
+    :root[data-style="mono"] input[type="range"]::-moz-range-thumb { border-radius: 0 !important; }
+    :root[data-style="mono"] input[type="range"]::-moz-range-track { border-radius: 0 !important; }
+    :root[data-style="mono"] body { background-image: radial-gradient(var(--dot-grid) 1px, transparent 1.2px); background-size: 8px 8px; background-attachment: fixed; }
     @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("/fonts/jetbrains-mono-cyrillic-400-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
     @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215; }
     @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("/fonts/jetbrains-mono-cyrillic-600-normal.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
     @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215; }
-    /* Two cleaner relatives of the pixel font: a readable pixel face and a crisp technical mono, both smoothed. */
-    :root[data-style="pixelsoft"] { --pixel-font: "Pixelify Sans", ui-sans-serif, system-ui, sans-serif; --ui-size: 15px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 26px; --title-weight: 600; --clock-size: 34px; }
-    :root[data-style="mono"] { --pixel-font: "JetBrains Mono", ui-monospace, Menlo, monospace; --ui-size: 14px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 22px; --title-weight: 600; --clock-size: 32px; }
-    /* The pixel font has one weight; no faked bold. */
-    :root[data-style] * { font-synthesis: none; }
-    /* Pixel font for the interface chrome only, at its native 11 px grid (22/33 for big numbers); mail text stays in the reading font. */
-    :root[data-style] :is(h1, .calendar-head h2, .calendar-events-head, .day-group-title, .category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, kbd, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .progress-percent, .px-num, .status, .model-status, .shortcut-label, .mkt-sender, .mkt-until, .event-chip, .toast, .message, .details-link, .calendar-add, input) {
+    :root[data-style="mono"] { --radius-lg: 0; --radius-md: 0; --radius-sm: 0; --pixel-font: "JetBrains Mono", ui-monospace, Menlo, monospace; --ui-size: 14px; --ui-weight: 400; --ui-smooth: antialiased; --title-size: 22px; --title-weight: 600; --clock-size: 32px; }
+    /* No faked bold or italic. */
+    :root[data-style="mono"] * { font-synthesis: none; }
+    /* Interface chrome in the mono font; the body rule below extends it to mail text. */
+    :root[data-style="mono"] :is(h1, .calendar-head h2, .calendar-events-head, .day-group-title, .category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, kbd, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .progress-percent, .px-num, .status, .model-status, .shortcut-label, .mkt-sender, .mkt-until, .event-chip, .toast, .message, .details-link, .calendar-add, input) {
       font-family: var(--pixel-font); -webkit-font-smoothing: var(--ui-smooth); -moz-osx-font-smoothing: unset; letter-spacing: 0; }
-    :root[data-style] :is(.category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mkt-sender, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: var(--ui-size); font-weight: var(--ui-weight); }
-    :root[data-style] :is(h1, .calendar-head h2) { font-size: var(--title-size); font-weight: var(--title-weight); }
-    :root[data-style] .today-time { font-family: var(--pixel-font); font-size: var(--clock-size); font-weight: var(--title-weight); -webkit-font-smoothing: var(--ui-smooth); }
-    :root[data-style] .today-date strong { font-size: var(--ui-size); font-weight: var(--title-weight); }
-    :root[data-style] .day-group-title { font-size: var(--ui-size); font-weight: var(--title-weight); letter-spacing: .04em; }
-    /* Line icons drawn without anti-aliasing so they step like pixels. */
-    :root:is([data-style="pixel"], [data-style="bit8"]) svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { shape-rendering: crispEdges; }
-    /* Bigger icons in the style variants: tabs, menus and the calendar 18 px, header and mail actions 20 px. */
-    :root[data-style] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .menu-colors > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-trash svg, .day-popover-trash svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
-    :root[data-style] :is(.header-button svg, .mail-title-actions svg) { width: 22px !important; height: 22px !important; }
-    :root[data-style] .account-tab { max-width: 320px; }
+    :root[data-style="mono"] :is(.category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mkt-sender, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: var(--ui-size); font-weight: var(--ui-weight); }
+    :root[data-style="mono"] :is(h1, .calendar-head h2) { font-size: var(--title-size); font-weight: var(--title-weight); }
+    :root[data-style="mono"] .today-time { font-family: var(--pixel-font); font-size: var(--clock-size); font-weight: var(--title-weight); -webkit-font-smoothing: var(--ui-smooth); }
+    :root[data-style="mono"] .today-date strong { font-size: var(--ui-size); font-weight: var(--title-weight); }
+    :root[data-style="mono"] .day-group-title { font-size: var(--ui-size); font-weight: var(--title-weight); letter-spacing: .04em; }
+    /* Bigger icons in «Моно»: tabs, menus and the calendar 20 px, header and mail actions 22 px. */
+    :root[data-style="mono"] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .menu-colors > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-trash svg, .day-popover-trash svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
+    :root[data-style="mono"] :is(.header-button svg, .mail-title-actions svg) { width: 22px !important; height: 22px !important; }
+    :root[data-style="mono"] .account-tab { max-width: 320px; }
     /* «Моно»: JetBrains Mono for the whole page, mail text included; monospace runs wide, so reading text is a touch smaller. */
     :root[data-style="mono"] body, :root[data-style="mono"] body :is(h1, h2, h3, h4, p, li, span, a, button, input, textarea, time, strong, output, kbd, label) { font-family: var(--pixel-font); -webkit-font-smoothing: antialiased; }
     :root[data-style="mono"] .mail-headline { font-size: 16.5px; letter-spacing: -.01em; }
     :root[data-style="mono"] :is(.ai-summary, .details-body p, .mail-details li) { font-size: 14px; line-height: 1.6; }
     :root[data-style="mono"] :is(.calendar-event-title, .calendar-event-open) { font-size: 13.5px; }
     /* Stronger contrast for the interface chrome: muted greys move towards the main text colour, icon lines get thicker. */
-    :root[data-style] :is(.category-tab, .frequency-option, .frequency-label, .calendar-weekday, .mail-meta, .calendar-event-meta, .list-summary, .day-group-title, .menu-item, .mail-title-actions button, .header-button, .bulk-archive-button, .period-since, .shortcut-label) { color: var(--text-2); }
-    :root[data-style] :is(.category-tab, .menu-item, .header-button, .mail-title-actions button, .bulk-archive-button, .list-search) svg:not(.icon-pixel):not(.icon-chunky) { stroke-width: 2.2 !important; }
-    /* «Пиксель мягкий» и «Моно»: the line icons stay, with square ends and sharp corners to match the square style. */
-    :root:is([data-style="pixelsoft"], [data-style="mono"]) svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) :is(path, rect, circle) { stroke-linecap: square !important; stroke-linejoin: miter !important; }
-    :root:is([data-style="pixelsoft"], [data-style="mono"]) svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { stroke-linecap: square !important; stroke-linejoin: miter !important; stroke-width: 2 !important; }
-    /* «8-бит»: thick hard borders and offset shadows without blur, like old game UIs. */
-    :root[data-style="bit8"] :is(.card, .calendar, .toolbar, .category-tabs, .list-search, .menu-list, .day-popover, .header-button, .status-chip, .model-menu > summary, .account-tabs, .toast) { border: 2px solid var(--pixel-edge) !important; box-shadow: 4px 4px 0 var(--pixel-shadow) !important; }
-    :root[data-style="bit8"] .card:hover:not(.is-leaving) { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--pixel-shadow) !important; }
-    :root[data-style="bit8"] .card:focus { border-color: var(--accent) !important; }
-    :root[data-style="bit8"] .card.unread-mail { border-left: 6px solid var(--accent) !important; }
-    /* Icons of the variants: pixel sets are filled shapes, not strokes. */
-    svg.icon-pixel, svg.icon-chunky { fill: currentColor !important; stroke: none !important; shape-rendering: crispEdges; }
-    /* The switcher itself. */
-    .style-switcher { position: fixed; bottom: 12px; left: 12px; z-index: 60; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-hover); color: var(--text-muted); font-size: 12px; font-weight: 600; }
-    .style-switcher button { min-height: 0; padding: 4px 9px; border: 1px solid transparent; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; }
-    .style-switcher button[aria-pressed="true"] { border-color: var(--border); background: var(--accent-soft); color: var(--accent); }
+    :root[data-style="mono"] :is(.category-tab, .frequency-option, .frequency-label, .calendar-weekday, .mail-meta, .calendar-event-meta, .list-summary, .day-group-title, .menu-item, .mail-title-actions button, .header-button, .bulk-archive-button, .period-since, .shortcut-label) { color: var(--text-2); }
+    :root[data-style="mono"] :is(.category-tab, .menu-item, .header-button, .mail-title-actions button, .bulk-archive-button, .list-search) svg { stroke-width: 2.2 !important; }
+    /* The line icons stay, with square ends and sharp corners to match the square style. */
+    :root[data-style="mono"] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) :is(path, rect, circle) { stroke-linecap: square !important; stroke-linejoin: miter !important; }
+    :root[data-style="mono"] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { stroke-linecap: square !important; stroke-linejoin: miter !important; stroke-width: 2 !important; }
     /* Accent colour picked in «⋯» (data-accent on <html>; blue is the default tokens). Each has light and dark shades. */
     :root[data-accent="violet"] { --accent: #6a3fc8; --accent-bg: #6a3fc8; --accent-soft: #efe9fb; --focus: #8a63e0; --info-line: #d8ccf3; }
     @media (prefers-color-scheme: dark) { :root[data-accent="violet"]:not([data-theme="light"]) { --accent: #c3aaff; --accent-bg: #7c55e0; --accent-soft: #352b55; --focus: #a487f0; --info-line: #4b3d78; } }
@@ -1178,6 +1156,7 @@
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             <div class="menu-theme" role="group" aria-label="Тема"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg><span>Тема</span><span class="menu-theme-options"><button type="button" data-theme-choice="system" aria-pressed="true">Авто</button><button type="button" data-theme-choice="light" aria-pressed="false">Светлая</button><button type="button" data-theme-choice="dark" aria-pressed="false">Тёмная</button></span></div>
+            <div class="menu-theme" role="group" aria-label="Стиль"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 11 4h2l6 16M8 14h8"/></svg><span>Стиль</span><span class="menu-theme-options"><button type="button" data-style-choice="classic" aria-pressed="false">Классический</button><button type="button" data-style-choice="mono" aria-pressed="true">Моно</button></span></div>
             <div class="menu-colors" role="group" aria-label="Цвет акцента и значка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-.9-1.6-.9-2.6 0-1 .8-1.7 1.9-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></svg><span>Цвет</span><span class="menu-swatches"><button type="button" data-accent-choice="red" style="--swatch: #d63a33" title="Красный" aria-label="Красный" aria-pressed="false"></button><button type="button" data-accent-choice="orange" style="--swatch: #ef7d32" title="Оранжевый" aria-label="Оранжевый" aria-pressed="false"></button><button type="button" data-accent-choice="amber" style="--swatch: #e0a21a" title="Янтарный" aria-label="Янтарный" aria-pressed="false"></button><button type="button" data-accent-choice="lime" style="--swatch: #7ab51e" title="Салатовый" aria-label="Салатовый" aria-pressed="false"></button><button type="button" data-accent-choice="green" style="--swatch: #3a944a" title="Зелёный" aria-label="Зелёный" aria-pressed="false"></button><button type="button" data-accent-choice="teal" style="--swatch: #138f9a" title="Бирюзовый" aria-label="Бирюзовый" aria-pressed="false"></button><button type="button" data-accent-choice="sky" style="--swatch: #1e92d6" title="Небесный" aria-label="Небесный" aria-pressed="false"></button><button type="button" data-accent-choice="blue" style="--swatch: #2f63d8" title="Синий" aria-label="Синий" aria-pressed="false"></button><button type="button" data-accent-choice="violet" style="--swatch: #7a4fe0" title="Фиолетовый" aria-label="Фиолетовый" aria-pressed="false"></button><button type="button" data-accent-choice="pink" style="--swatch: #d8447f" title="Розовый" aria-label="Розовый" aria-pressed="false"></button><button type="button" data-accent-choice="coffee" style="--swatch: #8a5a35" title="Кофейный" aria-label="Кофейный" aria-pressed="false"></button><button type="button" data-accent-choice="graphite" style="--swatch: #4b5566" title="Графитовый" aria-label="Графитовый" aria-pressed="false"></button></span></div>
             <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
             <button class="menu-item" id="add-google-user" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M18 14v6M15 17h6"/></svg><span>Добавить пользователя Google</span></button>
@@ -1314,7 +1293,6 @@
   <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><svg class="pull-ring" viewBox="0 0 32 32"><circle class="pull-track" cx="16" cy="16" r="12"/><circle class="pull-arc" cx="16" cy="16" r="12"/><path class="pull-check" d="m11 16.5 3.5 3.5 6.5-7"/></svg><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
-  <div class="style-switcher" id="style-switcher" role="group" aria-label="Вариант стиля (временно)"><span>Стиль</span><button type="button" data-style-choice="minimal">Минимал</button><button type="button" data-style-choice="pixel">Пиксель-шрифт</button><button type="button" data-style-choice="pixelsoft">Пиксель мягкий</button><button type="button" data-style-choice="mono">Моно</button><button type="button" data-style-choice="bit8">8-бит</button></div>
   <dialog class="dialog" id="add-user-dialog" aria-labelledby="add-user-title">
     <h2 id="add-user-title">Добавить пользователя Google</h2>
     <p>Пока OAuth-приложение Mail Radar в режиме тестирования, войти могут только адреса из списка тестовых пользователей.</p>
