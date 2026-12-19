@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
+import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -85,4 +85,18 @@ test('updatePinnedNew keeps read mail pinned until reset and adds only arrivals'
   assert.deepEqual([...archived].sort(), ['c', 'd']);
   const reset = updatePinnedNew(afterRead, [{ id: 'a', isRead: true }, { id: 'c', isRead: false }], { reset: true });
   assert.deepEqual([...reset], ['c']);
+});
+
+test('linkifyParts finds links and e-mails and keeps punctuation outside', () => {
+  assert.deepEqual(linkifyParts('Смотрите https://example.com/path, и пишите на help@shop.nl.'), [
+    { text: 'Смотрите ' },
+    { href: 'https://example.com/path', label: 'example.com/path', title: 'https://example.com/path' },
+    { text: ', и пишите на ' },
+    { href: 'mailto:help@shop.nl', label: 'help@shop.nl', title: 'help@shop.nl' },
+    { text: '.' }
+  ]);
+  const [link] = linkifyParts('www.funda.nl/koop/amsterdam/huis-12345678-some-long-street-name-1/?utm=x');
+  assert.equal(link.href, 'https://www.funda.nl/koop/amsterdam/huis-12345678-some-long-street-name-1/?utm=x');
+  assert.ok(link.label.endsWith('…') && link.label.length === 41);
+  assert.deepEqual(linkifyParts('без ссылок'), [{ text: 'без ссылок' }]);
 });

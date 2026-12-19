@@ -1,4 +1,4 @@
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, groupByDay, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -411,6 +411,13 @@ function setRollingText(element, text) {
     if (/^\d+$/.test(part)) setOdometer(span, part);
     else if (span.textContent !== part) span.textContent = part;
   });
+}
+
+// Escaped text with clickable links; links open in a new tab.
+function linkifyText(value) {
+  return linkifyParts(value).map(part => part.href
+    ? `<a class="text-link" href="${escapeText(part.href)}" title="${escapeText(part.title)}"${part.href.startsWith('mailto:') ? '' : ' target="_blank" rel="noreferrer noopener"'}>${escapeText(part.label)}</a>`
+    : escapeText(part.text)).join('');
 }
 
 function escapeText(value) {
@@ -893,7 +900,7 @@ function renderMailCard(item, archived = false) {
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions"><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta"><span class="mail-sender">${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}">${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
-    <div class="ai-summary">${escapeText(item.summary || '')}</div>
+    <div class="ai-summary">${linkifyText(item.summary || '')}</div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
   const actionButton = card.querySelector('.mail-action');
@@ -1006,8 +1013,8 @@ function fillDetails(card) {
     return;
   }
   const { summary, points, actions } = state.data;
-  const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${escapeText(text.trim())}</p>`).join('');
-  const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${escapeText(text)}</li>`).join('')}</ul></section>` : '';
+  const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${linkifyText(text.trim())}</p>`).join('');
+  const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${linkifyText(text)}</li>`).join('')}</ul></section>` : '';
   inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${navigation}</div>`;
 }
 

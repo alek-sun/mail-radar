@@ -137,3 +137,29 @@ export function formatNextRefresh(timestamp, now = new Date()) {
   if (days === 1) return `завтра в ${time}`;
   return `${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(date)} в ${time}`;
 }
+
+// Splits text into plain parts and links (http/https, www., e-mail); trailing punctuation stays outside the link.
+export function linkifyParts(text) {
+  const source = String(text || '');
+  const pattern = /\b(?:https?:\/\/|www\.)[^\s<>"«»]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+  const parts = [];
+  let last = 0;
+  for (const match of source.matchAll(pattern)) {
+    let raw = match[0];
+    const trailing = raw.match(/[.,;:!?)\]'’”]+$/);
+    if (trailing && !(trailing[0].startsWith(')') && raw.includes('('))) raw = raw.slice(0, raw.length - trailing[0].length);
+    if (!raw) continue;
+    if (match.index > last) parts.push({ text: source.slice(last, match.index) });
+    const isEmail = !/^(?:https?:\/\/|www\.)/i.test(raw);
+    const href = isEmail ? `mailto:${raw}` : /^www\./i.test(raw) ? `https://${raw}` : raw;
+    let label = raw;
+    if (!isEmail) {
+      const short = raw.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+      label = short.length > 42 ? `${short.slice(0, 40)}…` : short;
+    }
+    parts.push({ href, label, title: raw });
+    last = match.index + raw.length;
+  }
+  if (last < source.length) parts.push({ text: source.slice(last) });
+  return parts;
+}
