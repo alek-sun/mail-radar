@@ -604,7 +604,7 @@
     .list-search input:focus ~ kbd, .list-search input:not(:placeholder-shown) ~ kbd { display: none; }
     .list-toolbar { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin: 0 2px 8px; }
     /* In «Маркетинг» the level switch and «Удалить все» get their own row, so they do not jump with the period text. */
-    .list-toolbar.is-marketing .list-actions { flex: 1 0 100%; justify-content: flex-start; }
+    .list-toolbar.is-marketing .list-actions { display: flex; flex: 1 0 100%; align-items: center; justify-content: flex-start; gap: 8px; }
     .list-toolbar-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; }
     .list-actions:empty { display: none; }
     .list-summary { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -612,11 +612,14 @@
     .bulk-archive-button:hover { background: var(--surface-3); color: var(--accent); }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button.is-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
-    .marketing-level { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
-    .marketing-level-option { min-height: 28px; padding: 4px 11px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+    /* Switch and «Удалить все» share one height, frame and radius so they read as one control row. */
+    .marketing-level { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+    .marketing-level-option { height: 26px; min-height: 0; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
     .marketing-level-option:hover { color: var(--accent); }
     .marketing-level-option[aria-checked="true"] { border-color: var(--border); background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
     .bulk-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 11.5px; text-align: center; font-variant-numeric: tabular-nums; }
+    .list-toolbar.is-marketing .bulk-archive-button { height: 32px; min-height: 0; padding: 0 10px 0 9px; border: 1px solid var(--border); border-radius: 10px; }
+    .list-toolbar.is-marketing .bulk-archive-button.is-danger:hover:not(:disabled) { border-color: var(--danger-line); }
     .bulk-archive-button.is-danger:hover:not(:disabled) .bulk-count { background: var(--danger-line); color: var(--danger); }
     .bulk-archive-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     /* Flex, not grid: a leaving card's negative margin must be able to eat the gap. */
