@@ -26,6 +26,62 @@ let lastRefreshAtValue = '';
 let nextRefreshAt = 0;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const notificationsKey = 'mailRadar.notifications';
+const accountKey = 'mailRadar.account';
+const skipAutoRefreshKey = 'mailRadar.skipAutoRefresh';
+const storage = {
+  get(area, key) { try { return window[area].getItem(key); } catch { return null; } },
+  set(area, key, value) { try { window[area].setItem(key, value); } catch { } },
+  remove(area, key) { try { window[area].removeItem(key); } catch { } }
+};
+const urlAccount = new URLSearchParams(location.search).get('account');
+let currentAccountId = urlAccount || storage.get('localStorage', accountKey) || '';
+if (urlAccount) {
+  storage.set('localStorage', accountKey, urlAccount);
+  history.replaceState(null, '', '/');
+}
+let accounts = [];
+let currentEmail = '';
+
+// The page reloads on switch so that no response of the previous account can leak into the new view.
+function switchAccount(id, { skipRefresh = true } = {}) {
+  if (!id || id === currentAccountId) return;
+  storage.set('localStorage', accountKey, id);
+  if (skipRefresh) storage.set('sessionStorage', skipAutoRefreshKey, '1');
+  location.reload();
+}
+
+function renderAccounts() {
+  const tabs = $('#account-tabs');
+  const several = accounts.length > 1;
+  tabs.classList.toggle('hidden', !several);
+  $('#current-email').classList.toggle('hidden', several || !currentEmail);
+  $('#account-add').classList.toggle('hidden', !accounts.length);
+  $('#add-account').classList.toggle('hidden', !accounts.length);
+  $('#shortcut-accounts').classList.toggle('hidden', !several);
+  tabs.replaceChildren(...accounts.map((account, index) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'account-tab';
+    tab.setAttribute('role', 'tab');
+    const selected = account.id === currentAccountId;
+    tab.setAttribute('aria-selected', String(selected));
+    const [local, domain] = (account.email || `Аккаунт ${index + 1}`).split(/(?=@)/);
+    const domainElement = document.createElement('span');
+    domainElement.className = 'account-domain';
+    domainElement.textContent = domain || '';
+    tab.append(local, domainElement);
+    tab.title = `${account.email || 'Аккаунт Gmail'}${index < 9 ? ` (${index + 1})` : ''}`;
+    tab.addEventListener('click', () => switchAccount(account.id));
+    return tab;
+  }));
+}
+
+// Gmail links open in the account the message belongs to, not in the browser's default one.
+function gmailUrl(url) {
+  const prefix = 'https://mail.google.com/mail/u/0/';
+  if (!url || !currentEmail || !url.startsWith(prefix) || url.includes('authuser=')) return url;
+  return `${prefix}?authuser=${encodeURIComponent(currentEmail)}${url.slice(prefix.length)}`;
+}
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
 const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив' };
@@ -227,14 +283,14 @@ function renderCalendarEvent(event) {
   links.className = 'calendar-event-links';
   if (event.mail.viewUrl) {
     const link = document.createElement('a');
-    link.href = event.mail.viewUrl;
+    link.href = gmailUrl(event.mail.viewUrl);
     link.target = '_blank';
     link.rel = 'noreferrer';
     link.textContent = 'Письмо';
     links.append(link);
   }
   const calendarUrl = googleCalendarUrl(event, {
-    details: [event.mail.headline, event.mail.summary, event.mail.viewUrl ? `Письмо: ${event.mail.viewUrl}` : ''].filter(Boolean).join('\n\n')
+    details: [event.mail.headline, event.mail.summary, event.mail.viewUrl ? `Письмо: ${gmailUrl(event.mail.viewUrl)}` : ''].filter(Boolean).join('\n\n')
   });
   if (calendarUrl) {
     const calendarLink = document.createElement('a');
@@ -431,7 +487,8 @@ function renderCalendar() {
 async function api(url, options) {
   let response;
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(5_000), ...options });
+    const headers = { ...(options?.headers || {}), ...(currentAccountId ? { 'X-Mail-Account': currentAccountId } : {}) };
+    response = await fetch(url, { signal: AbortSignal.timeout(5_000), ...options, headers });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
     if (error instanceof TypeError) throw new Error('Нет связи с локальным сервером. Повторяю подключение…');
@@ -458,7 +515,14 @@ async function updateStatus() {
   if (status.modelName) $('#model-status').href = `https://ollama.com/library/${encodeURIComponent(status.modelName).replace('%3A', ':')}`;
   $('#model-indicator').classList.toggle('is-ready', status.modelReady);
   $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
-  showCurrentEmail(status.connected ? status.emailAddress : '');
+  if (status.accountId && status.accountId !== currentAccountId) {
+    currentAccountId = status.accountId;
+    storage.set('localStorage', accountKey, currentAccountId);
+  }
+  accounts = status.accounts || [];
+  currentEmail = status.connected ? status.emailAddress || '' : '';
+  showCurrentEmail(currentEmail);
+  renderAccounts();
   $('#setup').classList.toggle('hidden', status.configured);
   $('#connect').classList.toggle('hidden', !status.configured || status.connected);
   $('#reauthorize').classList.toggle('hidden', !status.connected || status.canModifyGmail);
@@ -597,7 +661,7 @@ function renderMailCard(item, archived = false) {
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
   const category = categoryOf(item);
-  const viewUrl = escapeText(item.viewUrl || '#');
+  const viewUrl = escapeText(gmailUrl(item.viewUrl) || '#');
   card.dataset.category = category;
   const nearestEvent = archived ? null : nearestUpcomingEvent(item.events);
   const countdown = nearestEvent && eventCountdown(nearestEvent.date);
@@ -910,7 +974,14 @@ $('#setup').addEventListener('submit', async event => {
   }
 });
 $('#disconnect').addEventListener('click', async () => {
-  await api('/api/disconnect', { method: 'POST' });
+  const several = accounts.length > 1;
+  if (several && !window.confirm(`Отключить ${currentEmail || 'этот аккаунт'} и удалить его локальные данные Mail Radar? Письма в Gmail не изменятся.`)) return;
+  const result = await api('/api/disconnect', { method: 'POST' });
+  const next = result.accounts?.[0]?.id;
+  if (several && next) {
+    switchAccount(next);
+    return;
+  }
   allMessages = [];
   hiddenMessages = [];
   newMessageIds = new Set();
@@ -1049,6 +1120,11 @@ document.addEventListener('keydown', event => {
     searchInput.select();
   } else if (event.shiftKey) {
     return;
+  } else if (/^Digit[1-9]$/.test(event.code) && accounts.length > 1) {
+    const account = accounts[Number(event.code.slice(5)) - 1];
+    if (!account) return;
+    event.preventDefault();
+    switchAccount(account.id);
   } else if (event.code === 'KeyR') {
     if ($('#refresh').disabled || mailRefreshActive) return;
     event.preventDefault();
@@ -1100,7 +1176,9 @@ async function initializePage() {
     return;
   }
   await loadSavedMessages();
-  if (!$('#refresh').disabled) await refresh();
+  const skipRefresh = storage.get('sessionStorage', skipAutoRefreshKey) === '1';
+  storage.remove('sessionStorage', skipAutoRefreshKey);
+  if (!$('#refresh').disabled && !skipRefresh) await refresh();
 }
 
 initializePage();

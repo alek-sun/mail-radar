@@ -113,6 +113,15 @@
     h1 { margin: 0; color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
     .header-current-mail { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
     .header-current-mail::before { content: "·"; margin-right: 8px; }
+    .account-tabs { display: flex; gap: 2px; min-width: 0; margin-left: 4px; padding: 3px; overflow-x: auto; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-3); scrollbar-width: none; }
+    .account-tabs::-webkit-scrollbar { display: none; }
+    .account-tab { flex: 0 0 auto; max-width: 240px; min-height: 28px; padding: 4px 12px; overflow: hidden; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .account-tab:hover { color: var(--accent); }
+    .account-tab[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
+    .account-add { display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border: 1px dashed var(--border-strong); border-radius: 50%; color: var(--text-muted); text-decoration: none; }
+    .account-add:hover { border-style: solid; color: var(--accent); background: var(--surface); }
+    .account-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    a.menu-item { text-decoration: none; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
     .status-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
     .status, .model-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 999px; color: var(--text-2); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
@@ -229,11 +238,12 @@
     button, .button { border: 0; border-radius: 9px; padding: 11px 15px; font: inherit; font-size: 14px; font-weight: 600; background: var(--accent-bg); color: white; cursor: pointer; text-decoration: none; }
     button.secondary { background: var(--surface-3); color: var(--text-2); }
     button:disabled { opacity: .55; cursor: wait; }
-    .shortcut-bar { display: flex; align-items: center; gap: 6px 14px; flex-wrap: nowrap; overflow: hidden; margin: 0 0 10px; padding: 7px 8px 7px 12px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface-2); color: var(--text-muted); font-size: 12.5px; }
+    .shortcut-bar { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 7px 8px 7px 12px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface-2); color: var(--text-muted); font-size: 12.5px; }
     .shortcut { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
     .shortcut kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-right: 2px; padding: 0 6px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 6px; background: var(--surface); color: var(--text-2); font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .shortcut-list { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; padding-top: 2px; }
     @container (max-width: 600px) { .shortcut-optional { display: none; } }
-    .shortcut-close { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); }
+    .shortcut-close { display: inline-grid; flex: 0 0 auto; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); }
     .shortcut-close:hover { background: var(--surface-3); color: var(--text); }
     .shortcut-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .limit-settings { display: flex; align-items: center; gap: 8px; }
@@ -323,6 +333,11 @@
       .brand { flex: 1 1 100%; }
       h1 { font-size: 20px; }
       .header-current-mail { font-size: 13px; }
+      .account-tab { max-width: 170px; padding: 6px 10px; }
+      .account-domain { display: none; }
+      .brand { flex-wrap: wrap; row-gap: 8px; }
+      .account-tabs { min-width: auto; max-width: 100%; margin-left: 0; }
+      .account-add { display: none; }
       .header-actions { width: 100%; }
       .header-actions .menu { margin-left: auto; }
       .header-button, .status-chip { min-height: 40px; }
@@ -362,7 +377,7 @@
 <body>
   <main>
     <header>
-      <div class="brand"><img class="brand-logo" src="/favicon.svg?v=2" alt="" width="32" height="32"><h1>Mail Radar</h1><span class="header-current-mail hidden" id="current-email"></span></div>
+      <div class="brand"><img class="brand-logo" src="/favicon.svg?v=2" alt="" width="32" height="32"><h1>Mail Radar</h1><span class="header-current-mail hidden" id="current-email"></span><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
       <div class="header-actions">
         <div class="status-chip">
           <a class="status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" title="Gmail: проверяю подключение. Открыть Google Cloud"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span>Gmail</span></a>
@@ -376,6 +391,7 @@
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             <button class="menu-item" id="show-shortcuts" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h2M16 10h1M8 14h8"/></svg><span>Горячие клавиши</span></button>
+            <a class="menu-item hidden" id="add-account" role="menuitem" href="/auth/start?account=new"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M18 14v6M15 17h6"/></svg><span>Добавить аккаунт Google</span></a>
             <button class="menu-item is-danger hidden" id="disconnect" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/></svg><span>Отключить Gmail</span></button>
           </div>
         </details>
@@ -424,11 +440,14 @@
     <div class="dashboard-layout">
       <div class="mail-column">
         <div class="shortcut-bar hidden" id="shortcut-bar" aria-label="Горячие клавиши">
+          <div class="shortcut-list">
           <span class="shortcut"><kbd>R</kbd>обновить</span>
           <span class="shortcut" title="Следующее и предыдущее письмо"><kbd>J</kbd><kbd>K</kbd>навигация</span>
           <span class="shortcut"><kbd>E</kbd>в архив</span>
           <span class="shortcut"><kbd>/</kbd>поиск</span>
           <span class="shortcut shortcut-optional"><kbd>Esc</kbd>сброс поиска</span>
+          <span class="shortcut hidden" id="shortcut-accounts"><kbd>1</kbd><kbd>2</kbd>аккаунт</span>
+          </div>
           <button class="shortcut-close" id="shortcut-close" type="button" aria-label="Скрыть подсказку" title="Скрыть подсказку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
         </div>
         <div class="category-tabs" id="category-tabs" role="tablist" aria-label="Категории писем">
