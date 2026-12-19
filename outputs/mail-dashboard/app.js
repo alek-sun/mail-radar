@@ -1530,7 +1530,7 @@ function updateListSummary() {
   if (searchQuery.trim()) setRollingText(summary, `Найдено ${visible.length} из ${categoryMessages().length}`);
   else setRollingText(summary, activeCategory === 'archive'
     ? `${count} в архиве`
-    : `${count}${unread ? ` · ${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : ''}`);
+    : unread ? `${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : '');
 }
 
 function currentUnreadCount() {
