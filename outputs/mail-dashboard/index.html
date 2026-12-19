@@ -95,8 +95,8 @@
     .last-updated::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4aa876; }
     .mail-list-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; margin-bottom: 10px; }
     .mail-list-header .summary { margin: 0; }
-    .archive-button { display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; background: #f0c24b; color: #3d3008; }
-    .archive-count { min-width: 22px; padding: 2px 6px; border-radius: 999px; background: #fff7db; color: #604900; font-size: 12px; text-align: center; }
+    .archive-button { display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; background: #edf1f8; color: #344158; }
+    .archive-count { min-width: 22px; padding: 2px 6px; border-radius: 999px; background: #fff; color: #596579; font-size: 12px; text-align: center; }
     .archive-panel { display: grid; gap: 12px; margin-bottom: 14px; padding: 14px; border: 1px solid #efdfa8; border-radius: 14px; background: #fff9e8; }
     .archive-panel h2 { margin: 0; color: #604900; font-size: 17px; }
     .archive-panel .card { background: #fffdf6; box-shadow: none; }
@@ -104,6 +104,13 @@
     .archive-heading span { color: #88733a; font-size: 12px; }
     .cards { display: grid; gap: 12px; }
     .card { padding: 18px; }
+    .mail-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .mail-title-row .mail-headline { min-width: 0; margin: 0; }
+    .mail-title-actions { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; margin: -4px -6px 0 0; }
+    .mail-title-actions a, .mail-title-actions button { display: inline-grid; width: 30px; height: 30px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #71809a; cursor: pointer; }
+    .mail-title-actions a:hover, .mail-title-actions button:hover { background: #edf1f8; color: #2457c5; }
+    .mail-title-actions button:disabled { opacity: .5; cursor: wait; }
+    .mail-title-actions svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .row { display: flex; justify-content: space-between; gap: 16px; }
     h2 { margin: 0 0 5px; font-size: 17px; }
     .from { display: grid; gap: 3px; color: #687386; font-size: 13px; }
@@ -143,8 +150,10 @@
       .calendar { background: #1c2636; border-color: #303b4e; }
       .next-month { border-color: #303b4e; }
       .calendar-events { background: #172131; border-color: #303b4e; }
-      .archive-button { background: #e8bb48; color: #352a0a; }
-      .archive-count { background: #fff2c2; color: #564200; }
+      .archive-button { background: #2b374b; color: #e8edf7; }
+      .archive-count { background: #3a465b; color: #d3dae6; }
+      .mail-title-actions a, .mail-title-actions button { color: #aab8cd; }
+      .mail-title-actions a:hover, .mail-title-actions button:hover { background: #2b374b; color: #9dbdff; }
       .archive-panel { border-color: #594c2d; background: #302a1b; }
       .archive-panel h2 { color: #f0d47a; }
       .archive-panel .card { background: #272536; }

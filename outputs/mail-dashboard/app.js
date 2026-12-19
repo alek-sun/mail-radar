@@ -183,10 +183,15 @@ async function updateStatus() {
 function renderMailCard(item, archived = false) {
   const card = document.createElement('article');
   card.className = `card${archived ? ' archived-mail' : ''}`;
-  card.innerHTML = `<h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>
+  const actionLabel = archived ? 'Вернуть в список' : 'В архив';
+  const mailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
+  const archiveIcon = archived
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
+  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${escapeText(item.headline || item.subject || 'Важное письмо')}</h2>
+    <div class="mail-title-actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer" aria-label="Открыть в Gmail" title="Открыть в Gmail">${mailIcon}</a><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button></div></div>
     <p class="mail-meta">${escapeText(item.senderName || '')} · ${escapeText(formatDate(item.date))}</p>
-    <div class="ai-summary">${escapeText(item.summary || '')}</div>
-    <div class="actions"><a href="${escapeText(item.viewUrl || '#')}" target="_blank" rel="noreferrer">Открыть в Gmail</a><button type="button" class="secondary mail-action">${archived ? 'Вернуть в список' : 'В архив'}</button></div>`;
+    <div class="ai-summary">${escapeText(item.summary || '')}</div>`;
   card.querySelector('.mail-action').addEventListener('click', async event => {
     event.currentTarget.disabled = true;
     try {
