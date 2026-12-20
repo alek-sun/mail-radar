@@ -519,7 +519,7 @@ function renderProgress(progress) {
   panel.classList.toggle('is-error', failed);
   panel.classList.toggle('is-cancelled', progress?.phase === 'cancelled');
   const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
-  $('#progress-phase').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
+  $('#progress-phase-text').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
     : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`
     : progress.phase === 'cancelled' ? 'Проверка остановлена.' : `Проверка завершена.${note}`;
   setPixelNumber($('#progress-percent'), `${Math.round(progress.percent || 0)}%`);
@@ -563,7 +563,7 @@ function showIdleOwl() {
   if (!owlAlwaysShown()) { panel.classList.add('hidden'); panel.classList.remove('is-idle'); return; }
   panel.classList.remove('hidden', 'is-leaving', 'is-active', 'is-error', 'is-cancelled');
   panel.classList.add('is-idle');
-  $('#progress-phase').textContent = 'Сова дремлет до следующей проверки.';
+  $('#progress-phase-text').textContent = 'Сова дремлет до следующей проверки.';
   setProgressFill(0, '0%');
 }
 let lastOwlPoke = 0;
@@ -4424,20 +4424,7 @@ document.querySelector('.menu-theme').addEventListener('click', event => {
   applyTheme(choice);
 });
 applyTheme((() => { try { return localStorage.getItem(themeKey) || 'system'; } catch { return 'system'; } })());
-// «Работа модели»: what the model does shows on hover (default) or always, next to its name in the header.
-const modelActivityKey = 'mailRadar.modelActivity';
-function applyModelActivity(mode) {
-  if (mode === 'always') document.documentElement.dataset.modelActivity = 'always'; else delete document.documentElement.dataset.modelActivity;
-  for (const button of document.querySelectorAll('button[data-model-activity]')) button.setAttribute('aria-pressed', String(button.dataset.modelActivity === (mode === 'always' ? 'always' : 'hover')));
-}
-document.querySelector('button[data-model-activity]')?.closest('.menu-theme').addEventListener('click', event => {
-  const button = event.target.closest('button[data-model-activity]');
-  if (!button) return;
-  event.stopPropagation();
-  try { localStorage.setItem(modelActivityKey, button.dataset.modelActivity); } catch { }
-  applyModelActivity(button.dataset.modelActivity);
-});
-applyModelActivity((() => { try { return localStorage.getItem(modelActivityKey); } catch { return null; } })());
+
 
 // With a mouse or trackpad the shortcut hints live under the keyboard icon in the header and open on hover;
 // on touch screens they stay a row above the tabs that can be closed.
@@ -4628,12 +4615,16 @@ function renderModelBusy() {
   const busy = modelBusyOnServer || modelWorkHere > 0;
   $('#model-status')?.classList.toggle('is-thinking', busy);
   $('#model-status')?.classList.toggle('has-problem', Boolean(modelProblem));
-  // Hover note: what the model is doing right now, one line per task; or why it cannot work.
-  const tasks = modelTasksNow.length ? [...modelTasksNow] : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
-  // The check's counts (they used to be three cryptic pixel counters in the owl panel).
-  if (checkStats) tasks.push(`Новых писем: ${checkStats.newMail} · разобрано по теме: ${checkStats.headers} · прочитано целиком: ${checkStats.full}`);
+  // Under the owl's line: what the model is doing right now, then the running check's counts.
+  const lines = [];
+  const tasks = modelTasksNow.length ? modelTasksNow : modelWorkHere ? ['Пишет черновик ответа'] : [];
+  if (tasks.length) lines.push(`Модель: ${tasks.map((task, index) => index ? task[0].toLocaleLowerCase('ru-RU') + task.slice(1) : task.toLocaleLowerCase('ru-RU')).join(', ')}`);
+  if (checkStats) lines.push(`Новых писем: ${checkStats.newMail} · разобрано по теме: ${checkStats.headers} · прочитано целиком: ${checkStats.full}`);
+  const note = $('#progress-model');
+  if (note && note.textContent !== lines.join('\n')) note.replaceChildren(...lines.map(text => Object.assign(document.createElement('span'), { textContent: text })));
+  // The header keeps only the blinking dot; on hover it tells why the model cannot work.
   const activity = $('#model-activity');
-  if (activity) activity.replaceChildren(...tasks.map(text => Object.assign(document.createElement('span'), { textContent: text })));
+  if (activity) activity.textContent = modelProblem;
 }
 async function withModelWork(promise) {
   modelWorkHere++;
