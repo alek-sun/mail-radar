@@ -178,19 +178,28 @@ def bars(G, rows, c='w', step=6, length=2, offset=0, cols=None):
             pts+= [(x+k,y) for k in range(length)]
     return cells(G,pts,c)
 species_heads={
+ # Minimal and tidy: no rims, rings or dashes (at this size they break up); the species differ by ears, head shape,
+ # solid face patches and size.
  'brown':     lambda: grid_copy(grid),
- 'eagle':     lambda: face(grid_copy(grid), 'l', rim='w', rim_from=6.7),
- 'shorteared':lambda: face(short_tufts(grid), 'l', inner='w'),
- 'rufous':    lambda: face(short_tufts(grid), 'l', rim='w', rim_from=6.7),
- 'snowy':     lambda: bars(face(grid_copy(R), 'l'), (3,5), 'w', step=7, length=2, cols=(9,34)),
- 'grey':      lambda: cells(face(grid_copy(R), 'l', rim='k', rim_from=6.9, inner='k'), [(21,21),(22,21),(21,20),(22,20)], 'D'),
- 'tawny':     lambda: face(grid_copy(R), 'l', rim='w', rim_from=6.7),
- 'ural':      lambda: face(grid_copy(R), 'l', rim='k', rim_from=6.7),
- 'barn':      lambda: heart(grid_copy(R)),
- 'little':    lambda: bars(brows(face(grid_copy(R), 'b'), 'l'), (3,5), 'l', step=6, length=1, cols=(10,33)),
- 'burrowing': lambda: throat(brows(face(grid_copy(R), 'b'), 'l'), 'l'),
- 'spectacled':lambda: cells(throat(brows(face(grid_copy(R), 'w'), 'l'), 'l'), [(x,y) for x in (21,22) for y in range(9,16)], 'l'),
+ 'eagle':     lambda: grid_copy(grid),
+ 'shorteared':lambda: short_tufts(grid),
+ 'rufous':    lambda: short_tufts(grid),
+ 'snowy':     lambda: grid_copy(R),
+ 'grey':      lambda: cells(grid_copy(R), [(x,y) for x in (20,21,22,23) for y in (20,21)], 'D'),
+ 'tawny':     lambda: grid_copy(R),
+ 'ural':      lambda: grid_copy(R),
+ 'barn':      lambda: grid_copy(R),
+ 'little':    lambda: flat_head(grid_copy(R), 2),
+ 'burrowing': lambda: flat_head(grid_copy(R), 1),
+ 'spectacled':lambda: brows(face(grid_copy(R), 'w'), 'l'),
 }
+def flat_head(G, n):
+    # A flatter crown: the top n rows of the dome go, the next row becomes the outline.
+    top=next(y for y in range(len(G)) if any(c!='.' for c in G[y]))
+    for y in range(top, top+n): G[y]=['.']*W
+    y=top+n
+    G[y]=['D' if c!='.' else '.' for c in G[y]]
+    return G
 def grid_copy(G): return [r[:] for r in G]
 def heart(G):
     # Barn owl: a pale heart-shaped disc with a thin rim and a dip in the middle of the forehead.
@@ -198,16 +207,7 @@ def heart(G):
     return cells(G,[(21,7),(22,7),(21,8),(22,8),(21,9),(22,9)],'b')
 # Body markings: streaks on the chest of eared owls, bars on the snowy owl, pale spots on the little owl.
 def body_marks(key):
-    pts={'eagle':[(x,y) for x in (16,22,27) for y in range(24,30)]+[(x,y) for x in (19,25) for y in range(30,34)],
-         'brown':[(x,y) for x in (16,22,27) for y in range(25,29)],
-         'shorteared':[(x,y) for x in (15,21,27) for y in range(23,27)],
-         'snowy':[(x+k,y) for y in (25,29,33) for x in range(12+(y%2)*3,30,7) for k in (0,1)],
-         'little':[(x,y) for y in (24,28) for x in range(9,35,5)]}.get(key,[])
-    c={'little':'l','snowy':'w'}.get(key,'w')
-    out=[]
-    for x,y in pts:
-        if 0<=y<H and grid[y][x] in 'lkbBw': out.append((x,y,c))
-    return out
+    return []
 species_svg=''
 body_species=''
 for key,make in species_heads.items():
