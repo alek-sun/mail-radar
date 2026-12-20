@@ -1,4 +1,4 @@
-import { owlLine, mouseReplies, owlFacts, fussLines } from './owl-lines.js';
+import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
 import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
 
@@ -2929,6 +2929,7 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
   if ($('#progress').classList.contains('is-idle')) return;
   playPropSound('patter');
   barWave(event.currentTarget, event.clientX);
+  if (overclicked('bar')) pixelFuss('bar');
 });
 // A smooth wave: its centre glides to the end of the bar, and every cell near it rises in a bell (up to 11 px) and settles back.
 // Several waves can run at once: one loop draws them all and cuts a gap under each one in the cells and the fill (mask),
@@ -3026,7 +3027,8 @@ $('.owlet').addEventListener('click', event => {
   trackActivity('mouse-click');
   const mouse = event.currentTarget;
   playMouseSqueak();
-  if (Math.random() < 0.4) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
+  if (overclicked('mouse')) pixelFuss('mouse');
+  else if (Math.random() < 0.4 && Date.now() > owlFussUntil) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
   mouse.classList.remove('is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-jumping');
@@ -3039,8 +3041,12 @@ $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now();
 // Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
 const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, patter: 1 };
 const propSounds = {};
+const propSoundAt = {};
 function playPropSound(kind) {
   if (!owlPrefs.props) return;
+  // Clicks faster than 120 ms apart do not restart the same sound, so it does not stutter.
+  if (Date.now() - (propSoundAt[kind] || 0) < 120) return;
+  propSoundAt[kind] = Date.now();
   try {
     propSounds[kind] ??= new Audio(`/sounds/${kind}.m4a?v=${propSoundVersion[kind]}`);
     propSounds[kind].volume = Math.min(1, owlPrefs.volume / 100 * 0.8);
@@ -3220,13 +3226,13 @@ async function prefetchOwlLine(state) {
 }
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
-function mouseAnswers() {
+function mouseAnswers(text = '') {
   const mouse = document.querySelector('.owlet');
-  if (!mouse?.offsetWidth || !mailRefreshActive) return;
+  if (!mouse?.offsetWidth || (!text && !mailRefreshActive)) return false;
   mouseBubble?.remove();
   mouseBubble = document.createElement('div');
   mouseBubble.className = 'owl-bubble is-mouse';
-  mouseBubble.textContent = mouseReplies[Math.floor(Math.random() * mouseReplies.length)];
+  mouseBubble.textContent = text || mouseReplies[Math.floor(Math.random() * mouseReplies.length)];
   document.body.append(mouseBubble);
   const rect = mouse.getBoundingClientRect();
   const centre = rect.left + rect.width / 2;
@@ -3237,6 +3243,7 @@ function mouseAnswers() {
   playMouseSqueak();
   const bubble = mouseBubble;
   setTimeout(() => { bubble.classList.add('is-leaving'); setTimeout(() => bubble.remove(), 300); }, 2_500);
+  return true;
 }
 function hideOwlBubble() {
   clearTimeout(owlBubbleTimer);
@@ -3255,13 +3262,39 @@ function replayPoke(element, name, ms) {
   clearTimeout(element[`${name}Timer`]);
   element[`${name}Timer`] = setTimeout(() => element.classList.remove(name), ms);
 }
-$('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); playPropSound('cheese'); });
+// Each pixel thing with a sound reacts on its own to fast clicking: 5 clicks within 2.5 s, about 6 times out of 10
+// and at most once in 25 s per thing, so it stays a surprise. The owl's general grumble waits a minute after it.
+const overclicks = {};
+function overclicked(kind) {
+  const state = overclicks[kind] ??= { clicks: [], last: 0 };
+  const now = Date.now();
+  state.clicks.push(now);
+  while (state.clicks.length && now - state.clicks[0] > 2_500) state.clicks.shift();
+  if (state.clicks.length < 5 || now - state.last < 25_000) return false;
+  state.last = now;
+  state.clicks.length = 0;
+  if (Math.random() >= 0.6) return false;
+  lastFuss = now;
+  return true;
+}
+const pickLine = list => list[Math.floor(Math.random() * list.length)];
+function pixelFuss(kind) {
+  const scene = document.querySelector('.owl-scene');
+  const lines = pixelFussLines;
+  const owlSays = text => { owlFussUntil = Date.now() + 3_500; showOwlFact(text); owlLogAdd({ kind: 'shown', state: 'asleep', source: `частые клики: ${kind}`, text }); };
+  if (kind === 'mouse') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => mouseAnswers(pickLine(lines.mouse)), 300); }
+  if (kind === 'cheese') { if (!reducedMotion.matches) replayPoke(document.querySelector('.cheese'), 'is-tumbling', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.cheeseMouse))) owlSays(pickLine(lines.cheese)); }, 300); }
+  if (kind === 'pile') { if (!reducedMotion.matches) replayPoke(scene, 'is-scatter', 1_100); setTimeout(() => owlSays(pickLine(lines.pile)), 400); }
+  if (kind === 'shelf') { if (!reducedMotion.matches) replayPoke(scene, 'is-quake', 1_100); setTimeout(() => owlSays(pickLine(lines.shelf)), 400); }
+  if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.bar))) owlSays(pickLine(lines.barOwl)); }, 300); }
+}
+$('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); playPropSound('cheese'); if (overclicked('cheese')) pixelFuss('cheese'); });
 $('.owl-scene').addEventListener('click', event => {
   lastOwlPoke = Date.now();
   const scene = event.currentTarget;
   // The pile and the shelf have their own little shows; only the owl herself does the trick.
-  if (event.target.closest('.px-pile2')) { playPropSound('pile'); return replayPoke(scene, 'is-poke-pile', 900); }
-  if (event.target.closest('.owl-shelf, .px-sorted')) { playPropSound('shelf'); return replayPoke(scene, 'is-poke-shelf', 1_000); }
+  if (event.target.closest('.px-pile2')) { playPropSound('pile'); if (overclicked('pile')) return pixelFuss('pile'); return replayPoke(scene, 'is-poke-pile', 900); }
+  if (event.target.closest('.owl-shelf, .px-sorted')) { playPropSound('shelf'); if (overclicked('shelf')) return pixelFuss('shelf'); return replayPoke(scene, 'is-poke-shelf', 1_000); }
   if (!event.target.closest('.owl, .owl-lens')) return;
   trackActivity('owl-click');
   // Fast clicks do not restart everything: a new line at most every 1.2 s, the trick only once it is half done,

@@ -457,7 +457,8 @@
     .toolbar-progress.is-active .owlet { animation: owlet-hop .26s steps(1) infinite; }
     @keyframes owlet-hop { 50% { transform: translateY(-1px); } }
     /* The goal: a piece of cheese at the end of the bar. When the check is done the mouse eats it in three bites and hops with a heart. */
-    .cheese { position: absolute; right: -4px; bottom: 8px; width: 18px; height: 12px; cursor: pointer; }
+    /* z-index: the bar's widened click area (::after) used to cover the cheese, so clicks never reached it. */
+    .cheese { position: absolute; z-index: 1; right: -4px; bottom: 8px; width: 18px; height: 12px; cursor: pointer; }
     .cheese svg, .mouse-heart svg { display: block; width: 100%; height: 100%; }
     .cheese-y { fill: var(--cheese); } .cheese-o { fill: var(--cheese-hole); } .cheese-heart { fill: var(--danger); }
     .cheese-2, .cheese-3 { opacity: 0; }
@@ -501,6 +502,17 @@
     .owl-scene.is-poke-shelf :is(.book-a, .book-b, .book-c, .book-d) { animation: book-dance .6s steps(3) both; }
     .owl-scene.is-poke-shelf .book-b { animation-delay: 90ms; } .owl-scene.is-poke-shelf .book-c { animation-delay: 180ms; } .owl-scene.is-poke-shelf .book-d { animation-delay: 270ms; }
     .cheese.is-poked svg { animation: cheese-wobble .5s steps(4) both; transform-origin: 50% 100%; }
+    /* Answers to fast clicking: the mouse spins, the cheese tumbles, the letters fly high, the shelf quakes. */
+    .owlet.is-dizzy svg { animation: mouse-dizzy .8s steps(8) both; transform-origin: 50% 60%; }
+    @keyframes mouse-dizzy { 50% { transform: rotate(360deg) translateY(-6px); } 100% { transform: rotate(720deg); } }
+    .cheese.is-tumbling svg { animation: cheese-tumble .8s steps(6) both; transform-origin: 50% 60%; }
+    @keyframes cheese-tumble { 40% { transform: translateY(-8px) rotate(180deg); } 80% { transform: translateY(0) rotate(360deg); } 90% { transform: translateY(-2px) rotate(360deg); } }
+    .owl-scene.is-scatter .px-pile-env { animation: pile-scatter .9s steps(6) both; animation-delay: calc(var(--i) * 70ms); }
+    @keyframes pile-scatter { 35% { transform: translate(calc(var(--i) * 2px - 2px), -12px) rotate(calc(var(--i) * 12deg - 12deg)); } 70% { transform: translateY(-3px); } }
+    .owl-scene.is-scatter .spark-pile .spark, .owl-scene.is-quake .spark-shelf .spark { animation: spark-fly .8s steps(6) both; animation-delay: calc(var(--i) * 60ms); }
+    .owl-scene.is-quake .owl-shelf { animation: shelf-quake .9s steps(8) both; }
+    @keyframes shelf-quake { 12% { transform: translateX(-1px); } 25% { transform: translateX(1px) rotate(1deg); } 37% { transform: translateX(-1px); } 50% { transform: translateX(1px) rotate(-1deg); } 62% { transform: translateX(-.5px); } 75% { transform: translateX(.5px); } }
+    .owl-scene.is-quake :is(.book-a, .book-b, .book-c, .book-d) { animation: book-dance .5s steps(3) 2 both; }
     @keyframes pile-hop { 40% { transform: translateY(-5px); } 70% { transform: translateY(-1px); } }
     @keyframes spark-fly { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(1.2); } 100% { opacity: 0; transform: translateY(-8px) scale(.6); } }
     @keyframes shelf-shudder { 25% { transform: translateX(-.5px); } 50% { transform: translateX(.5px); } 75% { transform: translateX(-.5px); } }
@@ -843,7 +855,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing, .owlet.is-dizzy svg, .cheese.is-tumbling svg, .owl-scene.is-scatter .px-pile-env, .owl-scene.is-quake .owl-shelf, .owl-scene.is-ruffled .owl { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
