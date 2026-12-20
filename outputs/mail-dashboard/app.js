@@ -3707,9 +3707,11 @@ function renderNotificationToggle() {
   const button = $('#toggle-notifications');
   const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
   button.disabled = !serverNotify.available;
-  button.querySelector('span').textContent = !serverNotify.available ? 'Уведомления недоступны' : enabled ? 'Выключить уведомления для всех' : 'Включить уведомления для всех';
+  // A bell in the header showing the action: crossed out while notifications are on (a click turns them off); the tooltip says it too.
+  const label = !serverNotify.available ? 'Уведомления недоступны: нужно приложение Mail Radar для macOS (mac/build-app.sh)' : enabled ? 'Выключить уведомления для всех аккаунтов' : 'Включить уведомления для всех аккаунтов';
   button.setAttribute('aria-pressed', String(enabled));
-  button.title = serverNotify.available ? 'Уведомления macOS от Mail Radar о новых важных письмах' : 'Нужно приложение Mail Radar для macOS: соберите его командой mac/build-app.sh';
+  button.setAttribute('aria-label', label);
+  button.title = label;
 }
 
 // The global switch turns every account on or off at once.

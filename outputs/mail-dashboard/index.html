@@ -1485,6 +1485,9 @@
     /* «Размер текста»: main is zoomed by --text-zoom (90–115 %), set by the menu slider and the early <head> script. */
     main { zoom: var(--text-zoom, 1); }
     .menu-text-size > span:first-of-type { white-space: nowrap; }
+    /* Notifications in the header: the icon shows the action — a crossed-out bell turns them off, a plain bell turns them on. */
+    .notify-button .bell-strike { display: none; }
+    .notify-button[aria-pressed="true"] .bell-strike { display: inline; }
     .menu-text-size-control { display: inline-flex; align-items: center; gap: 0; margin-left: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
     :root .menu-text-size-control button { min-height: 0; width: 28px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: 15px; line-height: 1; }
     :root .menu-text-size-control button:hover:not(:disabled) { color: var(--accent); }
@@ -1619,6 +1622,7 @@
           </details>
         </div>
         <a class="header-button is-attention hidden" id="reauthorize" href="/auth/start" title="Разрешить синхронизацию прочитанности писем"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/></svg><span>Обновить доступ Gmail</span></a>
+        <button class="header-button icon-only header-line-icon notify-button" id="toggle-notifications" type="button" aria-pressed="false" aria-label="Уведомления" title="Уведомления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/><path class="bell-strike" d="M4 3 20 21"/></svg></button>
         <details class="menu" id="power-menu">
           <summary class="header-button icon-only header-line-icon" id="power-button" aria-label="Сервер Mail Radar" title="Сервер Mail Radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7.05 6.05a7.5 7.5 0 1 0 9.9 0"/></svg></summary>
           <div class="menu-list" role="menu">
@@ -1636,7 +1640,6 @@
               <summary class="menu-section-title">Почта</summary>
             <a class="menu-item menu-status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" role="menuitem" title="Google Cloud Console"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span id="gmail-state">Google Cloud</span></a>
             <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
-            <button class="menu-item" id="toggle-notifications" type="button" role="menuitem" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Включить уведомления</span></button>
             </details>
             <details class="menu-section" data-section="look">
               <summary class="menu-section-title">Вид</summary>
