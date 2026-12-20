@@ -4150,7 +4150,19 @@ loadProgress();
 setInterval(loadProgress, 1_500);
 
 
-document.querySelector('.menu-owl')?.addEventListener('click', event => {
+// The sticky header: its height keeps the sticky calendar below it, and a line under it shows once the page scrolls.
+{
+  const header = document.querySelector('main > header');
+  new ResizeObserver(() => {
+    document.querySelector('main').style.setProperty('--header-h', `${header.offsetHeight}px`);
+    // Cards scrolled into view by the keyboard must not end up under it.
+    document.documentElement.style.scrollPaddingTop = `${header.getBoundingClientRect().height + 8}px`;
+  }).observe(header);
+  const markStuck = () => header.classList.toggle('is-stuck', window.scrollY > 24);
+  addEventListener('scroll', markStuck, { passive: true });
+  markStuck();
+}
+for (const section of document.querySelectorAll('.menu-owl, .menu-dev')) section.addEventListener('click', event => {
   event.stopPropagation();
   const choice = event.target.closest('[data-owl-pref-key]');
   if (choice) {
@@ -4330,7 +4342,7 @@ function scheduleOwlStatsReload(delay = 1_500) {
 }
 setInterval(() => { if (chartsOpen()) loadOwlStats(); }, 15_000);
 
-// Owl debug panel (bottom left, «⋯ → Сова → Отладка»): the three pipelines behind the owl's speech and a timeline of model calls.
+// Owl debug panel (bottom left, «⋯ → Инструменты разработчика → Отладка совы»): the three pipelines behind the owl's speech and a timeline of model calls.
 const owlLog = [];
 function owlLogAdd(entry) {
   const item = { at: new Date(), ...entry };

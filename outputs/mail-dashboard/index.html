@@ -294,12 +294,16 @@
     .mail-column { min-width: 0; container-type: inline-size; }
     .calendar-column { display: grid; gap: 14px; min-width: 0; }
     @media (min-width: 861px) and (min-height: 600px) {
-      .calendar-column:not(.is-expanded) { position: sticky; top: 16px; max-height: calc(100dvh - 32px); }
+      .calendar-column:not(.is-expanded) { position: sticky; top: calc(var(--header-h, 0px) + 16px); max-height: calc(100dvh - 32px - var(--header-h, 0px)); }
       .calendar-column:not(.is-expanded) .calendar { max-height: calc(100dvh - 32px); }
       .calendar-column:not(.is-expanded) .calendar-events { max-height: none; }
     }
     .sub { margin: 7px 0 0; color: var(--text-muted); }
     header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+    /* The page header stays on screen while the list scrolls, so the open account is always in sight. */
+    main > header { position: sticky; top: 0; z-index: 20; margin-top: -10px; padding: 10px 0; background-color: var(--bg); border-bottom: 1px solid transparent; transition: border-color var(--dur-fast) var(--ease); }
+    main > header.is-stuck { border-bottom-color: var(--border-soft); }
+    :root[data-style="mono"] main > header { background-image: radial-gradient(var(--dot-grid) 1px, transparent 1.2px); background-size: 8px 8px; background-attachment: fixed; }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .brand-logo { width: 32px; height: 32px; flex: 0 0 auto; }
     h1 { margin: 0; color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
@@ -1352,14 +1356,15 @@
     /* Each section folds under its title (closed by default; the open ones are remembered in mailRadar.menuSections). */
     .menu-section { display: grid; }
     .menu-section + .menu-section { border-top: 1px solid var(--border-soft); }
-    .menu-list summary.menu-section-title { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; border-radius: var(--radius-sm); }
+    .menu-list summary.menu-section-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; list-style: none; cursor: pointer; border-radius: var(--radius-sm); }
     .menu-list summary.menu-section-title::-webkit-details-marker { display: none; }
     .menu-list summary.menu-section-title::after { content: ""; width: 7px; height: 7px; margin-right: 4px; border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: rotate(45deg) translateY(-2px); transition: transform var(--dur-fast) var(--ease); }
     .menu-section[open] > summary.menu-section-title::after { transform: rotate(-135deg) translateY(-2px); }
     .menu-list summary.menu-section-title:hover { background: var(--surface-2); }
     .menu-section[open] > summary.menu-section-title { margin-bottom: 2px; }
     .menu-list .menu-section-title { margin: 0; padding: 8px 10px 4px; color: var(--text); font-size: 15px !important; font-weight: 700 !important; line-height: 1.3; }
-    .menu-owl .menu-theme { min-height: 38px; }
+    :is(.menu-owl, .menu-dev) .menu-theme { min-height: 38px; }
+    .menu-dev .menu-section-title, .menu-dev .menu-theme > span:first-of-type { white-space: nowrap; }
     .menu-owl .menu-range { flex: none; width: 130px; margin: 0 0 0 auto; accent-color: var(--accent-bg); }
     /* The owl's speech bubble (showOwlFact()): a pixel-framed note above her head with a stepped tail. */
     .owl-bubble { position: absolute; z-index: 55; max-width: min(280px, calc(100vw - 16px)); padding: 8px 11px; background: var(--surface); color: var(--text); font-size: 13px; line-height: 1.4; box-shadow: 0 -2px 0 0 var(--text-2), 0 2px 0 0 var(--text-2), -2px 0 0 0 var(--text-2), 2px 0 0 0 var(--text-2), 0 8px 18px #1720332e; cursor: pointer; transform-origin: var(--tail, 30px) 100%; animation: bubble-pop .32s steps(4) both; }
@@ -1380,7 +1385,7 @@
     .details-attachment svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .details-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .details-attachment-size { flex: none; color: var(--text-muted); font-size: 12px; }
-    /* Owl debug panel (bottom left, «⋯ → Сова → Отладка»). */
+    /* Owl debug panel (bottom left, «⋯ → Инструменты разработчика → Отладка совы»). */
     .owl-debug { margin: 0 0 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
     .owl-debug[hidden] { display: none; }
     /* The page's own header rule gives every <header> a bottom margin and wrapping; the debug head needs neither. */
@@ -1653,7 +1658,6 @@
             <details class="menu-section" data-section="mail">
               <summary class="menu-section-title">Почта</summary>
             <a class="menu-item menu-status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" role="menuitem" title="Google Cloud Console"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span id="gmail-state">Google Cloud</span></a>
-            <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             </details>
             <details class="menu-section" data-section="look">
               <summary class="menu-section-title">Вид</summary>
@@ -1673,7 +1677,11 @@
               <div class="menu-theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12v12H4z"/><path d="M8 6V4h12v12h-4"/></svg><span>Предметы</span><span class="menu-theme-options"><button type="button" data-owl-pref="props" data-value="on">Вкл</button><button type="button" data-owl-pref="props" data-value="off">Выкл</button></span></div>
               <label class="menu-theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10H4Z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg><span>Громкость</span><input class="menu-range" id="owl-volume" type="range" min="0" max="100" step="5" aria-label="Громкость звуков совы и мыши"></label>
               <div class="menu-theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16M7 14l3-4 3 3 4-6"/></svg><span>Анимация</span><span class="menu-theme-options"><button type="button" data-owl-pref="scene" data-value="on">Сова</button><button type="button" data-owl-pref="scene" data-value="off">Полоса</button></span></div>
-              <div class="menu-theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4h8v2"/><rect x="6" y="6" width="12" height="14" rx="5"/><path d="M12 10v6M3 12h3M18 12h3M4 7l2 2M20 7l-2 2M4 18l2-2M20 18l-2-2"/></svg><span>Отладка</span><span class="menu-theme-options"><button type="button" data-owl-pref="debug" data-value="on">Вкл</button><button type="button" data-owl-pref="debug" data-value="off">Выкл</button></span></div>
+            </details>
+            <details class="menu-section menu-dev" data-section="dev">
+              <summary class="menu-section-title">Инструменты разработчика</summary>
+            <div class="menu-theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4h8v2"/><rect x="6" y="6" width="12" height="14" rx="5"/><path d="M12 10v6M3 12h3M18 12h3M4 7l2 2M20 7l-2 2M4 18l2-2M20 18l-2-2"/></svg><span>Отладка совы</span><span class="menu-theme-options"><button type="button" data-owl-pref="debug" data-value="on">Вкл</button><button type="button" data-owl-pref="debug" data-value="off">Выкл</button></span></div>
+            <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             </details>
             <details class="menu-section" data-section="more">
               <summary class="menu-section-title">Ещё</summary>
