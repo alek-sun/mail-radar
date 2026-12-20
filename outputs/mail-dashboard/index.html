@@ -1378,6 +1378,9 @@
     :root[data-owl-color="spectacled"] { --owl-body: #4a3628; --owl-belly: #e9d48a; --owl-wing: #3a2a1e; --owl-dark: #1e140c; --owl-belly-dark: #cdb46a; --owl-iris: #f0a830; --owl-wing-light: #6e5440; --owl-beak: #5e5444; --owl-feet: #8a7a5a; }
     :root[data-owl-color="eagle"] { --owl-body: #8b6239; --owl-belly: #e0b273; --owl-wing: #6d4a2a; --owl-dark: #3e2a18; --owl-belly-dark: #c0904f; --owl-iris: #f07f1a; --owl-wing-light: #b38552; --owl-beak: #3a2f28; --owl-feet: #a8773a; }
     /* Owl shapes: ear tufts (default) or a round head («⋯ → Сова → Форма»). */
+    /* A short shiver when the owl grumbles about fast clicking. */
+    .owl-scene.is-ruffled .owl { animation: owl-ruffle .35s steps(2) 2; }
+    @keyframes owl-ruffle { 0% { transform: translateX(-1px); } 50% { transform: translateX(1px); } 100% { transform: translateX(0); } }
     .form-round { display: none; }
     /* Test mode «По виду»: each species has its own head and markings (art/owl-v1 keeps the drawing before it). */
     .form-species { display: none; }

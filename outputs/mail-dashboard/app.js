@@ -1,4 +1,4 @@
-import { owlLine, mouseReplies, owlFacts } from './owl-lines.js';
+import { owlLine, mouseReplies, owlFacts, fussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
 import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
 
@@ -3006,13 +3006,18 @@ function tossMouse() {
 // The mouse squeaks when clicked (sounds/mouse-squeak.m4a; bump the version when the file changes).
 let mouseSqueakVersion = 2;
 let mouseSqueakAudio = null;
+let squeakCopies = 0;
 function playMouseSqueak() {
   if (!owlPrefs.squeak) return;
   try {
     mouseSqueakAudio ??= Object.assign(new Audio(`/sounds/mouse-squeak.m4a?v=${mouseSqueakVersion}`), { volume: 0.6 });
     mouseSqueakAudio.volume = Math.min(1, owlPrefs.volume / 100 * 0.85);
     // A squeak still playing is not cut short: a copy plays alongside (waves can reach her one after another).
-    const audio = !mouseSqueakAudio.paused && !mouseSqueakAudio.ended ? Object.assign(mouseSqueakAudio.cloneNode(), { volume: mouseSqueakAudio.volume }) : mouseSqueakAudio;
+    const busy = !mouseSqueakAudio.paused && !mouseSqueakAudio.ended;
+    // At most three squeaks at once: fast clicking must not pile up audio.
+    if (busy && squeakCopies >= 2) return;
+    const audio = busy ? Object.assign(mouseSqueakAudio.cloneNode(), { volume: mouseSqueakAudio.volume }) : mouseSqueakAudio;
+    if (busy) { squeakCopies++; audio.addEventListener('ended', () => { squeakCopies--; }, { once: true }); audio.addEventListener('error', () => { squeakCopies--; }, { once: true }); }
     audio.currentTime = 0;
     void audio.play().catch(() => {});
   } catch { }
@@ -3259,9 +3264,44 @@ $('.owl-scene').addEventListener('click', event => {
   if (event.target.closest('.owl-shelf, .px-sorted')) { playPropSound('shelf'); return replayPoke(scene, 'is-poke-shelf', 1_000); }
   if (!event.target.closest('.owl, .owl-lens')) return;
   trackActivity('owl-click');
-  showOwlFact();
-  owlTrick(scene);
+  // Fast clicks do not restart everything: a new line at most every 1.2 s, the trick only once it is half done,
+  // and nothing replaces the grumble about the clicking while it is shown.
+  const now = Date.now();
+  if (now < owlFussUntil) return;
+  if (now - lastOwlClickLine > 1_200) { lastOwlClickLine = now; showOwlFact(); }
+  if (now - lastOwlTrick > 900) { lastOwlTrick = now; owlTrick(scene); }
 });
+let lastOwlClickLine = 0;
+let lastOwlTrick = 0;
+let owlFussUntil = 0;
+// The owl notices fast clicking around the page, especially at things that make sounds, and sometimes grumbles about it:
+// about half the times it happens and at most once a minute, so it stays a surprise and never nags.
+const fussClicks = [];
+let lastFuss = 0;
+let lastFussLine = '';
+document.addEventListener('pointerdown', event => {
+  const target = event.target.closest?.('.owl-scene, .owlet, .cheese, #progress, button, a, [role="tab"], summary, .card');
+  if (!target) return;
+  const now = Date.now();
+  const loud = Boolean(event.target.closest('.owl-scene, .owlet, .cheese, #progress'));
+  fussClicks.push({ at: now, weight: loud ? 2 : 1 });
+  while (fussClicks.length && now - fussClicks[0].at > 5_000) fussClicks.shift();
+  if (fussClicks.reduce((sum, click) => sum + click.weight, 0) < 14 || now - lastFuss < 60_000) return;
+  // Counted as a fuss either way, so a skipped one does not fire again on the very next click.
+  lastFuss = now;
+  fussClicks.length = 0;
+  if (Math.random() < 0.5) return;
+  const lines = fussLines.filter(line => line !== lastFussLine);
+  lastFussLine = lines[Math.floor(Math.random() * lines.length)];
+  setTimeout(() => {
+    const scene = document.querySelector('.owl-scene');
+    if (!scene?.offsetWidth) return;
+    owlFussUntil = Date.now() + 3_500;
+    if (!reducedMotion.matches) replayPoke(scene, 'is-ruffled', 700);
+    showOwlFact(lastFussLine);
+    owlLogAdd({ kind: 'shown', state: 'asleep', source: 'ворчит на частые клики', text: lastFussLine });
+  }, 250);
+}, { capture: true, passive: true });
 function owlTrick(scene = document.querySelector('.owl-scene')) {
   if (!scene) return;
   scene.classList.remove('is-tricking');
@@ -4053,6 +4093,8 @@ const activityThrottle = {};
 function trackActivity(type, extra = {}) {
   // Repeated quick actions of one kind (arrow keys, tab hopping) count once per 3 seconds.
   if (['shortcut', 'calendar-click'].includes(type)) { if (Date.now() - (activityThrottle[type] || 0) < 3_000) return; activityThrottle[type] = Date.now(); }
+  // Very fast clicks at the owl, the mouse or the bar are counted at most once per 0.4 s, so they do not flood the server.
+  if (['owl-click', 'mouse-click', 'wave'].includes(type)) { if (Date.now() - (activityThrottle[type] || 0) < 400) return; activityThrottle[type] = Date.now(); }
   fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, ...extra }), keepalive: true }).then(() => scheduleOwlStatsReload(), () => {});
 }
 trackActivity('visit');
