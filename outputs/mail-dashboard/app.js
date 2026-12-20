@@ -3701,7 +3701,7 @@ setTimeout(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep'), 4_000);
 // Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
 // «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
 (async () => {
-  const kinds = [['dice', 'Стук костей (временно)']];
+  const kinds = [['dice', 'Звук клика по полосе — топоток (временно)']];
   const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
   if (!lists.some(list => list.length)) return;
   const wrap = document.createElement('div');
