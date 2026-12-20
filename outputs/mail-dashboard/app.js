@@ -494,9 +494,12 @@ function renderProgress(progress) {
   setPixelNumber($('#stat-headers'), progress.headerOnly || 0);
   setPixelNumber($('#stat-full'), progress.fullText || 0);
   const fill = Math.max(2, Math.min(100, progress.percent || 0));
-  $('#progress-bar-fill').style.width = `${fill}%`;
-  // The mouse stops with its nose at the cheese that lies at the end of the bar.
-  $('#progress-marker').style.left = `min(${fill}%, calc(100% - 44px))`;
+  // The mouse stops with its nose at the cheese that lies at the end of the bar. The fill ends where she is,
+  // with the same expression, so on a fast check it does not run past her (they share the 1.5 s transition).
+  const mouseAt = `min(${fill}%, calc(100% - 44px))`;
+  const withMouse = document.documentElement.dataset.style === 'mono' && document.documentElement.dataset.owl !== 'off';
+  $('#progress-bar-fill').style.width = withMouse ? mouseAt : `${fill}%`;
+  $('#progress-marker').style.left = mouseAt;
   if (finished) {
     progressHideTimer = setTimeout(function leave() {
       // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
