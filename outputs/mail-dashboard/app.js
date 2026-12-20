@@ -4414,6 +4414,20 @@ document.querySelector('.menu-theme').addEventListener('click', event => {
   applyTheme(choice);
 });
 applyTheme((() => { try { return localStorage.getItem(themeKey) || 'system'; } catch { return 'system'; } })());
+// «Работа модели»: what the model does shows on hover (default) or always, next to its name in the header.
+const modelActivityKey = 'mailRadar.modelActivity';
+function applyModelActivity(mode) {
+  if (mode === 'always') document.documentElement.dataset.modelActivity = 'always'; else delete document.documentElement.dataset.modelActivity;
+  for (const button of document.querySelectorAll('button[data-model-activity]')) button.setAttribute('aria-pressed', String(button.dataset.modelActivity === (mode === 'always' ? 'always' : 'hover')));
+}
+document.querySelector('button[data-model-activity]')?.closest('.menu-theme').addEventListener('click', event => {
+  const button = event.target.closest('button[data-model-activity]');
+  if (!button) return;
+  event.stopPropagation();
+  try { localStorage.setItem(modelActivityKey, button.dataset.modelActivity); } catch { }
+  applyModelActivity(button.dataset.modelActivity);
+});
+applyModelActivity((() => { try { return localStorage.getItem(modelActivityKey); } catch { return null; } })());
 
 // With a mouse or trackpad the shortcut hints live under the keyboard icon in the header and open on hover;
 // on touch screens they stay a row above the tabs that can be closed.

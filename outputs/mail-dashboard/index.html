@@ -374,6 +374,11 @@
     .model-activity:empty { display: none; }
     .model-status:is(.is-thinking, .has-problem):hover .model-activity { opacity: 1; transform: none; }
     .model-menu[open] .model-activity { display: none; }
+    /* «Работа модели → Всегда»: a small caption right under the model button, in the gap above the page, so the
+       header keeps its width; all tasks in one line. */
+    :root[data-model-activity="always"] .model-status.is-thinking .model-activity { top: calc(100% + 1px); left: 10px; display: block; max-width: min(34em, calc(100vw - 24px)); padding: 0; border: 0; background: none; box-shadow: none; color: var(--text-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; opacity: 1; transform: none; }
+    :root[data-model-activity="always"] .model-status.is-thinking .model-activity > span { display: inline; }
+    :root[data-model-activity="always"] .model-status.is-thinking .model-activity > span + span::before { content: " · "; }
     @keyframes model-blink { 50% { opacity: .25; } }
     :root[data-style="mono"] .model-status.is-thinking .status-dot { animation-timing-function: steps(1); }
     @media (prefers-reduced-motion: reduce) { .model-status.is-thinking .status-dot { animation: none; } }
@@ -1724,6 +1729,7 @@
             <details class="menu-section" data-section="look">
               <summary class="menu-section-title">Вид</summary>
             <div class="menu-theme" role="group" aria-label="Тема"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg><span>Тема</span><span class="menu-theme-options"><button type="button" data-theme-choice="system" aria-pressed="true">Авто</button><button type="button" data-theme-choice="light" aria-pressed="false">Светлая</button><button type="button" data-theme-choice="dark" aria-pressed="false">Тёмная</button></span></div>
+            <div class="menu-theme" role="group" aria-label="Работа модели"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Работа модели</span><span class="menu-theme-options"><button type="button" data-model-activity="hover" aria-pressed="true">При наведении</button><button type="button" data-model-activity="always" aria-pressed="false">Всегда</button></span></div>
             <div class="menu-theme" role="group" aria-label="Стиль"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 11 4h2l6 16M8 14h8"/></svg><span>Стиль</span><span class="menu-theme-options"><button type="button" data-style-choice="classic" aria-pressed="false">Классический</button><button type="button" data-style-choice="mono" aria-pressed="true">Моно</button></span></div>
             <div class="menu-theme menu-font" role="group" aria-label="Шрифт"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></svg><span>Шрифт</span><span class="menu-theme-options menu-font-options"><button type="button" data-font-choice="jetbrains" style="font-family: 'JetBrains Mono'" title="JetBrains Mono">JetBrains</button><button type="button" data-font-choice="fira" style="font-family: 'Fira Code'" title="Fira Code">Fira Code</button></span></div>
             <div class="menu-theme menu-text-size"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 8 6l5 12M5 14h6M15 18l3-8 3 8M16 16h4"/></svg><span>Размер текста</span><span class="menu-text-size-control"><button type="button" id="text-smaller" aria-label="Мельче">−</button><output id="text-size-value" aria-live="polite">100 %</output><button type="button" id="text-bigger" aria-label="Крупнее">+</button></span></div>
