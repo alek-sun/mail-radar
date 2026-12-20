@@ -3148,7 +3148,7 @@ const owlFactsSeen = (() => { try { return JSON.parse(localStorage.getItem(owlFa
 function rememberOwlFact(text) {
   if (owlFactsSeen.includes(text)) return;
   owlFactsSeen.push(text);
-  if (owlFactsSeen.length > 300) owlFactsSeen.splice(0, owlFactsSeen.length - 300);
+  if (owlFactsSeen.length > 1_000) owlFactsSeen.splice(0, owlFactsSeen.length - 1_000);
   try { localStorage.setItem(owlFactsSeenKey, JSON.stringify(owlFactsSeen)); } catch { }
 }
 async function prefetchOwlFacts() {
@@ -3198,7 +3198,10 @@ function nextOwlFact() {
     owlMailFactsTold.add(text);
     return { text, kind: 'о почте' };
   }
-  const text = owlFactsQueue.shift() || owlFacts.find(fact => !owlFactsSeen.includes(fact));
+  // Once more than 200 owl facts have been told, old ones may come back now and then.
+  const old = owlFactsSeen.length > 200 && Math.random() < 0.5 ? owlFactsSeen.filter(fact => !recentOwlLines.includes(fact)) : [];
+  const repeat = old.length ? old[Math.floor(Math.random() * old.length)] : null;
+  const text = repeat || owlFactsQueue.shift() || owlFacts.find(fact => !owlFactsSeen.includes(fact));
   if (owlFactsQueue.length < 2) prefetchOwlFacts();
   return text ? { text, kind: 'о совах' } : null;
 }
@@ -3835,7 +3838,7 @@ async function loadOwlStats() {
 }
 function owlChartsHtml() {
   if (!owlStatsData) return '<p class="owl-debug-empty">Загружаю статистику…</p>';
-  const { days, activity, labels } = owlStatsData;
+  const { days, weeks = {}, activity, labels, bytes = 0 } = owlStatsData;
   const today = new Date();
   const dayKeys = Array.from({ length: 30 }, (_, index) => { const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29 + index); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; });
   const W = 540, H = 90;
@@ -3866,12 +3869,54 @@ function owlChartsHtml() {
   const actionMax = Math.max(1, ...actionRows.map(([, value]) => value));
   const reaction = activity.reaction || {};
   const avg = key => reaction[key]?.count ? `${(reaction[key].sum / reaction[key].count).toFixed(1).replace('.', ',')} ч` : '—';
-  return `<h4>Письма за 30 дней</h4><p class="owl-chart-legend"><i class="owl-chart-s0"></i>важные <i class="owl-chart-s1"></i>в архиве <i class="owl-chart-s2"></i>реклама</p>${bars(null, { stacked: mailStack, labelsUnder: dayLabels })}
+  // Maps summed over the 30 days, shown as bar rows.
+  const sumMaps = (source, pick) => { const out = {}; for (const key of dayKeys) for (const [name, value] of Object.entries(pick(source[key]) || {})) out[name] = (out[name] || 0) + value; return out; };
+  const rows = (map, names = {}, limit = 8) => {
+    const list = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, limit);
+    if (!list.length) return '<p class="owl-debug-empty">Пока нет данных.</p>';
+    const max = Math.max(1, ...list.map(([, value]) => value));
+    return `<div class="owl-chart-rows">${list.map(([name, value]) => `<div class="owl-chart-row"><span>${escapeText(names[name] || name)}</span><span class="owl-chart-track"><span style="width: ${value / max * 100}%"></span></span><b>${value}</b></div>`).join('')}</div>`;
+  };
+  // A year by weeks: folded weeks plus the recent days summed into their weeks.
+  const weekOf = key => { const date = new Date(`${key}T12:00:00`); date.setDate(date.getDate() - (date.getDay() + 6) % 7); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+  const byWeek = {};
+  for (const [key, bucket] of [...Object.entries(weeks), ...Object.entries(days)]) {
+    const week = byWeek[weekOf(key)] ??= [0, 0, 0];
+    week[0] += bucket.important || 0; week[1] += bucket.archived || 0; week[2] += bucket.ads || 0;
+  }
+  const weekKeys = Object.keys(byWeek).sort().slice(-53);
+  const weekStack = [0, 1, 2].map(layer => weekKeys.map(key => byWeek[key][layer]));
+  const average = (key, unit, scale = 1) => { let sum = 0, count = 0; for (const day of dayKeys) { sum += activity.days?.[day]?.[key]?.sum || 0; count += activity.days?.[day]?.[key]?.count || 0; } return count ? `${Math.round(sum / count / scale)} ${unit}` : '—'; };
+  const minutes = dayKeys.map(key => Math.round((activity.days?.[key]?.secs || 0) / 60));
+  const counts = actionTotals;
+  const head = `<p class="owl-debug-empty">Обновляется само каждые 15 секунд и после твоих действий · файл статистики ${(bytes / 1024).toFixed(1)} КБ</p>`;
+  // Each chart is its own block; the blocks sit in a grid, so a wide debug screen does not blow them up.
+  const body = `<h4>Письма за 30 дней</h4><p class="owl-chart-legend"><i class="owl-chart-s0"></i>важные <i class="owl-chart-s1"></i>в архиве <i class="owl-chart-s2"></i>реклама</p>${bars(null, { stacked: mailStack, labelsUnder: dayLabels })}
+    <h4>Все письма по дням, включая неважные</h4>${bars(dayKeys.map(key => days[key]?.meta?.all || 0), { labelsUnder: dayLabels })}
+    <h4>Год по неделям (${weekKeys.length})</h4>${bars(null, { stacked: weekStack, labelsUnder: weekKeys.map((key, index) => (index % 4 === 0 ? key.slice(5).replace('-', '.') : '')) })}
     <h4>Когда приходят письма (по часам, 30 дней)</h4>${bars(hoursSum(days, dayKeys, day => day?.hours), { labelsUnder: hourLabels })}
-    <h4>Когда вы на сайте (действия по часам, 30 дней)</h4>${bars(hoursSum(activity.days || {}, dayKeys, day => day?.hours), { labelsUnder: hourLabels })}
-    <h4>Действия за 30 дней</h4>${actionRows.length ? `<div class="owl-chart-rows">${actionRows.map(([type, value]) => `<div class="owl-chart-row"><span>${escapeText(labels[type] || type)}</span><span class="owl-chart-track"><span style="width: ${value / actionMax * 100}%"></span></span><b>${value}</b></div>`).join('')}</div>` : '<p class="owl-debug-empty">Действий ещё не было — они копятся с этого обновления.</p>'}
-    <h4>Скорость реакции</h4><p>От прихода письма до архива: <b>${avg('archive')}</b>, до корзины: <b>${avg('trash')}</b>, до открытия подробностей: <b>${avg('details')}</b>. Проверка почты в среднем: <b>${reaction['check-ms']?.count ? `${Math.round(reaction['check-ms'].sum / reaction['check-ms'].count / 1000)} с` : '—'}</b>.</p>`;
+    <h4>Частые слова (30 дней)</h4>${rows(sumMaps(days, day => day?.words), {}, 12)}
+    <h4>Языки писем</h4>${rows(sumMaps(days, day => day?.meta?.langs), { ru: 'русский', en: 'английский', nl: 'нидерландский', other: 'другие' })}
+    <h4>Длина писем</h4>${rows(sumMaps(days, day => day?.meta?.sizes), { short: 'короткие', medium: 'средние', long: 'длинные' })}
+    <h4>Домены отправителей</h4>${rows(sumMaps(days, day => day?.meta?.domains))}
+    <p>С вложениями: <b>${dayKeys.reduce((sum, key) => sum + (days[key]?.meta?.attached || 0), 0)}</b> · новых отправителей: <b>${dayKeys.reduce((sum, key) => sum + (days[key]?.newSenders || 0), 0)}</b></p>
+    <h4>Минуты на странице по дням</h4>${bars(minutes, { labelsUnder: dayLabels })}
+    <h4>Когда ты на сайте (действия по часам, 30 дней)</h4>${bars(hoursSum(activity.days || {}, dayKeys, day => day?.hours), { labelsUnder: hourLabels })}
+    <h4>Действия за 30 дней</h4>${actionRows.length ? `<div class="owl-chart-rows">${actionRows.map(([type, value]) => `<div class="owl-chart-row"><span>${escapeText(labels[type] || type)}</span><span class="owl-chart-track"><span style="width: ${value / actionMax * 100}%"></span></span><b>${value}</b></div>`).join('')}</div>` : '<p class="owl-debug-empty">Действий ещё не было.</p>'}
+    <h4>Вкладки</h4>${rows(sumMaps(activity.days || {}, day => day?.tabs))}
+    <h4>Скорость</h4><p>До первого действия после захода: <b>${average('firstAction', 'с')}</b> · до разбора новых писем: <b>${average('toZero', 'мин', 60)}</b> · горячих клавиш: <b>${counts.shortcut || 0}</b> · проверок вручную / всего: <b>${counts['check-manual'] || 0} / ${counts.check || 0}</b></p>
+    <p>От прихода письма до архива: <b>${avg('archive')}</b>, до корзины: <b>${avg('trash')}</b>, до открытия подробностей: <b>${avg('details')}</b>. Проверка почты в среднем: <b>${reaction['check-ms']?.count ? `${Math.round(reaction['check-ms'].sum / reaction['check-ms'].count / 1000)} с` : '—'}</b>.</p>`;
+  return `${head}<div class="owl-charts">${body.split(/(?=<h4>)/).filter(part => part.trim()).map(part => `<div class="owl-chart-block">${part}</div>`).join('')}</div>`;
 }
+// While the charts are open they follow the statistics: every 15 seconds and shortly after each tracked action.
+let owlStatsReloadTimer = 0;
+function chartsOpen() { return owlPrefs.debug && owlDebugOpen === 'charts' && !document.querySelector('.owl-debug')?.classList.contains('is-collapsed') && !document.hidden; }
+function scheduleOwlStatsReload(delay = 1_500) {
+  if (!chartsOpen()) return;
+  clearTimeout(owlStatsReloadTimer);
+  owlStatsReloadTimer = setTimeout(() => { if (chartsOpen()) loadOwlStats(); }, delay);
+}
+setInterval(() => { if (chartsOpen()) loadOwlStats(); }, 15_000);
 
 // Owl debug panel (bottom left, «⋯ → Сова → Отладка»): the three pipelines behind the owl's speech and a timeline of model calls.
 const owlLog = [];
@@ -3929,7 +3974,7 @@ function renderOwlLog() {
   const detail = owlDebug.querySelector('.owl-debug-detail');
   const listHtml = (title, items, empty) => `<h4>${title}</h4>${items.length ? `<ul>${items.map(text => `<li>${escapeText(text)}</li>`).join('')}</ul>` : `<p class="owl-debug-empty">${empty}</p>`}`;
   detail.innerHTML = owlDebugOpen === 'stats' ? `<h4>Сводка статистики, которую модель читает раз в сутки</h4><pre>${escapeText(owlMailStatsShown || 'Сводка не менялась с прошлого раза: наблюдения взяты из сохранённых.')}</pre>`
-    : owlDebugOpen === 'owl' ? listHtml('Факты о совах в запасе', owlFactsQueue, 'Запас пуст — партия готовится.') + listHtml('Уже рассказаны (не повторятся)', [...owlFactsSeen].reverse().slice(0, 30), 'Пока ни одного.')
+    : owlDebugOpen === 'owl' ? listHtml('Факты о совах в запасе', owlFactsQueue, 'Запас пуст — партия готовится.') + listHtml(`Уже рассказаны: ${owlFactsSeen.length} (повторяются, когда их больше 200)`, [...owlFactsSeen].reverse().slice(0, 30), 'Пока ни одного.')
     : owlDebugOpen === 'charts' ? owlChartsHtml()
     : owlDebugOpen === 'lines' ? listHtml('Готовые реплики', Object.entries(owlLineQueue).flatMap(([state, list]) => list.map(text => `${owlStateNames[state]}: ${text}`)), 'Пока нет — пишутся в фоне.') + listHtml('Последние показанные', [...recentOwlLines].reverse(), 'Сова ещё ничего не говорила.')
     : listHtml('Факты дня о почте и о тебе (их рассказывает сова)', owlMailFactsList, 'Пока нет — модель ещё не собрала.');
@@ -3959,7 +4004,7 @@ const activityThrottle = {};
 function trackActivity(type, extra = {}) {
   // Repeated quick actions of one kind (arrow keys, tab hopping) count once per 3 seconds.
   if (['shortcut', 'calendar-click'].includes(type)) { if (Date.now() - (activityThrottle[type] || 0) < 3_000) return; activityThrottle[type] = Date.now(); }
-  fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, ...extra }), keepalive: true }).catch(() => {});
+  fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, ...extra }), keepalive: true }).then(() => scheduleOwlStatsReload(), () => {});
 }
 trackActivity('visit');
 const pageOpenedAt = Date.now();

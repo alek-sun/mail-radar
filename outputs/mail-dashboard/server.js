@@ -2301,7 +2301,7 @@ async function accountRoute(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/owl-stats') {
     const stats = await updateMailStats();
-    return json(res, 200, { days: stats.days, activity: stats.activity || { days: {}, reaction: {} }, labels: activityLabels });
+    return json(res, 200, { days: stats.days, weeks: stats.weeks || {}, activity: stats.activity || { days: {}, weeks: {}, reaction: {} }, labels: activityLabels, bytes: Buffer.byteLength(JSON.stringify(stats)) });
   }
   if (req.method === 'GET' && url.pathname === '/api/owl-mail-facts') {
     try {
