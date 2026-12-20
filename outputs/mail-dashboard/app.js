@@ -3073,10 +3073,13 @@ function showOwlFact(text) {
     // Plain counts are not told any more: the observations come from the stored statistics (prepareOwlMailFacts()).
     const mailFactsNow = owlMailFactsList;
     const busyLines = [owlGrumble('busy')];
+    // Facts come more often than plain lines: about 60 % of what she says (the day's facts about the mail first, then owl facts).
+    const fact = !justWoke && state !== 'error' && Math.random() < 0.6 ? nextOwlFact() : null;
     // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
-    const ready = !justWoke && Math.random() < 0.65 && owlLineQueue[state]?.shift();
-    owlLogAdd({ kind: 'shown', state, source: ready ? 'модель' : justWoke ? 'заготовка (только проснулась)' : 'заготовка', text: ready || null });
-    if (ready) {
+    const ready = !fact && !justWoke && Math.random() < 0.65 && owlLineQueue[state]?.shift();
+    owlLogAdd({ kind: 'shown', state, source: fact ? `факт (${fact.kind})` : ready ? 'модель' : justWoke ? 'заготовка (только проснулась)' : 'заготовка', text: fact?.text || ready || null });
+    if (fact) text = fact.text;
+    else if (ready) {
       text = ready;
       toMouse = state === 'busy' && /мыш/i.test(text) && Math.random() < 0.6;
     } else {
@@ -3156,19 +3159,34 @@ async function prefetchOwlFacts() {
 let owlMailFactsList = [];
 let owlMailStatsShown = '';
 let owlMailFactsAt = null;
+let owlMailFactsDay = '';
+let owlMailStatsBytes = 0;
 let owlMailFactsFetching = false;
-async function prepareOwlMailFacts() {
+async function prepareOwlMailFacts(force = false) {
   // The server keeps the statistics over time and remakes the facts only when the numbers change.
   owlMailFactsFetching = true;
   const entry = owlLogAdd({ kind: 'facts', state: 'asleep', status: 'идёт' });
   try {
-    const response = await fetch('/api/owl-mail-facts');
+    const response = await fetch(`/api/owl-mail-facts${force ? '?force=1' : ''}`);
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
-    else { owlMailFactsList = data.facts || []; owlMailStatsShown = data.debug?.user || ''; owlMailFactsAt = new Date(); Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} наблюдений`, debug: data.debug }); }
+    else { owlMailFactsList = data.facts || []; owlMailStatsShown = data.debug?.user || ''; owlMailFactsAt = new Date(); owlMailFactsDay = data.day || ''; owlMailStatsBytes = data.debug?.bytes || 0; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} фактов за ${owlMailFactsDay}`, debug: data.debug }); }
   } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); }
   owlMailFactsFetching = false;
   renderOwlLog();
+}
+// The next fact to tell: a fact of the day about the mail not yet told on this page, or an owl fact.
+const owlMailFactsTold = new Set();
+function nextOwlFact() {
+  const mail = owlMailFactsList.filter(fact => !owlMailFactsTold.has(fact));
+  if (mail.length && Math.random() < 0.6) {
+    const text = mail[Math.floor(Math.random() * mail.length)];
+    owlMailFactsTold.add(text);
+    return { text, kind: 'о почте' };
+  }
+  const text = owlFactsQueue.shift() || owlFacts.find(fact => !owlFactsSeen.includes(fact));
+  if (owlFactsQueue.length < 2) prefetchOwlFacts();
+  return text ? { text, kind: 'о совах' } : null;
 }
 function pickOwlMailFacts() {
   return [...owlMailFactsList].sort(() => Math.random() - 0.5).slice(0, 3);
@@ -3856,7 +3874,7 @@ owlDebug.className = 'owl-debug';
 owlDebug.hidden = !owlPrefs.debug;
 owlDebug.innerHTML = `<header class="owl-debug-head"><button type="button" class="owl-debug-toggle" aria-expanded="false">Отладка совы <span class="owl-debug-caret" aria-hidden="true">▾</span></button><button type="button" class="owl-debug-close" aria-label="Выключить отладку" title="Выключить отладку">×</button></header>
   <div class="owl-debug-cards">
-    <div class="owl-debug-card" data-card="mail"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Почта → наблюдения</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="refresh">Обновить</button><button type="button" data-action="stats">Статистика</button></div></div>
+    <div class="owl-debug-card" data-card="mail"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Статистика → факты дня</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="refresh">Пересобрать сейчас</button><button type="button" data-action="stats">Статистика</button></div></div>
     <div class="owl-debug-card" data-card="owl"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Википедия → факты о совах</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="more">Ещё партию</button></div></div>
     <div class="owl-debug-card" data-card="lines"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Реплики</b></div><div class="owl-debug-card-main"></div></div>
     <div class="owl-debug-card" data-card="charts"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Графики</b></div><div class="owl-debug-card-main"></div></div>
@@ -3874,7 +3892,7 @@ owlDebug.querySelector('.owl-debug-toggle').addEventListener('click', event => {
 });
 owlDebug.addEventListener('click', event => {
   const action = event.target.closest('[data-action]')?.dataset.action;
-  if (action === 'refresh') return prepareOwlMailFacts();
+  if (action === 'refresh') return prepareOwlMailFacts(true);
   if (action === 'more') return prefetchOwlFacts();
   if (action === 'stats') { owlDebugOpen = owlDebugOpen === 'stats' ? 'mail' : 'stats'; return renderOwlLog(); }
   const card = event.target.closest('.owl-debug-card')?.dataset.card;
@@ -3889,18 +3907,18 @@ function renderOwlLog() {
     card(name).classList.toggle('is-open', owlDebugOpen === name || (owlDebugOpen === 'stats' && name === 'mail'));
     card(name).querySelector('.owl-debug-card-main').innerHTML = html;
   };
-  setCard('mail', owlMailFactsFetching ? 'busy' : owlMailFactsList.length ? 'ok' : 'empty', `<span class="owl-debug-big">${owlMailFactsList.length}</span> наблюдений<br><small>обновлено ${time(owlMailFactsAt)}</small>`);
+  setCard('mail', owlMailFactsFetching ? 'busy' : owlMailFactsList.length ? 'ok' : 'empty', `<span class="owl-debug-big">${owlMailFactsList.length}</span> фактов · рассказано ${owlMailFactsTold.size}<br><small>сводка за ${owlMailFactsDay || '—'}${owlMailStatsBytes ? ` · ${(owlMailStatsBytes / 1024).toFixed(1)} КБ для модели` : ''}</small>`);
   setCard('owl', owlFactsFetching ? 'busy' : owlFactsQueue.length ? 'ok' : 'empty', `<span class="owl-debug-big">${owlFactsQueue.length}</span> в запасе · ${owlFactsSeen.length} рассказано<br><small>${owlFactsSpecies ? `последняя статья: ${escapeText(owlFactsSpecies)}` : 'статья ещё не загружалась'}</small>`);
   setCard('charts', owlStatsData ? 'ok' : 'empty', owlStatsData ? `<span class="owl-debug-big">${Object.keys(owlStatsData.days).length}</span> дней почты<br><small>${Object.keys(owlStatsData.activity.days || {}).length} дней активности</small>` : '<small>нажмите, чтобы построить</small>');
   setCard('lines', Object.values(owlLineFetching).some(Boolean) ? 'busy' : Object.values(owlLineQueue).some(list => list.length) ? 'ok' : 'empty', Object.entries(owlLineQueue).map(([state, list]) => `<span class="owl-debug-chip${list.length ? ' is-ready' : ''}${owlLineFetching[state] ? ' is-busy' : ''}">${owlStateNames[state]} ${owlLineFetching[state] ? '…' : list.length}</span>`).join(''));
   // The open card's contents below the cards.
   const detail = owlDebug.querySelector('.owl-debug-detail');
   const listHtml = (title, items, empty) => `<h4>${title}</h4>${items.length ? `<ul>${items.map(text => `<li>${escapeText(text)}</li>`).join('')}</ul>` : `<p class="owl-debug-empty">${empty}</p>`}`;
-  detail.innerHTML = owlDebugOpen === 'stats' ? `<h4>Статистика по периодам, которую видит модель</h4><pre>${escapeText(owlMailStatsShown || 'Сводка не менялась с прошлого раза: наблюдения взяты из сохранённых.')}</pre>`
+  detail.innerHTML = owlDebugOpen === 'stats' ? `<h4>Сводка статистики, которую модель читает раз в сутки</h4><pre>${escapeText(owlMailStatsShown || 'Сводка не менялась с прошлого раза: наблюдения взяты из сохранённых.')}</pre>`
     : owlDebugOpen === 'owl' ? listHtml('Факты о совах в запасе', owlFactsQueue, 'Запас пуст — партия готовится.') + listHtml('Уже рассказаны (не повторятся)', [...owlFactsSeen].reverse().slice(0, 30), 'Пока ни одного.')
     : owlDebugOpen === 'charts' ? owlChartsHtml()
     : owlDebugOpen === 'lines' ? listHtml('Готовые реплики', Object.entries(owlLineQueue).flatMap(([state, list]) => list.map(text => `${owlStateNames[state]}: ${text}`)), 'Пока нет — пишутся в фоне.') + listHtml('Последние показанные', [...recentOwlLines].reverse(), 'Сова ещё ничего не говорила.')
-    : listHtml('Наблюдения о почте (их получает сова)', owlMailFactsList, 'Пока нет — модель ещё не собрала.');
+    : listHtml('Факты дня о почте и о тебе (их рассказывает сова)', owlMailFactsList, 'Пока нет — модель ещё не собрала.');
   // Timeline: what happened, how long the model took, what came back.
   const kinds = { request: 'Реплика', facts: 'Наблюдения', owlfacts: 'Факты о совах', shown: 'Показано' };
   owlDebug.querySelector('.owl-debug-timeline').replaceChildren(...owlLog.map(item => {
@@ -3922,14 +3940,48 @@ function renderOwlLog() {
 renderOwlLog();
 
 // What the user does on the page, counted on the server for the owl's statistics (POST /api/activity; no content is sent).
-function trackActivity(type) {
-  fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type }) }).catch(() => {});
+// Activity for the owl's statistics: counts and times only, nothing of the mail itself.
+const activityThrottle = {};
+function trackActivity(type, extra = {}) {
+  // Repeated quick actions of one kind (arrow keys, tab hopping) count once per 3 seconds.
+  if (['shortcut', 'calendar-click'].includes(type)) { if (Date.now() - (activityThrottle[type] || 0) < 3_000) return; activityThrottle[type] = Date.now(); }
+  fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, ...extra }), keepalive: true }).catch(() => {});
 }
 trackActivity('visit');
+const pageOpenedAt = Date.now();
+let firstActionSent = false;
 document.addEventListener('click', event => {
-  if (event.target.closest('.category-tab')) trackActivity('tab');
+  const tab = event.target.closest('.category-tab');
+  if (tab) trackActivity('tab', { value: tab.dataset.category || '' });
   if (event.target.closest('.text-link, .details-link')) trackActivity('link');
+  if (event.target.closest('#calendar-days')) trackActivity('calendar-click');
+  if (event.target.closest('[data-theme-choice]')) trackActivity('theme');
+  if (event.target.closest('[data-style-choice]')) trackActivity('style');
+  // Seconds from opening the page to the first real action.
+  if (!firstActionSent && event.target.closest('button, a, .card, summary, input')) { firstActionSent = true; trackActivity('first-action', { seconds: Math.round((Date.now() - pageOpenedAt) / 1000) }); }
 }, true);
+// A key handled by the page's shortcuts (they call preventDefault) counts as a shortcut use.
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented && !isTypingTarget(event.target)) trackActivity('shortcut');
+});
+// Time the page is visible: sent when it is hidden or closed and every 5 minutes.
+let visibleSince = document.hidden ? 0 : Date.now();
+function flushVisibleTime() {
+  if (!visibleSince) return;
+  const seconds = Math.round((Date.now() - visibleSince) / 1000);
+  visibleSince = document.hidden ? 0 : Date.now();
+  if (seconds >= 2) trackActivity('visible', { seconds });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushVisibleTime(); else visibleSince = Date.now(); });
+addEventListener('pagehide', flushVisibleTime);
+setInterval(flushVisibleTime, 300_000);
+// How long new unread mail waits: from the moment the page shows unread mail to the moment it is all read.
+let unreadSince = 0;
+setInterval(() => {
+  const unread = currentUnreadCount();
+  if (unread && !unreadSince) unreadSince = Date.now();
+  else if (!unread && unreadSince) { trackActivity('to-zero', { seconds: Math.round((Date.now() - unreadSince) / 1000) }); unreadSince = 0; }
+}, 5_000);
 let searchTracked = 0;
 document.querySelector('#mail-search, .list-search input')?.addEventListener('input', event => {
   // One search per typing session, not per key.

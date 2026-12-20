@@ -1276,12 +1276,15 @@
     .owl-debug[hidden] { display: none; }
     .owl-debug-head { display: flex; align-items: center; justify-content: space-between; color: var(--text); }
     /* Collapsed, the debug screen is one slim row under the check panel; open, it is a full-width block in the page flow. */
-    .owl-debug.is-collapsed { padding: 2px 8px 2px 16px; font-size: 11.5px; line-height: 18px; }
-    .owl-debug.is-collapsed .owl-debug-toggle { padding: 0; font-weight: 600; }
-    .owl-debug.is-collapsed .owl-debug-close { width: 18px; height: 18px; font-size: 14px; }
+    .owl-debug.is-collapsed { display: flex; align-items: center; min-height: 0; padding: 0 6px 0 14px; font-size: 12px; line-height: 1; }
+    .owl-debug.is-collapsed .owl-debug-head { flex: 1; height: 30px; }
+    .owl-debug.is-collapsed .owl-debug-toggle { font-weight: 600; color: var(--text-2); }
+    .owl-debug.is-collapsed .owl-debug-close { width: 22px; height: 22px; font-size: 15px; }
     .owl-debug.is-collapsed > :not(.owl-debug-head) { display: none; }
-    .owl-debug-head { gap: 8px; }
-    .owl-debug-toggle { min-height: 0; padding: 2px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; }
+    /* The page's own header rule gives every <header> a bottom margin and wrapping; the debug head needs neither. */
+    .owl-debug-head { gap: 8px; margin: 0; flex-wrap: nowrap; }
+    .owl-debug-toggle:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+    .owl-debug-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: auto; padding: 4px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; }
     .owl-debug-caret { display: inline-block; transition: transform var(--dur-fast, .15s) var(--ease, ease); }
     .owl-debug:not(.is-collapsed) .owl-debug-caret { transform: rotate(180deg); }
     .owl-debug-close { min-height: 0; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font-size: 18px; line-height: 1; }
