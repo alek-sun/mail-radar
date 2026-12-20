@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
-import { parseListUnsubscribe } from './mail-helpers.js';
+import { mailFacts, parseListUnsubscribe } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -122,4 +122,24 @@ test('parseListUnsubscribe prefers one-click, then mailto, then a link', () => {
   assert.deepEqual(parseListUnsubscribe('<https://shop.example/u/1>'), { method: 'link', url: 'https://shop.example/u/1' });
   assert.equal(parseListUnsubscribe('<http://insecure.example/u>'), null);
   assert.equal(parseListUnsubscribe(''), null);
+});
+
+test('mailFacts counts senders, unread mail, events and archive', () => {
+  const now = new Date('2026-12-20T12:00:00');
+  const messages = [
+    { senderName: 'GitHub', isRead: false, date: '2026-12-17T06:12:00', category: 'other', events: [{ title: 'Встреча', date: '2026-12-21' }] },
+    { senderName: 'GitHub', isRead: true, date: '2026-12-17T10:00:00', category: 'other' },
+    { senderName: 'Банк', isRead: true, date: '2026-12-18T23:30:00', category: 'finance' }
+  ];
+  const archived = [{ senderName: 'GitHub', date: '2026-12-10T09:00:00' }, { senderName: 'A', date: '2026-12-11T09:00:00' }, { senderName: 'B', date: '2026-12-12T09:00:00' }];
+  const facts = mailFacts({ messages, archived, categoryLabels: { other: 'Остальное', finance: 'Финансы' } }, now);
+  assert.ok(facts.includes('Чаще всех тебе пишет GitHub — 3 письма.'));
+  assert.ok(facts.includes('Непрочитанных писем: 1. Я подожду.'));
+  assert.ok(facts.some(fact => fact.startsWith('1 событие на этой неделе, ближайшее — «Встреча» завтра')));
+  assert.ok(facts.some(fact => fact.startsWith('Самое раннее письмо пришло в 06:12 — от GitHub')));
+  assert.ok(facts.some(fact => fact.startsWith('Самое ночное письмо — в 23:30')));
+  const night = mailFacts({ messages: [...messages, { senderName: 'Wizz Air', isRead: true, date: '2026-12-19T00:02:00' }] }, now);
+  assert.ok(night.some(fact => fact.startsWith('Самое ночное письмо — в 00:02 от Wizz Air')));
+  assert.ok(night.some(fact => fact.startsWith('Самое раннее письмо пришло в 06:12')));
+  assert.ok(facts.includes('В архиве уже 3 письма. Полка не резиновая!'));
 });

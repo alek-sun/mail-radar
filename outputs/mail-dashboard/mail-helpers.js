@@ -211,3 +211,44 @@ export function parseListUnsubscribe(header, postHeader = '') {
   if (https) return { method: 'link', url: https };
   return null;
 }
+
+// Fun facts about the mail for the owl's speech bubble: counted on the page from the loaded lists, nothing leaves the computer.
+const factWeekdays = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
+export function mailFacts({ messages = [], archived = [], marketing = [], categoryLabels = {} } = {}, now = new Date()) {
+  const facts = [];
+  const all = [...messages, ...archived];
+  const letters = count => `${count} ${plural(count, 'письмо', 'письма', 'писем')}`;
+  const bySender = new Map();
+  for (const item of all) if (item.senderName) bySender.set(item.senderName, (bySender.get(item.senderName) || 0) + 1);
+  const [topSender, topCount] = [...bySender].sort((a, b) => b[1] - a[1])[0] || [];
+  if (topCount >= 2) facts.push(`Чаще всех тебе пишет ${topSender} — ${letters(topCount)}.`);
+  const unread = messages.filter(item => item.isRead === false).length;
+  if (messages.length) facts.push(unread ? `Непрочитанных писем: ${unread}. Я подожду.` : 'Все письма прочитаны. Можно спать спокойно.');
+  const read = messages.filter(item => item.isRead).length;
+  if (messages.length >= 5) facts.push(`Ты прочитала ${Math.round(read / messages.length * 100)} % важных писем.`);
+  const upcoming = messages.flatMap(item => (item.events || []).map(event => ({ event, countdown: eventCountdown(event.date, now) }))).filter(entry => entry.countdown);
+  const week = upcoming.filter(entry => entry.countdown.days <= 7).sort((a, b) => a.countdown.days - b.countdown.days);
+  if (week.length) facts.push(`${week.length} ${plural(week.length, 'событие', 'события', 'событий')} на этой неделе, ближайшее — «${week[0].event.title}» ${week[0].countdown.label}.`);
+  const dated = all.map(item => ({ item, date: new Date(item.date) })).filter(entry => !Number.isNaN(entry.date.getTime()));
+  if (dated.length >= 3) {
+    const minutes = entry => entry.date.getHours() * 60 + entry.date.getMinutes();
+    const time = entry => `${String(entry.date.getHours()).padStart(2, '0')}:${String(entry.date.getMinutes()).padStart(2, '0')}`;
+    // Morning is 04:00–08:00; night is 22:00–04:00, counted past midnight so 00:02 is later than 23:30.
+    const early = dated.filter(entry => minutes(entry) >= 4 * 60 && minutes(entry) < 8 * 60).sort((a, b) => minutes(a) - minutes(b))[0];
+    const nightMinutes = entry => (minutes(entry) < 4 * 60 ? minutes(entry) + 24 * 60 : minutes(entry));
+    const late = dated.filter(entry => nightMinutes(entry) >= 22 * 60).sort((a, b) => nightMinutes(b) - nightMinutes(a))[0];
+    if (early) facts.push(`Самое раннее письмо пришло в ${time(early)} — от ${early.item.senderName || 'кого-то очень бодрого'}.`);
+    if (late) facts.push(`Самое ночное письмо — в ${time(late)}${late.item.senderName ? ` от ${late.item.senderName}` : ''}. Совы одобряют.`);
+    const days = new Array(7).fill(0);
+    for (const entry of dated) days[entry.date.getDay()]++;
+    const busiest = days.indexOf(Math.max(...days));
+    if (days[busiest] >= 3) facts.push(`Больше всего писем приходит ${factWeekdays[busiest]}.`);
+  }
+  const byCategory = new Map();
+  for (const item of messages) if (item.category && categoryLabels[item.category]) byCategory.set(item.category, (byCategory.get(item.category) || 0) + 1);
+  const [topCategory, categoryCount] = [...byCategory].sort((a, b) => b[1] - a[1])[0] || [];
+  if (categoryCount >= 2) facts.push(`Больше всего писем в «${categoryLabels[topCategory]}» — ${categoryCount}.`);
+  if (archived.length >= 3) facts.push(`В архиве уже ${letters(archived.length)}. Полка не резиновая!`);
+  if (marketing.length) facts.push(`Рассылки принесли ${marketing.length} ${plural(marketing.length, 'предложение', 'предложения', 'предложений')}. Сыр бы купить…`);
+  return facts;
+}

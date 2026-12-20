@@ -1,4 +1,4 @@
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, mailFacts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -449,6 +449,7 @@ function renderProgress(progress) {
   else if (progress?.phase === 'complete' && progress.lastUpdated && progress.lastUpdated !== lastHootedCheck) {
     lastHootedCheck = progress.lastUpdated;
     setTimeout(playOwlHoot, 1_500);
+    setTimeout(showOwlFact, 1_700);
   }
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
@@ -2915,6 +2916,40 @@ function playPropSound(kind) {
     void propSounds[kind].play().catch(() => {});
   } catch { }
 }
+// The owl's speech bubble over her head: a fun fact about the mail (mailFacts() in mail-helpers.js), a new one each time.
+let owlBubble = null;
+let owlBubbleTimer = 0;
+let lastOwlFact = '';
+function showOwlFact() {
+  const scene = document.querySelector('.owl-scene');
+  if (!scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
+  const facts = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
+  if (!facts.length) return;
+  const options = facts.filter(fact => fact !== lastOwlFact);
+  lastOwlFact = (options.length ? options : facts)[Math.floor(Math.random() * (options.length || facts.length))];
+  owlBubble?.remove();
+  owlBubble = document.createElement('div');
+  owlBubble.className = 'owl-bubble';
+  owlBubble.setAttribute('role', 'status');
+  owlBubble.textContent = lastOwlFact;
+  document.body.append(owlBubble);
+  // Above the owl's head; the tail points down at it.
+  const rect = scene.getBoundingClientRect();
+  const headX = rect.left + rect.width * 0.48;
+  const width = owlBubble.offsetWidth;
+  const left = Math.min(Math.max(8, headX - 26), window.innerWidth - width - 8);
+  owlBubble.style.left = `${left + window.scrollX}px`;
+  owlBubble.style.top = `${rect.top + window.scrollY + 4 - owlBubble.offsetHeight}px`;
+  owlBubble.style.setProperty('--tail', `${Math.round(headX - left)}px`);
+  clearTimeout(owlBubbleTimer);
+  owlBubbleTimer = setTimeout(() => {
+    const bubble = owlBubble;
+    bubble?.classList.add('is-leaving');
+    setTimeout(() => { bubble?.remove(); if (owlBubble === bubble) owlBubble = null; }, 300);
+  }, 6_000);
+}
+window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null; });
+
 // Pokes a prop: replays a short CSS effect class on the element.
 function replayPoke(element, name, ms) {
   element.classList.remove(name);
@@ -2931,6 +2966,7 @@ $('.owl-scene').addEventListener('click', event => {
   if (event.target.closest('.px-pile2')) { playPropSound('pile'); return replayPoke(scene, 'is-poke-pile', 900); }
   if (event.target.closest('.owl-shelf, .px-sorted')) { playPropSound('shelf'); return replayPoke(scene, 'is-poke-shelf', 1_000); }
   if (!event.target.closest('.owl, .owl-lens')) return;
+  showOwlFact();
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
   scene.classList.add('is-tricking');
