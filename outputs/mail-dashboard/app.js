@@ -750,6 +750,13 @@ function findCard(id) {
 // and answers that arrive meanwhile (another deletion, a poll) must not bring it back.
 const leavingIds = new Map();
 const notLeaving = (list, kinds = ['archive', 'trash']) => list.filter(mail => !kinds.includes(leavingIds.get(mail.id)));
+// The server's archive lacks mails whose archiving is still on the way; those already folded away stay in it,
+// otherwise the archive counter steps back and forth with every answer.
+function withPendingArchive(list) {
+  const ids = new Set(list.map(mail => mail.id));
+  const pending = hiddenMessages.filter(mail => leavingIds.get(mail.id) === 'archive' && !ids.has(mail.id));
+  return pending.length ? [...list, ...pending].sort((a, b) => String(b.date).localeCompare(String(a.date))) : list;
+}
 // Bumped when an archive or trash starts and ends: a list fetched across it is stale and would bring the mail back.
 let mailEpoch = 0;
 // While a card folds, a re-render would rebuild the list under it (a jump, a flash): it waits until the folding ends.
@@ -874,7 +881,7 @@ async function trashMail(item, { lead = '' } = {}) {
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
-  hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
+  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash'])));
   marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
   syncRender();
   showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
@@ -898,7 +905,7 @@ async function archiveMail(item, text = 'Письмо перемещено в а
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
-  hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
+  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash'])));
   marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
   syncRender();
   showToast(`${text}${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
@@ -2310,10 +2317,15 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
+const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}`);
 function listSignature() {
-  const ids = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}`);
-  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, [...hiddenCategories], [...(pinnedNewIds || [])], ids(visibleMessages()), ids(allMessages), ids(hiddenMessages), ids(marketingMessages)]);
+  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
+// Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
+function countsSignature() {
+  return JSON.stringify([mailKeys(allMessages), mailKeys(hiddenMessages), mailKeys(marketingMessages)]);
+}
+let renderedCounts = '';
 let renderedSignature = '';
 let syncTimer = 0;
 // Server answers to archive and trash: gathered into one re-render a moment after the last, and only if something changed.
@@ -2323,7 +2335,12 @@ function syncRender() {
 }
 // Re-render only when what the list shows has changed, and then without replaying transitions.
 function syncList() {
-  if (listSignature() !== renderedSignature) quietRender();
+  if (listSignature() !== renderedSignature) return quietRender();
+  if (countsSignature() === renderedCounts) return;
+  if (collapsingCards || outQueue.length) return renderSoon();
+  renderedCounts = countsSignature();
+  renderTabCounts();
+  updateListSummary();
 }
 // A rebuild that should look like nothing happened: the new cards come without transitions, so the focused card
 // does not lose its highlight and fade it in again (that blinked after every batch).
@@ -2333,17 +2350,9 @@ function quietRender() {
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => cards.classList.remove('is-quiet')));
 }
-function render() {
-  renderedSignature = listSignature();
-  const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
-  const hadIdleFocus = Boolean(focusedId) || isIdleFocus();
-  const showingArchive = activeCategory === 'archive';
-  const visible = visibleMessages();
-  const listActions = $('#list-actions');
+function renderTabCounts() {
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
-    tab.setAttribute('aria-selected', String(category === activeCategory));
-    tab.tabIndex = category === activeCategory ? 0 : -1;
     const custom = isCustomCategory(category) ? customIds(category) : null;
     const count = category === 'archive' ? hiddenMessages.length
       : category === 'marketing' ? marketingVisible().length
@@ -2353,6 +2362,21 @@ function render() {
     setOdometer(tab.querySelector('.category-count'), count);
     tab.querySelector('.category-count')?.classList.toggle('is-zero', count === 0);
   }
+}
+function render() {
+  renderedSignature = listSignature();
+  renderedCounts = countsSignature();
+  const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
+  const hadIdleFocus = Boolean(focusedId) || isIdleFocus();
+  const showingArchive = activeCategory === 'archive';
+  const visible = visibleMessages();
+  const listActions = $('#list-actions');
+  for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
+    const category = tab.dataset.category;
+    tab.setAttribute('aria-selected', String(category === activeCategory));
+    tab.tabIndex = category === activeCategory ? 0 : -1;
+  }
+  renderTabCounts();
   renderCustomRule();
   moveTabIndicator();
   const switching = animateListSwitch;
@@ -3758,7 +3782,7 @@ function applyMailData(data) {
   allMessages = notLeaving(data.messages || []);
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
   resetPinnedNew = false;
-  hiddenMessages = notLeaving(data.hiddenMessages || [], ['trash']);
+  hiddenMessages = withPendingArchive(notLeaving(data.hiddenMessages || [], ['trash']));
   marketingMessages = notLeaving(data.marketingMessages || []);
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
