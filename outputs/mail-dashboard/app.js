@@ -1310,6 +1310,12 @@ function fillCalendarSlots(container, mail) {
 }
 
 // The time comes from the event title, the headline, or the summary only when it names exactly one time.
+// Every time the letter names (title, headline, summary), in order and without repeats — for the form's choices.
+function letterTimes(mail, event) {
+  const pad = value => String(value).padStart(2, '0');
+  const found = [event.title, mail.headline, mail.summary].flatMap(text => [...String(text || '').matchAll(/(?:^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)].map(match => `${pad(match[1])}:${match[2]}`));
+  return [...new Set(found)];
+}
 function eventTimeText(mail, event) {
   const summaryTimes = String(mail.summary || '').match(/(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g) || [];
   const time = extractEventTime(event.title) || extractEventTime(mail.headline) || (summaryTimes.length === 1 ? extractEventTime(mail.summary) : null);
@@ -1348,12 +1354,26 @@ function openCalendarForm(anchor, mail, event) {
   form.className = 'calendar-form';
   form.innerHTML = `<label>Название<input name="title" required maxlength="200"></label>
     <div class="calendar-form-row"><label>Дата<input name="date" type="date" required></label><label>Время<input name="time" type="time"></label></div>
+    <p class="calendar-form-times" hidden></p>
     <label>Место<input name="location" maxlength="300" placeholder="Необязательно"></label>
     <p class="calendar-form-note">Без времени событие будет на весь день. Добавится в основной календарь ${escapeText(currentEmail || '')}.</p>
     <div class="calendar-form-actions"><button type="button" class="secondary" data-cancel>Отмена</button><button type="submit">Добавить в календарь</button></div>`;
   form.elements.title.value = event.title;
   form.elements.date.value = event.date;
   if (time) form.elements.time.value = time;
+  // Several times in the letter («в 12:00 или 16:30»): none is guessed, each is a one-click choice under the field.
+  const times = letterTimes(mail, event);
+  if (!time && times.length > 1) {
+    const choices = form.querySelector('.calendar-form-times');
+    choices.hidden = false;
+    choices.append('Из письма:', ...times.map(value => Object.assign(document.createElement('button'), { type: 'button', className: 'calendar-time-choice', textContent: value })));
+    choices.addEventListener('click', clickEvent => {
+      const choice = clickEvent.target.closest('.calendar-time-choice');
+      if (!choice) return;
+      form.elements.time.value = choice.textContent;
+      choices.querySelectorAll('.calendar-time-choice').forEach(button => button.setAttribute('aria-pressed', String(button === choice)));
+    });
+  }
   form.elements.location.value = event.location || '';
   form.addEventListener('click', clickEvent => clickEvent.stopPropagation());
   form.querySelector('[data-cancel]').addEventListener('click', () => form.remove());

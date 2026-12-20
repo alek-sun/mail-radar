@@ -848,6 +848,10 @@
     .calendar-form input { min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 400; }
     .calendar-form input:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
     .calendar-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    /* Times found in the letter, offered as choices when there is more than one. */
+    .calendar-form-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 0; color: var(--text-muted); font-size: 12px; }
+    .calendar-time-choice { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+    .calendar-time-choice:hover, .calendar-time-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
     .calendar-form-note { margin: 0; color: var(--text-muted); font-size: 11.5px; }
     .calendar-form-actions { display: flex; justify-content: flex-end; gap: 6px; }
     .calendar-form-actions button { padding: 7px 12px; font-size: 12.5px; }
