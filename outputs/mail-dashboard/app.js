@@ -782,6 +782,15 @@ function withPendingArchive(list) {
   const pending = hiddenMessages.filter(mail => leavingIds.get(mail.id) === 'archive' && !ids.has(mail.id));
   return pending.length ? [...list, ...pending].sort((a, b) => String(b.date).localeCompare(String(a.date))) : list;
 }
+// Mails being returned from the archive ('restore' in leavingIds): back in their list even when an answer does not
+// have them yet, and out of the archive (hidden lists are filtered with 'restore' too).
+const restoringItems = new Map();
+const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
+function withPendingRestore(list, { marketing = false } = {}) {
+  const ids = new Set(list.map(mail => mail.id));
+  const pending = [...restoringItems.values()].filter(mail => leavingIds.get(mail.id) === 'restore' && Boolean(mail.marketing) === marketing && !ids.has(mail.id));
+  return pending.length ? [...list, ...pending].sort(byDateDesc) : list;
+}
 // A done archive or trash stays filtered out for a while: answers to earlier requests come back out of order
 // and still list the mail, which then flashed back into the list for a moment. «Отменить» lets it go at once.
 function releaseLeaving(id) {
@@ -846,9 +855,16 @@ async function flushOut() {
   await Promise.all([...going].map(element => (element.classList.contains('day-group-title') && !element.classList.contains('is-leaving') ? collapseCard(element) : element.classList.contains('card') ? collapseCard(element) : null)));
   // Out of the list (archived ones into the archive) right away; the server answers only bring the rest in sync.
   for (const { item } of batch) {
+    const kind = leavingIds.get(item.id);
+    if (kind === 'restore') {
+      hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
+      allMessages = withPendingRestore(allMessages);
+      marketingMessages = withPendingRestore(marketingMessages, { marketing: true });
+      continue;
+    }
     allMessages = allMessages.filter(mail => mail.id !== item.id);
     marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
-    if (leavingIds.get(item.id) === 'trash') hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
+    if (kind === 'trash') hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
     else if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
   }
   collapsingCards--;
@@ -919,9 +935,9 @@ async function trashMail(item, { lead = '' } = {}) {
   if (error) leavingIds.delete(item.id); else releaseLeaving(item.id);
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
-  allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
-  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash'])));
-  marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
+  allMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.messages || allMessages)));
+  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash', 'restore'])));
+  marketingMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.marketingMessages || marketingMessages), { marketing: true }));
   syncRender();
   showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
@@ -944,14 +960,46 @@ async function archiveMail(item, text = 'Письмо перемещено в а
   if (error) leavingIds.delete(item.id); else releaseLeaving(item.id);
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
-  allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
-  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash'])));
-  marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
+  allMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.messages || allMessages)));
+  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash', 'restore'])));
+  marketingMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.marketingMessages || marketingMessages), { marketing: true }));
   syncRender();
   showToast(`${text}${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
 }
 
+// One letter returned from the «Архив» tab goes the way of archive and trash: it dims at once, the selection moves on,
+// and the returned letters fold away together half a second after the last one.
+async function restoreFromArchive(item) {
+  leavingIds.set(item.id, 'restore');
+  restoringItems.set(item.id, item);
+  mailEpoch++;
+  const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/restore`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
+  const [{ result, error }] = await Promise.all([request, sendOff(item)]);
+  mailEpoch++;
+  if (error) {
+    leavingIds.delete(item.id);
+    restoringItems.delete(item.id);
+    await loadSavedMessages();
+    setMessage(error.message, 'error');
+    return 0;
+  }
+  releaseLeaving(item.id);
+  setTimeout(() => { if (leavingIds.get(item.id) !== 'restore') restoringItems.delete(item.id); }, 31_000);
+  allMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.messages || allMessages)));
+  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash', 'restore'])));
+  if (result.marketingMessages) marketingMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.marketingMessages), { marketing: true }));
+  syncRender();
+  if (result.calendar?.restored) void loadCalendarSync();
+  showToast(`Письмо возвращено в список.${calendarNote({ restored: result.calendar?.restored || 0 })}`);
+  if (result.calendar?.error) setMessage(result.calendar.error, 'error');
+  return 1;
+}
+
 async function restoreMails(ids, { silent = false } = {}) {
+  if (ids.length === 1 && !silent && activeCategory === 'archive' && findCard(ids[0]) && !reducedMotion.matches) {
+    const item = getMailById(ids[0]);
+    if (item) return restoreFromArchive(item);
+  }
   let restored = 0;
   let calendarRestored = 0;
   try {
@@ -3832,11 +3880,11 @@ scheduleClock();
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   const previousIds = knownMessageIds;
-  allMessages = notLeaving(data.messages || []);
+  allMessages = withPendingRestore(notLeaving(data.messages || []));
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
   resetPinnedNew = false;
-  hiddenMessages = withPendingArchive(notLeaving(data.hiddenMessages || [], ['trash']));
-  marketingMessages = notLeaving(data.marketingMessages || []);
+  hiddenMessages = withPendingArchive(notLeaving(data.hiddenMessages || [], ['trash', 'restore']));
+  marketingMessages = withPendingRestore(notLeaving(data.marketingMessages || []), { marketing: true });
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
@@ -4126,13 +4174,12 @@ document.addEventListener('keydown', event => {
   const item = current && getMailById(current.dataset.messageId);
   if (!button || button.disabled || !item) return;
   event.preventDefault();
-  const index = [...cards.querySelectorAll('.card[data-message-id]')].indexOf(current);
   button.disabled = true;
-  // Trash and archive move the selection to the next letter at once (sendOff()); restoring from the archive does it when done.
+  // Trash, archive and restoring from the archive move the selection to the next letter at once (sendOff()).
   const restoring = !toTrash && activeCategory === 'archive';
   const action = toTrash ? trashMail(item) : restoring ? restoreMails([item.id]) : archiveMail(item);
   action
-    .then(() => { if (!restoring) return; if (!findCard(item.id)) focusCardAt(index); else button.disabled = false; })
+    .then(() => { if (restoring && findCard(item.id)) button.disabled = false; })
     .catch(error => {
       setMessage(error.message, 'error');
       button.disabled = false;
