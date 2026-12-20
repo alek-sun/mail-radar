@@ -881,7 +881,7 @@
     /* Flex, not grid: a leaving card's negative margin must be able to eat the gap. */
     .cards { display: flex; flex-direction: column; gap: 10px; }
     .cards > * { flex: none; }
-    .day-group-title.is-leaving { overflow: hidden; margin-top: 0; margin-bottom: -10px; opacity: 0; transition: opacity 180ms var(--ease), height 300ms var(--ease-collapse) 60ms, margin 300ms var(--ease-collapse) 60ms; }
+    .day-group-title.is-leaving { overflow: hidden; margin-top: 0; margin-bottom: -10px; opacity: 0; transition: opacity 180ms var(--ease), height var(--collapse-dur, 300ms) var(--ease-collapse) 60ms, margin var(--collapse-dur, 300ms) var(--ease-collapse) 60ms; }
     .day-group-title { display: flex; align-items: center; gap: 8px; margin: 8px 2px -2px; color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
     .day-group-title:first-child { margin-top: 0; }
     .day-group-title.is-new { color: var(--accent); }
@@ -890,12 +890,12 @@
     /* The focused card is the one hotkeys act on, so it stays marked even after a mouse click. */
     .card:focus { outline: none; border-color: var(--info-line); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
     .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: translateX(-18px); box-shadow: none; pointer-events: none; transition: opacity 180ms var(--ease), transform 220ms var(--ease), height 300ms var(--ease-collapse) 60ms, padding 300ms var(--ease-collapse) 60ms, margin 300ms var(--ease-collapse) 60ms, border-width 300ms var(--ease-collapse) 60ms; }
+    .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: translateX(-18px); box-shadow: none; pointer-events: none; transition: opacity 180ms var(--ease), transform 220ms var(--ease), height var(--collapse-dur, 300ms) var(--ease-collapse) 60ms, padding var(--collapse-dur, 300ms) var(--ease-collapse) 60ms, margin var(--collapse-dur, 300ms) var(--ease-collapse) 60ms, border-width var(--collapse-dur, 300ms) var(--ease-collapse) 60ms; }
     /* Sent off (archive or trash), waiting for the batch to fold: dimmed and out of the way of the next letter. */
     /* A folded card must take no room at all: other rules (borders of the card states) would leave a pixel or two each. */
     .cards .card.is-leaving { border-top-width: 0 !important; border-bottom-width: 0 !important; transition-property: opacity, transform, height, padding, margin !important; }
     /* The heading that will open the list once the cards above it are gone loses its top margin while they fold. */
-    .day-group-title.is-first-now { margin-top: 0; transition: margin 300ms var(--ease-collapse) 60ms; }
+    .day-group-title.is-first-now { margin-top: 0; transition: margin var(--collapse-dur, 300ms) var(--ease-collapse) 60ms; }
     .card.is-out:not(.is-leaving) { opacity: .35; pointer-events: none; transition: opacity 150ms var(--ease); }
     .card.is-entering { animation: card-enter 520ms var(--ease) both; }
     .cards.is-quiet, .cards.is-quiet * { transition: none !important; animation: none !important; }

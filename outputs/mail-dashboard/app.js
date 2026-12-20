@@ -815,6 +815,10 @@ async function flushOut() {
     for (let next = index + 1; next < children.length && !children[next].classList.contains('day-group-title'); next++) group.push(children[next]);
     if (group.length && group.every(card => going.has(card))) going.add(element);
   });
+  // The longer the way the list has to close up, the longer it takes: 0.3 s for one letter, up to 0.7 s for a dozen.
+  const distance = [...going].reduce((sum, element) => sum + element.offsetHeight + 10, 0);
+  collapseMs = Math.round(Math.min(700, Math.max(300, 220 + distance * 0.22)));
+  cards.style.setProperty('--collapse-dur', `${collapseMs}ms`);
   const firstStaying = children.find(element => !going.has(element));
   if (firstStaying?.classList.contains('day-group-title') && firstStaying !== children[0]) firstStaying.classList.add('is-first-now');
   await Promise.all([...going].map(element => (element.classList.contains('day-group-title') && !element.classList.contains('is-leaving') ? collapseCard(element) : element.classList.contains('card') ? collapseCard(element) : null)));
@@ -827,9 +831,12 @@ async function flushOut() {
   }
   collapsingCards--;
   renderAfterCollapse = false;
+  cards.style.removeProperty('--collapse-dur');
+  collapseMs = 300;
   quietRender();
   for (const { resolve } of batch) resolve();
 }
+let collapseMs = 300;
 function collapseCard(card) {
   if (!card?.isConnected || reducedMotion.matches) return Promise.resolve();
   collapsingCards++;
@@ -846,14 +853,15 @@ function collapseCard(card) {
     const heading = card.previousElementSibling;
     const lastInGroup = heading?.classList.contains('day-group-title') && !card.nextElementSibling?.classList.contains('card');
     const leaving = lastInGroup ? [card, heading] : [card];
-    for (const element of leaving) element.style.height = `${element.offsetHeight}px`;
+    // The exact (fractional) height: offsetHeight rounds, and a dozen rounded cards pushed the list down a few pixels first.
+    for (const element of leaving) element.style.height = getComputedStyle(element).height;
     card.getBoundingClientRect();
     for (const element of leaving) {
       element.classList.add('is-leaving');
       element.style.height = '0px';
     }
     card.addEventListener('transitionend', event => { if (event.propertyName === 'height') done(); });
-    setTimeout(done, 520);
+    setTimeout(done, collapseMs + 220);
   });
 }
 
@@ -895,6 +903,7 @@ async function trashMail(item, { lead = '' } = {}) {
   syncRender();
   showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
+      leavingIds.delete(item.id);
       const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
       allMessages = withKnownReadStatus(restored.messages || allMessages);
       hiddenMessages = withKnownReadStatus(restored.hiddenMessages || hiddenMessages);
@@ -903,7 +912,6 @@ async function trashMail(item, { lead = '' } = {}) {
       showToast(`Письмо возвращено из корзины.${calendarNote(restored.calendar)}`);
     } catch (error) { setMessage(error.message, 'error'); }
   } });
-      leavingIds.delete(item.id);
 }
 
 async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
@@ -926,6 +934,7 @@ async function restoreMails(ids, { silent = false } = {}) {
   let calendarRestored = 0;
   try {
     for (const id of ids) {
+      leavingIds.delete(id);
       const card = activeCategory === 'archive' ? findCard(id) : null;
       const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/restore`, { method: 'POST' });
       if (card) await collapseCard(card);
@@ -934,7 +943,6 @@ async function restoreMails(ids, { silent = false } = {}) {
       if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
       if (result.calendar?.error) setMessage(result.calendar.error, 'error');
       calendarRestored += result.calendar?.restored || 0;
-      leavingIds.delete(id);
       restored++;
     }
   } catch (error) {
