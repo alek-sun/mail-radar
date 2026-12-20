@@ -1080,7 +1080,7 @@ async function wikipediaOnThisDay(date) {
   return { dutch, russian, events: [...interesting, ...rest.filter((_, index) => index % step === 0).slice(0, 10)], births: births.filter(item => !dutchPattern.test(item.text) && !russianPattern.test(item.text)).slice(0, 4), holidays: holidays.slice(0, 14) };
 }
 
-// The owl's fun lines, written by the local model: playful granny phrases only, no facts and no mail content
+// The owl's lines, written by the local model from the user's prompt in owl-prompt.txt; no mail content goes to it
 // (it mixed up names and dates from the mail and made up owl "facts"; owl facts come from a checked list, mail facts are counted by the page).
 const owlStates = {
   asleep: 'Ты дремала между проверками почты, тебя только что разбудили кликом.',
@@ -1092,7 +1092,8 @@ async function owlLineFromModel({ state, recent }) {
   const schema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
   const started = Date.now();
   const messages = [
-    { role: 'system', content: 'Ты — сова-бабушка из почтового помощника Mail Radar. Добрая, заботливая и немного ворчливая: ворчишь на мышь, сыр, спам, рекламщиков и «нынешние времена», но никогда не на собеседницу — к ней обращаешься тепло («милая», «солнышко»). Ты давно хочешь поймать мышь, которая бегает по полосе загрузки и ест твой сыр, но тебе мешают письма. Скажи одну короткую весёлую реплику на русском, одну мысль, не длиннее 110 знаков: шутливую тёплую бабушкину фразу — о своём состоянии, мыши, сыре, письмах вообще, погоде, чае. Никаких фактов, цифр и научных сведений: факты рассказывают отдельно. Только настоящие русские слова, простой разговорный язык, без выдуманных слов. Не упоминай конкретные письма, даты и имена. Учитывай своё состояние. Не повторяй недавние реплики и их начала. Без эмодзи и без кавычек вокруг фразы. Примеры: «Ох, задремала над конвертами. Ничего, сова старая, но глаз зоркий.», «Мышь опять у сыра крутится. Вот доразберу почту — поговорим!», «Чайку бы сейчас, милая, с вареньем. Письма подождут.»' },
+    // The system prompt is the user's own text, kept word for word in owl-prompt.txt.
+    { role: 'system', content: await fs.readFile(path.join(root, 'owl-prompt.txt'), 'utf8') },
     { role: 'user', content: JSON.stringify({ состояние: owlStates[state] || owlStates.asleep, недавние_реплики: recent }) }
   ];
   const data = await ollamaJson(messages, schema, 120, 0.95);
