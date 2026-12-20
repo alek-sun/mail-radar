@@ -90,9 +90,11 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 - **Start:** open the Mail Radar app, or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
 - **Stop:** the power button in the top right corner of the page, or close the Terminal window.
 - **Another Gmail account:** the **+** next to your address at the top.
-- **Settings:** the **⋯** button, in folding sections: the look (theme, style, font, text size, colour) and the owl (its kind, sounds, volume).
+- **Settings:** the **⋯** button, in folding sections: the look (theme, style, font, text size, colour), the owl (its kind, sounds, volume) and developer tools (owl debug panel, clearing the cache).
 - **How often to check mail:** the **Автообновление** switch above the owl.
 - **Notifications:** the bell at the top; a crossed-out bell means a click turns them off.
+- **Archive, delete, undo:** `Cmd+]` archives the selected letter (in the archive tab it brings it back), `Cmd+Backspace` moves it to the Trash. Letters handled in a row leave together half a second after the last one, and the notice at the bottom ("5 letters archived") has **Отменить**, which brings the whole batch back.
+- **Check mail now:** pull the page down at the very top (or swipe up with two fingers on the trackpad).
 
 ## If something doesn't work
 
