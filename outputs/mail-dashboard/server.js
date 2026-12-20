@@ -145,9 +145,13 @@ async function saveAccounts() {
   await fs.writeFile(accountsPath, JSON.stringify({ accounts: accountList }, null, 2), { mode: 0o600 });
 }
 
+// The account open on the page: the one its progress poll (every 1.5 s) asks about. Its letters are prepared first.
+let openAccountId = '';
 function requestAccountId(req, url) {
   const requested = req.headers['x-mail-account'] || url.searchParams.get('account') || '';
-  return accountList.some(account => account.id === requested) ? requested : accountList[0]?.id || '';
+  const id = accountList.some(account => account.id === requested) ? requested : accountList[0]?.id || '';
+  if (url.pathname === '/api/progress') openAccountId = id;
+  return id;
 }
 
 async function accountsWithHealth() {
@@ -415,8 +419,11 @@ async function runPrefetch(state) {
   await prefetchContext.run(true, () => accountContext.run(state, async () => {
     try {
       while (state.prefetchQueue.length) {
-        // Waiting is told on the page («Жду, пока освободится модель»), progress moves within a letter too.
-        state.prefetchWaiting = Boolean(state.refreshInProgress || ollamaActive > 0);
+        // Waiting is told on the page («Жду, пока освободится модель»), progress moves within a letter too. The account
+        // open on the page goes first: another account waits while the open one still has letters to prepare.
+        const openState = openAccountId && openAccountId !== state.id ? accountStates.get(openAccountId) : null;
+        const openFirst = Boolean(openState?.prefetchRunning && (openState.prefetchCurrent || openState.prefetchQueue?.length));
+        state.prefetchWaiting = Boolean(state.refreshInProgress || ollamaActive > 0 || openFirst);
         if (state.prefetchWaiting) { await new Promise(resolve => setTimeout(resolve, 3_000)); continue; }
         const model = await ollamaStatus().catch(() => null);
         if (!model?.available || !model.modelReady) break;
@@ -1514,13 +1521,6 @@ async function owlLineFromModel({ state, recent, mailFacts = [] }) {
   return { text, debug: { model: modelName, ms: Date.now() - started, system: messages[0].content, user: messages[1].content, raw: data.text } };
 }
 
-const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
-
-async function buildDayFacts(date, avoid = []) {
-  const year = Number(date.slice(0, 4));
-  const [nlDays, ruDays, wiki] = await Promise.all([
-    publicHolidays('NL', year),
-    publicHolidays('RU', year),
 // The owl's lines are made ahead: a few per state, one at a time, only when the model has nothing else to do (no check,
 // no letter preparation, no other request), and renewed after two hours. Requests take them from here.
 const owlLineStock = new Map(); // state → [{ text, debug, at }]
@@ -1545,6 +1545,13 @@ async function refillOwlLines() {
 }
 setInterval(() => void refillOwlLines(), 20_000).unref();
 
+const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
+
+async function buildDayFacts(date, avoid = []) {
+  const year = Number(date.slice(0, 4));
+  const [nlDays, ruDays, wiki] = await Promise.all([
+    publicHolidays('NL', year),
+    publicHolidays('RU', year),
     wikipediaOnThisDay(date).catch(() => null)
   ]);
   const dutchHolidays = [...nlDays.filter(item => item.date === date).map(item => item.name), ...dutchObservances(date)];
@@ -2424,7 +2431,7 @@ async function accountRoute(req, res, url) {
     const busyWith = [...modelTasks.keys()];
     const waitingFor = !state.prefetchWaiting ? ''
       : state.refreshInProgress ? 'проверку почты'
-      : busyWith.find(label => !label.startsWith('Заранее')) || (busyWith.length ? 'другой аккаунт' : '');
+      : busyWith.find(label => !label.startsWith('Заранее')) || (busyWith.length || (openAccountId && openAccountId !== state.id) ? 'другой аккаунт' : '');
     const prefetch = { running: Boolean(state.prefetchRunning), waiting: Boolean(state.prefetchWaiting), waitingFor, done, step: current ? state.prefetchStep || 0 : 0, total: done + current + (state.prefetchQueue?.length || 0), drafts: state.replyCache?.size || 0 };
     return json(res, 200, { ...state.refreshProgress, modelBusy: ollamaActive > 0, modelTasks: [...modelTasks.keys()], prefetch });
   }
