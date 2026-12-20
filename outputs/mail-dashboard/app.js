@@ -1,3 +1,4 @@
+import { owlLine, mouseReplies } from './owl-lines.js';
 import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, mailFacts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
@@ -2901,6 +2902,7 @@ $('#calendar-today').addEventListener('click', () => {
 document.querySelector('.progress-bar').addEventListener('click', event => {
   if (event.target.closest('.owlet, .cheese')) return;
   if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
+  if ($('#progress').classList.contains('is-idle')) return;
   barWave(event.currentTarget, event.clientX);
 });
 // A smooth wave: its centre glides to the end of the bar, and every cell near it rises in a bell (up to 11 px) and settles back.
@@ -3031,13 +3033,19 @@ function owlGrumble(kind) {
 function showOwlFact(text) {
   const scene = document.querySelector('.owl-scene');
   if (!scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
+  let toMouse = false;
   if (!text) {
-    const facts = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
-    if (Math.random() < 0.2 || !facts.length) text = owlGrumble(mailRefreshActive ? 'busy' : 'escaped');
-    else {
-      const options = facts.filter(fact => fact !== lastOwlFact);
-      text = (options.length ? options : facts)[Math.floor(Math.random() * (options.length || facts.length))];
-    }
+    // What she says depends on her state: asleep (idle strip), busy with a check, or after an error.
+    const panel = $('#progress');
+    const state = panel.classList.contains('is-error') ? 'error' : mailRefreshActive ? 'busy' : 'asleep';
+    const justWoke = state === 'asleep' && Date.now() - owlWokeAt > 60_000;
+    if (justWoke) owlWokeAt = Date.now();
+    const mailFactsNow = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
+    const busyLines = [owlGrumble('busy')];
+    let line;
+    for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke }); if (line.text !== lastOwlFact) break; }
+    text = line.text;
+    toMouse = Boolean(line.toMouse);
   }
   lastOwlFact = text;
   owlBubble?.remove();
@@ -3059,6 +3067,28 @@ function showOwlFact(text) {
   owlBubble.style.setProperty('--tail', `${Math.round(headX - left)}px`);
   clearTimeout(owlBubbleTimer);
   owlBubbleTimer = setTimeout(hideOwlBubble, 6_000);
+  if (toMouse) setTimeout(mouseAnswers, 900);
+}
+let owlWokeAt = 0;
+// The mouse answers back in a little bubble of her own (only when she is on the strip).
+let mouseBubble = null;
+function mouseAnswers() {
+  const mouse = document.querySelector('.owlet');
+  if (!mouse?.offsetWidth || !mailRefreshActive) return;
+  mouseBubble?.remove();
+  mouseBubble = document.createElement('div');
+  mouseBubble.className = 'owl-bubble is-mouse';
+  mouseBubble.textContent = mouseReplies[Math.floor(Math.random() * mouseReplies.length)];
+  document.body.append(mouseBubble);
+  const rect = mouse.getBoundingClientRect();
+  const centre = rect.left + rect.width / 2;
+  const left = Math.min(Math.max(8, centre - 14), window.innerWidth - mouseBubble.offsetWidth - 8);
+  mouseBubble.style.left = `${left + window.scrollX}px`;
+  mouseBubble.style.top = `${rect.top + window.scrollY - 4 - mouseBubble.offsetHeight}px`;
+  mouseBubble.style.setProperty('--tail', `${Math.round(centre - left)}px`);
+  playMouseSqueak();
+  const bubble = mouseBubble;
+  setTimeout(() => { bubble.classList.add('is-leaving'); setTimeout(() => bubble.remove(), 300); }, 2_500);
 }
 function hideOwlBubble() {
   clearTimeout(owlBubbleTimer);
