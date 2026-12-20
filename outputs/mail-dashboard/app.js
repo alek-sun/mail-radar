@@ -766,9 +766,11 @@ function renderCalendarEvent(event) {
 }
 
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
+// Answers to archive, trash and the like carry the saved letters without the read state and «can reply»: both are
+// taken from what the page already knows.
 function withKnownReadStatus(list) {
-  const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages].map(item => [item.id, item.isRead]));
-  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id) }));
+  const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages, ...trashedMessages].map(item => [item.id, item]));
+  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply }));
 }
 
 function findCard(id) {
@@ -1987,9 +1989,9 @@ function renderMailCard(item, archived = false) {
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions"><button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
+    <div class="mail-title-actions">${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
     <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}</p>
-    <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div><button type="button" class="reply-open" title="Черновик ответа локальной моделью под письмом">Ответить</button></div>
+    <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
   const trashButton = card.querySelector('.mail-trash');
@@ -1998,10 +2000,10 @@ function renderMailCard(item, archived = false) {
     try { await trashMail(item); }
     catch (error) { setMessage(error.message, 'error'); trashButton.disabled = false; }
   });
-  card.querySelector('.mail-reply-gpt').addEventListener('click', () => void openReplyInChatGpt(item));
+  // Reply buttons only on letters that can take a reply (`canReply` from the server: no no-reply senders, lists, robots).
+  card.querySelector('.mail-reply-gpt')?.addEventListener('click', () => void openReplyInChatGpt(item));
   const replyButton = card.querySelector('.mail-reply-local');
-  replyButton.addEventListener('click', () => openReplyPopover(replyButton, item));
-  card.querySelector('.reply-open').addEventListener('click', () => openReplyInline(card, item));
+  replyButton?.addEventListener('click', () => openReplyPopover(replyButton, item));
   if (replyInline.has(item.id)) renderReplyDraft(card, item);
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
@@ -2043,7 +2045,7 @@ async function generateReplyDraft(item) {
   refreshReplyViews(item);
   try {
     const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft`, { method: 'POST', signal: AbortSignal.timeout(180_000) });
-    replyDrafts.set(item.id, { status: 'ready', text: result.draft, to: result.to, subject: result.subject });
+    replyDrafts.set(item.id, { status: 'ready', text: result.draft, to: result.to, subject: result.subject, suggestions: result.suggestions || [] });
   } catch (error) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
@@ -2113,15 +2115,25 @@ function fillReplyBox(box, item, { compact }) {
   if (draft.status === 'busy') box.innerHTML = `${head}<p class="reply-draft-note">Локальная модель пишет ответ…</p>`;
   else if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-retry">Попробовать ещё раз</button></div>`;
   else {
-    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea>${draft.suggestions?.length ? `<div class="reply-suggestions" aria-label="Можно дописать">${draft.suggestions.map((text, index) => `<button type="button" class="reply-suggestion" data-index="${index}" title="Дописать к ответу">+ ${escapeText(text)}</button>`).join('')}</div>` : ''}<div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
       ? '<button type="button" class="bulk-archive-button reply-draft-expand">Развернуть</button>'
-      : '<a class="bulk-archive-button reply-draft-gmail" target="_blank" rel="noreferrer noopener">Открыть ответ в Gmail</a><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button>'}</div>`;
+      : '<button type="button" class="bulk-archive-button reply-draft-gmail">Открыть ответ в Gmail</button><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button>'}</div>`;
     const area = box.querySelector('textarea');
     area.value = draft.text;
-    const link = box.querySelector('.reply-draft-gmail');
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(draft.to || '')}&su=${encodeURIComponent(draft.subject || '')}&body=${encodeURIComponent(area.value)}`;
-    if (link) link.href = gmailLink();
-    area.addEventListener('input', () => { draft.text = area.value; if (link) link.href = gmailLink(); });
+    box.querySelector('.reply-draft-gmail')?.addEventListener('click', () => window.open(gmailLink(), '_blank', 'noopener'));
+    area.addEventListener('input', () => { draft.text = area.value; });
+    // A chosen phrase goes to the end of the reply as its own paragraph (or line, if the reply has no blank lines).
+    box.querySelectorAll('.reply-suggestion').forEach(chip => chip.addEventListener('click', () => {
+      const text = draft.suggestions[Number(chip.dataset.index)];
+      const separator = /\n\s*\n/.test(area.value) ? '\n\n' : '\n';
+      area.value = `${area.value.trimEnd()}${separator}${text}`;
+      draft.text = area.value;
+      draft.suggestions = draft.suggestions.filter(item => item !== text);
+      fillReplyBox(box, item, { compact });
+      const other = compact ? findCard(item.id)?.querySelector(':scope > .reply-draft') : replyPopover?.item.id === item.id ? replyPopover.element : null;
+      if (other) fillReplyBox(other, item, { compact: !compact });
+    }));
     // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s).
     const send = box.querySelector('.reply-draft-send');
     let armed = 0;
@@ -2194,6 +2206,7 @@ function renderDetailsNavigation(item) {
     ${placeList ? `<section class="details-places"><h4>Где</h4><ul>${placeList}</ul></section>` : ''}
     ${item ? `<div class="details-footer">
       ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
+      ${item.canReply ? '<button type="button" class="details-link" data-details-action="reply">Ответить</button>' : ''}
       ${hiddenMessages.some(mail => mail.id === item.id)
         ? '<button type="button" class="details-link" data-details-action="restore">Вернуть из архива</button>'
         : '<button type="button" class="details-link" data-details-action="archive">В архив</button>'}
@@ -2301,6 +2314,8 @@ async function loadDetails(id, { retry = false } = {}) {
 async function runDetailsAction(card, button) {
   const item = getMailById(card.dataset.messageId);
   if (!item) return;
+  // «Ответить» opens the full draft under the summary.
+  if (button.dataset.detailsAction === 'reply') return openReplyInline(card, item);
   button.disabled = true;
   try {
     const action = button.dataset.detailsAction;
@@ -2691,7 +2706,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
-const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}`);
+const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}`);
 function listSignature() {
   return JSON.stringify([activeCategory, messagesLoaded, searchQuery, [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }

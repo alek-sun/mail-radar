@@ -92,6 +92,7 @@ function accountState(id) {
       summaryCachePath: path.join(dir, 'summary-cache.json'),
       importantMailPath: path.join(dir, 'important-mail.json'),
       trashedMailPath: path.join(dir, 'trashed-mail.json'),
+      replyablePath: path.join(dir, 'replyable.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
       mailFactsPending: null,
       statsLock: Promise.resolve(),
@@ -392,6 +393,63 @@ async function ollamaModels() {
     .filter(item => !/embed|bge|minilm/i.test(`${item.name} ${item.details?.family || ''}`))
     .map(item => ({ name: item.name, size: item.size || 0, parameterSize: item.details?.parameter_size || '' }))
     .sort((a, b) => a.size - b.size);
+}
+
+// Quick replies use the lightest installed model (the list is sorted by size); the chosen one is kept a minute.
+let fastestModelCache = { at: 0, name: '' };
+async function fastestModel() {
+  if (Date.now() - fastestModelCache.at < 60_000 && fastestModelCache.name) return fastestModelCache.name;
+  const name = (await ollamaModels().catch(() => []))[0]?.name || modelName;
+  fastestModelCache = { at: Date.now(), name };
+  return name;
+}
+
+// Whether a letter can take a reply: not from a no-reply or notification address, not a mailing list or bulk mail,
+// not an automatic message, not from the account itself. Decided once from Gmail headers and kept in replyable.json.
+const noReplyAddress = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply|notifications?|alerts?|mailer-daemon|postmaster|bounces?|automated|system|news(letter)?|info-noreply)([._+-]|@|$)/i;
+async function loadReplyable() {
+  try { return JSON.parse(await fs.readFile(acct().replyablePath, 'utf8')) || {}; } catch { return {}; }
+}
+async function decideReplyable(items) {
+  const ids = items.map(item => item.id);
+  const known = await loadReplyable();
+  const missing = ids.filter(id => typeof known[id] !== 'boolean').slice(0, 200);
+  if (!missing.length) return known;
+  const access = await accessToken();
+  const me = String(await getGmailAccountEmail().catch(() => '')).toLowerCase();
+  const params = new URLSearchParams({ format: 'metadata' });
+  for (const name of ['From', 'Reply-To', 'List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted']) params.append('metadataHeaders', name);
+  await mapWithLimit(missing, 5, async id => {
+    try {
+      const meta = await gmail(`messages/${encodeURIComponent(id)}?${params}`, access);
+      const address = (/<([^>]+)>/.exec(header(meta, 'Reply-To') || header(meta, 'From'))?.[1] || header(meta, 'Reply-To') || header(meta, 'From') || '').trim().toLowerCase();
+      const automatic = (header(meta, 'Auto-Submitted') || 'no').toLowerCase() !== 'no';
+      const bulk = /bulk|list|junk/i.test(header(meta, 'Precedence') || '') || Boolean(header(meta, 'List-Unsubscribe') || header(meta, 'List-Id'));
+      const possible = Boolean(address.includes('@')) && !noReplyAddress.test(address.split('@')[0]) && !automatic && !bulk && address !== me;
+      known[id] = possible ? 'ask' : false;
+    } catch { }
+  });
+  // A reply is possible — but is one expected? Service notices, confirmations, reminders, bills and codes come from
+  // ordinary addresses too. The main model decides from the headline and summary, in one batch (the lightest one
+  // marked service notices as needing a reply); the result is kept, so this runs once per letter.
+  const ask = items.filter(item => known[item.id] === 'ask');
+  for (let start = 0; start < ask.length; start += 25) {
+    const batch = ask.slice(start, start + 25);
+    try {
+      const data = await ollamaJson([
+        { role: 'system', content: 'Тебе дан список писем (номер, отправитель, заголовок, пересказ). Верни номера писем, на которые получателю действительно стоит ответить отправителю: личные письма от людей, вопросы и просьбы к получателю, приглашения или договорённости, которые ждут ответа. Не требуют ответа: уведомления и подтверждения сервисов, напоминания, счета, коды, сообщения о входе, доставке, регистрации, изменения правил, автоматические письма — даже если в них есть ссылка или кнопка.' },
+        { role: 'user', content: JSON.stringify(batch.map((item, index) => ({ n: index + 1, from: item.senderName || '', headline: item.headline || item.subject || '', summary: String(item.summary || '').slice(0, 400) }))) }
+      ], { type: 'object', properties: { reply: { type: 'array', items: { type: 'integer' } } }, required: ['reply'], additionalProperties: false }, 200, 0);
+      const wanted = new Set((data.reply || []).map(Number));
+      batch.forEach((item, index) => { known[item.id] = wanted.has(index + 1); });
+    } catch {
+      // The model is away: these stay undecided (no buttons) and are asked again next time.
+      for (const item of batch) delete known[item.id];
+    }
+  }
+  const keep = new Set(ids);
+  await fs.writeFile(acct().replyablePath, JSON.stringify(Object.fromEntries(Object.entries(known).filter(([id]) => keep.has(id)))), { mode: 0o600 });
+  return known;
 }
 
 function macNotificationsAvailable() {
@@ -1046,11 +1104,11 @@ async function runBackgroundRefresh(ids = accountList.map(account => account.id)
   }
 }
 
-async function ollamaJson(messages, schema, numPredict, temperature = 0) {
+async function ollamaJson(messages, schema, numPredict, temperature = 0, model = modelName) {
   const response = await fetch(`${ollamaUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: modelName, stream: false, think: false, keep_alive: '10m', format: schema, options: { temperature, num_ctx: 16_384, num_predict: numPredict }, messages }),
+    body: JSON.stringify({ model, stream: false, think: false, keep_alive: '10m', format: schema, options: { temperature, num_ctx: 16_384, num_predict: numPredict }, messages }),
     signal: AbortSignal.any([AbortSignal.timeout(180_000), refreshContext.getStore()?.signal].filter(Boolean))
   });
   if (!response.ok) throw new Error(`Ollama вернул ошибку ${response.status}. Проверьте, что приложение Ollama запущено.`);
@@ -1863,7 +1921,7 @@ async function replyLetter(id) {
     references: header(full, 'References')
   };
 }
-const replyRules = 'Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском), по делу и коротко. Не придумывай фактов, дат и обещаний: где нужно моё решение или мои данные, оставь пометку в квадратных скобках, например [удобное время]. Оформляй ответ так же, как оформлено письмо: те же переносы строк, пустые строки между абзацами и отступы. Не добавляй прощальных формул и подписи («С уважением», «Best regards» и т. п.), темы и имени — только если письмо очень официальное и без этого нельзя. Только текст ответа.';
+const replyRules = 'Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском), по делу и коротко. Не придумывай фактов, дат и обещаний. Пометки в квадратных скобках — только если без недостающих данных ответ вообще не написать; уточнения и вопросы в текст не вставляй. Обращайся к отправителю по имени ровно так, как он подписан в письме, не добавляй отчество и не придумывай имя. Избегай форм, зависящих от рода пишущего (готов/готова, «готов(а)»): формулируй нейтрально («буду на занятии»). Оформляй ответ так же, как оформлено письмо: те же переносы строк, пустые строки между абзацами и отступы. Не добавляй прощальных формул и подписи («С уважением», «Best regards» и т. п.), темы и имени — только если письмо очень официальное и без этого нельзя. Только текст ответа.';
 function replyPrompt(letter) {
   return `Напиши ответ на письмо ниже от моего имени. ${replyRules}\n\nОт: ${letter.from}\nТема: ${letter.subject}\nДата: ${letter.date}\n\n${letter.body}${letter.truncated ? '\n\n[письмо обрезано]' : ''}`;
 }
@@ -1910,14 +1968,24 @@ function applyLetterLayout(reply, letter) {
   const body = blank ? paragraphs.join('\n\n') : paragraphs.join('\n');
   return greeting ? `${greeting}\n\n${body}` : body;
 }
+// What the light model adds despite the rules: a patronymic or a garbled surname in the greeting (a second name word
+// that the letter does not have) and lines that are nothing but a [placeholder].
+function tidyReply(reply, letter) {
+  const greeting = /^([^\n,]{2,30},\s*\p{Lu}[\p{L}-]+)(\s+\p{Lu}[\p{L}-]+)([,!])/u.exec(reply);
+  if (greeting && !letter.body.includes(greeting[2].trim())) reply = `${greeting[1]}${greeting[3]}${reply.slice(greeting[0].length)}`;
+  return reply.split('\n').filter(line => !/^\s*\[[^\]]*\]\.?\s*$/.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 async function replyDraft(letter) {
   const data = await ollamaJson([
-    { role: 'system', content: `Ты пишешь черновик ответа на письмо от имени получателя. ${replyRules} Язык ответа: ${letterLanguage(letter)} — даже если в письме есть вставки на другом языке.` },
+    { role: 'system', content: `Ты пишешь черновик ответа на письмо от имени получателя. ${replyRules} Язык ответа: ${letterLanguage(letter)} — даже если в письме есть вставки на другом языке. Отдельно, в suggestions, предложи 3–5 коротких готовых фраз на том же языке, которые получатель может по желанию дописать к ответу: уточняющие вопросы, просьбы, подтверждения (например, «Нужно ли что-то подготовить к занятию?»). Каждая — законченное предложение без скобок, не повторяет текст ответа.` },
     { role: 'user', content: JSON.stringify({ from: letter.from, subject: letter.subject, date: letter.date, body: letter.body, reply_language: letterLanguage(letter), reply_layout: letterLayout(letter) }) }
-  ], { type: 'object', properties: { reply: { type: 'string', minLength: 1 } }, required: ['reply'], additionalProperties: false }, 900, 0.3);
+  ], { type: 'object', properties: { reply: { type: 'string', minLength: 1 }, suggestions: { type: 'array', items: { type: 'string' } } }, required: ['reply', 'suggestions'], additionalProperties: false }, 1100, 0.3, await fastestModel());
   if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Локальная модель не написала ответ. Попробуйте ещё раз.');
+  const clean = text => text.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').trim();
+  // Optional sentences and questions to add, offered as choices next to the draft.
+  const suggestions = (Array.isArray(data.suggestions) ? data.suggestions : []).filter(item => typeof item === 'string' && item.trim() && !/^\[.*\]$/.test(item.trim())).map(item => clean(item).slice(0, 200)).slice(0, 5);
   // Stress marks the model sometimes puts on names («Ири́на») are not written in letters.
-  return applyLetterLayout(data.reply.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').trim(), letter).slice(0, 4_000);
+  return { reply: applyLetterLayout(tidyReply(clean(data.reply), letter), letter).slice(0, 4_000), suggestions };
 }
 
 async function calendarApi(pathname, token, options = {}) {
@@ -2267,6 +2335,14 @@ async function accountRoute(req, res, url) {
     const newMessageIds = [...new Set([...messages, ...hiddenMessages].filter(item => item.isNew).map(item => item.id))];
     const customCategories = (await loadCustomCategories()).map(publicCustomCategory);
     const trashedMessages = publicTrashed(await loadTrashedMail());
+    // Reply buttons only where a reply makes sense; new letters are looked up in Gmail (a few seconds, once).
+    const replyItems = [...messages, ...hiddenMessages, ...trashedMessages];
+    let replyable = await loadReplyable();
+    if (replyItems.some(item => typeof replyable[item.id] !== 'boolean') && unreadIds && !acct().replyableJob) {
+      const lookup = acct().replyableJob = decideReplyable(replyItems).catch(() => replyable).finally(() => { acct().replyableJob = null; });
+      replyable = await Promise.race([lookup, new Promise(resolve => setTimeout(() => resolve(replyable), 4_000))]);
+    }
+    for (const item of [...messages, ...hiddenMessages, ...trashedMessages]) item.canReply = replyable[item.id] === true;
     return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
@@ -2632,7 +2708,7 @@ async function accountRoute(req, res, url) {
     }
     const model = await ollamaStatus();
     if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
-    try { return json(res, 200, { draft: await replyDraft(letter), to: letter.replyTo, subject: letter.replySubject }); }
+    try { const draft = await replyDraft(letter); return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, to: letter.replyTo, subject: letter.replySubject }); }
     catch (error) { return json(res, 502, { error: error.message }); }
   }
   const detailsMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/details$/);
