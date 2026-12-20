@@ -472,14 +472,12 @@ async function sendMacNotification(title, subtitle, body) {
 
 async function notifyNewImportantMail(items) {
   if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
-  // Only the point: the letter's headline as the title, the sender below, then the first sentence of the summary
-  // (several letters: «и ещё N», the other headlines). No «Новое важное письмо» — the notice itself says it.
-  const email = await getGmailAccountEmail();
+  // Only who wrote and a short summary: the sender as the title («и ещё N» for several letters), the first sentence of
+  // the summary as the text. No account address and no «Новое важное письмо» — the notice itself says it.
   const [first, ...rest] = items;
   const firstSentence = text => (String(text || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
-  const subtitle = [first.senderName, rest.length ? `и ещё ${rest.length}` : '', accountList.length > 1 ? email : ''].filter(Boolean).join(' · ');
-  const body = rest.length ? rest.slice(0, 2).map(item => item.headline || item.subject).filter(Boolean).join('\n') : firstSentence(first.summary);
-  await sendMacNotification(first.headline || first.subject || 'Mail Radar', subtitle, body);
+  const title = `${first.senderName || 'Mail Radar'}${rest.length ? ` и ещё ${rest.length}` : ''}`;
+  await sendMacNotification(title, '', firstSentence(first.summary) || first.headline || first.subject || '');
 }
 
 async function ollamaStatus() {
