@@ -389,10 +389,14 @@ const owlHootVersion = 4;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
 // «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
 const owlPrefsKey = 'mailRadar.owl';
-const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true, debug: false };
+const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true, debug: false, color: 'brown', form: 'tufts' };
 try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
 function applyOwlPrefs() {
   if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
+  // Colouring and shape of the owl.
+  if (owlPrefs.color && owlPrefs.color !== 'brown') document.documentElement.dataset.owlColor = owlPrefs.color; else delete document.documentElement.dataset.owlColor;
+  if (owlPrefs.form === 'round') document.documentElement.dataset.owlForm = 'round'; else delete document.documentElement.dataset.owlForm;
+  for (const button of document.querySelectorAll('[data-owl-pref-key]')) button.setAttribute('aria-pressed', String(owlPrefs[button.dataset.owlPrefKey] === button.dataset.owlPrefValue));
   for (const button of document.querySelectorAll('[data-owl-pref]')) button.setAttribute('aria-pressed', String((owlPrefs[button.dataset.owlPref] ? 'on' : 'off') === button.dataset.value));
   const volume = document.querySelector('#owl-volume');
   if (volume) volume.value = String(owlPrefs.volume);
@@ -3229,13 +3233,17 @@ $('.owl-scene').addEventListener('click', event => {
   if (!event.target.closest('.owl, .owl-lens')) return;
   trackActivity('owl-click');
   showOwlFact();
+  owlTrick(scene);
+});
+function owlTrick(scene = document.querySelector('.owl-scene')) {
+  if (!scene) return;
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
   scene.classList.add('is-tricking');
   playOwlHoot();
   clearTimeout(scene.trickTimer);
   scene.trickTimer = setTimeout(() => scene.classList.remove('is-tricking'), 1_900);
-});
+}
 
 // The month title and the clock block bring the calendar back to today (the «Сегодня» button is hidden on desktop).
 $('#calendar-title').addEventListener('click', () => $('#calendar-today').click());
@@ -3751,6 +3759,14 @@ setInterval(loadProgress, 1_500);
 
 document.querySelector('.menu-owl')?.addEventListener('click', event => {
   event.stopPropagation();
+  const choice = event.target.closest('[data-owl-pref-key]');
+  if (choice) {
+    owlPrefs[choice.dataset.owlPrefKey] = choice.dataset.owlPrefValue;
+    saveOwlPrefs();
+    // A new colouring is shown off with the owl's trick and a hoot.
+    if (choice.dataset.owlPrefKey === 'color') { lastOwlPoke = Date.now(); owlTrick(); }
+    return;
+  }
   const button = event.target.closest('[data-owl-pref]');
   if (!button) return;
   owlPrefs[button.dataset.owlPref] = button.dataset.value === 'on';
