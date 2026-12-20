@@ -820,8 +820,13 @@ function sendOff(item) {
   if (card) {
     if (card === document.activeElement || card.contains(document.activeElement) || card === targetCard()) {
       const next = nextLiveCard(card);
-      // No scrolling here: the next letter moves up into the place of the folded ones by itself (a scroll first made it two moves).
-      if (next) next.focus({ preventScroll: true });
+      // No scrolling while the next letter is on screen: it moves up into the place of the folded ones by itself
+      // (a scroll first made it two moves). Past the bottom edge the list scrolls just enough to show it.
+      if (next) {
+        next.focus({ preventScroll: true });
+        const rect = next.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight - 8 || rect.top < document.querySelector('main > header').getBoundingClientRect().bottom) next.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+      }
     }
     card.classList.add('is-out');
     card.tabIndex = -1;
@@ -846,6 +851,27 @@ async function flushOut() {
     for (let next = index + 1; next < children.length && !children[next].classList.contains('day-group-title'); next++) group.push(children[next]);
     if (group.length && group.every(card => going.has(card))) going.add(element);
   });
+  // Sent-off letters already scrolled away above the header go at once, and the scroll is moved by the same amount,
+  // so the letter in focus stays where it is; only the ones on screen fold.
+  const viewTop = document.querySelector('main > header').getBoundingClientRect().bottom;
+  const above = [...going].filter(element => element.getBoundingClientRect().bottom <= viewTop);
+  if (above.length) {
+    const anchor = children.find(element => !going.has(element) && element.getBoundingClientRect().bottom > viewTop);
+    const before = anchor?.getBoundingClientRect().top;
+    for (const element of above) { element.style.display = 'none'; going.delete(element); }
+    if (anchor) window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' });
+  }
+  // A sent-off letter half hidden under the header would fold whole and pull the list up under the header: its hidden
+  // part goes at once (the box is cut to what shows) and the scroll moves back by as much, so nothing on screen moves.
+  for (const element of going) {
+    const rect = element.getBoundingClientRect();
+    const hidden = Math.min(rect.bottom, viewTop) - rect.top;
+    if (hidden <= 0.5 || rect.bottom <= viewTop) continue;
+    const scale = rect.height / parseFloat(getComputedStyle(element).height) || 1;
+    element.style.height = `${(rect.bottom - viewTop) / scale}px`;
+    element.style.overflow = 'hidden';
+    window.scrollBy({ top: -hidden, behavior: 'instant' });
+  }
   // The longer the way the list has to close up, the longer it takes: 0.3 s for one letter, up to 0.7 s for a dozen.
   const distance = [...going].reduce((sum, element) => sum + element.offsetHeight + 10, 0);
   collapseMs = Math.round(Math.min(700, Math.max(300, 220 + distance * 0.22)));
@@ -871,7 +897,12 @@ async function flushOut() {
   renderAfterCollapse = false;
   cards.style.removeProperty('--collapse-dur');
   collapseMs = 300;
+  // The rebuilt list must stand exactly where the folded one stood: the letter in focus keeps its place on screen.
+  const anchorId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId;
+  const anchorTop = anchorId ? findCard(anchorId)?.getBoundingClientRect().top : undefined;
   quietRender();
+  const anchorAfter = anchorTop !== undefined ? findCard(anchorId)?.getBoundingClientRect().top : undefined;
+  if (anchorAfter !== undefined && Math.abs(anchorAfter - anchorTop) > 0.5) window.scrollBy({ top: anchorAfter - anchorTop, behavior: 'instant' });
   for (const { resolve } of batch) resolve();
 }
 let collapseMs = 300;
