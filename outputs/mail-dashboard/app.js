@@ -4795,16 +4795,16 @@ async function withModelWork(promise) {
   try { return await promise; }
   finally { modelWorkHere--; renderModelBusy(); }
 }
-// Prefetch on the bar: a paler fill as far as it has got, and a quiet line under the owl's words.
+// Prefetch by the owl: a quiet line under her words and a small pale bar under it (not on the main bar).
 function renderPrefetch(prefetch) {
   const panel = $('#progress');
   if (!panel) return;
   const total = (prefetch?.done || 0) + (prefetch?.left || 0);
   const working = Boolean(prefetch?.running) && total > 0 && !mailRefreshActive;
   panel.classList.toggle('is-prefetching', working);
-  $('#progress-prefetch').textContent = working ? `Готовлю пересказы и ответы · ${prefetch.done} из ${total}` : '';
+  $('#progress-prefetch .progress-prefetch-text').textContent = working ? `Готовлю пересказы и ответы · ${prefetch.done} из ${total}` : '';
   if (!working) return;
-  $('#prefetch-fill').style.width = `min(${Math.max(2, Math.round((prefetch.done / total) * 100))}%, calc(100% - 44px))`;
+  $('#progress-prefetch .prefetch-mini > b').style.width = `${Math.max(3, Math.round((prefetch.done / total) * 100))}%`;
 }
 async function loadProgress() {
   try {
