@@ -3753,7 +3753,7 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
   barWave(event.currentTarget, event.clientX);
   if (overclicked('bar')) pixelFuss('bar');
 });
-// A smooth wave: its centre glides to the end of the bar, and every cell near it rises in a bell (up to 11 px) and settles back.
+// A pixel wave: its centre steps to the end of the bar, and every cell near it rises in a bell (up to 11 px) and settles back.
 // Several waves can run at once: one loop draws them all and cuts a gap under each one in the cells and the fill (mask),
 // so the cells look lifted rather than copied.
 const barWaves = [];
@@ -3805,13 +3805,14 @@ function drawBarWaves(now) {
   const filled = getComputedStyle(fill).opacity === '0' ? 0 : fill.offsetWidth;
   const lift = new Map();
   for (const wave of barWaves) {
-    wave.centre = wave.from + (now - wave.started) * speed;
+    // Pixel steps: the crest jumps cell by cell and heights snap to whole 3 px rows, so the wave reads as a staircase.
+    wave.centre = wave.from + Math.floor((now - wave.started) * speed / 7) * 7;
     const shadows = [];
     for (let k = Math.floor((wave.centre - 40) / 7); k <= Math.ceil((wave.centre + 40) / 7); k++) {
       const x = k * 7;
       if (x < 0 || x > wave.width - 5) continue;
-      const height = 11 * Math.exp(-(((x + 2.5 - wave.centre) / 15) ** 2));
-      if (height < 0.6) continue;
+      const height = 3 * Math.round(11 * Math.exp(-(((x + 2.5 - wave.centre) / 15) ** 2)) / 3);
+      if (!height) continue;
       // Where two waves meet, a cell follows the higher one and is drawn once.
       if ((lift.get(x)?.height || 0) >= height) continue;
       lift.set(x, { height, wave });
