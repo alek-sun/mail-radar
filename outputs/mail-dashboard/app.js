@@ -1524,7 +1524,14 @@ async function api(url, options) {
     if (error instanceof TypeError) throw new Error('Нет связи с локальным сервером. Повторяю подключение…');
     throw error;
   }
-  const data = await response.json();
+  // A response cut short (the server restarting mid-answer) has an empty or broken body: treat it as a lost
+  // connection, whose notice clears itself on the next good answer, not as a lasting «Unexpected end of JSON input».
+  let data;
+  try { data = await response.json(); }
+  catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
+    throw Object.assign(new Error('Нет связи с локальным сервером. Повторяю подключение…'), { status: response.status });
+  }
   if (!response.ok) {
     const error = data.error || `Ошибка ${response.status}`;
     if (/quota exceeded|rate limit|user rate limit/i.test(error)) throw new Error('Google временно ограничил запросы. Подождите около минуты и потяните страницу вниз, чтобы проверить почту ещё раз.');
