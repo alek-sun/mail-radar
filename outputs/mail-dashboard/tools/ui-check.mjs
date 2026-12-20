@@ -1,0 +1,54 @@
+// Layout check for Mail Radar against a running server: every width × theme × style, no console errors,
+// no horizontal overflow, screenshots for a look. Requests that change data are answered locally, so the real
+// Gmail, calendar, statistics and app icon stay untouched.
+//
+// Playwright is not a dependency of the app. Run from a folder where it is installed:
+//   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
+//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390]
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const require = createRequire(path.join(process.cwd(), 'noop.js'));
+const { chromium } = require('playwright');
+const arg = (name, fallback) => { const index = process.argv.indexOf(`--${name}`); return index > 0 ? process.argv[index + 1] : fallback; };
+const base = arg('base', 'http://127.0.0.1:8765');
+const out = arg('out', '/tmp/mail-radar-shots');
+const state = arg('state', 'idle');
+const only = arg('only', '');
+fs.mkdirSync(out, { recursive: true });
+
+const widths = [1440, 1024, 880, 390].filter(width => !only || String(width) === only);
+const progress = state === 'busy'
+  ? { active: true, phase: 'analyzing', status: 'Разбираю письма…', percent: 40, total: 100, loaded: 40, analyzed: 40, newMailTotal: 3 }
+  : { active: false, phase: 'complete', percent: 100, lastUpdated: 5 };
+const browser = await chromium.launch();
+const problems = [];
+for (const width of widths) for (const scheme of ['light', 'dark']) for (const style of ['mono', 'classic']) {
+  const touch = width < 500;
+  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, hasTouch: touch, isMobile: touch });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.addInitScript(choice => {
+    localStorage.setItem('mailRadar.styleVariant', choice);
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+  }, style);
+  // Order matters: Playwright asks the last registered route first. The catch-all goes first, the specific ones after it.
+  await page.route('**/api/**', route => route.request().method() === 'GET' ? route.continue() : route.fulfill({ json: { ok: true } }));
+  await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: [] } }));
+  await page.route('**/api/progress', route => route.fulfill({ json: progress }));
+  await page.goto(base);
+  await page.waitForTimeout(1_500);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const name = `${width}-${scheme}-${style}-${state}.png`;
+  await page.screenshot({ path: path.join(out, name) });
+  const ok = overflow <= 0 && !errors.length;
+  if (!ok) problems.push({ name, overflow, errors });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${overflow > 0 ? ` overflow ${overflow}px` : ''}${errors.length ? ` errors: ${errors.join(' | ')}` : ''}`);
+  await context.close();
+}
+await browser.close();
+console.log(problems.length ? `${problems.length} problem(s); screenshots in ${out}` : `All good; screenshots in ${out}`);
+process.exit(problems.length ? 1 : 0);

@@ -1,0 +1,110 @@
+# Mail Radar
+
+Mail Radar is a small mail dashboard that runs **on your own computer**. It reads your Gmail, picks out the letters that matter (appointments, bills, deadlines, security alerts), writes a short summary for each one, and puts the dates into a calendar. A little pixel owl keeps you company while it works.
+
+Your mail is read by an AI model that runs on your computer too, so it never leaves your machine. There is no account to create and nothing to pay for.
+
+> The interface is in Russian. The steps below are in English.
+
+## What you need
+
+- A Mac (Windows and Linux work too, but the steps below are written for macOS).
+- A Gmail account.
+- About 30 minutes for the first setup, and about 5 GB of free disk space for the AI model.
+
+## Step 1. Install two free programs
+
+1. **Node.js** runs Mail Radar. Go to [nodejs.org](https://nodejs.org), download the **LTS** version (22 or newer) and install it like any other app.
+2. **Ollama** runs the AI model on your computer. Go to [ollama.com](https://ollama.com), download it, install it and open it once. You will see a small llama icon in the menu bar.
+3. Download the AI model. Open the **Terminal** app (press `⌘ Space`, type *Terminal*, press Enter), paste this line and press Enter:
+
+   ```
+   ollama pull qwen3.5:4b
+   ```
+
+   It downloads a few gigabytes; wait until it says *success*.
+
+## Step 2. Download Mail Radar
+
+1. On this GitHub page, press the green **Code** button → **Download ZIP**.
+2. Open the ZIP file. You get a folder; move it somewhere you will remember, for example your **Documents** folder.
+
+The app itself lives in the folder `outputs/mail-dashboard` inside it.
+
+## Step 3. Let Mail Radar talk to Gmail (Google Cloud)
+
+Google only lets an app read your mail after you give it a "key". You create this key yourself, for free, in Google Cloud. It looks technical, but it is a one-time form.
+
+1. Open [console.cloud.google.com](https://console.cloud.google.com) and sign in with your Gmail account. Accept the terms if asked.
+2. At the top, click the project picker → **New project**, name it *Mail Radar*, press **Create**, then make sure it is selected.
+3. Turn on the two services Mail Radar uses. Open the menu ☰ → **APIs & Services** → **Library**, search for **Gmail API** and press **Enable**. Do the same for **Google Calendar API**.
+4. Open ☰ → **APIs & Services** → **OAuth consent screen** (it may be called **Google Auth Platform**). Choose **External**, give the app the name *Mail Radar*, enter your email where asked, and save. Under **Audience** (or **Test users**) add your own Gmail address.
+5. Open **Clients** (or **Credentials** → **Create credentials** → **OAuth client ID**):
+   - Application type: **Web application**.
+   - Under **Authorized redirect URIs** press **Add URI** and paste exactly: `http://localhost:8765/oauth2callback`
+   - Press **Create**. Google shows a **Client ID** and a **Client secret**. Keep this window open, you need both in the next step.
+
+Keep the Client secret to yourself: don't post it anywhere or send it to anyone.
+
+## Step 4. Start Mail Radar and connect your mail
+
+1. In Terminal, go to the app folder. Type `cd ` (with a space), then drag the `mail-dashboard` folder from Finder into the Terminal window, and press Enter.
+2. Start the app:
+
+   ```
+   npm start
+   ```
+
+   Leave this Terminal window open while you use Mail Radar.
+3. Open [http://localhost:8765](http://localhost:8765) in Chrome or Safari.
+4. Paste the **Client ID** and **Client secret** from Google Cloud into the form and press the button below them. They are saved only on your computer.
+5. Press **Подключить Gmail через Google** ("Connect Gmail through Google"), choose your account and allow access. Google may warn that the app is not verified: that is your own app, so press **Continue**.
+
+That's it. The first check reads your recent mail and can take a few minutes; the owl shows the progress.
+
+## Optional: a Mac app with notifications
+
+To start Mail Radar from the Dock instead of Terminal and get notifications about important mail, run this once in Terminal, inside the `mail-dashboard` folder:
+
+```
+mac/build-app.sh
+```
+
+It creates **Mail Radar** in your *Applications* folder. Open it, keep it in the Dock, and allow its notifications in **System Settings → Notifications**.
+
+## What Mail Radar does with your mail
+
+- Everything runs on your computer. Mail Radar listens only on `localhost`, so other devices can't open it.
+- Letters are read by the local model in Ollama. Nothing goes to ChatGPT, Gemini or any other online AI.
+- Only short summaries, categories, dates and counts are saved, in the `.data` folder next to the app. Full letters are not stored.
+- Mail Radar does change a few things in Gmail, and you can undo all of them:
+  - it marks a letter as read after you have seen it for a second;
+  - **Archive** moves a letter out of the inbox;
+  - the trash button moves it to the Gmail Trash, where Gmail keeps it for 30 days.
+- It can add events from your letters to your Google Calendar, and only does so after you confirm.
+
+More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
+
+## Everyday use
+
+- **Start:** open the Mail Radar app, or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
+- **Stop:** the power button in the top right corner of the page, or close the Terminal window.
+- **Another Gmail account:** the **+** next to your address at the top.
+- **Settings:** the **⋯** button: theme, colours, the owl and its sounds, how often to check mail.
+
+## If something doesn't work
+
+- **"Ollama is not running" or no summaries:** open the Ollama app and check that the llama icon is in the menu bar.
+- **Google asks you to connect again after a week:** while your Google Cloud app is in *Testing* mode, Google lets it keep access for only 7 days. Press the reconnect button on the page. To stop this, publish the app on the **Audience** page in Google Cloud.
+- **"Address already in use":** Mail Radar is already running. Open [http://localhost:8765](http://localhost:8765), or close the other Terminal window first.
+- **Error about redirect URI:** in Google Cloud, check that the redirect address is exactly `http://localhost:8765/oauth2callback`.
+
+## Removing Mail Radar
+
+1. Delete the Mail Radar folder (and the *Mail Radar* app from *Applications*, if you built it).
+2. Remove its access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+3. Optionally delete the AI model with `ollama rm qwen3.5:4b` and uninstall Ollama.
+
+## For developers
+
+How the app works inside: [outputs/mail-dashboard/PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and [outputs/mail-dashboard/README.md](outputs/mail-dashboard/README.md). The pixel owl: [OWL.md](outputs/mail-dashboard/OWL.md).
