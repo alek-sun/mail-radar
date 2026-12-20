@@ -768,7 +768,8 @@ function sendOff(item) {
   if (card) {
     if (card === document.activeElement || card.contains(document.activeElement) || card === targetCard()) {
       const next = nextLiveCard(card);
-      if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); }
+      // No scrolling here: the next letter moves up into the place of the folded ones by itself (a scroll first made it two moves).
+      if (next) next.focus({ preventScroll: true });
     }
     card.classList.add('is-out');
     card.tabIndex = -1;
