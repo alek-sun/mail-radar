@@ -760,6 +760,12 @@ function withPendingArchive(list) {
   const pending = hiddenMessages.filter(mail => leavingIds.get(mail.id) === 'archive' && !ids.has(mail.id));
   return pending.length ? [...list, ...pending].sort((a, b) => String(b.date).localeCompare(String(a.date))) : list;
 }
+// A done archive or trash stays filtered out for a while: answers to earlier requests come back out of order
+// and still list the mail, which then flashed back into the list for a moment. «Отменить» lets it go at once.
+function releaseLeaving(id) {
+  const kind = leavingIds.get(id);
+  setTimeout(() => { if (leavingIds.get(id) === kind) leavingIds.delete(id); }, 30_000);
+}
 // Bumped when an archive or trash starts and ends: a list fetched across it is stale and would bring the mail back.
 let mailEpoch = 0;
 // While a card folds, a re-render would rebuild the list under it (a jump, a flash): it waits until the folding ends.
@@ -880,7 +886,7 @@ async function trashMail(item, { lead = '' } = {}) {
   mailEpoch++;
   const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  leavingIds.delete(item.id);
+  if (error) leavingIds.delete(item.id); else releaseLeaving(item.id);
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
@@ -897,6 +903,7 @@ async function trashMail(item, { lead = '' } = {}) {
       showToast(`Письмо возвращено из корзины.${calendarNote(restored.calendar)}`);
     } catch (error) { setMessage(error.message, 'error'); }
   } });
+      leavingIds.delete(item.id);
 }
 
 async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
@@ -904,7 +911,7 @@ async function archiveMail(item, text = 'Письмо перемещено в а
   mailEpoch++;
   const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  leavingIds.delete(item.id);
+  if (error) leavingIds.delete(item.id); else releaseLeaving(item.id);
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
@@ -927,6 +934,7 @@ async function restoreMails(ids, { silent = false } = {}) {
       if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
       if (result.calendar?.error) setMessage(result.calendar.error, 'error');
       calendarRestored += result.calendar?.restored || 0;
+      leavingIds.delete(id);
       restored++;
     }
   } catch (error) {
