@@ -417,8 +417,8 @@
     /* A click on the bar sends a wave of raised cells from that spot to the end; when it reaches the mouse, she is tossed up. */
     :root[data-style="mono"]:not([data-owl="off"]) .progress-bar { cursor: pointer; }
     :root[data-style="mono"]:not([data-owl="off"]) .progress-bar::after { content: ""; position: absolute; right: 0; bottom: -5px; left: 0; height: 22px; }
-    .bar-wave { position: absolute; z-index: 1; bottom: 0; width: 21px; height: 5px; margin-left: -10px; pointer-events: none; }
-    .bar-wave::before { content: ""; position: absolute; bottom: 5px; left: 7px; width: 5px; height: 5px; background: var(--accent-bg); box-shadow: -7px 2px 0 0 var(--accent-bg), 7px 2px 0 0 var(--accent-bg), 0 5px 0 0 var(--accent-bg); }
+    /* The wave lifts nine neighbouring cells of the bar in a bell (1–10 px) and empties their old places; it moves cell by cell (7 px). */
+    .bar-wave { position: absolute; z-index: 1; bottom: 0; width: 5px; height: 5px; pointer-events: none; box-shadow: -28px -1px 0 0 var(--accent-bg), -21px -3px 0 0 var(--accent-bg), -14px -6px 0 0 var(--accent-bg), -7px -9px 0 0 var(--accent-bg), 0px -10px 0 0 var(--accent-bg), 7px -9px 0 0 var(--accent-bg), 14px -6px 0 0 var(--accent-bg), 21px -3px 0 0 var(--accent-bg), 28px -1px 0 0 var(--accent-bg), -28px 0 0 0 var(--surface-2), -21px 0 0 0 var(--surface-2), -14px 0 0 0 var(--surface-2), -7px 0 0 0 var(--surface-2), 0px 0 0 0 var(--surface-2), 7px 0 0 0 var(--surface-2), 14px 0 0 0 var(--surface-2), 21px 0 0 0 var(--surface-2), 28px 0 0 0 var(--surface-2); }
     .owlet.is-tossed svg { animation: mouse-toss .6s linear; }
     @keyframes mouse-toss { 0% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 45% { transform: translateY(-34px) rotate(-12deg); animation-timing-function: cubic-bezier(.6, 0, 1, .5); } 85% { transform: translateY(0) rotate(4deg); } 92% { transform: translateY(-3px); } 100% { transform: none; } }
     @keyframes mouse-jump { 0% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 50% { transform: translateY(-20px); animation-timing-function: cubic-bezier(.6, 0, 1, .5); } 100% { transform: none; } }
@@ -463,6 +463,9 @@
     .owl-y { fill: var(--owl-beak); } .owl-f { fill: var(--owl-beak); } .owl-wing { fill: var(--owl-wing); } .owl-lid { fill: var(--owl-dark); opacity: 0; }
     .owl-glint { fill: var(--owl-glint); }
     .owl-blush { opacity: .8; }
+    /* Eyeing the mouse: the pupils slide right and down towards her for a moment (overrides the reading glance). */
+    .toolbar-progress .owl-scene.is-eyeing-mouse .owl-p { animation: owl-eye-mouse 1.6s steps(1) both !important; }
+    @keyframes owl-eye-mouse { 0%, 100% { transform: none; } 10%, 85% { transform: translate(2px, 1px); } }
     /* Poked, she is awake: no sleep marks while the trick plays. */
     .owl-scene.is-tricking .owl-z { opacity: 0 !important; animation: none !important; }
     /* Poking the pixel props: the letters in the pile hop one by one, the books dance and the shelf shudders, sparks fly up; the cheese wobbles. */

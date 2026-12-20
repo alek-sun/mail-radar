@@ -424,7 +424,9 @@ function playOwlLens(name) {
   clearTimeout(owlLensTimer);
   owlLensTimer = setTimeout(() => scene.classList.remove(name), 750);
 }
+let lastProgress = null;
 function renderProgress(progress) {
+  lastProgress = progress;
   const wasActive = mailRefreshActive;
   mailRefreshActive = Boolean(progress?.active);
   // The owl takes the magnifier out from behind her back at the start and puts it away at the end (not after an error).
@@ -449,7 +451,7 @@ function renderProgress(progress) {
   else if (progress?.phase === 'complete' && progress.lastUpdated && progress.lastUpdated !== lastHootedCheck) {
     lastHootedCheck = progress.lastUpdated;
     setTimeout(playOwlHoot, 1_500);
-    setTimeout(showOwlFact, 1_700);
+    setTimeout(() => showOwlFact(owlGrumble('escaped')), 1_700);
   }
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
@@ -2886,14 +2888,15 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
   if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
   const bar = event.currentTarget;
   const rect = bar.getBoundingClientRect();
-  const from = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+  // Snap to the 7 px cell grid of the bar so the lifted cells sit on its own cells.
+  const from = Math.round(Math.max(0, Math.min(rect.width, event.clientX - rect.left)) / 7) * 7;
   const distance = rect.width - from;
-  const duration = Math.max(250, distance / 0.9);
+  const duration = Math.max(200, distance / 1.6);
   const wave = document.createElement('span');
   wave.className = 'bar-wave';
   wave.style.left = `${from}px`;
   bar.append(wave);
-  const motion = wave.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${distance}px)` }], { duration: reducedMotion.matches ? 1 : duration, easing: 'linear' });
+  const motion = wave.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${distance}px)` }], { duration: reducedMotion.matches ? 1 : duration, easing: `steps(${Math.max(1, Math.round(distance / 7))})` });
   motion.onfinish = () => wave.remove();
   const mouse = document.querySelector('.owlet');
   const mouseX = mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left;
@@ -2905,6 +2908,7 @@ function tossMouse() {
   void mouse.offsetWidth;
   mouse.classList.add('is-tossed');
   playMouseSqueak();
+  if (Math.random() < 0.5) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
   clearTimeout(mouse.tossTimer);
   mouse.tossTimer = setTimeout(() => mouse.classList.remove('is-tossed'), 650);
 }
@@ -2924,6 +2928,7 @@ function playMouseSqueak() {
 $('.owlet').addEventListener('click', event => {
   const mouse = event.currentTarget;
   playMouseSqueak();
+  if (Math.random() < 0.4) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
   mouse.classList.remove('is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-jumping');
@@ -2949,13 +2954,37 @@ function playPropSound(kind) {
 let owlBubble = null;
 let owlBubbleTimer = 0;
 let lastOwlFact = '';
-function showOwlFact() {
+// The story: the owl would love to catch the mouse, but the letters keep her busy, so she grumbles.
+const pick = list => list[Math.floor(Math.random() * list.length)];
+function owlGrumble(kind) {
+  const left = Math.max(0, (lastProgress?.total || 0) - (lastProgress?.loaded || 0));
+  const lines = {
+    busy: [
+      `Эх, мышку бы поймать… а тут ещё ${left || 'куча'} ${left ? plural(left, 'письмо', 'письма', 'писем') : 'писем'}.`,
+      'Пи-пи-пи она тут! Вот разберу почту — и доберусь.',
+      'Вижу тебя, мышь. Не до тебя сейчас: письма.',
+      'Только нацелилась на мышь — опять конверт прилетел. Ворчу.',
+      'Сначала почта, потом мышь. Такой у совы порядок.',
+      'Эта мышь доест мой сыр, пока я читаю письма…'
+    ],
+    squeak: ['Не пищи, я работаю!', 'Ш-ш! Я письмо читаю.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух! Отвлекаешь.'],
+    escaped: ['Письма разобраны, а мышь опять сбежала. Ворчу.', 'Всё разложила по полкам. Мышь, конечно, уже удрала.', 'Почта готова. Мышь — нет. В смысле, не поймана.']
+  }[kind];
+  return pick(lines);
+}
+// Says a line in the bubble; with no text, a fact about the mail (now and then a grumble about the mouse instead).
+function showOwlFact(text) {
   const scene = document.querySelector('.owl-scene');
   if (!scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
-  const facts = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
-  if (!facts.length) return;
-  const options = facts.filter(fact => fact !== lastOwlFact);
-  lastOwlFact = (options.length ? options : facts)[Math.floor(Math.random() * (options.length || facts.length))];
+  if (!text) {
+    const facts = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
+    if (Math.random() < 0.2 || !facts.length) text = owlGrumble(mailRefreshActive ? 'busy' : 'escaped');
+    else {
+      const options = facts.filter(fact => fact !== lastOwlFact);
+      text = (options.length ? options : facts)[Math.floor(Math.random() * (options.length || facts.length))];
+    }
+  }
+  lastOwlFact = text;
   owlBubble?.remove();
   owlBubble = document.createElement('div');
   owlBubble.className = 'owl-bubble';
@@ -3535,3 +3564,12 @@ document.querySelector('#owl-volume')?.addEventListener('input', event => {
 });
 document.querySelector('#owl-volume')?.addEventListener('change', () => playOwlHoot());
 applyOwlPrefs();
+
+// During a check the owl glances at the mouse every ~25 s and grumbles that the letters keep her from it.
+setInterval(() => {
+  if (!mailRefreshActive || owlBubble || document.hidden) return;
+  const scene = document.querySelector('.owl-scene');
+  if (!scene?.offsetWidth) return;
+  replayPoke(scene, 'is-eyeing-mouse', 1_600);
+  setTimeout(() => showOwlFact(owlGrumble('busy')), 400);
+}, 25_000);
