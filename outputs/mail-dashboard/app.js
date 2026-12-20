@@ -482,13 +482,18 @@ function renderProgress(progress) {
   if (mailRefreshActive !== wasActive && !(progress?.error || progress?.phase === 'error')) playOwlLens(mailRefreshActive ? 'is-drawing' : 'is-stowing');
   if (mailRefreshActive && !wasActive) {
     prefetchOwlLine('busy'); prefetchOwlLine('done');
-    // A new check, a new cheese: it drops from above by the hole and bounces twice.
+    // A new check, a new cheese: it drops by the hole from just under the percent/stop plaque and bounces twice.
+    // Measured on the next frame, when the panel is laid out for the check, then started.
     const cheese = $('#progress .cheese');
     if (cheese && !reducedMotion.matches) {
       cheese.classList.remove('is-dropping');
-      void cheese.offsetWidth;
-      cheese.classList.add('is-dropping');
-      cheese.addEventListener('animationend', event => { if (event.animationName === 'cheese-drop') cheese.classList.remove('is-dropping'); }, { once: true });
+      requestAnimationFrame(() => {
+        const stop = $('#progress-stop')?.getBoundingClientRect();
+        const spot = cheese.getBoundingClientRect();
+        if (stop?.height && spot.height) cheese.style.setProperty('--drop', `${Math.max(20, Math.round(spot.top - stop.bottom - 4))}px`);
+        cheese.classList.add('is-dropping');
+        cheese.addEventListener('animationend', event => { if (event.animationName === 'cheese-drop') cheese.classList.remove('is-dropping'); }, { once: true });
+      });
     }
   }
   if (!mailRefreshActive && wasActive) {

@@ -534,10 +534,10 @@
     /* The goal: a piece of cheese at the end of the bar. When the check is done the mouse eats it in three bites and hops with a heart. */
     /* z-index: the bar's widened click area (::after) used to cover the cheese, so clicks never reached it. */
     .cheese { position: absolute; z-index: 3; right: 14px; bottom: 8px; width: 18px; height: 12px; cursor: pointer; }
-    /* A new check: the cheese falls in from above — speeding up like under gravity — and bounces twice, lower each time. */
+    /* A new check: the cheese falls in from just under the percent/stop plaque (--drop, measured on start) — speeding up like under gravity — and bounces twice, lower each time. */
     .cheese.is-dropping { animation: cheese-drop .9s both; }
     @keyframes cheese-drop {
-      0% { transform: translateY(-30px); opacity: 0; animation-timing-function: cubic-bezier(.55, 0, 1, .45); }
+      0% { transform: translateY(calc(-1 * var(--drop, 30px))); opacity: 0; animation-timing-function: cubic-bezier(.55, 0, 1, .45); }
       8% { opacity: 1; }
       52% { transform: translateY(0); animation-timing-function: cubic-bezier(0, .55, .45, 1); }
       68% { transform: translateY(-7px); animation-timing-function: cubic-bezier(.55, 0, 1, .45); }
