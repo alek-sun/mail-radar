@@ -853,7 +853,7 @@
     .details-box { min-width: 0; overflow-wrap: anywhere; margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
     .details-body p { margin: 0 0 10px; color: var(--text-body); font-size: 14.5px; line-height: 1.6; }
     .details-body p:last-child { margin-bottom: 0; }
-    .details-points, .details-actions { margin-top: 14px; }
+    .details-points, .details-actions, .details-attachments { margin-top: 14px; }
     .mail-details h4 { margin: 0 0 6px; color: var(--text-2); font-size: 13px; font-weight: 700; }
     .mail-details ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
     .mail-details li { position: relative; padding-left: 16px; color: var(--text-body); font-size: 14px; line-height: 1.5; }
@@ -1271,6 +1271,14 @@
     .owl-knowledge ul { margin: 4px 0; padding-left: 18px; }
     .owl-knowledge-refresh { min-height: 0; margin-top: 4px; padding: 3px 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 12px; }
     .owl-log pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 6px; background: var(--surface-2); white-space: pre-wrap; font-size: 11px; }
+    /* Attachments in the mail details: a chip per file that opens it in a new tab. */
+    .details-attachments ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .details-attachments li::before { content: none !important; }
+    .details-attachment { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px 0 8px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: 13px; text-decoration: none; }
+    .details-attachment:hover { border-color: var(--border-strong); color: var(--accent); }
+    .details-attachment svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .details-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .details-attachment-size { flex: none; color: var(--text-muted); font-size: 12px; }
     /* Accent colour picked in «⋯» (data-accent on <html>; blue is the default tokens). Each has light and dark shades. */
     :root[data-accent="violet"] { --accent: #6a3fc8; --accent-bg: #6a3fc8; --accent-soft: #efe9fb; --focus: #8a63e0; --info-line: #d8ccf3; }
     @media (prefers-color-scheme: dark) { :root[data-accent="violet"]:not([data-theme="light"]) { --accent: #c3aaff; --accent-bg: #7c55e0; --accent-soft: #352b55; --focus: #a487f0; --info-line: #4b3d78; } }

@@ -1803,10 +1803,14 @@ function fillDetails(card) {
     fillCalendarSlots(inner, getMailById(id));
     return;
   }
-  const { summary, points, actions } = state.data;
+  const { summary, points, actions, attachments = [] } = state.data;
+  // Attachments open from Gmail in a new tab (PDF, pictures, text) or download (anything else); nothing is stored.
+  const sizeText = bytes => bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+  const attachmentIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.6 1.6 0 0 1-2.3-2.3l7.3-7.3"/></svg>';
+  const attachmentList = attachments.length ? `<section class="details-attachments"><h4>Вложения</h4><ul>${attachments.map(file => `<li><a class="details-attachment" href="/api/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.id)}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type)}" target="_blank" rel="noopener" title="Открыть «${escapeText(file.name)}»">${attachmentIcon}<span class="details-attachment-name">${escapeText(file.name)}</span><span class="details-attachment-size">${sizeText(file.size)}</span></a></li>`).join('')}</ul></section>` : '';
   const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${linkifyText(text.trim())}</p>`).join('');
   const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${linkifyText(text)}</li>`).join('')}</ul></section>` : '';
-  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${navigation}</div>`;
+  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${attachmentList}${navigation}</div>`;
   fillCalendarSlots(inner, getMailById(id));
 }
 
