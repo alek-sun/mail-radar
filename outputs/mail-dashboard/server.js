@@ -409,10 +409,13 @@ async function sendMacNotification(title, subtitle, body) {
 async function notifyNewImportantMail(items) {
   if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
   const email = await getGmailAccountEmail();
-  const count = items.length === 1 ? 'Новое важное письмо' : `Новых важных писем: ${items.length}`;
-  const subtitle = accountList.length > 1 && email ? `${count} · ${email}` : count;
-  const body = items.slice(0, 3).map(item => [item.headline || item.subject, item.senderName].filter(Boolean).join(' — ')).join('\n');
-  await sendMacNotification('Mail Radar', subtitle, body);
+  // Only the point: the letter's headline as the title, the sender below, then the first sentence of the summary
+  // (several letters: «и ещё N», the other headlines). No «Новое важное письмо» — the notice itself says it.
+  const [first, ...rest] = items;
+  const firstSentence = text => (String(text || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
+  const subtitle = [first.senderName, rest.length ? `и ещё ${rest.length}` : '', accountList.length > 1 ? email : ''].filter(Boolean).join(' · ');
+  const body = rest.length ? rest.slice(0, 2).map(item => item.headline || item.subject).filter(Boolean).join('\n') : firstSentence(first.summary);
+  await sendMacNotification(first.headline || first.subject || 'Mail Radar', subtitle, body);
 }
 
 async function ollamaStatus() {
