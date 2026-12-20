@@ -390,12 +390,26 @@ const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoo
 // «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
 const owlPrefsKey = 'mailRadar.owl';
 const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true, debug: false, color: 'brown', form: 'tufts' };
+// Each colouring is a real owl species; the menu names it and links to its article.
+const owlSpeciesInfo = {
+  brown: ['Ушастая сова', 'Asio otus', 'Ушастая_сова'],
+  snowy: ['Белая сова', 'Bubo scandiacus', 'Белая_сова'],
+  grey: ['Бородатая неясыть', 'Strix nebulosa', 'Бородатая_неясыть'],
+  barn: ['Обыкновенная сипуха', 'Tyto alba', 'Обыкновенная_сипуха'],
+  rufous: ['Восточная совка, рыжая форма', 'Megascops asio', 'Восточная_совка'],
+  eagle: ['Филин', 'Bubo bubo', 'Филин']
+};
 try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
+// The «night» colouring became the eagle-owl.
+if (owlPrefs.color === 'night' || !owlSpeciesInfo[owlPrefs.color]) owlPrefs.color = owlPrefs.color === 'night' ? 'eagle' : 'brown';
 function applyOwlPrefs() {
   if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
   // Colouring and shape of the owl.
   if (owlPrefs.color && owlPrefs.color !== 'brown') document.documentElement.dataset.owlColor = owlPrefs.color; else delete document.documentElement.dataset.owlColor;
   if (owlPrefs.form === 'round') document.documentElement.dataset.owlForm = 'round'; else delete document.documentElement.dataset.owlForm;
+  const species = document.querySelector('#owl-species');
+  const [name, latin, article] = owlSpeciesInfo[owlPrefs.color] || owlSpeciesInfo.brown;
+  if (species) species.innerHTML = `${escapeText(name)}, <i>${escapeText(latin)}</i> · <a href="https://ru.wikipedia.org/wiki/${encodeURIComponent(article)}" target="_blank" rel="noopener">Википедия</a>`;
   for (const button of document.querySelectorAll('[data-owl-pref-key]')) button.setAttribute('aria-pressed', String(owlPrefs[button.dataset.owlPrefKey] === button.dataset.owlPrefValue));
   for (const button of document.querySelectorAll('[data-owl-pref]')) button.setAttribute('aria-pressed', String((owlPrefs[button.dataset.owlPref] ? 'on' : 'off') === button.dataset.value));
   const volume = document.querySelector('#owl-volume');
