@@ -1960,6 +1960,29 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  // Temporary: candidate sounds to pick from on the page, in .data/sound-candidates/<kind>/ (list.json, <id>-clip.m4a, <id>-orig.mp3).
+  const candidateListMatch = req.method === 'GET' && url.pathname.match(/^\/api\/sound-candidates\/(knock)$/);
+  if (candidateListMatch) {
+    try { return json(res, 200, JSON.parse(await fs.readFile(path.join(dataDir, 'sound-candidates', candidateListMatch[1], 'list.json'), 'utf8'))); }
+    catch { return json(res, 200, []); }
+  }
+  const candidateFileMatch = req.method === 'GET' && url.pathname.match(/^\/sound-candidates\/(knock)\/(\d+)-(clip\.m4a|orig\.mp3)$/);
+  if (candidateFileMatch) {
+    try { return send(res, 200, await fs.readFile(path.join(dataDir, 'sound-candidates', candidateFileMatch[1], `${candidateFileMatch[2]}-${candidateFileMatch[3]}`)), { 'Content-Type': candidateFileMatch[3].endsWith('mp3') ? 'audio/mpeg' : 'audio/mp4', 'Cache-Control': 'no-cache' }); }
+    catch { return json(res, 404, { error: 'Не найдено.' }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sound-choice') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Звук меняет только эта локальная страница.' });
+    let body;
+    try { body = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать выбор.' }); }
+    const target = { knock: 'knock.m4a' }[body.kind];
+    if (!target || !/^\d+$/.test(String(body.id || ''))) return json(res, 400, { error: 'Нет такого звука.' });
+    try { await fs.copyFile(path.join(dataDir, 'sound-candidates', body.kind, `${body.id}-clip.m4a`), path.join(root, 'sounds', target)); }
+    catch { return json(res, 404, { error: 'Нет такого звука.' }); }
+    await fs.writeFile(path.join(dataDir, 'sound-candidates', body.kind, 'chosen.txt'), String(body.id));
+    return json(res, 200, { ok: true });
+  }
   if (req.method === 'GET' && url.pathname === '/owl-species.js') {
     const script = await fs.readFile(path.join(root, 'owl-species.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });

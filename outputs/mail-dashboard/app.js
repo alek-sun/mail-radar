@@ -4330,3 +4330,44 @@ document.querySelector('#mail-search, .list-search input')?.addEventListener('in
   // One search per typing session, not per key.
   if (event.target.value.trim().length >= 2 && Date.now() - searchTracked > 10_000) { searchTracked = Date.now(); trackActivity('search'); }
 });
+
+// Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
+// «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
+(async () => {
+  const kinds = [['knock', 'Стук по норке (временно)']];
+  const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
+  if (!lists.some(list => list.length)) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'sound-picker-wrap';
+  let playing = null;
+  const play = src => { playing?.pause(); playing = new Audio(src); playing.volume = owlPrefs.volume / 100; playing.play().catch(() => {}); };
+  kinds.forEach(([kind, label], index) => {
+    const list = lists[index];
+    if (!list.length) return;
+    const box = document.createElement('details');
+    box.className = 'sound-picker';
+    box.open = true;
+    box.innerHTML = `<summary>${label}</summary><ol></ol>`;
+    for (const item of list) {
+      const row = document.createElement('li');
+      row.innerHTML = `<span class="sound-picker-name"></span><button type="button" data-kind="clip">▶ фрагмент</button>${item.url ? '<button type="button" data-kind="orig">▶ оригинал</button>' : ''}<button type="button" data-kind="pick">Выбрать</button>`;
+      const name = row.querySelector('.sound-picker-name');
+      name.textContent = item.url ? `${item.title.replace(/\.(wav|mp3|m4a|ogg|flac)$/i, '')} — ${item.author}` : item.title;
+      name.title = item.url;
+      row.addEventListener('click', async event => {
+        const action = event.target.closest('button')?.dataset.kind;
+        if (action === 'clip') play(`/sound-candidates/${kind}/${item.id}-clip.m4a`);
+        if (action === 'orig') play(`/sound-candidates/${kind}/${item.id}-orig.mp3`);
+        if (action !== 'pick') return;
+        const response = await fetch('/api/sound-choice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: item.id }) });
+        if (!response.ok) return;
+        if (propSoundVersion[kind]) { propSounds[kind] = null; propSoundVersion[kind] = Date.now(); }
+        for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
+        setMessage(`Выбрано: «${name.textContent}».`, 'info');
+      });
+      box.querySelector('ol').append(row);
+    }
+    wrap.append(box);
+  });
+  document.body.append(wrap);
+})();
