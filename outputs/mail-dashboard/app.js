@@ -478,6 +478,9 @@ function renderProgress(progress) {
     return;
   }
   panel.classList.toggle('is-active', mailRefreshActive);
+  // The mouse that went home into her hole stays out of sight until the next check starts.
+  const mouse = panel.querySelector('.owlet');
+  if (mailRefreshActive) mouse?.classList.remove('is-gone');
   panel.classList.toggle('is-error', failed);
   panel.classList.toggle('is-cancelled', progress?.phase === 'cancelled');
   const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
@@ -491,7 +494,7 @@ function renderProgress(progress) {
   const fill = Math.max(2, Math.min(100, progress.percent || 0));
   $('#progress-bar-fill').style.width = `${fill}%`;
   // The mouse stops with its nose at the cheese that lies at the end of the bar.
-  $('#progress-marker').style.left = `min(${fill}%, calc(100% - 26px))`;
+  $('#progress-marker').style.left = `min(${fill}%, calc(100% - 38px))`;
   if (finished) {
     progressHideTimer = setTimeout(function leave() {
       // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
@@ -2972,7 +2975,7 @@ function drawBarWaves(now) {
     // The mouse moves on as the check goes, so she is looked up every frame: the toss comes when the crest really reaches her.
     if (!wave.tossed) {
       const mouse = document.querySelector('.owlet');
-      if (mouse?.offsetWidth) {
+      if (mouse?.offsetWidth && !mouse.classList.contains('is-gone')) {
         const box = mouse.getBoundingClientRect();
         const mouseX = box.left + box.width / 2 - wave.left;
         if (mouseX < wave.from - 4) wave.tossed = true; // she is behind the wave's start: leave her be
@@ -2993,13 +2996,34 @@ function drawBarWaves(now) {
   barWaveLoop = barWaves.length ? requestAnimationFrame(drawBarWaves) : 0;
   if (!barWaves.length) for (const layer of [fill, cellsLayer]) { layer.style.maskImage = ''; layer.style.webkitMaskImage = ''; }
 }
+// The owl hears the mouse squeak: asleep, she wakes up for a few seconds and dozes off again; she comments now and then,
+// not on every squeak (one time in five at most, and not within 30 s of the last such remark).
+let lastSqueakRemark = 0;
+// A sleeping owl opens her eyes for a while (a squeak, or anything she says) and then dozes off again.
+function wakeOwl(ms) {
+  const scene = document.querySelector('.owl-scene');
+  const panel = document.querySelector('#progress');
+  if (!scene?.offsetWidth || panel.classList.contains('is-active') || panel.classList.contains('is-error')) return;
+  scene.style.setProperty('--woken-ms', `${ms}ms`);
+  replayPoke(scene, 'is-woken', ms);
+}
+function owlHearsSqueak() {
+  const scene = document.querySelector('.owl-scene');
+  const panel = document.querySelector('#progress');
+  const asleep = scene?.offsetWidth && !panel.classList.contains('is-active') && !panel.classList.contains('is-error');
+  if (asleep) wakeOwl(3_200);
+  const now = Date.now();
+  if (now < owlFussUntil || now - lastSqueakRemark < 30_000 || Math.random() >= 0.2) return;
+  lastSqueakRemark = now;
+  setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
+}
 function tossMouse() {
   const mouse = document.querySelector('.owlet');
   mouse.classList.remove('is-tossed', 'is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-tossed');
   playMouseSqueak();
-  if (Math.random() < 0.5) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
+  owlHearsSqueak();
   clearTimeout(mouse.tossTimer);
   mouse.tossTimer = setTimeout(() => mouse.classList.remove('is-tossed'), 650);
 }
@@ -3023,12 +3047,13 @@ function playMouseSqueak() {
     void audio.play().catch(() => {});
   } catch { }
 }
+$('.owlet').addEventListener('animationend', event => { if (event.animationName === 'mouse-away') event.currentTarget.classList.add('is-gone'); });
 $('.owlet').addEventListener('click', event => {
   trackActivity('mouse-click');
   const mouse = event.currentTarget;
   playMouseSqueak();
   if (overclicked('mouse')) pixelFuss('mouse');
-  else if (Math.random() < 0.4 && Date.now() > owlFussUntil) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
+  else owlHearsSqueak();
   mouse.classList.remove('is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-jumping');
@@ -3116,6 +3141,8 @@ function showOwlFact(text) {
   recentOwlLines.push(text);
   if (recentOwlLines.length > 6) recentOwlLines.shift();
   owlBubble?.remove();
+  // She talks awake: asleep, she opens her eyes while the bubble is shown.
+  wakeOwl(6_500);
   owlBubble = document.createElement('div');
   owlBubble.className = 'owl-bubble';
   owlBubble.setAttribute('role', 'status');

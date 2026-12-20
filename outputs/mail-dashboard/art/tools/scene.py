@@ -88,7 +88,18 @@ def z(x0,y0,n):
     for i in range(1,n-1): zs.append((x0+n-1-i,y0+i))
 z(96,2,6); z(104,-5,4)
 tail=f'<g {S}>'+P('owl-check',check)+'</g><g '+S+'>'+P('owl-z',zs)+'</g>'
+
+# The ground: a wooden floor under everything, a stack of two lying books under the owl and one under the letters,
+# so nothing hangs in the air. Own classes, so the shelf's poke animations do not move them.
+floor=[(x,46) for x in range(0,142)]
+floor_shade=[(x,47) for x in range(0,142)]+[(x,46) for x in range(11,142,24)]
+floor=[c for c in floor if c not in set(floor_shade)]
+book_low=[(x,y) for y in (44,45) for x in range(54,87)]
+book_top=[(x,43) for x in range(57,84)]
+pile_book=[(x,y) for y in (44,45) for x in range(1,19)]
+band=[(x,44) for x in range(54,87) if x%9==0]+[(x,y) for y in (44,45) for x in (1,18)]
+ground=f'<g class="px-ground"><g {S}>'+P('ground-floor',floor)+P('ground-shade',floor_shade)+P('ground-b',book_low)+P('ground-a',book_top)+P('ground-c',pile_book)+P('ground-band',band)+'</g></g>'
 parts=json.load(open('/tmp/owlgen/parts.json'))
-svg=f'<svg viewBox="0 -3 71 26" shape-rendering="crispEdges">{pile}{shelf}{sorted_}<g class="owl-size">{parts["lensback"]}</g><g class="owl-size"><g class="owl">{parts["body"]}{parts["head"]}</g></g>{flyer}<g class="owl-size">{parts["lens"]}</g>{hearts}{tail}{spark_pile}{spark_shelf}</svg>'
+svg=f'<svg viewBox="0 -3 71 27" shape-rendering="crispEdges">{ground}{pile}{shelf}{sorted_}<g class="owl-size">{parts["lensback"]}</g><g class="owl-size"><g class="owl">{parts["body"]}{parts["head"]}</g></g>{flyer}<g class="owl-size">{parts["lens"]}</g>{hearts}{tail}{spark_pile}{spark_shelf}</svg>'
 open('/tmp/owlgen/scene_svg.txt','w').write(svg)
 print(len(svg))
