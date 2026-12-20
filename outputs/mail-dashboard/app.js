@@ -433,6 +433,7 @@ function renderProgress(progress) {
   mailRefreshActive = Boolean(progress?.active);
   // The owl takes the magnifier out from behind her back at the start and puts it away at the end (not after an error).
   if (mailRefreshActive !== wasActive && !(progress?.error || progress?.phase === 'error')) playOwlLens(mailRefreshActive ? 'is-drawing' : 'is-stowing');
+  if (mailRefreshActive && !wasActive) { prefetchOwlLine('busy'); prefetchOwlLine('done'); }
   if (!mailRefreshActive && wasActive) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
     // Прочитанные письма уходят из секции «Новые» в свои дни только сейчас.
@@ -453,7 +454,7 @@ function renderProgress(progress) {
   else if (progress?.phase === 'complete' && progress.lastUpdated && progress.lastUpdated !== lastHootedCheck) {
     lastHootedCheck = progress.lastUpdated;
     setTimeout(playOwlHoot, 1_500);
-    setTimeout(() => showOwlFact(owlGrumble('escaped')), 1_700);
+    setTimeout(() => { showOwlFact(owlLineQueue.done.shift() || owlGrumble('escaped')); prefetchOwlLine('asleep'); }, 1_700);
   }
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
@@ -3049,12 +3050,22 @@ function showOwlFact(text) {
     if (justWoke) owlWokeAt = Date.now();
     const mailFactsNow = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
     const busyLines = [owlGrumble('busy')];
-    let line;
-    for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke }); if (line.text !== lastOwlFact) break; }
-    text = line.text;
-    toMouse = Boolean(line.toMouse);
+    // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
+    const ready = !justWoke && owlLineQueue[state]?.shift();
+    if (ready) {
+      text = ready;
+      toMouse = state === 'busy' && /мыш/i.test(text) && Math.random() < 0.6;
+    } else {
+      let line;
+      for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke }); if (line.text !== lastOwlFact) break; }
+      text = line.text;
+      toMouse = Boolean(line.toMouse);
+    }
+    prefetchOwlLine(state);
   }
   lastOwlFact = text;
+  recentOwlLines.push(text);
+  if (recentOwlLines.length > 6) recentOwlLines.shift();
   owlBubble?.remove();
   owlBubble = document.createElement('div');
   owlBubble.className = 'owl-bubble';
@@ -3077,6 +3088,34 @@ function showOwlFact(text) {
   if (toMouse) setTimeout(mouseAnswers, 900);
 }
 let owlWokeAt = 0;
+// Lines written by the local model (POST /api/owl-line) from the mail on the page, one kept ready per state.
+const owlLineQueue = { asleep: [], busy: [], done: [], error: [] };
+const owlLineFetching = {};
+const recentOwlLines = [];
+function owlMailContext() {
+  return [...allMessages].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15).map(item => {
+    const when = cardDateParts(item.date);
+    return { from: item.senderName || '', subject: item.headline || item.subject || '', when: `${when.day} ${when.time}`.trim(), category: categoryLabels[categoryOf(item)] || '', summary: String(item.summary || '').slice(0, 160), events: (item.events || []).map(event => `${event.title} ${event.date}`) };
+  });
+}
+// Ads go to the model only as a count and the shops that send most of them.
+function owlAdsContext() {
+  const bySender = new Map();
+  for (const item of marketingMessages) if (item.senderName) bySender.set(item.senderName, (bySender.get(item.senderName) || 0) + 1);
+  return { count: marketingMessages.length, senders: [...bySender].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name]) => name) };
+}
+async function prefetchOwlLine(state) {
+  if (!owlPrefs.scene || document.documentElement.dataset.style !== 'mono') return;
+  if ((owlLineQueue[state]?.length || 0) >= 1 || owlLineFetching[state]) return;
+  owlLineFetching[state] = true;
+  try {
+    const left = Math.max(0, (lastProgress?.total || 0) - (lastProgress?.loaded || 0));
+    const facts = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
+    const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, left, mail: owlMailContext(), ads: owlAdsContext(), facts, recent: recentOwlLines }) });
+    const data = response.ok ? await response.json() : null;
+    if (data?.text && !recentOwlLines.includes(data.text)) owlLineQueue[state].push(data.text);
+  } catch { } finally { owlLineFetching[state] = false; }
+}
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
 function mouseAnswers() {
@@ -3664,5 +3703,8 @@ setInterval(() => {
   const scene = document.querySelector('.owl-scene');
   if (!scene?.offsetWidth) return;
   replayPoke(scene, 'is-eyeing-mouse', 1_600);
-  setTimeout(() => showOwlFact(owlGrumble('busy')), 400);
+  setTimeout(() => { showOwlFact(owlLineQueue.busy.shift() || owlGrumble('busy')); prefetchOwlLine('busy'); }, 400);
 }, 25_000);
+
+// The first line is prepared soon after the page has the mail.
+setTimeout(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep'), 4_000);

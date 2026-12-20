@@ -249,7 +249,7 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   const [topCategory, categoryCount] = [...byCategory].sort((a, b) => b[1] - a[1])[0] || [];
   if (categoryCount >= 2) facts.push(`Больше всего писем в «${categoryLabels[topCategory]}» — ${categoryCount}. Вот уж где жизнь кипит.`);
   if (archived.length >= 3) facts.push(`В архиве уже ${letters(archived.length)}. Полка трещит, но держится.`);
-  // More facts: the record day, weekends, today, senders, daily average, streak, the oldest unread letter, the busiest event month, night owls, the best discount.
+  // More facts: the record day, weekends, today, senders, daily average, streak, the oldest unread letter, the busiest event month, night owls.
   const dayKey = date => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (dated.length >= 3) {
@@ -282,8 +282,10 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   for (const entry of upcoming) { const date = new Date(`${entry.event.date}T12:00:00`); const key = `${date.getFullYear()}-${date.getMonth()}`; eventMonths.set(key, { date, count: (eventMonths.get(key)?.count || 0) + 1 }); }
   const busyMonth = [...eventMonths.values()].sort((a, b) => b.count - a.count)[0];
   if (busyMonth?.count >= 2) facts.push(`Больше всего событий ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(busyMonth.date).replace(/ь$/, 'е').replace(/й$/, 'е').replace(/т$/, 'те')}: ${busyMonth.count}. Ничего, всё успеем.`);
-  const discounts = marketing.map(item => Math.max(0, ...String(`${item.headline || ''} ${item.details || ''} ${item.subject || ''}`).match(/\d{1,2}(?=\s?%)/g)?.map(Number) || [])).filter(Boolean);
-  if (discounts.length) facts.push(`Скидка ${Math.max(...discounts)} % в рассылках. Знаю я их скидки… но глянуть можно.`);
-  if (marketing.length) facts.push(`Рекламщики прислали ${marketing.length} ${plural(marketing.length, 'предложение', 'предложения', 'предложений')}. Ишь, торгаши! Сыра бы лучше прислали.`);
+  if (marketing.length) {
+    // Ads only by count and by who sends them: the owl does not read them.
+    const brands = [...new Set(marketing.map(item => item.senderName).filter(Boolean))].slice(0, 3);
+    facts.push(`Рекламщики прислали ${marketing.length} ${plural(marketing.length, 'предложение', 'предложения', 'предложений')}${brands.length ? `, больше всего от ${brands.join(', ')}` : ''}. Ишь, торгаши! Сыра бы лучше прислали.`);
+  }
   return facts;
 }

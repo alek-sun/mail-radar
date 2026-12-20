@@ -160,6 +160,7 @@ test('mailFacts adds the record day, weekend mail, today, streak and the best di
   assert.ok(facts.includes('Сегодня пришло 1 письмо. Разберёмся, не впервой.'));
   assert.ok(facts.some(fact => fact.startsWith('Письма идут 3 дня подряд')));
   assert.ok(facts.some(fact => fact.startsWith('Одно письмо ждёт уже 5 дней')));
-  assert.ok(facts.some(fact => fact.startsWith('Скидка 60 % в рассылках')));
+  assert.ok(!facts.some(fact => fact.includes('%') && fact.includes('Скидка')));
+  assert.ok(facts.some(fact => fact.startsWith('Рекламщики прислали 1 предложение')));
   assert.ok(facts.includes('Тебе писали 6 разных отправителей. Популярная ты у меня!'));
 });
