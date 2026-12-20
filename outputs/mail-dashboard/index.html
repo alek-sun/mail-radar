@@ -1421,6 +1421,8 @@
     :root:not([data-style="mono"]) .menu-owl { display: none; }
     /* «⋯» in sections: Почта, Вид, Сова, Ещё — a small muted title and a thin divider between them. */
     /* Each section folds under its title (closed by default; the open ones are remembered in mailRadar.menuSections). */
+    /* With several sections open the «⋯» menu is taller than the window: it stops at the bottom and scrolls inside. */
+    #more-menu > .menu-list { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
     .menu-section { display: grid; }
     .menu-section + .menu-section { border-top: 1px solid var(--border-soft); }
     .menu-list summary.menu-section-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; list-style: none; cursor: pointer; border-radius: var(--radius-sm); }

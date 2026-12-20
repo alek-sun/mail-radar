@@ -4339,6 +4339,15 @@ applyColors();
 
 // Theme: «Авто» follows the system, «Светлая»/«Тёмная» set data-theme on <html> (read early by a script in <head>).
 // Sections of «⋯» fold; the ones left open stay open next time.
+// The «⋯» menu ends above the bottom of the window (it scrolls inside): its height is fitted on open and on resize,
+// from where it really starts (the header is taller on a phone).
+function fitMoreMenu() {
+  const list = document.querySelector('#more-menu > .menu-list');
+  if (!list || !moreMenu.open) return;
+  list.style.maxHeight = `${Math.max(160, window.innerHeight - list.getBoundingClientRect().top - 12)}px`;
+}
+moreMenu.addEventListener('toggle', fitMoreMenu);
+addEventListener('resize', fitMoreMenu);
 const menuSectionsKey = 'mailRadar.menuSections';
 (() => {
   let open = [];
