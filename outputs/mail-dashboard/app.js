@@ -3887,12 +3887,6 @@ function setShortcutBarVisible(visible) {
   $('#shortcut-bar').classList.toggle('hidden', !visible);
   try { localStorage.setItem(shortcutBarKey, visible ? '1' : '0'); } catch { }
 }
-$('#show-shortcuts').addEventListener('click', clickEvent => {
-  if (!hoverDevice.matches) return setShortcutBarVisible(true);
-  clickEvent.stopPropagation();
-  moreMenu.open = false;
-  shortcutMenu.classList.add('is-open');
-});
 $('#shortcut-button').addEventListener('click', clickEvent => {
   clickEvent.stopPropagation();
   shortcutMenu.classList.toggle('is-open');
