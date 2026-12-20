@@ -390,7 +390,7 @@ const owlHootVersion = 4;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
 // «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
 const owlPrefsKey = 'mailRadar.owl';
-const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true, debug: false, color: 'brown' };
+const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, debug: false, color: 'brown' };
 try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
 // The «night» colouring became the eagle-owl.
 if (owlPrefs.color === 'night' || !owlSpeciesByKey[owlPrefs.color]) owlPrefs.color = owlPrefs.color === 'night' ? 'eagle' : 'brown';
@@ -514,8 +514,9 @@ function renderProgress(progress) {
 
 let progressHideTimer = 0;
 // «⋯ → Сова → Показывать: Всегда»: between checks the owl dozes on the strip instead of the strip hiding.
+// The owl strip stays between checks whenever the owl scene is on (the «Показывать» choice was dropped).
 function owlAlwaysShown() {
-  return owlPrefs.always && owlPrefs.scene && document.documentElement.dataset.style === 'mono';
+  return owlPrefs.scene && document.documentElement.dataset.style === 'mono';
 }
 function showIdleOwl() {
   const panel = $('#progress');
@@ -3757,20 +3758,26 @@ document.querySelector('.menu-font')?.addEventListener('click', event => {
 });
 applyFont((() => { try { return localStorage.getItem(fontKey) || 'jetbrains'; } catch { return 'jetbrains'; } })());
 
-// «Размер текста»: the whole page content (main) is zoomed 90–115 %; menus, bubbles and popovers outside main keep their size.
+// «Размер текста» (− / + in «⋯»): the whole page content (main) is zoomed 90–115 %; menus, bubbles and popovers outside main keep their size.
 const textSizeKey = 'mailRadar.textSize';
 function applyTextSize(value) {
   const size = Math.min(115, Math.max(90, Math.round(Number(value) / 5) * 5 || 100));
   document.documentElement.style.setProperty('--text-zoom', String(size / 100));
-  const input = document.querySelector('#text-size');
-  if (input) input.value = String(size);
   const label = document.querySelector('#text-size-value');
   if (label) label.textContent = `${size} %`;
+  const smaller = document.querySelector('#text-smaller');
+  const bigger = document.querySelector('#text-bigger');
+  if (smaller) smaller.disabled = size <= 90;
+  if (bigger) bigger.disabled = size >= 115;
+  textSize = size;
   requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
   return size;
 }
-document.querySelector('#text-size')?.addEventListener('input', event => {
-  const size = applyTextSize(event.target.value);
+// − and + step by 5 % (a slider made the page jump under the finger while dragging).
+let textSize = 100;
+for (const [id, step] of [['#text-smaller', -5], ['#text-bigger', 5]]) document.querySelector(id)?.addEventListener('click', event => {
+  event.stopPropagation();
+  const size = applyTextSize(textSize + step);
   try { if (size === 100) localStorage.removeItem(textSizeKey); else localStorage.setItem(textSizeKey, String(size)); } catch { }
 });
 applyTextSize((() => { try { return localStorage.getItem(textSizeKey) || 100; } catch { return 100; } })());
