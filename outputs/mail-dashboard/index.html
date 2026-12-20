@@ -484,6 +484,10 @@
     .progress-stop { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 7px; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
     .progress-stop:hover:not(:disabled) { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger-line); background: var(--danger-soft); }
     .progress-stop svg { width: 11px; height: 11px; fill: currentColor; }
+    /* Just the square: the word lives in the tooltip and for screen readers. */
+    .progress-stop { justify-content: center; width: 26px; height: 26px; padding: 0 !important; }
+    .progress-stop.progress-stop svg { width: 18px; height: 18px; }
+    .progress-stop > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .toolbar-progress:not(.is-active) .progress-stop { display: none; }
     /* The check's counts are told in the model's note in the header (hover or «Всегда»), not here. */
     .toolbar-progress .progress-stats.progress-stats { display: none; }
@@ -1453,6 +1457,10 @@
       :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress :is(.progress-percent, .progress-stop) { grid-row: auto; align-self: end; margin: 10px 0 0; }
       :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-column: 1 / -1; }
     }
+    /* Percent and «Остановить» sit small in the top right corner of the owl's panel; the stop is just a square icon. */
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress :is(.progress-percent, .progress-stop).progress-stop, :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-percent.progress-percent { position: absolute; z-index: 2; top: 10px; grid-area: auto; align-self: auto; margin: 0; }
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-percent.progress-percent { right: 46px; font-size: 15px; line-height: 26px; }
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-stop.progress-stop { right: 12px; }
     /* «Классический»: the plain check strip from before the pixel owl (no owl, mouse or cheese; thin bar, round dot, pill, word labels) and the smooth logo. */
     :root:not([data-style="mono"]) .brand-logo-pixel { display: none; }
     :root:is(:not([data-style="mono"]), [data-owl="off"]) :is(.owl-scene, .progress-marker, .cheese, .px-icon) { display: none; }
@@ -1853,7 +1861,7 @@
         <div class="progress-head">
           <span class="progress-phase" id="progress-phase" role="status" aria-live="polite"><span class="progress-phase-text" id="progress-phase-text"></span><span class="progress-prefetch" id="progress-prefetch"></span></span>
           <span class="progress-percent"><span class="px-num" id="progress-percent"></span></span>
-          <button type="button" class="progress-stop" id="progress-stop" title="Остановить проверку почты"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg><span>Остановить</span></button>
+          <button type="button" class="progress-stop" id="progress-stop" title="Остановить проверку почты" aria-label="Остановить проверку почты"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg><span>Остановить</span></button>
         </div>
         <div class="progress-stats">
           <span class="progress-stat is-new" title="Новых писем: их не было при прошлой проверке"><svg class="px-icon is-spark" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h1v1h-1zM1 1h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM2 4h1v1h-1z"/></svg><span class="px-num" id="stat-new"></span><span class="visually-hidden">новых</span></span>
