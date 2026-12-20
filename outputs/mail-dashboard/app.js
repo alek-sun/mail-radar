@@ -3977,18 +3977,19 @@ const owlStateNames = { asleep: 'спит', busy: 'работает', done: 'з�
 const owlDebug = document.createElement('section');
 owlDebug.className = 'owl-debug';
 owlDebug.hidden = !owlPrefs.debug;
-owlDebug.innerHTML = `<header class="owl-debug-head"><button type="button" class="owl-debug-toggle" aria-expanded="false">Отладка совы <span class="owl-debug-caret" aria-hidden="true">▾</span></button><button type="button" class="owl-debug-close" aria-label="Выключить отладку" title="Выключить отладку">×</button></header>
-  <div class="owl-debug-cards">
+owlDebug.innerHTML = `<header class="owl-debug-head"><button type="button" class="owl-debug-toggle" aria-expanded="false"><span>Отладка совы</span><span class="owl-debug-summary"></span><svg class="owl-debug-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></header>
+  <div class="owl-debug-body">
+  <section class="owl-debug-section"><div class="owl-debug-cards">
     <div class="owl-debug-card" data-card="mail"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Статистика → факты дня</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="refresh">Пересобрать сейчас</button><button type="button" data-action="stats">Статистика</button></div></div>
     <div class="owl-debug-card" data-card="owl"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Википедия → факты о совах</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="more">Ещё партию</button></div></div>
     <div class="owl-debug-card" data-card="lines"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Реплики</b></div><div class="owl-debug-card-main"></div></div>
     <div class="owl-debug-card" data-card="charts"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Графики</b></div><div class="owl-debug-card-main"></div></div>
-  </div>
-  <div class="owl-debug-detail"></div>
-  <h4>Лента</h4><ol class="owl-debug-timeline"></ol>`;
+  </div></section>
+  <section class="owl-debug-section owl-debug-detail"></section>
+  <section class="owl-debug-section"><h4>Лента</h4><ol class="owl-debug-timeline"></ol></section>
+  </div>`;
 document.querySelector('.toolbar').after(owlDebug);
 let owlDebugOpen = 'mail';
-owlDebug.querySelector('.owl-debug-close').addEventListener('click', () => { owlPrefs.debug = false; saveOwlPrefs(); });
 // A full-width screen under the check panel that drops down on click.
 owlDebug.classList.add('is-collapsed');
 owlDebug.querySelector('.owl-debug-toggle').addEventListener('click', event => {
@@ -4005,6 +4006,8 @@ owlDebug.addEventListener('click', event => {
 });
 function renderOwlLog() {
   if (!owlPrefs.debug) return;
+  // A one-line summary in the head, so the collapsed row still tells what is ready.
+  owlDebug.querySelector('.owl-debug-summary').textContent = `${owlMailFactsList.length} фактов дня · ${owlFactsQueue.length} о совах в запасе · реплик готово ${Object.values(owlLineQueue).reduce((sum, list) => sum + list.length, 0)}`;
   const time = date => date ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
   const card = name => owlDebug.querySelector(`[data-card="${name}"]`);
   const setCard = (name, state, html) => {
