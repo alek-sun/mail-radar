@@ -2971,12 +2971,15 @@ let barWaveLoop = 0;
 function barWave(bar, clientX) {
   trackActivity('wave');
   const rect = bar.getBoundingClientRect();
-  const from = Math.max(0, Math.min(rect.width, clientX - rect.left));
+  // With «Размер текста» the page is zoomed: screen pixels (clientX, rects) are turned into the bar's own pixels.
+  const scale = rect.width / (bar.offsetWidth || rect.width) || 1;
+  const width = rect.width / scale;
+  const from = Math.max(0, Math.min(width, (clientX - rect.left) / scale));
   const element = document.createElement('span');
   element.className = 'bar-wave';
   bar.append(element);
   // Every wave tosses the mouse when it reaches her, as long as she is on the bar (after a check she runs off past the end).
-  barWaves.push({ bar, element, from, width: rect.width, left: rect.left, started: performance.now(), tossed: false });
+  barWaves.push({ bar, element, from, width, left: rect.left, scale, started: performance.now(), tossed: false });
   if (!barWaveLoop) barWaveLoop = requestAnimationFrame(drawBarWaves);
 }
 function drawBarWaves(now) {
@@ -3006,7 +3009,7 @@ function drawBarWaves(now) {
       const mouse = document.querySelector('.owlet');
       if (mouse?.offsetWidth && !mouse.classList.contains('is-gone')) {
         const box = mouse.getBoundingClientRect();
-        const mouseX = box.left + box.width / 2 - wave.left;
+        const mouseX = (box.left + box.width / 2 - wave.left) / wave.scale;
         if (mouseX < wave.from - 4) wave.tossed = true; // she is behind the wave's start: leave her be
         else if (wave.centre >= mouseX - 6 && mouseX <= wave.width + 4) { wave.tossed = true; tossMouse(); }
       }
@@ -3713,6 +3716,24 @@ document.querySelector('.menu-font')?.addEventListener('click', event => {
   trackActivity('style');
 });
 applyFont((() => { try { return localStorage.getItem(fontKey) || 'jetbrains'; } catch { return 'jetbrains'; } })());
+
+// «Размер текста»: the whole page content (main) is zoomed 90–115 %; menus, bubbles and popovers outside main keep their size.
+const textSizeKey = 'mailRadar.textSize';
+function applyTextSize(value) {
+  const size = Math.min(115, Math.max(90, Math.round(Number(value) / 5) * 5 || 100));
+  document.documentElement.style.setProperty('--text-zoom', String(size / 100));
+  const input = document.querySelector('#text-size');
+  if (input) input.value = String(size);
+  const label = document.querySelector('#text-size-value');
+  if (label) label.textContent = `${size} %`;
+  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+  return size;
+}
+document.querySelector('#text-size')?.addEventListener('input', event => {
+  const size = applyTextSize(event.target.value);
+  try { if (size === 100) localStorage.removeItem(textSizeKey); else localStorage.setItem(textSizeKey, String(size)); } catch { }
+});
+applyTextSize((() => { try { return localStorage.getItem(textSizeKey) || 100; } catch { return 100; } })());
 
 const themeKey = 'mailRadar.theme';
 function applyTheme(choice) {

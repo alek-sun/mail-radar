@@ -4,7 +4,7 @@
 //
 // Playwright is not a dependency of the app. Run from a folder where it is installed:
 //   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390]
+//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +16,7 @@ const base = arg('base', 'http://127.0.0.1:8765');
 const out = arg('out', '/tmp/mail-radar-shots');
 const state = arg('state', 'idle');
 const only = arg('only', '');
+const textSize = arg('text', '');
 fs.mkdirSync(out, { recursive: true });
 
 const widths = [1440, 1024, 880, 390].filter(width => !only || String(width) === only);
@@ -31,10 +32,11 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.addInitScript(choice => {
+  await page.addInitScript(([choice, text]) => {
     localStorage.setItem('mailRadar.styleVariant', choice);
+    if (text) localStorage.setItem('mailRadar.textSize', text);
     HTMLMediaElement.prototype.play = () => Promise.resolve();
-  }, style);
+  }, [style, textSize]);
   // Order matters: Playwright asks the last registered route first. The catch-all goes first, the specific ones after it.
   await page.route('**/api/**', route => route.request().method() === 'GET' ? route.continue() : route.fulfill({ json: { ok: true } }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: [] } }));
@@ -42,7 +44,7 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   await page.goto(base);
   await page.waitForTimeout(1_500);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  const name = `${width}-${scheme}-${style}-${state}.png`;
+  const name = `${width}-${scheme}-${style}-${state}${textSize ? `-text${textSize}` : ''}.png`;
   await page.screenshot({ path: path.join(out, name) });
   const ok = overflow <= 0 && !errors.length;
   if (!ok) problems.push({ name, overflow, errors });
