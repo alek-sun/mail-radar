@@ -953,8 +953,14 @@
     .mail-meta :is(.mail-sender, time) { display: inline-flex; align-items: center; gap: 5px; }
     .meta-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
     /* Card structure: a quiet meta line, then the summary as its own block with a thin rule; dates, times and sums stand out. */
-    .card .mail-meta { margin-bottom: 10px; font-size: 12.5px; }
-    .card .ai-summary { padding-left: 12px; border-left: 2px solid var(--border-strong); }
+    /* Card layout: title, then the sender and the time as small chips of one height (like the event chip),
+       then the summary on a soft plate. Spacing steps of 4 px: title → 8 → chips → 10 → summary. */
+    .card .mail-meta { gap: 6px; margin: 8px 0 10px; font-size: 12.5px; }
+    .card .mail-meta :is(.mail-sender, time, .event-chip) { height: 24px; padding: 0 9px 0 7px; line-height: 1; }
+    .card .mail-meta :is(.mail-sender, time) { gap: 6px; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-weight: 500; }
+    .card .mail-meta .mail-sender { color: var(--text); font-weight: 600; }
+    .card .ai-summary { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
+    :root[data-style="mono"] .card .mail-meta :is(.mail-sender, time, .event-chip) { font-size: 12.5px; }
     .ai-summary mark.fact { padding: 0; background: none; color: var(--text); font-weight: 600; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; }
