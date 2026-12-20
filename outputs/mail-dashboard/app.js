@@ -2111,13 +2111,14 @@ function renderReplyDraft(card, item) {
 function fillReplyBox(box, item, { compact }) {
   const draft = replyDrafts.get(item.id);
   if (!draft) return;
-  const head = `<div class="reply-draft-head"><span>${compact ? 'Быстрый ответ' : 'Черновик ответа'}</span><button type="button" class="reply-draft-close" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>`;
+  const regenerate = draft.status === 'busy' ? '' : '<button type="button" class="reply-draft-icon reply-draft-retry" aria-label="Написать заново" title="Написать заново"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/></svg></button>';
+  const head = `<div class="reply-draft-head"><span>${compact ? 'Быстрый ответ' : 'Черновик ответа'}</span><span class="reply-draft-tools">${regenerate}<button type="button" class="reply-draft-icon reply-draft-close" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></span></div>`;
   if (draft.status === 'busy') box.innerHTML = `${head}<p class="reply-draft-note">Локальная модель пишет ответ…</p>`;
-  else if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-retry">Попробовать ещё раз</button></div>`;
+  else if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p>`;
   else {
-    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea>${draft.suggestions?.length ? `<div class="reply-suggestions" aria-label="Можно дописать">${draft.suggestions.map((text, index) => `<button type="button" class="reply-suggestion" data-index="${index}" title="Дописать к ответу">+ ${escapeText(text)}</button>`).join('')}</div>` : ''}<div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea>${draft.suggestions?.length ? `<div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span>${draft.suggestions.map((text, index) => `<button type="button" class="reply-suggestion" data-index="${index}" title="Дописать к ответу">+ ${escapeText(text)}</button>`).join('')}</div>` : ''}<div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
       ? '<button type="button" class="bulk-archive-button reply-draft-expand">Развернуть</button>'
-      : '<button type="button" class="bulk-archive-button reply-draft-gmail">Открыть ответ в Gmail</button><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button>'}</div>`;
+      : '<button type="button" class="bulk-archive-button reply-draft-gmail">Открыть ответ в Gmail</button>'}</div>`;
     const area = box.querySelector('textarea');
     area.value = draft.text;
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(draft.to || '')}&su=${encodeURIComponent(draft.subject || '')}&body=${encodeURIComponent(area.value)}`;
@@ -2205,8 +2206,8 @@ function renderDetailsNavigation(item) {
   return `${eventRows ? `<section class="details-events"><h4>${events.length === 1 ? 'Событие' : 'События'}</h4>${eventRows}</section>` : ''}
     ${placeList ? `<section class="details-places"><h4>Где</h4><ul>${placeList}</ul></section>` : ''}
     ${item ? `<div class="details-footer">
+      ${item.canReply ? '<button type="button" class="details-link is-reply" data-details-action="reply">Ответить</button>' : ''}
       ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
-      ${item.canReply ? '<button type="button" class="details-link" data-details-action="reply">Ответить</button>' : ''}
       ${hiddenMessages.some(mail => mail.id === item.id)
         ? '<button type="button" class="details-link" data-details-action="restore">Вернуть из архива</button>'
         : '<button type="button" class="details-link" data-details-action="archive">В архив</button>'}

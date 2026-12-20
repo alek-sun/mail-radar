@@ -891,16 +891,18 @@
     /* Draft reply from the local model, under the summary of a card. */
     .reply-draft { display: grid; gap: 8px; margin-top: 10px; padding: 10px 12px 8px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface-2); }
     .reply-draft-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
-    .reply-draft-close { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
-    .reply-draft-close:hover { background: var(--surface-3); color: var(--text); }
-    .reply-draft-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .reply-draft-tools { display: inline-flex; gap: 2px; }
+    .reply-draft-icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
+    .reply-draft-icon:hover { background: var(--surface-3); color: var(--text); }
+    .reply-draft-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .reply-draft-note { margin: 0; color: var(--text-2); font-size: 13px; }
     .reply-draft-note.is-error { color: var(--danger); }
     .reply-draft-text { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
     .reply-draft-text:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
     .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
     /* Phrases the reply can take on: a click adds one to the end. */
-    .reply-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .reply-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .reply-suggestions-label { flex: 1 0 100%; color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .reply-suggestion { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
     .reply-suggestion:hover { border-color: var(--accent); color: var(--accent); }
     /* The pencil's quick reply: a popover under the button, outside main (the text zoom must not move it). */
@@ -1080,6 +1082,9 @@
     .details-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .details-link { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 10px; border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 600; text-decoration: none; box-shadow: inset 0 0 0 1px var(--border); }
     .details-link:hover { color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-strong); }
+    /* «Ответить» in the details: the one filled button of the row. */
+    .details-link.is-reply { background: var(--accent-bg); color: #fff; box-shadow: none; }
+    .details-link.is-reply:hover { background: var(--accent-bg); color: #fff; box-shadow: none; filter: brightness(1.08); }
     .details-link.is-primary { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
     .details-places li { padding-left: 16px; }
     .details-places a { color: var(--accent); font-weight: 600; text-decoration: none; }
