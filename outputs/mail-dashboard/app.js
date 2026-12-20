@@ -3040,7 +3040,11 @@ function barWave(bar, clientX) {
   element.className = 'bar-wave';
   bar.append(element);
   // Every wave tosses the mouse when it reaches her, as long as she is on the bar (after a check she runs off past the end).
-  barWaves.push({ bar, element, from, width, left: rect.left, scale, started: performance.now(), tossed: false });
+  // Where the cheese (or its crumbs) lies on the bar, in the bar's own pixels: the wave makes it hop on the way.
+  const cheese = document.querySelector('.cheese');
+  const cheeseBox = cheese?.offsetWidth ? cheese.getBoundingClientRect() : null;
+  const cheeseAt = cheeseBox ? (cheeseBox.left + cheeseBox.width / 2 - rect.left) / scale : Infinity;
+  barWaves.push({ bar, element, from, width, left: rect.left, scale, cheeseAt, started: performance.now(), tossed: false });
   if (!barWaveLoop) barWaveLoop = requestAnimationFrame(drawBarWaves);
 }
 function drawBarWaves(now) {
@@ -3087,6 +3091,10 @@ function drawBarWaves(now) {
   for (const layer of [fill, cellsLayer]) { layer.style.maskImage = mask; layer.style.webkitMaskImage = mask; }
   // A wave that reaches the end of the bar rocks the mouse hole; with the mouse at home that wakes and, in a row, annoys her.
   for (const wave of barWaves) if (!wave.hitHole && wave.centre >= wave.width - 16) { wave.hitHole = true; waveHitsHole(); }
+  for (const wave of barWaves) if (!wave.hitCheese && wave.centre >= wave.cheeseAt - 6) {
+    wave.hitCheese = true;
+    if (!reducedMotion.matches) replayPoke(document.querySelector('.cheese'), 'is-hopping', 450);
+  }
   for (let i = barWaves.length - 1; i >= 0; i--) if (barWaves[i].centre > barWaves[i].width + 40) { barWaves[i].element.remove(); barWaves.splice(i, 1); }
   barWaveLoop = barWaves.length ? requestAnimationFrame(drawBarWaves) : 0;
   if (!barWaves.length) for (const layer of [fill, cellsLayer]) { layer.style.maskImage = ''; layer.style.webkitMaskImage = ''; }
