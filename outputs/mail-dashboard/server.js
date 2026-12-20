@@ -418,14 +418,16 @@ async function decideReplyable(items) {
   const access = await accessToken();
   const me = String(await getGmailAccountEmail().catch(() => '')).toLowerCase();
   const params = new URLSearchParams({ format: 'metadata' });
-  for (const name of ['From', 'Reply-To', 'List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted']) params.append('metadataHeaders', name);
+  for (const name of ['From', 'Reply-To', 'Subject', 'List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted']) params.append('metadataHeaders', name);
   await mapWithLimit(missing, 5, async id => {
     try {
       const meta = await gmail(`messages/${encodeURIComponent(id)}?${params}`, access);
       const address = (/<([^>]+)>/.exec(header(meta, 'Reply-To') || header(meta, 'From'))?.[1] || header(meta, 'Reply-To') || header(meta, 'From') || '').trim().toLowerCase();
       const automatic = (header(meta, 'Auto-Submitted') || 'no').toLowerCase() !== 'no';
       const bulk = /bulk|list|junk/i.test(header(meta, 'Precedence') || '') || Boolean(header(meta, 'List-Unsubscribe') || header(meta, 'List-Id'));
-      const possible = Boolean(address.includes('@')) && !noReplyAddress.test(address.split('@')[0]) && !automatic && !bulk && address !== me;
+      // Test letters are sent to oneself («[Mail Radar тест]» in the subject): for them the own address does not count.
+      const testLetter = /^\[Mail Radar тест\]/.test(header(meta, 'Subject') || '');
+      const possible = Boolean(address.includes('@')) && !noReplyAddress.test(address.split('@')[0]) && !automatic && !bulk && (address !== me || testLetter);
       known[id] = possible ? 'ask' : false;
     } catch { }
   });
@@ -1935,9 +1937,10 @@ async function replyLetter(id) {
     references: header(full, 'References')
   };
 }
-const replyRules = 'Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском), коротко: 1–3 простых предложения по сути. Не пересказывай письмо и не повторяй из него даты, время, ссылки, номера страниц и прочие детали — отправитель их знает. Не придумывай фактов, дат и обещаний. Пометки в квадратных скобках — только если без недостающих данных ответ вообще не написать; уточнения и вопросы в текст не вставляй. Обращайся к отправителю по имени ровно так, как он подписан в письме, не добавляй отчество и не придумывай имя. Избегай форм, зависящих от рода пишущего (готов/готова, «готов(а)»): формулируй нейтрально («буду на занятии»). Оформляй ответ так же, как оформлено письмо: те же переносы строк, пустые строки между абзацами и отступы. Не добавляй прощальных формул и подписи («С уважением», «Best regards» и т. п.), темы и имени — только если письмо очень официальное и без этого нельзя. Только текст ответа.';
+const replyLanguageRule = 'Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском).';
+const replyRules = 'Отвечай коротко: 1–3 простых предложения по сути. Не пересказывай письмо и не повторяй из него даты, время, ссылки, номера страниц и прочие детали — отправитель их знает. Не придумывай фактов, дат и обещаний. Пометки в квадратных скобках — только если без недостающих данных ответ вообще не написать; уточнения и вопросы в текст не вставляй. Обращайся к отправителю — тому, кто подписал письмо, — по имени ровно так, как он подписан, не добавляй отчество и не придумывай имя; не обращайся к получателю (не копируй приветствие из письма). Избегай форм, зависящих от рода пишущего (готов/готова, «готов(а)»): формулируй нейтрально («буду на занятии»). Оформляй ответ так же, как оформлено письмо: те же переносы строк, пустые строки между абзацами и отступы. Не добавляй прощальных формул и подписи («С уважением», «Best regards» и т. п.), темы и имени — только если письмо очень официальное и без этого нельзя. Только текст ответа.';
 function replyPrompt(letter) {
-  return `Напиши ответ на письмо ниже от моего имени. ${replyRules}\n\nОт: ${letter.from}\nТема: ${letter.subject}\nДата: ${letter.date}\n\n${letter.body}${letter.truncated ? '\n\n[письмо обрезано]' : ''}`;
+  return `Напиши ответ на письмо ниже от моего имени. ${replyLanguageRule} ${replyRules}\n\nОт: ${letter.from}\nТема: ${letter.subject}\nДата: ${letter.date}\n\n${letter.body}${letter.truncated ? '\n\n[письмо обрезано]' : ''}`;
 }
 // The language the reply must be in, named for the model (it tends to answer in Russian, the language of its prompt).
 function letterLanguage(letter) {
@@ -1991,15 +1994,41 @@ function tidyReply(reply, letter) {
 }
 async function replyDraft(letter, model) {
   const data = await taskJson('Пишет черновик ответа', [
-    { role: 'system', content: `Ты пишешь черновик ответа на письмо от имени получателя. ${replyRules} Язык ответа: ${letterLanguage(letter)} — даже если в письме есть вставки на другом языке. Отдельно, в suggestions, предложи 2–4 короткие фразы на том же языке, которые получатель может по желанию дописать: только вопросы или просьбы к отправителю, для которых в письме есть явный повод (то, что в письме не сказано, но важно получателю). Никаких благодарностей, подтверждений и повторов текста ответа. Не предлагай общих или странных вопросов (про формат общения, запись, анкеты), если письмо их не касается. Каждая — одно короткое законченное предложение без скобок, не повторяет текст ответа.` },
-    { role: 'user', content: JSON.stringify({ from: letter.from, subject: letter.subject, date: letter.date, body: letter.body, reply_language: letterLanguage(letter), reply_layout: letterLayout(letter) }) }
-  ], { type: 'object', properties: { reply: { type: 'string', minLength: 1 }, suggestions: { type: 'array', items: { type: 'string' } } }, required: ['reply', 'suggestions'], additionalProperties: false }, 1100, 0.3, model || modelName);
+    // The draft is written in Russian (the language of the page): it is read and approved first, then translated into the
+    // letter's language on request (replyTranslate()). letter_language names that language for the «Перевести» button.
+    { role: 'system', content: `Ты пишешь черновик ответа на письмо от имени получателя. Пиши черновик по-русски, на каком бы языке ни было письмо. ${replyRules} Отдельно, в letter_language, назови по-русски одним словом в именительном падеже язык, на котором написано само письмо (без вставок и подписи): «русский», «английский», «нидерландский» и т. п. В suggestions предложи 2–4 короткие фразы по-русски, которые получатель может по желанию дописать: только вопросы или просьбы к отправителю, для которых в письме есть явный повод (то, что в письме не сказано, но важно получателю). Никаких благодарностей, подтверждений и повторов текста ответа. Не предлагай общих или странных вопросов (про формат общения, запись, анкеты), если письмо их не касается. Каждая — одно короткое законченное предложение без скобок, не повторяет текст ответа.` },
+    { role: 'user', content: JSON.stringify({ from: letter.from, subject: letter.subject, date: letter.date, body: letter.body, letter_language_hint: letterLanguage(letter), reply_layout: letterLayout(letter) }) }
+  ], { type: 'object', properties: { reply: { type: 'string', minLength: 1 }, suggestions: { type: 'array', items: { type: 'string' } }, letter_language: { type: 'string' } }, required: ['reply', 'suggestions', 'letter_language'], additionalProperties: false }, 1100, 0.3, model || modelName);
   if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Локальная модель не написала ответ. Попробуйте ещё раз.');
   const clean = text => text.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').trim();
   // Optional sentences and questions to add, offered as choices next to the draft.
   const suggestions = (Array.isArray(data.suggestions) ? data.suggestions : []).filter(item => typeof item === 'string' && item.trim() && !/^\[.*\]$/.test(item.trim())).map(item => clean(item).slice(0, 200)).slice(0, 5);
   // Stress marks the model sometimes puts on names («Ири́на») are not written in letters.
-  return { reply: applyLetterLayout(tidyReply(clean(data.reply), letter), letter).slice(0, 4_000), suggestions };
+  const language = String(data.letter_language || '').trim().toLowerCase().replace(/[^а-яё-]/g, '').slice(0, 30);
+  let reply = applyLetterLayout(tidyReply(clean(data.reply), letter), letter).slice(0, 4_000);
+  // The model often writes in the letter's language despite the rule: the draft (and the phrases) go into Russian here.
+  const cyrillic = text => (text.match(/[а-яё]/gi) || []).length >= (text.match(/[a-z]/gi) || []).length;
+  if (!cyrillic(reply)) reply = clean(await replyTranslate(reply, 'русский').catch(() => reply));
+  let phrases = suggestions;
+  if (phrases.length && !cyrillic(phrases.join(' '))) phrases = (await replyTranslate(phrases.join('\n'), 'русский').catch(() => phrases.join('\n'))).split('\n').map(item => item.trim()).filter(Boolean);
+  return { reply, suggestions: phrases, language: language || 'русский' };
+}
+// The approved Russian draft in the letter's language: same meaning, same paragraphs and line breaks, nothing added.
+// Line by line: the model gets the non-empty lines as a list and returns as many, so the layout (blank lines, line
+// breaks) is rebuilt exactly; asked for the whole text, it glued paragraphs and wrote «{newline}».
+async function replyTranslate(text, language) {
+  const lines = text.split('\n');
+  const filled = lines.map((line, index) => ({ line, index })).filter(entry => entry.line.trim());
+  if (!filled.length) return text;
+  const data = await taskJson('Переводит ответ', [
+    { role: 'system', content: `Переведи строки письма-ответа на ${language} язык. Верни в lines ровно столько же строк, в том же порядке, каждая — перевод своей строки. Сохрани смысл и тон, ничего не добавляй и не объединяй, без пояснений и кавычек. Имена людей не переводи.` },
+    { role: 'user', content: JSON.stringify(filled.map(entry => entry.line)) }
+  ], { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } } }, required: ['lines'], additionalProperties: false }, 1600, 0);
+  const translated = Array.isArray(data.lines) ? data.lines : [];
+  if (translated.length !== filled.length || translated.some(line => typeof line !== 'string' || !line.trim())) throw new Error('Локальная модель перевела ответ не полностью. Попробуйте ещё раз.');
+  const out = [...lines];
+  filled.forEach((entry, index) => { out[entry.index] = translated[index].trim(); });
+  return out.join('\n').trim();
 }
 
 async function calendarApi(pathname, token, options = {}) {
@@ -2686,6 +2715,21 @@ async function accountRoute(req, res, url) {
   }
   // A reply to one letter: the ChatGPT prompt with the letter (opened by the user's click in their browser), or a draft from
   // the local model. The letter text is fetched from Gmail for this answer only and never stored.
+  const translateMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-translate$/);
+  if (translateMatch) {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Перевод доступен только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req, 120_000); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать текст ответа.' }); }
+    const text = typeof values?.text === 'string' ? values.text.slice(0, 20_000) : '';
+    const language = typeof values?.language === 'string' ? values.language.replace(/[^а-яё-]/gi, '').slice(0, 30) : '';
+    if (!text.trim() || !language) return json(res, 400, { error: 'Нечего переводить.' });
+    const model = await ollamaStatus();
+    if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
+    try { return json(res, 200, { text: await replyTranslate(text, language) }); }
+    catch (error) { return json(res, 502, { error: error.message }); }
+  }
   const replyMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-(prompt|draft|send)$/);
   if (replyMatch) {
     const origin = req.headers.origin;
@@ -2723,7 +2767,7 @@ async function accountRoute(req, res, url) {
     const model = await ollamaStatus();
     if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
     // Drafts come from the main model: the lightest one repeated the letter and asked odd questions (5–6 s instead of 1–3).
-    try { const draft = await replyDraft(letter, url.searchParams.get('model') === 'light' ? await fastestModel() : undefined); return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, to: letter.replyTo, subject: letter.replySubject }); }
+    try { const draft = await replyDraft(letter, url.searchParams.get('model') === 'light' ? await fastestModel() : undefined); return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, language: draft.language, to: letter.replyTo, subject: letter.replySubject }); }
     catch (error) { return json(res, 502, { error: error.message }); }
   }
   const detailsMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/details$/);

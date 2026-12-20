@@ -2067,7 +2067,7 @@ async function generateReplyDraft(item) {
   refreshReplyViews(item);
   try {
     const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft`, { method: 'POST', signal: AbortSignal.timeout(180_000) }));
-    replyDrafts.set(item.id, { status: 'ready', text: result.draft, to: result.to, subject: result.subject, suggestions: result.suggestions || [] });
+    replyDrafts.set(item.id, { status: 'ready', text: result.draft, russian: result.draft, language: result.language || 'русский', translated: false, to: result.to, subject: result.subject, suggestions: result.suggestions || [] });
   } catch (error) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
@@ -2130,41 +2130,134 @@ function renderReplyDraft(card, item) {
   }
   fillReplyBox(box, item, { compact: false });
 }
+// Short language marks for the toggle in the box's header.
+const languageCodes = { русский: 'RU', английский: 'EN', нидерландский: 'NL', немецкий: 'DE', французский: 'FR', испанский: 'ES', итальянский: 'IT', португальский: 'PT', польский: 'PL', украинский: 'UK' };
+const languageCode = name => languageCodes[name] || (name || '').slice(0, 2).toUpperCase();
+// The other open view of the same draft (popover ↔ full), kept in step without being rebuilt.
+function otherReplyBox(box, item) {
+  const inline = findCard(item.id)?.querySelector(':scope > .reply-draft');
+  const popover = replyPopover?.item.id === item.id ? replyPopover.element : null;
+  return box === popover ? inline : popover;
+}
+// Puts the draft's state into an already built box: text, language toggle, phrases, main button. Nothing is rebuilt,
+// so nothing blinks; a change of language fades the text out and in.
+function syncReplyBox(box, item, { fade = false } = {}) {
+  const draft = replyDrafts.get(item.id);
+  if (!draft || draft.status !== 'ready' || !box.querySelector('textarea')) return;
+  const foreign = draft.language && draft.language !== 'русский';
+  const showingRussian = !draft.translated;
+  const area = box.querySelector('textarea');
+  const setText = () => { if (area.value !== draft.text) area.value = draft.text; };
+  if (fade && area.value !== draft.text) {
+    area.classList.add('is-fading');
+    setTimeout(() => { setText(); area.classList.remove('is-fading'); }, 140);
+  } else setText();
+  const toggle = box.querySelector('.reply-draft-lang');
+  if (toggle) {
+    toggle.textContent = draft.translating ? '…' : showingRussian ? languageCode(draft.language) : 'RU';
+    toggle.title = draft.translating ? 'Перевожу…' : showingRussian ? `Перевести на ${draft.language}` : 'Вернуть русский';
+    toggle.setAttribute('aria-label', toggle.title);
+    toggle.disabled = Boolean(draft.translating);
+  }
+  const chips = box.querySelector('.reply-suggestions');
+  if (chips) {
+    const visible = showingRussian && draft.suggestions?.length;
+    chips.classList.toggle('is-hidden', !visible);
+    const list = chips.querySelector('.reply-suggestion-list');
+    const key = (draft.suggestions || []).join('\n');
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      list.replaceChildren(...(draft.suggestions || []).map(text => Object.assign(document.createElement('button'), { type: 'button', className: 'reply-suggestion', title: 'Дописать к ответу', textContent: `+ ${text}` })));
+    }
+  }
+  const send = box.querySelector('.reply-draft-send');
+  if (send && !send.classList.contains('is-armed') && !send.disabled) send.textContent = foreign && showingRussian ? 'Перевести и отправить' : 'Отправить';
+}
+function syncReplyViews(box, item, options) {
+  syncReplyBox(box, item, options);
+  const other = otherReplyBox(box, item);
+  if (other) syncReplyBox(other, item, options);
+}
+// Russian ↔ the letter's language; the translation is kept, so switching back and forth is instant.
+async function toggleReplyLanguage(box, item) {
+  const draft = replyDrafts.get(item.id);
+  if (!draft || draft.translating) return;
+  if (draft.translated) {
+    draft.translation = draft.text;
+    draft.text = draft.russian;
+    draft.translated = false;
+    return syncReplyViews(box, item, { fade: true });
+  }
+  draft.russian = draft.text;
+  if (draft.translation && draft.translationOf === draft.russian) {
+    draft.text = draft.translation;
+    draft.translated = true;
+    return syncReplyViews(box, item, { fade: true });
+  }
+  draft.translating = true;
+  syncReplyViews(box, item);
+  try {
+    const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-translate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: draft.russian, language: draft.language }), signal: AbortSignal.timeout(180_000) }));
+    draft.translation = result.text;
+    draft.translationOf = draft.russian;
+    draft.text = result.text;
+    draft.translated = true;
+  } catch (error) { setMessage(error.message, 'error'); }
+  draft.translating = false;
+  syncReplyViews(box, item, { fade: true });
+}
 function fillReplyBox(box, item, { compact }) {
   const draft = replyDrafts.get(item.id);
   if (!draft) return;
-  const regenerate = draft.status === 'busy' ? '' : '<button type="button" class="reply-draft-icon reply-draft-retry" aria-label="Написать заново" title="Написать заново"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/></svg></button>';
-  const head = `<div class="reply-draft-head"><span>${compact ? 'Быстрый ответ' : 'Черновик ответа'}</span><span class="reply-draft-tools">${regenerate}<button type="button" class="reply-draft-icon reply-draft-close" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></span></div>`;
+  // Built once per state (busy / error / ready); within «ready» only syncReplyBox() touches it.
+  if (draft.status === 'ready' && box.dataset.state === 'ready') return syncReplyBox(box, item);
+  box.dataset.state = draft.status;
+  const foreign = draft.status === 'ready' && draft.language && draft.language !== 'русский';
+  const icon = (cls, label, path) => `<button type="button" class="reply-draft-icon ${cls}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
+  const tools = [
+    foreign ? '<button type="button" class="reply-draft-icon reply-draft-lang"></button>' : '',
+    draft.status === 'busy' ? '' : icon('reply-draft-retry', 'Написать заново', '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/>'),
+    icon('reply-draft-close', 'Закрыть', '<path d="m7 7 10 10M17 7 7 17"/>')
+  ].join('');
+  const head = `<div class="reply-draft-head"><span>${compact ? 'Быстрый ответ' : 'Черновик ответа'}</span><span class="reply-draft-tools">${tools}</span></div>`;
   if (draft.status === 'busy') box.innerHTML = `${head}<p class="reply-draft-note">Локальная модель пишет ответ…</p>`;
   else if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p>`;
   else {
-    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea>${draft.suggestions?.length ? `<div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span>${draft.suggestions.map((text, index) => `<button type="button" class="reply-suggestion" data-index="${index}" title="Дописать к ответу">+ ${escapeText(text)}</button>`).join('')}</div>` : ''}<div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}${foreign ? ` · письмо на языке: ${escapeText(draft.language)}` : ''}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea><div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span><span class="reply-suggestion-list"></span></div><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
       ? '<button type="button" class="bulk-archive-button reply-draft-expand">Развернуть</button>'
       : '<button type="button" class="bulk-archive-button reply-draft-gmail">Открыть ответ в Gmail</button>'}</div>`;
     const area = box.querySelector('textarea');
-    area.value = draft.text;
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(draft.to || '')}&su=${encodeURIComponent(draft.subject || '')}&body=${encodeURIComponent(area.value)}`;
     box.querySelector('.reply-draft-gmail')?.addEventListener('click', () => window.open(gmailLink(), '_blank', 'noopener'));
-    area.addEventListener('input', () => { draft.text = area.value; });
-    // A chosen phrase goes to the end of the reply as its own paragraph (or line, if the reply has no blank lines).
-    box.querySelectorAll('.reply-suggestion').forEach(chip => chip.addEventListener('click', () => {
-      const text = draft.suggestions[Number(chip.dataset.index)];
-      const separator = /\n\s*\n/.test(area.value) ? '\n\n' : '\n';
-      area.value = `${area.value.trimEnd()}${separator}${text}`;
+    area.addEventListener('input', () => {
       draft.text = area.value;
-      draft.suggestions = draft.suggestions.filter(item => item !== text);
-      fillReplyBox(box, item, { compact });
-      const other = compact ? findCard(item.id)?.querySelector(':scope > .reply-draft') : replyPopover?.item.id === item.id ? replyPopover.element : null;
-      if (other) fillReplyBox(other, item, { compact: !compact });
-    }));
-    // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s).
+      if (!draft.translated) draft.russian = area.value;
+      const other = otherReplyBox(box, item);
+      if (other) syncReplyBox(other, item);
+    });
+    box.querySelector('.reply-draft-lang')?.addEventListener('click', () => void toggleReplyLanguage(box, item));
+    // A chosen phrase goes to the end of the reply as its own paragraph (or line, if the reply has no blank lines).
+    box.querySelector('.reply-suggestion-list').addEventListener('click', event => {
+      const chip = event.target.closest('.reply-suggestion');
+      if (!chip) return;
+      const text = chip.textContent.replace(/^\+ /, '');
+      const separator = /\n\s*\n/.test(area.value) ? '\n\n' : '\n';
+      draft.text = `${area.value.trimEnd()}${separator}${text}`;
+      draft.russian = draft.text;
+      draft.suggestions = draft.suggestions.filter(entry => entry !== text);
+      syncReplyViews(box, item);
+    });
+    // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s). A letter
+    // in another language with the Russian text showing is translated first («Перевести и отправить»).
     const send = box.querySelector('.reply-draft-send');
     let armed = 0;
+    const disarm = () => { clearTimeout(armed); armed = 0; send.classList.remove('is-armed'); syncReplyBox(box, item); };
     send.addEventListener('click', async () => {
+      if (draft.language && draft.language !== 'русский' && !draft.translated) return void toggleReplyLanguage(box, item);
       if (!armed) {
-        send.textContent = 'Точно отправить?';
         send.classList.add('is-armed');
-        armed = setTimeout(() => { armed = 0; send.textContent = 'Отправить'; send.classList.remove('is-armed'); }, 4_000);
+        send.textContent = 'Точно отправить?';
+        armed = setTimeout(disarm, 4_000);
         return;
       }
       clearTimeout(armed);
@@ -2178,10 +2271,8 @@ function fillReplyBox(box, item, { compact }) {
         refreshReplyViews(item);
         showToast(`Ответ отправлен: ${result.to}.`);
       } catch (error) {
-        armed = 0;
         send.disabled = false;
-        send.textContent = 'Отправить';
-        send.classList.remove('is-armed');
+        disarm();
         setMessage(error.message, 'error');
       }
     });
@@ -2195,6 +2286,7 @@ function fillReplyBox(box, item, { compact }) {
       const card = findCard(item.id);
       if (card) { openReplyInline(card, item); card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true }); }
     });
+    syncReplyBox(box, item);
   }
   box.querySelector('.reply-draft-close').addEventListener('click', () => {
     if (compact) return closeReplyPopover();

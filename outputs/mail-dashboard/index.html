@@ -923,10 +923,18 @@
     .reply-draft-note { margin: 0; color: var(--text-2); font-size: 13px; }
     .reply-draft-note.is-error { color: var(--danger); }
     .reply-draft-text { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
+    /* A change of language: the text fades out and back in; phrases fold away while the translation shows. */
+    .reply-draft-text { transition: opacity 140ms var(--ease); }
+    .reply-draft-text.is-fading { opacity: 0; }
+    .reply-suggestions { display: grid; transition: grid-template-rows var(--dur) var(--ease), opacity var(--dur) var(--ease), padding var(--dur) var(--ease), border-color var(--dur) var(--ease); grid-template-rows: auto 1fr; }
+    .reply-suggestions.is-hidden { grid-template-rows: 0fr 0fr; gap: 0; opacity: 0; padding-top: 0; border-color: transparent; overflow: hidden; }
+    .reply-suggestions > * { min-height: 0; overflow: hidden; }
+    .reply-suggestion-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 0; overflow: hidden; }
+    .reply-draft-lang { width: auto !important; min-width: 26px; padding: 0 6px !important; font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--accent) !important; }
     .reply-draft-text:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
     .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
     /* Phrases the reply can take on: a click adds one to the end. */
-    .reply-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .reply-suggestions { gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
     .reply-suggestions-label { flex: 1 0 100%; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
     .reply-suggestion { padding: 3px 9px; border: 1px solid transparent; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font: inherit; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; }
     .reply-suggestion::first-letter { color: var(--accent); font-weight: 700; }
