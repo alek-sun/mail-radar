@@ -63,6 +63,11 @@ const calendarExpandedKey = 'mailRadar.calendarMonths';
 let calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
 let messagesLoaded = false;
 let searchQuery = '';
+// The model indicator: busy on the server, waited for here, what it does now, why it cannot work.
+let modelBusyOnServer = false;
+let modelWorkHere = 0;
+let modelTasksNow = [];
+let modelProblem = '';
 // Mails held in the «Новые» section until the next check ends.
 let pinnedNewIds = null;
 let resetPinnedNew = false;
@@ -1743,7 +1748,11 @@ async function updateStatus() {
   }
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
-  $('#model-status').title = `${modelState}: ${status.modelName || 'модель'}. Нажмите, чтобы выбрать другую`;
+  // No browser tooltip here (it covered the activity note); screen readers get the state, a problem shows on hover.
+  $('#model-status').removeAttribute('title');
+  $('#model-status').setAttribute('aria-label', `${modelState}: ${status.modelName || 'модель'}`);
+  modelProblem = status.modelReady ? '' : `${modelState}: ${status.modelName || 'модель'}`;
+  renderModelBusy();
   currentModelName = status.modelName || currentModelName;
   $('#model-name').textContent = currentModelName || 'Модель';
   $('#gmail-state').textContent = status.connected ? 'Google Cloud · почта подключена' : 'Google Cloud · почта не подключена';
@@ -4596,8 +4605,9 @@ let modelTasksNow = [];
 function renderModelBusy() {
   const busy = modelBusyOnServer || modelWorkHere > 0;
   $('#model-status')?.classList.toggle('is-thinking', busy);
-  // Hover tooltip: what the model is doing right now, one line per task.
-  const tasks = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : [];
+  $('#model-status')?.classList.toggle('has-problem', Boolean(modelProblem));
+  // Hover note: what the model is doing right now, one line per task; or why it cannot work.
+  const tasks = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
   const activity = $('#model-activity');
   if (activity) activity.replaceChildren(...tasks.map(text => Object.assign(document.createElement('span'), { textContent: text })));
 }

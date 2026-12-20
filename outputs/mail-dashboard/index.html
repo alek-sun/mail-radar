@@ -372,7 +372,7 @@
     /* What the model is doing, under the indicator on hover (only while it works). */
     .model-activity { position: absolute; z-index: 35; top: calc(100% + 8px); left: 0; display: grid; gap: 2px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow); color: var(--text-2); font-size: 12.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
     .model-activity:empty { display: none; }
-    .model-status.is-thinking:hover .model-activity { opacity: 1; transform: none; }
+    .model-status:is(.is-thinking, .has-problem):hover .model-activity { opacity: 1; transform: none; }
     .model-menu[open] .model-activity { display: none; }
     @keyframes model-blink { 50% { opacity: .25; } }
     :root[data-style="mono"] .model-status.is-thinking .status-dot { animation-timing-function: steps(1); }
@@ -1686,7 +1686,7 @@
       <div class="header-actions">
         <div class="status-chip">
           <details class="menu model-menu" id="model-menu">
-            <summary class="model-status" id="model-status" title="Локальная модель: проверяю состояние"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span id="model-name" class="model-name">Модель</span><span class="model-activity" id="model-activity" role="status"></span><svg class="model-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+            <summary class="model-status" id="model-status" aria-label="Локальная модель"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span id="model-name" class="model-name">Модель</span><span class="model-activity" id="model-activity" role="status"></span><svg class="model-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
             <div class="menu-list model-list" role="menu" id="model-list"></div>
           </details>
         </div>
