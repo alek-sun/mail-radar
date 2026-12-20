@@ -3863,30 +3863,15 @@ owlDebug.innerHTML = `<header class="owl-debug-head"><button type="button" class
   </div>
   <div class="owl-debug-detail"></div>
   <h4>Лента</h4><ol class="owl-debug-timeline"></ol>`;
-document.body.append(owlDebug);
+document.querySelector('.toolbar').after(owlDebug);
 let owlDebugOpen = 'mail';
 owlDebug.querySelector('.owl-debug-close').addEventListener('click', () => { owlPrefs.debug = false; saveOwlPrefs(); });
-// The panel hangs under the owl as a tab and drops down on click; without a visible owl it sits in the bottom left corner.
+// A full-width screen under the check panel that drops down on click.
 owlDebug.classList.add('is-collapsed');
 owlDebug.querySelector('.owl-debug-toggle').addEventListener('click', event => {
   const open = owlDebug.classList.toggle('is-collapsed') === false;
   event.currentTarget.setAttribute('aria-expanded', String(open));
-  placeOwlDebug();
 });
-function placeOwlDebug() {
-  const panel = document.querySelector('#progress');
-  const scene = panel?.querySelector('.owl-scene');
-  const anchored = Boolean(scene?.offsetWidth && panel.offsetHeight);
-  owlDebug.classList.toggle('is-anchored', anchored);
-  if (!anchored) return owlDebug.style.removeProperty('left'), owlDebug.style.removeProperty('top');
-  const owl = (scene.querySelector('.owl') || scene).getBoundingClientRect();
-  const bar = panel.getBoundingClientRect();
-  const left = Math.max(12, Math.min(owl.left, innerWidth - owlDebug.offsetWidth - 12));
-  owlDebug.style.left = `${left + scrollX}px`;
-  owlDebug.style.top = `${bar.bottom + scrollY - 1}px`;
-}
-new ResizeObserver(placeOwlDebug).observe(document.querySelector('#progress'));
-window.addEventListener('resize', placeOwlDebug);
 owlDebug.addEventListener('click', event => {
   const action = event.target.closest('[data-action]')?.dataset.action;
   if (action === 'refresh') return prepareOwlMailFacts();
@@ -3897,7 +3882,6 @@ owlDebug.addEventListener('click', event => {
 });
 function renderOwlLog() {
   if (!owlPrefs.debug) return;
-  placeOwlDebug();
   const time = date => date ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
   const card = name => owlDebug.querySelector(`[data-card="${name}"]`);
   const setCard = (name, state, html) => {
