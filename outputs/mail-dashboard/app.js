@@ -1,5 +1,5 @@
-import { owlLine, mouseReplies } from './owl-lines.js';
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, mailFacts, mailStats } from './mail-helpers.js';
+import { owlLine, mouseReplies, owlFacts } from './owl-lines.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -3025,7 +3025,7 @@ function playPropSound(kind) {
     void propSounds[kind].play().catch(() => {});
   } catch { }
 }
-// The owl's speech bubble over her head: a fun fact about the mail (mailFacts() in mail-helpers.js), a new one each time.
+// The owl's speech bubble over her head: a line by her state (model-written or stock), a new one each time.
 let owlBubble = null;
 let owlBubbleTimer = 0;
 let lastOwlFact = '';
@@ -3058,7 +3058,8 @@ function showOwlFact(text) {
     const state = panel.classList.contains('is-error') ? 'error' : mailRefreshActive ? 'busy' : 'asleep';
     const justWoke = state === 'asleep' && Date.now() - owlWokeAt > 60_000;
     if (justWoke) owlWokeAt = Date.now();
-    const mailFactsNow = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
+    // Plain counts are not told any more: the observations come from the stored statistics (prepareOwlMailFacts()).
+    const mailFactsNow = owlMailFactsList;
     const busyLines = [owlGrumble('busy')];
     // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
     const ready = !justWoke && Math.random() < 0.65 && owlLineQueue[state]?.shift();
@@ -3068,13 +3069,18 @@ function showOwlFact(text) {
       toMouse = state === 'busy' && /мыш/i.test(text) && Math.random() < 0.6;
     } else {
       let line;
-      for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke }); if (line.text !== lastOwlFact) break; }
+      // Owl facts: the model's fresh batch first, then the checked list; a fact once told is not told again.
+      const facts = owlFactsQueue.length ? [owlFactsQueue[0]] : owlFacts.filter(fact => !owlFactsSeen.includes(fact));
+      for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke, facts }); if (line.text !== lastOwlFact) break; }
+      if (line.text === owlFactsQueue[0]) owlFactsQueue.shift();
+      if (owlFactsQueue.length < 2) prefetchOwlFacts();
       text = line.text;
       toMouse = Boolean(line.toMouse);
     }
     prefetchOwlLine(state);
   }
   lastOwlFact = text;
+  if ([...owlFacts, ...owlFactsGenerated].includes(text)) rememberOwlFact(text);
   recentOwlLines.push(text);
   if (recentOwlLines.length > 6) recentOwlLines.shift();
   owlBubble?.remove();
@@ -3103,21 +3109,46 @@ let owlWokeAt = 0;
 const owlLineQueue = { asleep: [], busy: [], done: [], error: [] };
 const owlLineFetching = {};
 const recentOwlLines = [];
+// Owl facts from the local model (POST /api/owl-facts, from a Wikipedia article on one owl species); told ones are remembered.
+const owlFactsQueue = [];
+const owlFactsGenerated = [];
+let owlFactsFetching = false;
+const owlFactsSeenKey = 'mailRadar.owlFactsSeen';
+const owlFactsSeen = (() => { try { return JSON.parse(localStorage.getItem(owlFactsSeenKey) || '[]'); } catch { return []; } })();
+function rememberOwlFact(text) {
+  if (owlFactsSeen.includes(text)) return;
+  owlFactsSeen.push(text);
+  if (owlFactsSeen.length > 300) owlFactsSeen.splice(0, owlFactsSeen.length - 300);
+  try { localStorage.setItem(owlFactsSeenKey, JSON.stringify(owlFactsSeen)); } catch { }
+}
+async function prefetchOwlFacts() {
+  if (owlFactsFetching || !owlPrefs.scene || document.documentElement.dataset.style !== 'mono') return;
+  owlFactsFetching = true;
+  const entry = owlLogAdd({ kind: 'owlfacts', state: 'asleep', status: 'идёт' });
+  try {
+    const response = await fetch('/api/owl-facts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: owlFactsSeen.slice(-40) }) });
+    const data = response.ok ? await response.json() : null;
+    if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
+    else {
+      const fresh = (data.facts || []).filter(fact => !owlFactsSeen.includes(fact) && !owlFactsQueue.includes(fact));
+      owlFactsQueue.push(...fresh);
+      owlFactsGenerated.push(...fresh);
+      Object.assign(entry, { status: 'готово', text: `${fresh.length} фактов о виде «${data.debug?.species}»`, debug: data.debug });
+    }
+  } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); } finally { owlFactsFetching = false; renderOwlLog(); }
+}
+
 // Observations about the mail, prepared by the model from exact statistics after the mail loads and after each check.
 let owlMailFactsList = [];
-let owlMailFactsKey = '';
 async function prepareOwlMailFacts() {
-  const stats = mailStats({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
-  const key = JSON.stringify(stats);
-  if (!allMessages.length || key === owlMailFactsKey) return;
-  owlMailFactsKey = key;
+  // The server keeps the statistics over time and remakes the facts only when the numbers change.
   const entry = owlLogAdd({ kind: 'facts', state: 'asleep', status: 'идёт' });
   try {
-    const response = await fetch('/api/owl-mail-facts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stats }) });
+    const response = await fetch('/api/owl-mail-facts');
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
     else { owlMailFactsList = data.facts || []; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} наблюдений`, debug: data.debug }); }
-  } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); owlMailFactsKey = ''; }
+  } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); }
   renderOwlLog();
 }
 function pickOwlMailFacts() {
@@ -3728,7 +3759,7 @@ setInterval(() => {
 
 // The first line is prepared soon after the page has the mail.
 // Facts first, so the first prepared line can already use them.
-setTimeout(() => prepareOwlMailFacts().finally(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep')), 4_000);
+setTimeout(() => prepareOwlMailFacts().finally(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep')).finally(prefetchOwlFacts), 4_000);
 
 
 // Temporary widget (bottom left): what the model is asked for the owl's lines, how long it takes and what comes back.
@@ -3746,7 +3777,7 @@ document.body.append(owlLogBox);
 const owlStateNames = { asleep: 'спит', busy: 'работает', done: 'закончила', error: 'ошибка' };
 function renderOwlLog() {
   const time = date => date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  owlLogBox.querySelector('.owl-log-queue').textContent = `Готово в очереди: ${Object.entries(owlLineQueue).map(([state, list]) => `${owlStateNames[state]} — ${list.length}${owlLineFetching[state] ? ' (пишется…)' : ''}`).join(', ')}`;
+  owlLogBox.querySelector('.owl-log-queue').textContent = `Фактов о совах в запасе: ${owlFactsQueue.length}${owlFactsFetching ? ' (пишутся…)' : ''}, уже рассказано: ${owlFactsSeen.length}. Готово в очереди: ${Object.entries(owlLineQueue).map(([state, list]) => `${owlStateNames[state]} — ${list.length}${owlLineFetching[state] ? ' (пишется…)' : ''}`).join(', ')}`;
   const list = owlLogBox.querySelector('ol');
   list.replaceChildren(...owlLog.map(item => {
     const row = document.createElement('li');
@@ -3757,7 +3788,7 @@ function renderOwlLog() {
     }
     const head = document.createElement('div');
     const seconds = item.debug ? ` за ${(item.debug.ms / 1000).toFixed(1)} с, ${item.debug.model}` : '';
-    head.textContent = `${time(item.at)} · ${item.kind === 'facts' ? 'факты о почте' : `запрос (${owlStateNames[item.state]})`}: ${item.status}${seconds}${item.text ? ` — «${item.text}»` : ''}${item.duplicate ? ' (повтор, отброшено)' : ''}${item.error ? ` — ${item.error}` : ''}`;
+    head.textContent = `${time(item.at)} · ${item.kind === 'facts' ? 'факты о почте' : item.kind === 'owlfacts' ? 'факты о совах' : `запрос (${owlStateNames[item.state]})`}: ${item.status}${seconds}${item.text ? ` — «${item.text}»` : ''}${item.duplicate ? ' (повтор, отброшено)' : ''}${item.error ? ` — ${item.error}` : ''}`;
     row.append(head);
     if (item.debug) {
       const more = document.createElement('details');

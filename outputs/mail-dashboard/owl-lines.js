@@ -64,7 +64,7 @@ export const errorLines = [
 ];
 
 // Picks a line for a state: 'asleep', 'busy' or 'error'. mailFacts and busyLines come from the page (they depend on the mail).
-export function owlLine(state, { mailFacts = [], busyLines = [], justWoke = false, random = Math.random } = {}) {
+export function owlLine(state, { mailFacts = [], busyLines = [], justWoke = false, random = Math.random, facts = owlFacts } = {}) {
   const from = list => list[Math.floor(random() * list.length)];
   if (state === 'error') return { text: from(errorLines) };
   if (state === 'asleep' && justWoke) return { text: from(wakeLines) };
@@ -73,10 +73,10 @@ export function owlLine(state, { mailFacts = [], busyLines = [], justWoke = fals
     if (roll < 0.3) return { text: from(toMouseLines), toMouse: true };
     if (roll < 0.5 && busyLines.length) return { text: from(busyLines) };
     if (roll < 0.8 && mailFacts.length) return { text: from(mailFacts) };
-    return { text: from(roll < 0.9 ? owlFacts : miceSayings) };
+    return { text: from(roll < 0.9 && facts.length ? facts : miceSayings) };
   }
   if (roll < 0.35 && mailFacts.length) return { text: from(mailFacts) };
-  if (roll < 0.65) return { text: from(owlFacts) };
+  if (roll < 0.65 && facts.length) return { text: from(facts) };
   if (roll < 0.85) return { text: from(grannySayings) };
   return { text: from(miceSayings) };
 }

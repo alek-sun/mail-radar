@@ -89,6 +89,8 @@ function accountState(id) {
       customJobAgain: false,
       summaryCachePath: path.join(dir, 'summary-cache.json'),
       importantMailPath: path.join(dir, 'important-mail.json'),
+      mailStatsPath: path.join(dir, 'mail-stats.json'),
+      mailFactsPending: null,
       lastRefreshAt: 0,
       refreshInProgress: null,
       archiveOps: [],
@@ -1088,18 +1090,119 @@ const owlStates = {
   done: 'Ты только что закончила разбирать почту, а мышь опять сбежала.',
   error: 'Проверка почты сейчас не удалась.'
 };
-// Interesting observations about the mail, made once from the page's exact statistics (mailStats() in mail-helpers.js);
-// the owl gets a few of them as material for her lines.
-async function owlMailFactsFromModel(stats) {
+// Mail statistics kept over time for the owl (.data/accounts/<id>/mail-stats.json): per-day counts only — categories,
+// senders, hours, events, ads by shop — no mail text. Days seen in the current mail replace stored ones; older days stay.
+async function loadMailStats() {
+  try { return JSON.parse(await fs.readFile(acct().mailStatsPath, 'utf8')); }
+  catch { return { version: 1, days: {}, facts: [], factsKey: '' }; }
+}
+async function saveMailStats(stats) {
+  await fs.mkdir(path.dirname(acct().mailStatsPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(acct().mailStatsPath, JSON.stringify(stats), { mode: 0o600 });
+}
+const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+async function updateMailStats() {
+  const saved = await loadImportantMail();
+  const stats = await loadMailStats();
+  const fresh = {};
+  const add = (item, kind) => {
+    const date = new Date(item.date);
+    if (Number.isNaN(date.getTime())) return;
+    const day = fresh[localDay(date)] ??= { important: 0, archived: 0, ads: 0, categories: {}, senders: {}, hours: new Array(24).fill(0), adShops: {}, events: 0 };
+    const sender = String(item.senderName || '').slice(0, 60);
+    if (kind === 'ad') { day.ads++; if (sender) day.adShops[sender] = (day.adShops[sender] || 0) + 1; return; }
+    day[kind]++;
+    const category = isMailCategory(item.category) ? item.category : 'other';
+    day.categories[category] = (day.categories[category] || 0) + 1;
+    if (sender) day.senders[sender] = (day.senders[sender] || 0) + 1;
+    day.hours[date.getHours()]++;
+    day.events += (item.events || []).length;
+  };
+  for (const item of saved.messages || []) add(item, 'important');
+  for (const item of saved.hiddenMessages || []) add(item, 'archived');
+  for (const item of saved.marketingMessages || []) add(item, 'ad');
+  stats.days = { ...stats.days, ...fresh };
+  const keys = Object.keys(stats.days).sort();
+  for (const key of keys.slice(0, Math.max(0, keys.length - 400))) delete stats.days[key];
+  await saveMailStats(stats);
+  return stats;
+}
+const mailCategoryNames = { security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное' };
+const weekdayNames = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+function mailPeriodSummary(days, from, to) {
+  const entries = Object.entries(days).filter(([key]) => key >= from && key <= to);
+  if (!entries.length) return null;
+  const sum = (pick) => entries.reduce((total, [, day]) => total + pick(day), 0);
+  const merge = pick => { const map = {}; for (const [, day] of entries) for (const [key, value] of Object.entries(pick(day) || {})) map[key] = (map[key] || 0) + value; return Object.entries(map).sort((a, b) => b[1] - a[1]); };
+  const hours = new Array(24).fill(0);
+  for (const [, day] of entries) day.hours.forEach((value, hour) => { hours[hour] += value; });
+  const weekdays = Object.fromEntries(weekdayNames.map(name => [name, 0]));
+  for (const [key, day] of entries) weekdays[weekdayNames[new Date(`${key}T12:00:00`).getDay()]] += day.important + day.archived;
+  const busiest = [...entries].sort((a, b) => (b[1].important + b[1].archived) - (a[1].important + a[1].archived))[0];
+  return {
+    с: entries[0][0], по: entries[entries.length - 1][0], дней_с_письмами: entries.length,
+    важных: sum(day => day.important + day.archived), из_них_в_архиве: sum(day => day.archived), рекламы: sum(day => day.ads), событий_в_письмах: sum(day => day.events),
+    категории: Object.fromEntries(merge(day => day.categories).map(([key, value]) => [mailCategoryNames[key] || key, value])),
+    частые_отправители: merge(day => day.senders).slice(0, 5).map(([name, letters]) => ({ имя: name, писем: letters })),
+    реклама_от: merge(day => day.adShops).slice(0, 5).map(([name, letters]) => ({ магазин: name, писем: letters })),
+    часы_пик: hours.map((value, hour) => [hour, value]).filter(([, value]) => value).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([hour, value]) => ({ час: hour, писем: value })),
+    ночью_0_4: hours.slice(0, 4).reduce((a, b) => a + b, 0), утром_4_8: hours.slice(4, 8).reduce((a, b) => a + b, 0),
+    по_дням_недели: weekdays,
+    самый_почтовый_день: busiest ? { дата: busiest[0], важных: busiest[1].important + busiest[1].archived } : null
+  };
+}
+function mailStatsForModel(stats, now = new Date()) {
+  const day = offset => localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset));
+  const keys = Object.keys(stats.days).sort();
+  return {
+    сегодня: day(0),
+    последние_7_дней: mailPeriodSummary(stats.days, day(6), day(0)),
+    предыдущие_7_дней: mailPeriodSummary(stats.days, day(13), day(7)),
+    последние_30_дней: mailPeriodSummary(stats.days, day(29), day(0)),
+    предыдущие_30_дней: mailPeriodSummary(stats.days, day(59), day(30)),
+    всё_время_наблюдений: keys.length ? mailPeriodSummary(stats.days, keys[0], keys[keys.length - 1]) : null
+  };
+}
+// Interesting observations from the stored statistics, written by the model and kept with them; remade only when the numbers change.
+async function owlMailFacts() {
+  const stats = await updateMailStats();
+  const summary = mailStatsForModel(stats);
+  const key = JSON.stringify(summary);
+  if (stats.factsKey === key && stats.facts?.length) return { facts: stats.facts, debug: stats.factsDebug };
   const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
   const started = Date.now();
   const messages = [
-    { role: 'system', content: 'Ты готовишь для совы из почтового помощника Mail Radar короткие интересные наблюдения о почте пользователя по статистике. Используй только числа и данные из статистики, ничего не выдумывай, не округляй и не обобщай неверно. Сделай от 6 до 8 разных наблюдений: рекорды, привычки отправителей, ночные и ранние письма, выходные, дни недели, категории, события на неделе, реклама (только сколько и от каких магазинов). Каждое наблюдение — одно предложение по-русски до 100 знаков, нейтрально и с любопытством, без оценок пользователя и без советов. Если данных для наблюдения нет или число равно нулю, пропусти его.' },
-    { role: 'user', content: JSON.stringify(stats) }
+    { role: 'system', content: 'Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте пользователя. Тебе дана статистика за разные промежутки: последние 7 дней, предыдущие 7, последние 30, предыдущие 30 и всё время наблюдений. Найди 8 разных неочевидных наблюдений: сравнения периодов (рост, спад, смена лидеров), привычки отправителей, часы и дни, когда приходит почта, перемены в категориях, ночные и утренние письма, реклама по магазинам, рекорды. Не пиши простые подсчёты вроде «пришло 20 писем» или «в категории 9 писем» — только то, что интересно: сравнение, перемену, закономерность, рекорд. Используй только числа из данных, ничего не выдумывай и не считай заново неверно; если периода нет, не сравнивай с ним. Каждое наблюдение — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном, без ласковых обращений и без форм, по которым видно пол собеседника.' },
+    { role: 'user', content: key }
   ];
-  const data = await ollamaJson(messages, schema, 600, 0.3);
-  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(Boolean).slice(0, 8);
-  return { facts, debug: { model: modelName, ms: Date.now() - started, system: messages[0].content, user: messages[1].content, raw: JSON.stringify(data.facts, null, 1) } };
+  const data = await ollamaJson(messages, schema, 900, 0.3);
+  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 8);
+  const debug = { model: modelName, ms: Date.now() - started, system: messages[0].content, user: JSON.stringify(summary, null, 1), raw: JSON.stringify(data.facts, null, 1) };
+  if (facts.length) { stats.facts = facts; stats.factsKey = key; stats.factsDebug = debug; await saveMailStats(stats); }
+  return { facts, debug };
+}
+
+// Owl facts written by the local model from a Wikipedia article about one owl species (only the species name leaves the computer),
+// so they are true to the source; species rotate so the facts do not repeat.
+const owlSpecies = ['Owl', 'Western barn owl', 'Snowy owl', 'Eurasian eagle-owl', 'Burrowing owl', 'Elf owl', 'Great grey owl', 'Tawny owl', 'Little owl', 'Great horned owl', 'Northern saw-whet owl', "Blakiston's fish owl", 'Spectacled owl', 'Long-eared owl', 'Short-eared owl', 'Barred owl', 'Eastern screech owl', 'Ural owl', 'Boreal owl', 'Northern hawk-owl', "Pel's fishing owl", 'Owl pellet'];
+// Russian names, so the model does not translate them by guess (it called the eagle-owl «ушастый филин»).
+const owlNamesRu = { 'Owl': 'совы', 'Western barn owl': 'обыкновенная сипуха', 'Barn owl': 'сипуха', 'Snowy owl': 'белая сова', 'Eurasian eagle-owl': 'обыкновенный филин', 'Burrowing owl': 'кроличий сыч', 'Elf owl': 'эльфовый сыч', 'Great grey owl': 'бородатая неясыть', 'Great gray owl': 'бородатая неясыть', 'Tawny owl': 'серая неясыть', 'Little owl': 'домовый сыч', 'Great horned owl': 'виргинский филин', 'Northern saw-whet owl': 'малый американский мохноногий сыч', "Blakiston's fish owl": 'рыбный филин', 'Spectacled owl': 'очковая сова', 'Long-eared owl': 'ушастая сова', 'Short-eared owl': 'болотная сова', 'Barred owl': 'пёстрая неясыть', 'Eastern screech owl': 'восточная совка', 'Ural owl': 'длиннохвостая неясыть', 'Boreal owl': 'мохноногий сыч', 'Northern hawk-owl': 'ястребиная сова', "Pel's fishing owl": 'рыбный филин Пэла', 'Owl pellet': 'совиные погадки', 'Eurasian scops owl': 'сплюшка', 'Eurasian pygmy owl': 'воробьиный сыч' };
+let owlSpeciesTurn = Math.floor(Math.random() * owlSpecies.length);
+async function owlFactsFromModel(seen = []) {
+  const species = owlSpecies[owlSpeciesTurn++ % owlSpecies.length];
+  const started = Date.now();
+  const response = await fetch(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&formatversion=2&titles=${encodeURIComponent(species)}`, { headers: { 'User-Agent': 'MailRadar/1.0 (local mail dashboard)', Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`Wikipedia ${response.status}`);
+  const article = String((await response.json()).query?.pages?.[0]?.extract || '').replace(/\n{2,}/g, '\n').slice(0, 6000);
+  if (article.length < 300) throw new Error(`Нет статьи: ${species}`);
+  const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
+  const messages = [
+    { role: 'system', content: 'Ты помогаешь сове из почтового помощника Mail Radar рассказывать интересные факты о совах. Тебе дан текст статьи из Википедии. Сделай 5 разных удивительных фактов строго по этому тексту: ничего не добавляй от себя, не обобщай на всех сов то, что сказано об одном виде, не придумывай рекордов и сравнений, которых нет в тексте. Русские названия видов бери только из словаря «названия»; вид, которого нет в словаре, не называй (пиши «родственный вид» или обойдись без него). Каждый факт — одно предложение по-русски до 110 знаков, спокойным и немного ироничным тоном, будто сова рассказывает о родне. Без ласковых обращений и без форм, по которым видно пол собеседника. Не повторяй уже рассказанные факты.' },
+    { role: 'user', content: JSON.stringify({ вид: species, название_вида: owlNamesRu[species] || species, названия: owlNamesRu, уже_рассказано: seen.slice(-20), статья: article }) }
+  ];
+  const data = await ollamaJson(messages, schema, 600, 0.4);
+  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 5);
+  return { facts, debug: { model: modelName, ms: Date.now() - started, species, system: messages[0].content, user: JSON.stringify({ вид: species, уже_рассказано: seen.slice(-20), статья: `${article.slice(0, 300)}…` }), raw: JSON.stringify(data.facts, null, 1) } };
 }
 
 async function owlLineFromModel({ state, recent, mailFacts = [] }) {
@@ -2077,14 +2180,21 @@ async function accountRoute(req, res, url) {
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
     return json(res, 200, { hidden: true, ...archived });
   }
-  if (req.method === 'POST' && url.pathname === '/api/owl-mail-facts') {
+  if (req.method === 'POST' && url.pathname === '/api/owl-facts') {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только для этой локальной страницы.' });
     let body;
-    try { body = await readJsonBody(req, 20_000); } catch { return json(res, 400, { error: 'Не удалось прочитать статистику.' }); }
-    if (!body.stats || typeof body.stats !== 'object') return json(res, 400, { error: 'Нет статистики.' });
-    try { return json(res, 200, await owlMailFactsFromModel(body.stats)); }
+    try { body = await readJsonBody(req, 20_000); } catch { body = {}; }
+    const seen = (Array.isArray(body.seen) ? body.seen : []).slice(-40).map(fact => String(fact || '').slice(0, 200));
+    try { return json(res, 200, await owlFactsFromModel(seen)); }
     catch (error) { return json(res, 503, { error: error.message }); }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/owl-mail-facts') {
+    try {
+      const state = acct();
+      state.mailFactsPending ??= owlMailFacts().finally(() => { state.mailFactsPending = null; });
+      return json(res, 200, await state.mailFactsPending);
+    } catch (error) { return json(res, 503, { error: error.message }); }
   }
   if (req.method === 'POST' && url.pathname === '/api/owl-line') {
     const origin = req.headers.origin;

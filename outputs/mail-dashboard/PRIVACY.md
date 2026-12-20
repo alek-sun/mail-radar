@@ -15,7 +15,8 @@ With the user's consent through Google OAuth, the app uses:
 
 - All processing happens on the user's computer. Message text is analysed by a local language model (Ollama) running on the same computer; it is not sent to any third-party AI service.
 - Full message bodies are kept only in memory while they are analysed and are not written to disk.
-- The app stores on the local disk only: OAuth tokens, short summaries, categories and dates extracted from important messages, IDs of calendar events it removed (to bring them back), and the user's settings. These files stay on the user's computer and can be removed by deleting the app's `.data` folder or by disconnecting the account in the app.
+- The app stores on the local disk only: OAuth tokens, short summaries, categories and dates extracted from important messages, IDs of calendar events it removed (to bring them back), per-day mail statistics for the owl character (counts by category, hour and sender name, and ads by shop — no message text), and the user's settings. These files stay on the user's computer and can be removed by deleting the app's `.data` folder or by disconnecting the account in the app.
+- For the owl character's facts about owls, the app asks Wikipedia for an article about one owl species; only the species name is sent.
 - When the user opens a day in the app calendar, the app asks two public services for information about that date only: Nager.Date (Dutch public holidays for the year) and the Wikimedia "On this day" feed. No mail data, account data or other personal data is sent with these requests. The local model turns the answers into short notes, which are cached in the `.data` folder by date.
 - No data is sold, shared with third parties, used for advertising, or used to train AI models.
 
