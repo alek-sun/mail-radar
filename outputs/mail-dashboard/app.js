@@ -805,7 +805,7 @@ async function flushOut() {
   }
   collapsingCards--;
   renderAfterCollapse = false;
-  render();
+  quietRender();
   for (const { resolve } of batch) resolve();
 }
 function collapseCard(card) {
@@ -2308,7 +2308,15 @@ let syncTimer = 0;
 // Server answers to archive and trash: gathered into one re-render a moment after the last, and only if something changed.
 function syncRender() {
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => { if (listSignature() !== renderedSignature) renderSoon(); }, 350);
+  syncTimer = setTimeout(() => { if (listSignature() !== renderedSignature) quietRender(); }, 350);
+}
+// A rebuild that should look like nothing happened: the new cards come without transitions, so the focused card
+// does not lose its highlight and fade it in again (that blinked after every batch).
+function quietRender() {
+  if (collapsingCards || outQueue.length) return renderSoon();
+  cards.classList.add('is-quiet');
+  render();
+  requestAnimationFrame(() => requestAnimationFrame(() => cards.classList.remove('is-quiet')));
 }
 function render() {
   renderedSignature = listSignature();
