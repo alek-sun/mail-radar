@@ -1,5 +1,5 @@
-Sounds of the pixel props (temporary defaults until the user picks in the sound picker). All Freesound, Creative Commons Zero (CC0 1.0).
-pile.m4a — "Singular Page Turn.wav" by Flem0527, https://freesound.org/people/Flem0527/sounds/630019/
+Sounds of the pixel props, picked by ear by the user (first round; a second round of similar sounds is in the temporary picker). All Freesound, Creative Commons Zero (CC0 1.0).
+pile.m4a — "Papercrackle1.wav" by IsakIzzy, https://freesound.org/people/IsakIzzy/sounds/572019/
 shelf.m4a — "Closing a Book" by Kodack, https://freesound.org/people/Kodack/sounds/256472/
-cheese.m4a — "Nom/Num- cartoon eating sound effect" by THATSOCCERMANIAC, https://freesound.org/people/THATSOCCERMANIAC/sounds/879871/
+cheese.m4a — "Chewing" by Dec1234, https://freesound.org/people/Dec1234/sounds/726281/
 Changes: the strongest short event cut out, band-filtered, soft noise gate, short fades, volume normalised, mono AAC 96 kbit/s.
