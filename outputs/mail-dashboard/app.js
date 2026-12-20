@@ -3663,6 +3663,27 @@ for (const row of document.querySelectorAll('.menu-colors')) {
 applyColors();
 
 // Theme: «Авто» follows the system, «Светлая»/«Тёмная» set data-theme on <html> (read early by a script in <head>).
+// Monospace font of «Моно» («⋯ → Шрифт»): JetBrains Mono by default, others bundled in fonts/.
+const fontKey = 'mailRadar.font';
+const fontChoices = ['jetbrains', 'plex', 'source', 'roboto', 'fira', 'pt', 'anonymous'];
+function applyFont(choice) {
+  if (choice && choice !== 'jetbrains' && fontChoices.includes(choice)) document.documentElement.dataset.font = choice;
+  else delete document.documentElement.dataset.font;
+  const current = document.documentElement.dataset.font || 'jetbrains';
+  for (const button of document.querySelectorAll('[data-font-choice]')) button.setAttribute('aria-pressed', String(button.dataset.fontChoice === current));
+  // Widths change with the font: let sliding indicators re-measure once it has loaded.
+  void document.fonts?.ready.then(() => requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); }));
+}
+document.querySelector('.menu-font')?.addEventListener('click', event => {
+  const button = event.target.closest('[data-font-choice]');
+  if (!button) return;
+  event.stopPropagation();
+  try { if (button.dataset.fontChoice === 'jetbrains') localStorage.removeItem(fontKey); else localStorage.setItem(fontKey, button.dataset.fontChoice); } catch { }
+  applyFont(button.dataset.fontChoice);
+  trackActivity('style');
+});
+applyFont((() => { try { return localStorage.getItem(fontKey) || 'jetbrains'; } catch { return 'jetbrains'; } })());
+
 const themeKey = 'mailRadar.theme';
 function applyTheme(choice) {
   if (choice === 'light' || choice === 'dark') document.documentElement.dataset.theme = choice;

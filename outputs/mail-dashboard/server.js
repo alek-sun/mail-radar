@@ -2000,7 +2000,7 @@ async function route(req, res) {
     return json(res, 200, { ok: true });
   }
   // Fonts for the style variants are bundled so the page loads nothing from the web.
-  // Bundled fonts (fonts/*-LICENSE.txt: all SIL OFL): only plain file names, read from the fonts folder.
+  // Bundled fonts (fonts/*-LICENSE.txt: all SIL OFL; JetBrains Mono and the alternatives of «⋯ → Шрифт»): only plain file names, read from the fonts folder.
   const fontMatch = req.method === 'GET' && url.pathname.match(/^\/fonts\/([A-Za-z0-9-]+\.woff2)$/);
   if (fontMatch) {
     try {
