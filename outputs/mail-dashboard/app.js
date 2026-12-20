@@ -2058,13 +2058,39 @@ function renderReplyDraft(card, item) {
   if (draft.status === 'busy') box.innerHTML = `${head}<p class="reply-draft-note">Локальная модель пишет ответ…</p>`;
   else if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-retry">Попробовать ещё раз</button></div>`;
   else {
-    box.innerHTML = `${head}<textarea class="reply-draft-text" rows="7" aria-label="Черновик ответа"></textarea><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button><a class="bulk-archive-button reply-draft-gmail" target="_blank" rel="noreferrer noopener">Открыть ответ в Gmail</a><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button></div>`;
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="7" aria-label="Черновик ответа"></textarea><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button><a class="bulk-archive-button reply-draft-gmail" target="_blank" rel="noreferrer noopener">Открыть ответ в Gmail</a><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button></div>`;
     const area = box.querySelector('textarea');
     area.value = draft.text;
     const link = box.querySelector('.reply-draft-gmail');
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(draft.to || '')}&su=${encodeURIComponent(draft.subject || '')}&body=${encodeURIComponent(area.value)}`;
     link.href = gmailLink();
     area.addEventListener('input', () => { draft.text = area.value; link.href = gmailLink(); });
+    // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s).
+    const send = box.querySelector('.reply-draft-send');
+    let armed = 0;
+    send.addEventListener('click', async () => {
+      if (!armed) {
+        send.textContent = 'Точно отправить?';
+        send.classList.add('is-armed');
+        armed = setTimeout(() => { armed = 0; send.textContent = 'Отправить'; send.classList.remove('is-armed'); }, 4_000);
+        return;
+      }
+      clearTimeout(armed);
+      send.disabled = true;
+      send.textContent = 'Отправляю…';
+      try {
+        const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: area.value, to: draft.to }), signal: AbortSignal.timeout(30_000) });
+        replyDrafts.delete(item.id);
+        box.remove();
+        showToast(`Ответ отправлен: ${result.to}.`);
+      } catch (error) {
+        armed = 0;
+        send.disabled = false;
+        send.textContent = 'Отправить';
+        send.classList.remove('is-armed');
+        setMessage(error.message, 'error');
+      }
+    });
     box.querySelector('.reply-draft-copy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(area.value); }
       catch { area.select(); document.execCommand('copy'); }

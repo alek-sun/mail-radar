@@ -880,6 +880,9 @@
     .reply-draft-text { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
     .reply-draft-text:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
     .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .reply-draft-to { margin: -2px 0 0; color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+    .reply-draft-actions .reply-draft-send { color: var(--accent); }
+    .reply-draft-actions .reply-draft-send.is-armed { background: var(--accent-bg); color: #fff; }
     .reply-draft-actions .bulk-archive-button { min-height: 30px; padding: 4px 9px; font-size: 12.5px; text-decoration: none; }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button.is-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }

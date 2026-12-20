@@ -325,16 +325,21 @@ function parseSender(raw) {
   return { senderName: raw || 'Неизвестный отправитель', senderEmail: raw.includes('@') ? raw : '' };
 }
 
+// HTML as text: styles, scripts, the head and comments are dropped (left in, they filled the text with CSS).
+function htmlToText(html) {
+  return html.replace(/<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<\/(p|div|li|br|tr)>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+\n/g, '\n').trim();
+}
 function decodeBody(part) {
-  if (part.body?.data && part.mimeType === 'text/plain') return Buffer.from(part.body.data, 'base64url').toString('utf8');
+  if (part.body?.data && part.mimeType === 'text/plain') {
+    const text = Buffer.from(part.body.data, 'base64url').toString('utf8');
+    // Some senders put HTML into the plain-text part.
+    return /<(p|div|br|span|table)\b[^>]*>/i.test(text) ? htmlToText(text) : text;
+  }
   for (const child of part.parts || []) {
     const text = decodeBody(child);
     if (text) return text;
   }
-  if (part.body?.data && part.mimeType === 'text/html') {
-    // Styles, scripts, the head and comments are not text: left in, they filled the text with CSS.
-    return Buffer.from(part.body.data, 'base64url').toString('utf8').replace(/<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<\/(p|div|li|br|tr)>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+\n/g, '\n').trim();
-  }
+  if (part.body?.data && part.mimeType === 'text/html') return htmlToText(Buffer.from(part.body.data, 'base64url').toString('utf8'));
   return '';
 }
 
@@ -1841,7 +1846,8 @@ async function messageDetails(id) {
 // The letter for a reply: sender, subject, date and up to 6000 characters of text (a ChatGPT link cannot carry more).
 async function replyLetter(id) {
   const full = await gmail(`messages/${encodeURIComponent(id)}?format=full`, await accessToken());
-  const text = (decodeBody(full.payload || {}) || full.snippet || '').replace(/^[ \t]+/gm, '').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  // Spaces, indents and blank lines stay as the sender wrote them: the reply follows the same layout.
+  const text = (decodeBody(full.payload || {}) || full.snippet || '').replace(/\r\n/g, '\n').replace(/^\s*\n/, '').trimEnd();
   const from = header(full, 'From');
   const subject = header(full, 'Subject');
   const address = value => (/<([^>]+)>/.exec(value || '')?.[1] || value || '').trim();
@@ -1851,29 +1857,67 @@ async function replyLetter(id) {
     body: text.slice(0, 6_000),
     truncated: text.length > 6_000,
     replyTo: address(header(full, 'Reply-To') || from),
-    replySubject: /^re:/i.test(subject) ? subject : `Re: ${subject}`
+    replySubject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
+    threadId: full.threadId,
+    messageId: header(full, 'Message-ID') || header(full, 'Message-Id'),
+    references: header(full, 'References')
   };
 }
-const replyRules = 'Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском), вежливо, по делу и коротко. Не придумывай фактов, дат и обещаний: где нужно моё решение или мои данные, оставь пометку в квадратных скобках, например [удобное время]. Без темы и без подписи с именем — только текст ответа с приветствием и прощанием.';
+const replyRules = 'Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском), по делу и коротко. Не придумывай фактов, дат и обещаний: где нужно моё решение или мои данные, оставь пометку в квадратных скобках, например [удобное время]. Оформляй ответ так же, как оформлено письмо: те же переносы строк, пустые строки между абзацами и отступы. Не добавляй прощальных формул и подписи («С уважением», «Best regards» и т. п.), темы и имени — только если письмо очень официальное и без этого нельзя. Только текст ответа.';
 function replyPrompt(letter) {
   return `Напиши ответ на письмо ниже от моего имени. ${replyRules}\n\nОт: ${letter.from}\nТема: ${letter.subject}\nДата: ${letter.date}\n\n${letter.body}${letter.truncated ? '\n\n[письмо обрезано]' : ''}`;
 }
 // The language the reply must be in, named for the model (it tends to answer in Russian, the language of its prompt).
 function letterLanguage(letter) {
-  const text = `${letter.subject} ${letter.body}`.slice(0, 3_000);
+  // The sender's own words at the start (first 250 characters): links, addresses, the signature (after «-- ») and quoted blocks further down
+  // (a Dutch Zoom invite inside a Russian letter) do not count.
+  const text = letter.body.split(/\n-- ?\n/)[0].replace(/https?:\/\/\S+|\S+@\S+/g, ' ').slice(0, 250) || letter.subject;
   const cyrillic = (text.match(/[а-яё]/gi) || []).length;
   const latin = (text.match(/[a-z]/gi) || []).length;
   if (cyrillic > latin) return 'русский';
   if (/\b(de|het|een|en|van|niet|voor|met|uw|wij)\b/gi.test(text) && (text.match(/\b(het|een|niet|uw|wij|voor)\b/gi) || []).length > (text.match(/\b(the|and|you|your|for|with)\b/gi) || []).length) return 'нидерландский';
   return latin ? 'тот же, что у письма (не русский)' : 'тот же, что у письма';
 }
+// The layout of the letter, spelled out for the model (asked in general terms, it wrote one long line).
+function letterLayout(letter) {
+  const lines = letter.body.split('\n');
+  const first = lines.find(line => line.trim())?.trim() || '';
+  const greetingLine = first.length <= 40 && /[,!]$/.test(first);
+  const paragraphs = /\n[ \t]*\n/.test(letter.body);
+  const indent = lines.some(line => /^[ \t]{2,}\S/.test(line));
+  return [
+    greetingLine ? 'приветствие на отдельной строке, после него пустая строка' : 'без отдельной строки приветствия',
+    paragraphs ? 'абзацы разделены пустой строкой, каждая мысль — свой абзац' : 'сплошной текст без пустых строк',
+    indent ? 'строки с отступом в начале, как в письме' : ''
+  ].filter(Boolean).join('; ');
+}
+// The model writes one long line whatever it is told: the reply gets the letter's layout here — the greeting on its
+// own line and a blank line after it, then paragraphs of up to two sentences, split the way the letter splits them.
+function applyLetterLayout(reply, letter) {
+  if (/\n/.test(reply)) return reply;
+  const lines = letter.body.split('\n');
+  const first = lines.find(line => line.trim())?.trim() || '';
+  const greetingLine = first.length <= 40 && /[,!]$/.test(first);
+  const blank = /\n[ \t]*\n/.test(letter.body.split(/\n-- ?\n/)[0]);
+  let rest = reply.trim();
+  let greeting = '';
+  // The greeting with a name after a comma: «Здравствуйте, Ирина,» — the name stays with it.
+  const match = /^((?:Здравствуйте|Добрый (?:день|вечер)|Привет|Hello|Hi|Dear|Beste|Hallo|Geachte|Goedemiddag|Goedendag|Guten Tag|Liebe|Lieber)[^,!.?]{0,40}?(?:,\s*\p{Lu}[\p{L}-]+(?:\s+\p{Lu}[\p{L}-]+)?)?[,!])\s+/iu.exec(rest);
+  if (greetingLine && match) { greeting = match[1]; rest = rest.slice(match[0].length); rest = rest.charAt(0).toUpperCase() + rest.slice(1); }
+  const sentences = rest.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g)?.map(sentence => sentence.trim()).filter(Boolean) || [rest];
+  const paragraphs = [];
+  for (let index = 0; index < sentences.length; index += 2) paragraphs.push(sentences.slice(index, index + 2).join(' '));
+  const body = blank ? paragraphs.join('\n\n') : paragraphs.join('\n');
+  return greeting ? `${greeting}\n\n${body}` : body;
+}
 async function replyDraft(letter) {
   const data = await ollamaJson([
-    { role: 'system', content: `Ты пишешь черновик ответа на письмо от имени получателя. ${replyRules}` },
-    { role: 'user', content: JSON.stringify({ from: letter.from, subject: letter.subject, date: letter.date, body: letter.body, reply_language: letterLanguage(letter) }) }
+    { role: 'system', content: `Ты пишешь черновик ответа на письмо от имени получателя. ${replyRules} Язык ответа: ${letterLanguage(letter)} — даже если в письме есть вставки на другом языке.` },
+    { role: 'user', content: JSON.stringify({ from: letter.from, subject: letter.subject, date: letter.date, body: letter.body, reply_language: letterLanguage(letter), reply_layout: letterLayout(letter) }) }
   ], { type: 'object', properties: { reply: { type: 'string', minLength: 1 } }, required: ['reply'], additionalProperties: false }, 900, 0.3);
   if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Локальная модель не написала ответ. Попробуйте ещё раз.');
-  return data.reply.trim().slice(0, 4_000);
+  // Stress marks the model sometimes puts on names («Ири́на») are not written in letters.
+  return applyLetterLayout(data.reply.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').trim(), letter).slice(0, 4_000);
 }
 
 async function calendarApi(pathname, token, options = {}) {
@@ -2552,7 +2596,7 @@ async function accountRoute(req, res, url) {
   }
   // A reply to one letter: the ChatGPT prompt with the letter (opened by the user's click in their browser), or a draft from
   // the local model. The letter text is fetched from Gmail for this answer only and never stored.
-  const replyMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-(prompt|draft)$/);
+  const replyMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-(prompt|draft|send)$/);
   if (replyMatch) {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Ответ доступен только с этой локальной страницы.' });
@@ -2563,6 +2607,29 @@ async function accountRoute(req, res, url) {
     try { letter = await replyLetter(id); }
     catch (error) { return json(res, 502, { error: `Не удалось получить письмо из Gmail: ${error.message}` }); }
     if (replyMatch[2] === 'prompt') return json(res, 200, { prompt: replyPrompt(letter), truncated: letter.truncated });
+    if (replyMatch[2] === 'send') {
+      // Sent only by the user's explicit «Отправить» in the draft: a reply in the same Gmail thread, the text as written.
+      let values;
+      try { values = await readJsonBody(req, 120_000); }
+      catch { return json(res, 400, { error: 'Не удалось прочитать текст ответа.' }); }
+      const text = typeof values?.text === 'string' ? values.text.replace(/\r\n/g, '\n') : '';
+      if (!text.trim()) return json(res, 400, { error: 'Ответ пустой.' });
+      if (text.length > 20_000) return json(res, 400, { error: 'Ответ слишком длинный.' });
+      if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы отправлять ответы.' });
+      const to = typeof values.to === 'string' && /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(values.to.trim()) ? values.to.trim() : letter.replyTo;
+      if (!/^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(to)) return json(res, 400, { error: 'Не удалось определить адрес для ответа.' });
+      const me = await getGmailAccountEmail();
+      const word = value => `=?UTF-8?B?${Buffer.from(value).toString('base64')}?=`;
+      const raw = [
+        `From: ${me}`, `To: ${to}`, `Subject: ${word(letter.replySubject.slice(0, 300))}`,
+        ...(letter.messageId ? [`In-Reply-To: ${letter.messageId}`, `References: ${[letter.references, letter.messageId].filter(Boolean).join(' ')}`] : []),
+        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+        Buffer.from(text).toString('base64').replace(/.{76}/g, '$&\r\n')
+      ].join('\r\n');
+      try { await gmail('messages/send', await accessToken(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url'), threadId: letter.threadId }) }); }
+      catch (error) { return json(res, 502, { error: `Gmail не отправил ответ: ${error.message}` }); }
+      return json(res, 200, { sent: true, to });
+    }
     const model = await ollamaStatus();
     if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
     try { return json(res, 200, { draft: await replyDraft(letter), to: letter.replyTo, subject: letter.replySubject }); }
