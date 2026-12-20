@@ -1253,6 +1253,16 @@
     @keyframes bubble-pop { from { opacity: 0; transform: scale(.6) translateY(6px); } 60% { opacity: 1; transform: scale(1.05); } to { transform: none; } }
     @keyframes bubble-out { to { opacity: 0; transform: translateY(-6px); } }
     @media (prefers-reduced-motion: reduce) { .owl-bubble, .owl-bubble.is-leaving { animation: none; } }
+    /* Temporary sound picker (bottom left). */
+    .sound-picker-wrap { position: fixed; bottom: 12px; left: 12px; z-index: 60; display: grid; gap: 6px; max-width: min(480px, calc(100vw - 24px)); }
+    .sound-picker { max-height: 60vh; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-hover); color: var(--text-2); font-size: 13px; }
+    .sound-picker summary { cursor: pointer; font-weight: 600; }
+    .sound-picker ol { display: grid; gap: 8px; margin: 8px 0 0; padding-left: 22px; }
+    .sound-picker li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .sound-picker-name { flex: 1 0 100%; min-width: 0; color: var(--text); }
+    .sound-picker button { min-height: 0; padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: 12px; }
+    .sound-picker button:hover { color: var(--accent); }
+    .sound-picker li.is-chosen .sound-picker-name { color: var(--accent); font-weight: 700; }
     /* Accent colour picked in «⋯» (data-accent on <html>; blue is the default tokens). Each has light and dark shades. */
     :root[data-accent="violet"] { --accent: #6a3fc8; --accent-bg: #6a3fc8; --accent-soft: #efe9fb; --focus: #8a63e0; --info-line: #d8ccf3; }
     @media (prefers-color-scheme: dark) { :root[data-accent="violet"]:not([data-theme="light"]) { --accent: #c3aaff; --accent-bg: #7c55e0; --accent-soft: #352b55; --focus: #a487f0; --info-line: #4b3d78; } }
