@@ -412,7 +412,7 @@ function queuePrefetch(ids, { front = false } = {}) {
   }
 }
 async function runPrefetch(state) {
-  await accountContext.run(state, async () => {
+  await prefetchContext.run(true, () => accountContext.run(state, async () => {
     try {
       while (state.prefetchQueue.length) {
         // Waiting is told on the page («Жду, пока освободится модель»), progress moves within a letter too.
@@ -435,7 +435,7 @@ async function runPrefetch(state) {
         state.prefetchCurrent = null;
       }
     } finally { state.prefetchRunning = false; state.prefetchWaiting = false; state.prefetchCurrent = null; state.prefetchStep = 0; }
-  });
+  }));
 }
 
 // Quick replies use the lightest installed model (the list is sorted by size); the chosen one is kept a minute.
@@ -1172,9 +1172,12 @@ async function afterPreparation() {
   const until = Date.now() + 180_000;
   while (preparing() && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 1_000));
 }
+// Work done ahead of time (prefetch) is labelled «Заранее: …», so it reads apart from what someone is waiting for.
+const prefetchContext = new AsyncLocalStorage();
 const taskJson = async (label, ...args) => {
   if (owlTasks.has(label)) await afterPreparation();
-  return modelTaskContext.run(label, () => ollamaJson(...args));
+  const shown = prefetchContext.getStore() ? `Заранее: ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}` : label;
+  return modelTaskContext.run(shown, () => ollamaJson(...args));
 };
 async function ollamaCall(messages, schema, numPredict, temperature = 0, model = modelName) {
   const response = await fetch(`${ollamaUrl}/api/chat`, {
@@ -2392,7 +2395,12 @@ async function accountRoute(req, res, url) {
     // done: letters finished; step (0–1): how far the letter in work has got; total: finished + in work + queued.
     const current = state.prefetchCurrent ? 1 : 0;
     const done = Math.max(0, (state.prefetchDone?.size || 0) - current);
-    const prefetch = { running: Boolean(state.prefetchRunning), waiting: Boolean(state.prefetchWaiting), done, step: current ? state.prefetchStep || 0 : 0, total: done + current + (state.prefetchQueue?.length || 0), drafts: state.replyCache?.size || 0 };
+    // What the preparation waits for: the check, or the model's other work (named as in the model's tooltip).
+    const busyWith = [...modelTasks.keys()];
+    const waitingFor = !state.prefetchWaiting ? ''
+      : state.refreshInProgress ? 'проверку почты'
+      : busyWith.find(label => !label.startsWith('Заранее')) || (busyWith.length ? 'другой аккаунт' : '');
+    const prefetch = { running: Boolean(state.prefetchRunning), waiting: Boolean(state.prefetchWaiting), waitingFor, done, step: current ? state.prefetchStep || 0 : 0, total: done + current + (state.prefetchQueue?.length || 0), drafts: state.replyCache?.size || 0 };
     return json(res, 200, { ...state.refreshProgress, modelBusy: ollamaActive > 0, modelTasks: [...modelTasks.keys()], prefetch });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {

@@ -4888,7 +4888,7 @@ function renderPrefetch(prefetch) {
   const working = Boolean(prefetch?.running) && total > 0 && !mailRefreshActive;
   panel.classList.toggle('is-prefetching', working);
   $('#progress-prefetch .progress-prefetch-text').textContent = !working ? ''
-    : prefetch.waiting ? `Жду, пока освободится модель · готово ${prefetch.done} из ${total}`
+    : prefetch.waiting ? `${prefetch.waitingFor === 'проверку почты' ? 'Жду конца проверки почты' : prefetch.waitingFor === 'другой аккаунт' ? 'Сначала готовлю письма другого аккаунта' : prefetch.waitingFor ? `Жду, пока модель ${prefetch.waitingFor[0].toLocaleLowerCase('ru-RU')}${prefetch.waitingFor.slice(1)}` : 'Жду, пока освободится модель'} · готово ${prefetch.done} из ${total}`
     : `Готовлю пересказы и ответы · ${prefetch.done} из ${total}`;
   if (!working) return;
   const share = (prefetch.done + (prefetch.step || 0)) / total;
