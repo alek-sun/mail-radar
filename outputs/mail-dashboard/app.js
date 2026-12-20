@@ -2917,8 +2917,8 @@ function barWave(bar, clientX) {
   const element = document.createElement('span');
   element.className = 'bar-wave';
   bar.append(element);
-  // Only during a check: on a finished bar the mouse has gone and the wave leaves her alone.
-  barWaves.push({ bar, element, from, width: rect.width, left: rect.left, started: performance.now(), tossed: !mailRefreshActive, passed: false });
+  // Every wave tosses the mouse when it reaches her, as long as she is on the bar (after a check she runs off past the end).
+  barWaves.push({ bar, element, from, width: rect.width, left: rect.left, started: performance.now(), tossed: false });
   if (!barWaveLoop) barWaveLoop = requestAnimationFrame(drawBarWaves);
 }
 function drawBarWaves(now) {
@@ -2944,7 +2944,7 @@ function drawBarWaves(now) {
       lift.set(x, { height, wave });
     }
     // The mouse moves on as the check goes, so she is looked up every frame: the toss comes when the crest really reaches her.
-    if (!wave.tossed && mailRefreshActive) {
+    if (!wave.tossed) {
       const mouse = document.querySelector('.owlet');
       if (mouse?.offsetWidth) {
         const box = mouse.getBoundingClientRect();
@@ -2986,8 +2986,10 @@ function playMouseSqueak() {
   try {
     mouseSqueakAudio ??= Object.assign(new Audio(`/sounds/mouse-squeak.m4a?v=${mouseSqueakVersion}`), { volume: 0.6 });
     mouseSqueakAudio.volume = Math.min(1, owlPrefs.volume / 100 * 0.85);
-    mouseSqueakAudio.currentTime = 0;
-    void mouseSqueakAudio.play().catch(() => {});
+    // A squeak still playing is not cut short: a copy plays alongside (waves can reach her one after another).
+    const audio = !mouseSqueakAudio.paused && !mouseSqueakAudio.ended ? Object.assign(mouseSqueakAudio.cloneNode(), { volume: mouseSqueakAudio.volume }) : mouseSqueakAudio;
+    audio.currentTime = 0;
+    void audio.play().catch(() => {});
   } catch { }
 }
 $('.owlet').addEventListener('click', event => {
@@ -3033,7 +3035,7 @@ function owlGrumble(kind) {
       'Эта мышь мой сыр доест, пока я тут письма читаю… Тьфу.'
     ],
     squeak: ['Не пищи, окаянная, я работаю!', 'Ш-ш! Письмо читаю, не мешай старухе.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух, распищалась тут!'],
-    escaped: ['Всё разобрала, а мышь опять удрала. Вот всегда так!', 'Почта по полочкам, а мышь — в норку. Эх, годы мои…', 'Письма разобраны. Мышь не поймана. Ворчу.']
+    escaped: ['Всё разобрала, милая. А мышка опять сыр утащила — ну ничего, в другой раз поймаю.', 'Почта по полочкам, а мышь — в норку. Эх, годы мои… Зато письма в порядке.', 'Готово, солнышко! Мышь опять удрала, хитрюга. Пойду вздремну.']
   }[kind];
   return pick(lines);
 }
