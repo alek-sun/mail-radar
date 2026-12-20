@@ -949,6 +949,9 @@
     .list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     /* «Удалить категорию» acts on the tab, not on letters: it stands apart at the end, behind a thin divider, smaller and
        quieter, red only on hover. */
+    /* The list actions are small: they matter less than the letters below. */
+    .list-toolbar:not(.is-marketing) .list-actions .bulk-archive-button { min-height: 28px; gap: 6px; padding: 3px 8px; font-size: 12px; font-weight: 500; }
+    .list-toolbar:not(.is-marketing) .list-actions .bulk-archive-button svg { width: 13px; height: 13px; }
     .list-actions .category-delete { position: relative; margin-left: 10px; padding-left: 14px; font-size: 12px; font-weight: 500; }
     .list-actions .category-delete::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; border-left: 1px solid var(--border-strong); }
     .list-actions .category-delete svg { width: 13px; height: 13px; }
@@ -976,7 +979,6 @@
     .reply-draft.is-busy .reply-draft-text:placeholder-shown { opacity: 0; }
     .reply-skeleton { display: block; width: var(--w); height: 9px; background: var(--surface-3); }
     .reply-draft.is-busy:has(.reply-draft-text:not(:placeholder-shown)) .reply-skeleton { display: none; }
-    .reply-draft.is-busy:has(.reply-draft-text:not(:placeholder-shown)) .reply-draft-busy { align-items: flex-end; }
     :root:not([data-style="mono"]) .reply-skeleton { border-radius: 5px; }
     .reply-draft.is-busy .reply-draft-actions .bulk-archive-button.bulk-archive-button { background: transparent; color: var(--text-muted); opacity: .55; }
     .reply-draft.is-busy .reply-suggestion { opacity: .4; pointer-events: none; }
@@ -985,7 +987,10 @@
     .reply-draft.is-busy .reply-suggestion-list:empty::before, .reply-draft.is-busy .reply-suggestion-list:empty::after { content: ""; display: block; width: 46%; height: 22px; background: var(--surface-3); }
     .reply-draft.is-busy .reply-suggestion-list:empty::after { width: 34%; }
     .reply-draft.is-busy .reply-draft-to:empty::before, .reply-draft-to:empty::before { content: "Кому: …"; }
-    .model-cubes { width: 24px; height: 17px; overflow: visible; }
+    /* While the model writes: small leapfrogging cubes right after the box's title. */
+    .reply-draft-title { display: inline-flex; align-items: center; gap: 8px; }
+    .model-cubes { display: none; width: 15px; height: 11px; overflow: visible; }
+    .reply-draft.is-busy .model-cubes { display: block; }
     .model-cubes .px-cube { fill: var(--accent-bg); animation: pull-cube-roll 1.2s steps(12) infinite; animation-delay: calc(var(--c) * -.4s); }
     .model-cubes .px-cube:nth-child(2) { fill: color-mix(in srgb, var(--accent-bg) 70%, var(--surface)); }
     .model-cubes .px-cube:nth-child(3) { fill: color-mix(in srgb, var(--accent-bg) 45%, var(--surface)); }
