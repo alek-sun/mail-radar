@@ -1405,9 +1405,9 @@
       /* The reply buttons stay: they mark the letters that wait for an answer. */
       .mail-title-actions > :is(.mail-reply-gpt, .mail-reply-local) { opacity: 1; transform: none; }
 
-      /* Period: the slider slides out next to «За». */
-      .period-control input[type="range"] { width: 0; opacity: 0; transition: width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
-      .period-control:hover input[type="range"], .period-control:focus-within input[type="range"], .list-toolbar:hover .period-control input[type="range"] { width: 96px; opacity: 1; }
+      /* Period: the slider stays in place but quiet, and comes up on hover, so the buttons in the row do not move. */
+      .period-control input[type="range"] { width: 96px; opacity: .35; filter: grayscale(1); transition: filter var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+      .period-control:hover input[type="range"], .period-control:focus-within input[type="range"], .list-toolbar:hover .period-control input[type="range"] { opacity: 1; filter: none; }
       .list-actions { opacity: 0; transition: opacity var(--dur) var(--ease); }
       .list-toolbar:hover .list-actions, .list-actions:focus-within, .list-toolbar.is-marketing .list-actions { opacity: 1; }
       /* The rule of an own category («Модель отбирает: …») is the tab's tooltip here; the row under the tabs is not shown. */
