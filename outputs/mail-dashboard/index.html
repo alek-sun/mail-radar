@@ -869,6 +869,18 @@
     .list-summary { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
     .bulk-archive-button { white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 10px; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; }
     .bulk-archive-button:hover { background: var(--surface-3); color: var(--accent); }
+    /* Draft reply from the local model, under the summary of a card. */
+    .reply-draft { display: grid; gap: 8px; margin-top: 10px; padding: 10px 12px 8px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface-2); }
+    .reply-draft-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+    .reply-draft-close { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
+    .reply-draft-close:hover { background: var(--surface-3); color: var(--text); }
+    .reply-draft-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .reply-draft-note { margin: 0; color: var(--text-2); font-size: 13px; }
+    .reply-draft-note.is-error { color: var(--danger); }
+    .reply-draft-text { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
+    .reply-draft-text:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+    .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .reply-draft-actions .bulk-archive-button { min-height: 30px; padding: 4px 9px; font-size: 12.5px; text-decoration: none; }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button.is-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
     /* Switch and «Удалить все» share one height, frame and radius so they read as one control row. */
