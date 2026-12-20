@@ -390,7 +390,7 @@ const owlHootVersion = 4;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
 // «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
 const owlPrefsKey = 'mailRadar.owl';
-const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true, debug: false, color: 'brown', form: 'tufts' };
+const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true, debug: false, color: 'brown' };
 try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
 // The «night» colouring became the eagle-owl.
 if (owlPrefs.color === 'night' || !owlSpeciesByKey[owlPrefs.color]) owlPrefs.color = owlPrefs.color === 'night' ? 'eagle' : 'brown';
@@ -398,7 +398,6 @@ function applyOwlPrefs() {
   if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
   // Colouring and shape of the owl.
   if (owlPrefs.color && owlPrefs.color !== 'brown') document.documentElement.dataset.owlColor = owlPrefs.color; else delete document.documentElement.dataset.owlColor;
-  if (owlPrefs.form === 'round' || owlPrefs.form === 'species') document.documentElement.dataset.owlForm = owlPrefs.form; else delete document.documentElement.dataset.owlForm;
   const species = document.querySelector('#owl-species');
   const info = owlSpeciesByKey[owlPrefs.color] || owlSpeciesByKey.brown;
   if (species) species.innerHTML = `<a class="owl-species-link" data-species="${info.key}" href="https://ru.wikipedia.org/wiki/${encodeURIComponent(info.article)}" target="_blank" rel="noopener">${escapeText(info.name)}</a>, <i>${escapeText(info.latin)}</i>`;

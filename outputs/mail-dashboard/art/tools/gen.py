@@ -215,7 +215,8 @@ for key,make in species_heads.items():
     species_svg+=f'<g class="form-species form-species-{key}">'+cells_group([(x,y,G[y][x]) for y in range(0,HEAD_ROW) for x in range(W) if G[y][x]!='.'])+'</g>'
     marks=body_marks(key)
     if marks: body_species+=f'<g class="form-species form-species-{key}">'+cells_group(marks)+'</g>'
-head_shapes=base_shapes+species_svg
+# Only the species heads: the old «С ушками» and «Круглая» forms were dropped.
+head_shapes=species_svg
 body=f'<g class="owl-body"><g {T}>{group(range(HEAD_ROW,H))}{body_species}<path class="owl-f" d="{runs(feet)}"/></g></g>'
 head_inner=f'<g {T}>{head_shapes}<path class="owl-p" d="{runs(pupil)}"/><path class="owl-p owl-glint" d="{runs(glint)}"/><path class="mouse-p owl-blush" d="{runs(blush)}"/><g class="owl-lid">{lidsvg}</g></g>'
 # back of the head: covers the face area
