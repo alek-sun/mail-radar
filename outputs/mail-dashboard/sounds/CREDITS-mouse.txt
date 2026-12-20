@@ -1,4 +1,5 @@
-mouse-squeak.m4a — a short mouse squeak (temporary default until the user picks one in the sound picker).
-Cut from "Mice Sqeak.wav" by adamamazing, Freesound, https://freesound.org/people/adamamazing/sounds/557703/
-License: Creative Commons Zero (CC0 1.0, public domain), https://creativecommons.org/publicdomain/zero/1.0/
-Changes: the loudest short squeak cut out, high-pass 700 Hz and low-pass 9.5 kHz (4th order), soft noise gate, 5 ms fade in and 40 ms fade out, volume normalised, mono AAC 96 kbit/s.
+mouse-squeak.m4a — «пи-пик», then a quieter «пи-пи-пи»: two short squeaks followed by a soft chatter (about 0.85 s).
+Squeaks «пи-пик»: cut from "Mouse squeak.m4a" by KingdomEclectic, Freesound, https://freesound.org/people/KingdomEclectic/sounds/435708/ (3.75–3.86 s and 4.09–4.22 s).
+Chatter «пи-пи-пи»: cut from "Rodents - Mouse; House Mouse, Chatter, Close Perspective" by TheKingOfGeeks360, Freesound, https://freesound.org/people/TheKingOfGeeks360/sounds/796878/ (0.38–0.98 s), mixed in at −7 dB.
+License of both: Creative Commons Zero (CC0 1.0, public domain), https://creativecommons.org/publicdomain/zero/1.0/
+Changes: high-pass 700 Hz and low-pass 9.5 kHz (4th order), soft noise gate, 5 ms fade in and 40 ms fade out, volume normalised, joined with short gaps, mono AAC 96 kbit/s. Picked by ear by the user.

@@ -2866,7 +2866,7 @@ $('#calendar-today').addEventListener('click', () => {
 });
 // A click on the progress mouse makes her jump.
 // The mouse squeaks when clicked (sounds/mouse-squeak.m4a; bump the version when the file changes).
-let mouseSqueakVersion = 1;
+let mouseSqueakVersion = 2;
 let mouseSqueakAudio = null;
 function playMouseSqueak() {
   if (!owlPrefs.squeak) return;
@@ -3438,7 +3438,7 @@ setInterval(loadProgress, 1_500);
 // Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
 // «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
 (async () => {
-  const kinds = [['mouse', 'Писк мыши (временно)'], ['pile', 'Стопка писем (временно)'], ['shelf', 'Полка (временно)'], ['cheese', 'Сыр (временно)'], ['owl', 'Звук совы (временно)']];
+  const kinds = [['pile', 'Стопка писем (временно)'], ['shelf', 'Полка (временно)'], ['cheese', 'Сыр (временно)'], ['owl', 'Звук совы (временно)']];
   const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
   if (!lists.some(list => list.length)) return;
   const wrap = document.createElement('div');
