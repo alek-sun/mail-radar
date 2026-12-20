@@ -1164,7 +1164,18 @@ async function ollamaJson(...args) {
     if (modelTasks.get(label) > 1) modelTasks.set(label, modelTasks.get(label) - 1); else modelTasks.delete(label);
   }
 }
-const taskJson = (label, ...args) => modelTaskContext.run(label, () => ollamaJson(...args));
+// The owl's talk comes after the work: her lines and facts wait while letters are still being prepared (details and
+// reply drafts), at most three minutes. They wait before starting, so the preparation never waits for a queued line.
+const owlTasks = new Set(['Придумывает реплику совы', 'Готовит факты о совах', 'Пишет факты дня для совы']);
+const preparing = () => [...accountStates.values()].some(state => state.prefetchRunning && (state.prefetchCurrent || state.prefetchQueue?.length));
+async function afterPreparation() {
+  const until = Date.now() + 180_000;
+  while (preparing() && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 1_000));
+}
+const taskJson = async (label, ...args) => {
+  if (owlTasks.has(label)) await afterPreparation();
+  return modelTaskContext.run(label, () => ollamaJson(...args));
+};
 async function ollamaCall(messages, schema, numPredict, temperature = 0, model = modelName) {
   const response = await fetch(`${ollamaUrl}/api/chat`, {
     method: 'POST',
