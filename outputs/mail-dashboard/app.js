@@ -68,6 +68,7 @@ let modelBusyOnServer = false;
 let modelWorkHere = 0;
 let modelTasksNow = [];
 let modelProblem = '';
+let checkStats = null; // counts of the running check, told with the model's tasks
 // Mails held in the «Новые» section until the next check ends.
 let pinnedNewIds = null;
 let resetPinnedNew = false;
@@ -4619,7 +4620,9 @@ function renderModelBusy() {
   $('#model-status')?.classList.toggle('is-thinking', busy);
   $('#model-status')?.classList.toggle('has-problem', Boolean(modelProblem));
   // Hover note: what the model is doing right now, one line per task; or why it cannot work.
-  const tasks = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
+  const tasks = modelTasksNow.length ? [...modelTasksNow] : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
+  // The check's counts (they used to be three cryptic pixel counters in the owl panel).
+  if (checkStats) tasks.push(`Новых писем: ${checkStats.newMail} · разобрано по теме: ${checkStats.headers} · прочитано целиком: ${checkStats.full}`);
   const activity = $('#model-activity');
   if (activity) activity.replaceChildren(...tasks.map(text => Object.assign(document.createElement('span'), { textContent: text })));
 }
@@ -4635,6 +4638,7 @@ async function loadProgress() {
     if (serverStopped) return location.reload();
     modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
     modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
+    checkStats = progress.active ? { newMail: progress.newMailTotal || 0, headers: progress.headerOnly || 0, full: progress.fullText || 0 } : null;
     renderModelBusy();
     renderProgress(progress);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';

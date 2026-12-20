@@ -451,7 +451,8 @@
     .progress-stop:hover:not(:disabled) { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger-line); background: var(--danger-soft); }
     .progress-stop svg { width: 11px; height: 11px; fill: currentColor; }
     .toolbar-progress:not(.is-active) .progress-stop { display: none; }
-    .progress-stats { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+    /* The check's counts are told in the model's note in the header (hover or «Всегда»), not here. */
+    .toolbar-progress .progress-stats.progress-stats { display: none; }
     .progress-stat { display: inline-flex; align-items: baseline; gap: 4px; color: var(--text-muted); font-size: 12px; }
     .progress-stat .odometer { color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.2; }
     .progress-stat.is-new .odometer { color: var(--accent); }
