@@ -428,17 +428,13 @@ function saveOwlPrefs() {
   if (!mailRefreshActive && !progressHideTimer) showIdleOwl();
   renderOwlLog();
 }
-// Loud at the end of a check (and as the volume preview); a quiet hoot goes with every line and every trick,
-// but never over a hoot that is still sounding.
-let lastOwlHootAt = 0;
-function playOwlHoot({ quiet = false } = {}) {
+// The owl hoots when a check brought new letters and when she is clicked (and as the volume preview); her lines are silent.
+function playOwlHoot() {
   // «Классический» and the plain bar have no owl; the hoot can be switched off.
   if (document.documentElement.dataset.style !== 'mono' || !owlPrefs.scene || !owlPrefs.hoot) return;
-  if (quiet && Date.now() - lastOwlHootAt < 1_800) return;
-  lastOwlHootAt = Date.now();
   try {
     const audio = owlHoot();
-    audio.volume = owlPrefs.volume / 100 * (quiet ? 0.3 : 1);
+    audio.volume = owlPrefs.volume / 100;
     audio.currentTime = 0;
     void audio.play().catch(() => {});
   } catch { }
@@ -564,13 +560,13 @@ function renderProgress(progress) {
   const panel = $('#progress');
   const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
-  // Every finished check ends with a hoot (only at the end, not when a check starts). A quick check can start and end
+  // A finished check that brought new letters ends with a hoot (not when a check starts). A quick check can start and end
   // between two polls, so the trigger is a new completion time from the server, not the active→done change seen here.
   // The hoot waits 1.5 s: that is when the mouse reaches the cheese.
   if (lastHootedCheck === null) lastHootedCheck = progress?.lastUpdated || 0;
   else if (progress?.phase === 'complete' && progress.lastUpdated && progress.lastUpdated !== lastHootedCheck) {
     lastHootedCheck = progress.lastUpdated;
-    setTimeout(playOwlHoot, 1_500);
+    if (progress.newMailTotal > 0) setTimeout(playOwlHoot, 1_500);
     setTimeout(() => { showOwlFact(owlLineQueue.done.shift() || owlGrumble('escaped')); prefetchOwlLine('asleep'); }, 1_700);
     setTimeout(prepareOwlMailFacts, 4_000);
   }
@@ -4024,7 +4020,6 @@ function showOwlFact(text) {
   clearTimeout(owlBubbleTimer);
   owlBubbleTimer = setTimeout(hideOwlBubble, owlBubbleMs(lastOwlFact));
   if (toMouse) setTimeout(mouseAnswers, 900);
-  playOwlHoot({ quiet: true });
 }
 let owlWokeAt = 0;
 // Fun lines written by the local model (POST /api/owl-line; no mail content goes to it), one kept ready per state.
@@ -4085,8 +4080,10 @@ async function prepareOwlMailFacts(force = false) {
 // The next fact to tell: a fact of the day about the mail not yet told on this page, or an owl fact.
 const owlMailFactsTold = new Set();
 function nextOwlFact() {
-  const mail = owlMailFactsList.filter(fact => !owlMailFactsTold.has(fact));
-  if (mail.length && Math.random() < 0.6) {
+  // Statistics come first (9 times in 10); once all are told they come round again, skipping the last few lines.
+  if (owlMailFactsList.length && owlMailFactsList.every(fact => owlMailFactsTold.has(fact))) owlMailFactsTold.clear();
+  const mail = owlMailFactsList.filter(fact => !owlMailFactsTold.has(fact) && !recentOwlLines.includes(fact));
+  if (mail.length && Math.random() < 0.9) {
     const text = mail[Math.floor(Math.random() * mail.length)];
     owlMailFactsTold.add(text);
     return { text, kind: 'о почте' };
@@ -4297,7 +4294,7 @@ function owlTrick(scene = document.querySelector('.owl-scene')) {
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
   scene.classList.add('is-tricking');
-  playOwlHoot({ quiet: true });
+  playOwlHoot();
   clearTimeout(scene.trickTimer);
   scene.trickTimer = setTimeout(() => scene.classList.remove('is-tricking'), 1_900);
 }
@@ -5012,7 +5009,7 @@ document.querySelector('#owl-volume')?.addEventListener('input', event => {
   owlPrefs.volume = Number(event.target.value);
   saveOwlPrefs();
 });
-document.querySelector('#owl-volume')?.addEventListener('change', () => { lastOwlHootAt = 0; playOwlHoot(); });
+document.querySelector('#owl-volume')?.addEventListener('change', () => playOwlHoot());
 applyOwlPrefs();
 
 // During a check the owl glances at the mouse every ~25 s and grumbles that the letters keep her from it.
