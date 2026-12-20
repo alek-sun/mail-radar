@@ -61,6 +61,9 @@ const calendarExpandedKey = 'mailRadar.calendarMonths';
 let calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
 let messagesLoaded = false;
 let searchQuery = '';
+// Mails held in the «Новые» section until the next check ends.
+let pinnedNewIds = null;
+let resetPinnedNew = false;
 let knownMessageIds = null;
 let lastRefreshAtValue = '';
 let nextRefreshAt = 0;
@@ -747,6 +750,8 @@ function findCard(id) {
 // and answers that arrive meanwhile (another deletion, a poll) must not bring it back.
 const leavingIds = new Map();
 const notLeaving = (list, kinds = ['archive', 'trash']) => list.filter(mail => !kinds.includes(leavingIds.get(mail.id)));
+// Bumped when an archive or trash starts and ends: a list fetched across it is stale and would bring the mail back.
+let mailEpoch = 0;
 // While a card folds, a re-render would rebuild the list under it (a jump, a flash): it waits until the folding ends.
 let collapsingCards = 0;
 let renderAfterCollapse = false;
@@ -862,9 +867,11 @@ function calendarNote(calendar) {
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
 async function trashMail(item, { lead = '' } = {}) {
   leavingIds.set(item.id, 'trash');
+  mailEpoch++;
   const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   leavingIds.delete(item.id);
+  mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
   hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
@@ -884,9 +891,11 @@ async function trashMail(item, { lead = '' } = {}) {
 
 async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
   leavingIds.set(item.id, 'archive');
+  mailEpoch++;
   const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   leavingIds.delete(item.id);
+  mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
   hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
@@ -2203,7 +2212,7 @@ function applyHiddenCategories(list) {
   for (const category of messageCategories) $(`#category-tab-${category}`).hidden = hiddenCategories.has(category);
   if (hiddenCategories.has(activeCategory)) activeCategory = 'all';
   renderRestoreChips();
-  render();
+  syncList();
 }
 
 function renderRestoreChips() {
@@ -2302,14 +2311,19 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
 function listSignature() {
-  return JSON.stringify([activeCategory, visibleMessages().map(mail => `${mail.id}:${mail.isRead ? 1 : 0}`), allMessages.length, hiddenMessages.length, marketingMessages.length]);
+  const ids = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}`);
+  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, [...hiddenCategories], [...(pinnedNewIds || [])], ids(visibleMessages()), ids(allMessages), ids(hiddenMessages), ids(marketingMessages)]);
 }
 let renderedSignature = '';
 let syncTimer = 0;
 // Server answers to archive and trash: gathered into one re-render a moment after the last, and only if something changed.
 function syncRender() {
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => { if (listSignature() !== renderedSignature) quietRender(); }, 350);
+  syncTimer = setTimeout(syncList, 350);
+}
+// Re-render only when what the list shows has changed, and then without replaying transitions.
+function syncList() {
+  if (listSignature() !== renderedSignature) quietRender();
 }
 // A rebuild that should look like nothing happened: the new cards come without transitions, so the focused card
 // does not lose its highlight and fade it in again (that blinked after every batch).
@@ -3737,8 +3751,6 @@ async function disconnectAccount(account) {
 render();
 scheduleClock();
 
-let pinnedNewIds = null;
-let resetPinnedNew = false;
 
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
@@ -3751,7 +3763,7 @@ function applyMailData(data) {
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
-  renderSoon();
+  syncList();
   void loadCalendarSync();
 }
 
@@ -4079,7 +4091,9 @@ document.addEventListener('keydown', event => {
 async function loadSavedMessages() {
   if (serverStopped) return;
   try {
+    const epoch = mailEpoch;
     const data = await api('/api/messages');
+    if (epoch !== mailEpoch) return;
     applyMailData(data);
     clearConnectionNotice();
   } catch (error) {
