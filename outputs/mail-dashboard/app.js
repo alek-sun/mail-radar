@@ -868,7 +868,7 @@ async function trashMail(item, { lead = '' } = {}) {
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
   hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
   marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
-  renderSoon();
+  syncRender();
   showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
       const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
@@ -890,7 +890,7 @@ async function archiveMail(item, text = 'Письмо перемещено в а
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
   hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
   marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
-  renderSoon();
+  syncRender();
   showToast(`${text}${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
 }
 
@@ -2298,7 +2298,20 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
   if (card && document.activeElement !== card) card.focus({ preventScroll: true });
 }
 
+// What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
+// after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
+function listSignature() {
+  return JSON.stringify([activeCategory, visibleMessages().map(mail => `${mail.id}:${mail.isRead ? 1 : 0}`), allMessages.length, hiddenMessages.length, marketingMessages.length]);
+}
+let renderedSignature = '';
+let syncTimer = 0;
+// Server answers to archive and trash: gathered into one re-render a moment after the last, and only if something changed.
+function syncRender() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { if (listSignature() !== renderedSignature) renderSoon(); }, 350);
+}
 function render() {
+  renderedSignature = listSignature();
   const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
   const hadIdleFocus = Boolean(focusedId) || isIdleFocus();
   const showingArchive = activeCategory === 'archive';
