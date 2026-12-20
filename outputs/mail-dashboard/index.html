@@ -385,6 +385,15 @@
     .toolbar-status { display: grid; gap: 1px; flex: 1 1 220px; min-width: 0; }
     .last-updated { color: var(--text-2); font-size: 13px; font-weight: 600; }
     .last-updated:empty { display: none; }
+    /* «Обновлено … · следующая …» sits quietly next to the auto-refresh control: the owl's speech bubble no longer covers it.
+       With a mouse it shows on hover over that control; on touch screens it stays visible, small and muted. */
+    .toolbar .toolbar-status { flex: 0 1 auto; margin-left: auto; text-align: right; }
+    .toolbar .toolbar-status + .frequency-settings { margin-left: 4px; }
+    .toolbar .toolbar-status .last-updated.last-updated { color: var(--text-muted); font-size: 12px; font-weight: 400; transition: opacity var(--dur-fast) var(--ease); }
+    @media (hover: hover) {
+      .toolbar .toolbar-status .last-updated { opacity: 0; }
+      .toolbar:has(.frequency-settings:hover, .frequency-settings:focus-within, .toolbar-status:hover) .toolbar-status .last-updated { opacity: 1; }
+    }
     .toolbar-progress { position: relative; display: flex; flex: 1 0 calc(100% + 16px); flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin: 0 -8px -8px; padding: 10px 16px 13px; overflow: hidden; border-top: 1px solid var(--border-soft); border-radius: 0 0 13px 13px; background: var(--surface-2); animation: progress-in var(--dur-slow) var(--ease) both; }
     .toolbar-progress.is-leaving { animation: progress-out var(--dur-slow) var(--ease) both; }
     @keyframes progress-in { from { opacity: 0; transform: translateY(-6px); } }
