@@ -1710,17 +1710,18 @@ async function route(req, res) {
     } catch { return json(res, 404, { error: 'Не найдено.' }); }
   }
   // Owl hoot for the check progress (sounds/CREDITS.txt).
-  if (req.method === 'GET' && url.pathname === '/sounds/mouse-squeak.m4a') {
-    try { return send(res, 200, await fs.readFile(path.join(root, 'sounds', 'mouse-squeak.m4a')), { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-cache' }); }
+  const propSoundMatch = req.method === 'GET' && url.pathname.match(/^\/sounds\/(mouse-squeak|pile|shelf|cheese)\.m4a$/);
+  if (propSoundMatch) {
+    try { return send(res, 200, await fs.readFile(path.join(root, 'sounds', `${propSoundMatch[1]}.m4a`)), { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-cache' }); }
     catch { return json(res, 404, { error: 'Не найдено.' }); }
   }
   // Temporary: candidate sounds to pick from on the page, in .data/sound-candidates/<kind>/ (list.json, <id>-clip.m4a, <id>-orig.mp3).
-  const candidateListMatch = req.method === 'GET' && url.pathname.match(/^\/api\/sound-candidates\/(mouse|owl)$/);
+  const candidateListMatch = req.method === 'GET' && url.pathname.match(/^\/api\/sound-candidates\/(mouse|owl|pile|shelf|cheese)$/);
   if (candidateListMatch) {
     try { return json(res, 200, JSON.parse(await fs.readFile(path.join(dataDir, 'sound-candidates', candidateListMatch[1], 'list.json'), 'utf8'))); }
     catch { return json(res, 200, []); }
   }
-  const candidateFileMatch = req.method === 'GET' && url.pathname.match(/^\/sound-candidates\/(mouse|owl)\/(\d+)-(clip\.m4a|orig\.mp3)$/);
+  const candidateFileMatch = req.method === 'GET' && url.pathname.match(/^\/sound-candidates\/(mouse|owl|pile|shelf|cheese)\/(\d+)-(clip\.m4a|orig\.mp3)$/);
   if (candidateFileMatch) {
     try { return send(res, 200, await fs.readFile(path.join(dataDir, 'sound-candidates', candidateFileMatch[1], `${candidateFileMatch[2]}-${candidateFileMatch[3]}`)), { 'Content-Type': candidateFileMatch[3].endsWith('mp3') ? 'audio/mpeg' : 'audio/mp4' }); }
     catch { return json(res, 404, { error: 'Не найдено.' }); }
@@ -1730,7 +1731,7 @@ async function route(req, res) {
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Звук меняет только эта локальная страница.' });
     let body;
     try { body = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать выбор.' }); }
-    const target = { mouse: 'mouse-squeak.m4a', owl: 'owl-hoot.m4a' }[body.kind];
+    const target = { mouse: 'mouse-squeak.m4a', owl: 'owl-hoot.m4a', pile: 'pile.m4a', shelf: 'shelf.m4a', cheese: 'cheese.m4a' }[body.kind];
     if (!target || !/^\d+$/.test(String(body.id || ''))) return json(res, 400, { error: 'Нет такого звука.' });
     try { await fs.copyFile(path.join(dataDir, 'sound-candidates', body.kind, `${body.id}-clip.m4a`), path.join(root, 'sounds', target)); }
     catch { return json(res, 404, { error: 'Нет такого звука.' }); }

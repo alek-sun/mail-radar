@@ -374,7 +374,7 @@ const owlHootVersion = 4;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
 // «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
 const owlPrefsKey = 'mailRadar.owl';
-const owlPrefs = { hoot: true, squeak: true, volume: 70, scene: true };
+const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true };
 try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
 function applyOwlPrefs() {
   if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
@@ -2889,6 +2889,18 @@ $('.owlet').addEventListener('click', event => {
 
 // A click on the owl plays a little trick; clicking again restarts it.
 $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
+// Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
+const propSoundVersion = { pile: 1, shelf: 1, cheese: 1 };
+const propSounds = {};
+function playPropSound(kind) {
+  if (!owlPrefs.props) return;
+  try {
+    propSounds[kind] ??= new Audio(`/sounds/${kind}.m4a?v=${propSoundVersion[kind]}`);
+    propSounds[kind].volume = Math.min(1, owlPrefs.volume / 100 * 0.8);
+    propSounds[kind].currentTime = 0;
+    void propSounds[kind].play().catch(() => {});
+  } catch { }
+}
 // Pokes a prop: replays a short CSS effect class on the element.
 function replayPoke(element, name, ms) {
   element.classList.remove(name);
@@ -2897,13 +2909,13 @@ function replayPoke(element, name, ms) {
   clearTimeout(element[`${name}Timer`]);
   element[`${name}Timer`] = setTimeout(() => element.classList.remove(name), ms);
 }
-$('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); });
+$('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); playPropSound('cheese'); });
 $('.owl-scene').addEventListener('click', event => {
   lastOwlPoke = Date.now();
   const scene = event.currentTarget;
   // The pile and the shelf have their own little shows; only the owl herself does the trick.
-  if (event.target.closest('.px-pile2')) return replayPoke(scene, 'is-poke-pile', 900);
-  if (event.target.closest('.owl-shelf, .px-sorted')) return replayPoke(scene, 'is-poke-shelf', 1_000);
+  if (event.target.closest('.px-pile2')) { playPropSound('pile'); return replayPoke(scene, 'is-poke-pile', 900); }
+  if (event.target.closest('.owl-shelf, .px-sorted')) { playPropSound('shelf'); return replayPoke(scene, 'is-poke-shelf', 1_000); }
   if (!event.target.closest('.owl, .owl-lens')) return;
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
@@ -3426,7 +3438,7 @@ setInterval(loadProgress, 1_500);
 // Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
 // «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
 (async () => {
-  const kinds = [['mouse', 'Писк мыши (временно)'], ['owl', 'Звук совы (временно)']];
+  const kinds = [['mouse', 'Писк мыши (временно)'], ['pile', 'Стопка писем (временно)'], ['shelf', 'Полка (временно)'], ['cheese', 'Сыр (временно)'], ['owl', 'Звук совы (временно)']];
   const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
   if (!lists.some(list => list.length)) return;
   const wrap = document.createElement('div');
@@ -3453,6 +3465,7 @@ setInterval(loadProgress, 1_500);
         const response = await fetch('/api/sound-choice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: item.id }) });
         if (!response.ok) return;
         if (kind === 'mouse') { mouseSqueakAudio = null; mouseSqueakVersion = Date.now(); }
+        if (propSoundVersion[kind]) { propSounds[kind] = null; propSoundVersion[kind] = Date.now(); }
         for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
         setMessage(`Выбрано: «${name.textContent}».`, 'info');
       });
