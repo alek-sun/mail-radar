@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 import { matchCalendarEvent, parseListUnsubscribe } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
+import { owlSpeciesByKey } from './owl-species.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8765);
@@ -1167,7 +1168,8 @@ async function mailAgeHours(id) {
 }
 function activityOf(req, url) {
   const path = url.pathname;
-  if (req.method === 'POST' && path === '/api/refresh') return { type: 'check-manual' };
+  // Only checks the person started (button, pull, keys) are manual; the one on opening the page and period changes are not.
+  if (req.method === 'POST' && path === '/api/refresh' && url.searchParams.get('manual') === '1') return { type: 'check-manual' };
   if (req.method === 'POST' && path === '/api/archive-read') return { type: 'archive-read' };
   if (req.method === 'POST' && path === '/api/messages/trash-many') return { type: 'trash-many' };
   if (req.method === 'POST' && path === '/api/calendar/events') return { type: 'calendar-add' };
@@ -1255,11 +1257,51 @@ async function owlMailFacts({ force = false } = {}) {
   return { facts, debug, day: today };
 }
 
+// Wikipedia card for an owl colouring: summary, photo and range map from the Russian article (only the article name is sent),
+// kept on disk so a hover is instant after the first time.
+const owlSpeciesCachePath = path.join(dataDir, 'owl-species-cache.json');
+let owlSpeciesCache = null;
+async function owlSpeciesCard(key) {
+  const species = owlSpeciesByKey[key];
+  if (!species) return null;
+  owlSpeciesCache ??= await fs.readFile(owlSpeciesCachePath, 'utf8').then(JSON.parse).catch(() => ({}));
+  if (owlSpeciesCache[key]) return owlSpeciesCache[key];
+  const headers = { 'User-Agent': 'MailRadar/1.0 (local mail dashboard)', Accept: 'application/json' };
+  // Wikimedia answers 429 to quick bursts: one retry after a pause.
+  const get = async (url, retry = true) => {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+    if (response.status === 429 && retry) { await new Promise(resolve => setTimeout(resolve, 2_500)); return get(url, false); }
+    if (!response.ok) throw new Error(`Википедия ответила ${response.status}`);
+    return response.json();
+  };
+  const title = encodeURIComponent(species.article);
+  const summary = await get(`https://ru.wikipedia.org/api/rest_v1/page/summary/${title}`);
+  // The range map: Wikidata's «taxon range map image» (P181) first, else an IUCN or distribution map among the article's images.
+  let map = '';
+  const thumb = async file => (await get(`https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(`File:${file}`)}&prop=imageinfo&iiprop=url&iiurlwidth=320&format=json&formatversion=2`)).query?.pages?.[0]?.imageinfo?.[0]?.thumburl || '';
+  try {
+    const item = summary.wikibase_item;
+    const entity = item && /^Q\d+$/.test(item) ? (await get(`https://www.wikidata.org/wiki/Special:EntityData/${item}.json`)).entities?.[item] : null;
+    const file = entity?.claims?.P181?.[0]?.mainsnak?.datavalue?.value;
+    if (file) map = await thumb(file);
+  } catch { }
+  if (!map) try {
+    const images = (await get(`https://ru.wikipedia.org/w/api.php?action=parse&page=${title}&prop=images&format=json&formatversion=2`)).parse?.images || [];
+    const file = images.find(name => /iucn|range|distr|verbreitung|ареал|map/i.test(name) && !/^status_/i.test(name));
+    if (file) map = await thumb(file);
+  } catch { }
+  const card = { extract: String(summary.extract || '').slice(0, 600), photo: summary.thumbnail?.source || '', map, url: summary.content_urls?.desktop?.page || `https://ru.wikipedia.org/wiki/${title}` };
+  owlSpeciesCache[key] = card;
+  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+  await fs.writeFile(owlSpeciesCachePath, JSON.stringify(owlSpeciesCache), { mode: 0o600 });
+  return card;
+}
+
 // Owl facts written by the local model from a Wikipedia article about one owl species (only the species name leaves the computer),
 // so they are true to the source; species rotate so the facts do not repeat.
 const owlSpecies = ['Owl', 'Western barn owl', 'Snowy owl', 'Eurasian eagle-owl', 'Burrowing owl', 'Elf owl', 'Great grey owl', 'Tawny owl', 'Little owl', 'Great horned owl', 'Northern saw-whet owl', "Blakiston's fish owl", 'Spectacled owl', 'Long-eared owl', 'Short-eared owl', 'Barred owl', 'Eastern screech owl', 'Ural owl', 'Boreal owl', 'Northern hawk-owl', "Pel's fishing owl", 'Owl pellet'];
 // Russian names, so the model does not translate them by guess (it called the eagle-owl «ушастый филин»).
-const owlNamesRu = { 'Owl': 'совы', 'Western barn owl': 'обыкновенная сипуха', 'Barn owl': 'сипуха', 'Snowy owl': 'белая сова', 'Eurasian eagle-owl': 'обыкновенный филин', 'Burrowing owl': 'кроличий сыч', 'Elf owl': 'эльфовый сыч', 'Great grey owl': 'бородатая неясыть', 'Great gray owl': 'бородатая неясыть', 'Tawny owl': 'серая неясыть', 'Little owl': 'домовый сыч', 'Great horned owl': 'виргинский филин', 'Northern saw-whet owl': 'малый американский мохноногий сыч', "Blakiston's fish owl": 'рыбный филин', 'Spectacled owl': 'очковая сова', 'Long-eared owl': 'ушастая сова', 'Short-eared owl': 'болотная сова', 'Barred owl': 'пёстрая неясыть', 'Eastern screech owl': 'восточная совка', 'Ural owl': 'длиннохвостая неясыть', 'Boreal owl': 'мохноногий сыч', 'Northern hawk-owl': 'ястребиная сова', "Pel's fishing owl": 'рыбный филин Пэла', 'Owl pellet': 'совиные погадки', 'Eurasian scops owl': 'сплюшка', 'Eurasian pygmy owl': 'воробьиный сыч' };
+const owlNamesRu = { 'Owl': 'совы', 'Western barn owl': 'обыкновенная сипуха', 'Barn owl': 'сипуха', 'Snowy owl': 'белая сова', 'Eurasian eagle-owl': 'обыкновенный филин', 'Burrowing owl': 'кроличий сыч', 'Elf owl': 'эльфовый сыч', 'Great grey owl': 'бородатая неясыть', 'Great gray owl': 'бородатая неясыть', 'Tawny owl': 'серая неясыть', 'Little owl': 'домовый сыч', 'Great horned owl': 'виргинский филин', 'Northern saw-whet owl': 'малый американский мохноногий сыч', "Blakiston's fish owl": 'рыбный филин', 'Spectacled owl': 'очковая сова', 'Long-eared owl': 'ушастая сова', 'Short-eared owl': 'болотная сова', 'Barred owl': 'пёстрая неясыть', 'Eastern screech owl': 'североамериканская совка', 'Ural owl': 'длиннохвостая неясыть', 'Boreal owl': 'мохноногий сыч', 'Northern hawk-owl': 'ястребиная сова', "Pel's fishing owl": 'рыбный филин Пэла', 'Owl pellet': 'совиные погадки', 'Eurasian scops owl': 'сплюшка', 'Eurasian pygmy owl': 'воробьиный сыч' };
 let owlSpeciesTurn = Math.floor(Math.random() * owlSpecies.length);
 async function owlFactsFromModel(seen = []) {
   const species = owlSpecies[owlSpeciesTurn++ % owlSpecies.length];
@@ -1912,6 +1954,16 @@ async function route(req, res) {
   if (req.method === 'GET' && url.pathname === '/mail-helpers.js') {
     const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
+  if (req.method === 'GET' && url.pathname === '/owl-species.js') {
+    const script = await fs.readFile(path.join(root, 'owl-species.js'));
+    return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
+  if (req.method === 'GET' && url.pathname.startsWith('/api/owl-species/')) {
+    try {
+      const card = await owlSpeciesCard(decodeURIComponent(url.pathname.slice('/api/owl-species/'.length)));
+      return card ? json(res, 200, card) : json(res, 404, { error: 'Нет такой совы.' });
+    } catch (error) { return json(res, 503, { error: error.message }); }
   }
   if (req.method === 'GET' && url.pathname === '/owl-lines.js') {
     const script = await fs.readFile(path.join(root, 'owl-lines.js'));
