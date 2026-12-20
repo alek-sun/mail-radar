@@ -4,3 +4,4 @@ shelf.m4a — "Closing a Book" by Kodack, https://freesound.org/people/Kodack/so
 patter.m4a — a mouse pattering and chattering (a click on the progress bar): "Rodents - Mouse; House Mouse, Chatter, Close Perspective" by TheKingOfGeeks360, https://freesound.org/people/TheKingOfGeeks360/sounds/796878/ (2.00–2.65 s; the same recording as the «пи-пи-пи» of the mouse squeak)
 cheese.m4a — "Chewing" by Dec1234, https://freesound.org/people/Dec1234/sounds/726281/
 Changes: the strongest short event cut out, band-filtered, soft noise gate, short fades, volume normalised, mono AAC 96 kbit/s.
+knock.m4a — a knock on the mouse hole: synthesized for Mail Radar (decaying wood resonances and a short click, two knocks), no recording used, free to use.

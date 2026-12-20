@@ -2012,7 +2012,7 @@ async function route(req, res) {
     } catch { return json(res, 404, { error: 'Не найдено.' }); }
   }
   // Owl hoot for the check progress (sounds/CREDITS.txt).
-  const propSoundMatch = req.method === 'GET' && url.pathname.match(/^\/sounds\/(mouse-squeak|pile|shelf|cheese|patter)\.m4a$/);
+  const propSoundMatch = req.method === 'GET' && url.pathname.match(/^\/sounds\/(mouse-squeak|pile|shelf|cheese|patter|knock)\.m4a$/);
   if (propSoundMatch) {
     try { return send(res, 200, await fs.readFile(path.join(root, 'sounds', `${propSoundMatch[1]}.m4a`)), { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-cache' }); }
     catch { return json(res, 404, { error: 'Не найдено.' }); }

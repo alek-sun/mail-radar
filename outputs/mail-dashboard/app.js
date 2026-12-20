@@ -3137,7 +3137,7 @@ $('.owlet').addEventListener('click', event => {
 // A click on the owl plays a little trick; clicking again restarts it.
 $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
 // Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
-const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, patter: 1 };
+const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, patter: 1, knock: 1 };
 const propSounds = {};
 const propSoundAt = {};
 function playPropSound(kind) {
@@ -3326,9 +3326,10 @@ async function prefetchOwlLine(state) {
 }
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
-function mouseAnswers(text = '') {
-  const mouse = document.querySelector('.owlet');
-  if (!mouse?.offsetWidth || (!text && !mailRefreshActive)) return false;
+function mouseAnswers(text = '', anchor = null) {
+  // From her hole she can answer too: the bubble then points at the hole.
+  const mouse = anchor || document.querySelector('.owlet');
+  if (!mouse?.offsetWidth || (!anchor && mouse.classList.contains('is-gone')) || (!text && !mailRefreshActive)) return false;
   mouseBubble?.remove();
   mouseBubble = document.createElement('div');
   mouseBubble.className = 'owl-bubble is-mouse';
@@ -3388,6 +3389,18 @@ function pixelFuss(kind) {
   if (kind === 'shelf') { if (!reducedMotion.matches) replayPoke(scene, 'is-quake', 1_100); setTimeout(() => owlSays(pickLine(lines.shelf)), 400); }
   if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.bar))) owlSays(pickLine(lines.barOwl)); }, 300); }
 }
+// A knock on the mouse hole: «тук-тук», the hole shudders and the «z» stop for a while; the mouse sometimes answers
+// from inside when she is home, and grumbles at a knocking spree.
+$('.mouse-hole').addEventListener('click', event => {
+  event.stopPropagation();
+  const hole = event.currentTarget;
+  playPropSound('knock');
+  if (!reducedMotion.matches) replayPoke(hole, 'is-knocked', 320);
+  replayPoke(hole, 'is-awake', 4_000);
+  const home = $('#progress').classList.contains('is-idle') || document.querySelector('.owlet')?.classList.contains('is-gone');
+  if (overclicked('hole')) { setTimeout(() => mouseAnswers(pickLine(pixelFussLines.holeFuss), hole), 350); return; }
+  if (home && Math.random() < 0.45) setTimeout(() => mouseAnswers(pickLine(pixelFussLines.hole), hole), 450);
+});
 $('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); playPropSound('cheese'); if (overclicked('cheese')) pixelFuss('cheese'); });
 $('.owl-scene').addEventListener('click', event => {
   lastOwlPoke = Date.now();
