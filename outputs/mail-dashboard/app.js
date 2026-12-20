@@ -3405,6 +3405,13 @@ function pixelFuss(kind) {
   if (kind === 'shelf') { if (!reducedMotion.matches) replayPoke(scene, 'is-quake', 1_100); setTimeout(() => owlSays(pickLine(lines.shelf)), 400); }
   if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.bar))) owlSays(pickLine(lines.barOwl)); }, 300); }
 }
+// Pestered at home, the mouse peeks out of the hole: only her head shows, facing the cheese, then she hides again.
+function peekMouse() {
+  const peek = document.querySelector('.mouse-peek');
+  if (!peek || reducedMotion.matches) return;
+  if (!peek.firstChild) peek.append(document.querySelector('.owlet svg').cloneNode(true));
+  replayPoke(peek, 'is-peeking', 3_300);
+}
 // A knock on the mouse hole: «тук-тук», the hole shudders and the «z» stop for a while; the mouse sometimes answers
 // from inside when she is home, and grumbles at a knocking spree.
 $('.mouse-hole-rim').addEventListener('click', event => {
@@ -3422,7 +3429,10 @@ $('.mouse-hole-rim').addEventListener('click', event => {
     if (!reducedMotion.matches && !scene.classList.contains('is-eyeing-mouse')) replayPoke(scene, 'is-eyeing-mouse', 1_600);
   }
   let mouseSpoke = false;
-  if (overclicked('hole')) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole);
+  if (overclicked('hole')) {
+    if (home) peekMouse();
+    mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole);
+  }
   else if (home && Math.random() < 0.25) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.hole), hole);
   if (!mouseSpoke && Date.now() > owlFussUntil && Date.now() - lastKnockRemark > 30_000 && Math.random() < 0.35) {
     lastKnockRemark = Date.now();
@@ -3434,14 +3444,15 @@ $('.cheese').addEventListener('click', event => {
   event.stopPropagation();
   replayPoke(event.currentTarget, 'is-poked', 600);
   playPropSound('cheese');
-  if (overclicked('cheese')) return pixelFuss('cheese');
   // The mouse minds her cheese: if she is on the bar, she hops at every touch of it and now and then squeaks;
   // when she is home, touching the crumbs wakes her in the hole: a squeak from inside and, now and then, a word.
   const mouse = document.querySelector('.owlet');
   const home = $('#progress').classList.contains('is-idle') || mouse?.classList.contains('is-gone');
+  if (!home && overclicked('cheese')) return pixelFuss('cheese');
   if (home) {
     const hole = $('.mouse-hole');
     replayPoke(hole, 'is-awake', 3_000);
+    if (overclicked('crumbs')) { peekMouse(); setTimeout(() => mouseAnswers(pickLine(pixelFussLines.crumbs), hole) || playMouseSqueak(), 500); return; }
     // A word comes with its own squeak; otherwise, now and then, just a squeak.
     setTimeout(() => { if (!(Math.random() < 0.3 && mouseAnswers(pickLine(pixelFussLines.crumbs), hole)) && Math.random() < 0.5) playMouseSqueak(); }, 300);
     return;
