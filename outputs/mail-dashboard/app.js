@@ -440,6 +440,23 @@ function playOwlLens(name) {
   clearTimeout(owlLensTimer);
   owlLensTimer = setTimeout(() => scene.classList.remove(name), 750);
 }
+// The fill follows the mouse; once she has stopped at the cheese (100%), the last cells under the cheese fill in.
+let fillEndTimer = 0;
+function setProgressFill(percent, width) {
+  const bar = $('#progress-bar-fill');
+  if (percent >= 100 && width !== '100%') {
+    if (bar.dataset.full) return;
+    bar.dataset.full = '1';
+    bar.style.width = width;
+    clearTimeout(fillEndTimer);
+    fillEndTimer = setTimeout(() => { bar.style.transition = 'width .4s linear, opacity var(--dur) steps(2)'; bar.style.width = '100%'; }, 1_500);
+    return;
+  }
+  clearTimeout(fillEndTimer);
+  delete bar.dataset.full;
+  bar.style.transition = '';
+  bar.style.width = width;
+}
 let lastProgress = null;
 function renderProgress(progress) {
   lastProgress = progress;
@@ -498,7 +515,7 @@ function renderProgress(progress) {
   // with the same expression, so on a fast check it does not run past her (they share the 1.5 s transition).
   const mouseAt = `min(${fill}%, calc(100% - 44px))`;
   const withMouse = document.documentElement.dataset.style === 'mono' && document.documentElement.dataset.owl !== 'off';
-  $('#progress-bar-fill').style.width = withMouse ? mouseAt : `${fill}%`;
+  setProgressFill(fill, withMouse ? mouseAt : `${fill}%`);
   $('#progress-marker').style.left = mouseAt;
   if (finished) {
     progressHideTimer = setTimeout(function leave() {
@@ -531,7 +548,7 @@ function showIdleOwl() {
   panel.classList.remove('hidden', 'is-leaving', 'is-active', 'is-error', 'is-cancelled');
   panel.classList.add('is-idle');
   $('#progress-phase').textContent = 'Сова дремлет до следующей проверки.';
-  $('#progress-bar-fill').style.width = '0%';
+  setProgressFill(0, '0%');
 }
 let lastOwlPoke = 0;
 // Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
