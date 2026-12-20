@@ -3854,7 +3854,7 @@ const owlStateNames = { asleep: 'спит', busy: 'работает', done: 'з�
 const owlDebug = document.createElement('section');
 owlDebug.className = 'owl-debug';
 owlDebug.hidden = !owlPrefs.debug;
-owlDebug.innerHTML = `<header class="owl-debug-head"><strong>Отладка совы</strong><button type="button" class="owl-debug-close" aria-label="Выключить отладку" title="Выключить отладку">×</button></header>
+owlDebug.innerHTML = `<header class="owl-debug-head"><button type="button" class="owl-debug-toggle" aria-expanded="false">Отладка совы <span class="owl-debug-caret" aria-hidden="true">▾</span></button><button type="button" class="owl-debug-close" aria-label="Выключить отладку" title="Выключить отладку">×</button></header>
   <div class="owl-debug-cards">
     <div class="owl-debug-card" data-card="mail"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Почта → наблюдения</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="refresh">Обновить</button><button type="button" data-action="stats">Статистика</button></div></div>
     <div class="owl-debug-card" data-card="owl"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Википедия → факты о совах</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="more">Ещё партию</button></div></div>
@@ -3866,6 +3866,27 @@ owlDebug.innerHTML = `<header class="owl-debug-head"><strong>Отладка со
 document.body.append(owlDebug);
 let owlDebugOpen = 'mail';
 owlDebug.querySelector('.owl-debug-close').addEventListener('click', () => { owlPrefs.debug = false; saveOwlPrefs(); });
+// The panel hangs under the owl as a tab and drops down on click; without a visible owl it sits in the bottom left corner.
+owlDebug.classList.add('is-collapsed');
+owlDebug.querySelector('.owl-debug-toggle').addEventListener('click', event => {
+  const open = owlDebug.classList.toggle('is-collapsed') === false;
+  event.currentTarget.setAttribute('aria-expanded', String(open));
+  placeOwlDebug();
+});
+function placeOwlDebug() {
+  const panel = document.querySelector('#progress');
+  const scene = panel?.querySelector('.owl-scene');
+  const anchored = Boolean(scene?.offsetWidth && panel.offsetHeight);
+  owlDebug.classList.toggle('is-anchored', anchored);
+  if (!anchored) return owlDebug.style.removeProperty('left'), owlDebug.style.removeProperty('top');
+  const owl = (scene.querySelector('.owl') || scene).getBoundingClientRect();
+  const bar = panel.getBoundingClientRect();
+  const left = Math.max(12, Math.min(owl.left, innerWidth - owlDebug.offsetWidth - 12));
+  owlDebug.style.left = `${left + scrollX}px`;
+  owlDebug.style.top = `${bar.bottom + scrollY - 1}px`;
+}
+new ResizeObserver(placeOwlDebug).observe(document.querySelector('#progress'));
+window.addEventListener('resize', placeOwlDebug);
 owlDebug.addEventListener('click', event => {
   const action = event.target.closest('[data-action]')?.dataset.action;
   if (action === 'refresh') return prepareOwlMailFacts();
@@ -3876,6 +3897,7 @@ owlDebug.addEventListener('click', event => {
 });
 function renderOwlLog() {
   if (!owlPrefs.debug) return;
+  placeOwlDebug();
   const time = date => date ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
   const card = name => owlDebug.querySelector(`[data-card="${name}"]`);
   const setCard = (name, state, html) => {
