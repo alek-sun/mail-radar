@@ -480,7 +480,17 @@ function renderProgress(progress) {
   mailRefreshActive = Boolean(progress?.active);
   // The owl takes the magnifier out from behind her back at the start and puts it away at the end (not after an error).
   if (mailRefreshActive !== wasActive && !(progress?.error || progress?.phase === 'error')) playOwlLens(mailRefreshActive ? 'is-drawing' : 'is-stowing');
-  if (mailRefreshActive && !wasActive) { prefetchOwlLine('busy'); prefetchOwlLine('done'); }
+  if (mailRefreshActive && !wasActive) {
+    prefetchOwlLine('busy'); prefetchOwlLine('done');
+    // A new check, a new cheese: it drops from above by the hole and bounces twice.
+    const cheese = $('#progress .cheese');
+    if (cheese && !reducedMotion.matches) {
+      cheese.classList.remove('is-dropping');
+      void cheese.offsetWidth;
+      cheese.classList.add('is-dropping');
+      cheese.addEventListener('animationend', event => { if (event.animationName === 'cheese-drop') cheese.classList.remove('is-dropping'); }, { once: true });
+    }
+  }
   if (!mailRefreshActive && wasActive) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
     // Прочитанные письма уходят из секции «Новые» в свои дни только сейчас.
