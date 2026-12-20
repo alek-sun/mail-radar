@@ -3079,8 +3079,13 @@ function wakeOwl(ms) {
   const scene = document.querySelector('.owl-scene');
   const panel = document.querySelector('#progress');
   if (!scene?.offsetWidth || panel.classList.contains('is-active') || panel.classList.contains('is-error')) return;
-  scene.style.setProperty('--woken-ms', `${ms}ms`);
-  replayPoke(scene, 'is-woken', ms);
+  // Already awake: just stay awake longer, without restarting the eyes (repeated knocks made her blink every time).
+  const until = Date.now() + ms;
+  if (scene.classList.contains('is-woken') && until <= (scene.wokenUntil || 0)) return;
+  scene.wokenUntil = Math.max(until, scene.wokenUntil || 0);
+  scene.classList.add('is-woken');
+  clearTimeout(scene.wokenTimer);
+  scene.wokenTimer = setTimeout(() => scene.classList.remove('is-woken'), scene.wokenUntil - Date.now());
 }
 function owlHearsSqueak() {
   const scene = document.querySelector('.owl-scene');
@@ -3410,7 +3415,8 @@ $('.mouse-hole-rim').addEventListener('click', event => {
   const scene = document.querySelector('.owl-scene');
   if (scene?.offsetWidth) {
     wakeOwl(2_400);
-    if (!reducedMotion.matches) replayPoke(scene, 'is-eyeing-mouse', 1_600);
+    // A glance at the hole, not restarted by every knock.
+    if (!reducedMotion.matches && !scene.classList.contains('is-eyeing-mouse')) replayPoke(scene, 'is-eyeing-mouse', 1_600);
   }
   let mouseSpoke = false;
   if (overclicked('hole')) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole);

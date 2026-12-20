@@ -435,7 +435,7 @@
     /* The bottom lane belongs to the mouse: nothing else sits there. */
     .toolbar-progress { padding-bottom: 36px; }
     /* The cut-off mark at the end of the filled cells, with a pixel mouse in profile running on it (class names kept from the owlet). */
-    .progress-marker { position: absolute; bottom: -3px; left: 0; width: 2px; height: 13px; margin-left: -1px; background: var(--accent-bg); transition: left 1.5s linear; pointer-events: none; }
+    .progress-marker { position: absolute; z-index: 2; bottom: -3px; left: 0; width: 2px; height: 13px; margin-left: -1px; background: var(--accent-bg); transition: left 1.5s linear; pointer-events: none; }
     .owlet { position: absolute; bottom: 11px; left: -16px; display: block; width: 28px; height: 20px; pointer-events: auto; cursor: pointer; }
     /* Click on the mouse: a short hop. */
     /* Up with a slowing push, down with gravity: the fall is quick. */
@@ -464,12 +464,12 @@
     @keyframes owlet-hop { 50% { transform: translateY(-1px); } }
     /* The goal: a piece of cheese at the end of the bar. When the check is done the mouse eats it in three bites and hops with a heart. */
     /* z-index: the bar's widened click area (::after) used to cover the cheese, so clicks never reached it. */
-    .cheese { position: absolute; z-index: 2; right: 14px; bottom: 8px; width: 18px; height: 12px; cursor: pointer; }
+    .cheese { position: absolute; z-index: 3; right: 14px; bottom: 8px; width: 18px; height: 12px; cursor: pointer; }
     /* The mouse's hole just behind the cheese: she goes home into it after the meal and is gone until the next check. */
     .mouse-hole { position: absolute; z-index: 0; right: -4px; bottom: 6px; width: 24px; height: 20px; pointer-events: none; }
     .mouse-hole.is-knocked > svg, .progress-bar:has(.mouse-hole.is-knocked) .mouse-hole-rim > svg { animation: hole-knock .3s steps(3) both; }
-    /* The rim of the hole is a layer of its own over the mouse (and takes the clicks); the dark inside lies under her, so going in she darkens against it and slips behind the rim. */
-    .mouse-hole-rim { position: absolute; z-index: 3; right: -4px; bottom: 6px; width: 24px; height: 20px; cursor: pointer; }
+    /* The hole in two layers under the mouse: the dark inside and the rim (which takes the clicks). Going in, she darkens against the dark and her nose is cut off at the far edge (clip-path), so she seems to slip in behind the wall. */
+    .mouse-hole-rim { position: absolute; z-index: 1; right: -4px; bottom: 6px; width: 24px; height: 20px; cursor: pointer; }
     .mouse-hole-rim > svg { display: block; width: 100%; height: 100%; }
     :root:is(:not([data-style="mono"]), [data-owl="off"]) .mouse-hole-rim { display: none; }
     @keyframes hole-knock { 33% { transform: translateX(-1px); } 66% { transform: translateX(1px); } }
@@ -523,10 +523,11 @@
     @keyframes owl-eye-mouse { 0%, 100% { transform: none; } 10%, 85% { transform: translate(2px, 1px); } }
     /* Poked, she is awake: no sleep marks while the trick plays. */
     .owl-scene.is-tricking .owl-z { opacity: 0 !important; animation: none !important; }
-    /* Woken (a squeak, or she speaks): the eyes open, blink once and close again when the class goes (--woken-ms); no «z» meanwhile. */
+    /* Woken (a squeak, a knock, or she speaks): the eyes open and stay open until the class goes (wakeOwl() keeps it while needed); no «z» meanwhile. */
     .owl-scene.is-woken .owl-z { opacity: 0 !important; animation: none !important; }
-    .owl-scene.is-woken:not(.is-tricking) .owl-lid { animation: owl-woken var(--woken-ms, 3.2s) steps(1) both !important; }
-    @keyframes owl-woken { 0%, 4% { opacity: 1; } 5%, 55% { opacity: 0; } 56%, 58% { opacity: 1; } 59%, 95% { opacity: 0; } 96%, 100% { opacity: 1; } }
+    .owl-scene.is-woken:not(.is-tricking) .owl-lid { animation: owl-woken .4s steps(1) both !important; }
+    /* Eyes open once and stay open while awake; they close when the class goes. */
+    @keyframes owl-woken { 0%, 30% { opacity: 1; } 31%, 100% { opacity: 0; } }
     /* Poking the pixel props: the letters in the pile hop one by one, the books dance and the shelf shudders, sparks fly up; the cheese wobbles. */
     .spark { opacity: 0; fill: var(--owl-spark); transform-box: fill-box; transform-origin: center; }
     .owl-scene.is-poke-pile .px-pile-env { animation: pile-hop .5s steps(4) both; animation-delay: calc(var(--i) * 90ms); }
