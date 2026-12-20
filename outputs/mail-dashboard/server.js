@@ -2053,7 +2053,13 @@ async function replyDraft(letter, model) {
   // A letter in another language: the translation is made right away too, so the language toggle switches at once.
   const lang = language || 'русский';
   const translation = lang !== 'русский' ? await replyTranslate(reply, lang).catch(() => '') : '';
-  return { reply, suggestions: phrases, language: lang, translation };
+  // The phrases too, line by line, so the toggle shows them in the letter's language at once.
+  let phrasesTranslation = [];
+  if (lang !== 'русский' && phrases.length) {
+    const lines = (await replyTranslate(phrases.join('\n'), lang).catch(() => '')).split('\n').map(item => item.trim()).filter(Boolean);
+    if (lines.length === phrases.length) phrasesTranslation = lines;
+  }
+  return { reply, suggestions: phrases, suggestionsTranslation: phrasesTranslation, language: lang, translation };
 }
 // The approved Russian draft in the letter's language: same meaning, same paragraphs and line breaks, nothing added.
 // Line by line: the model gets the non-empty lines as a list and returns as many, so the layout (blank lines, line
@@ -2824,11 +2830,11 @@ async function accountRoute(req, res, url) {
     if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
     // Drafts come from the main model: the lightest one repeated the letter and asked odd questions (5–6 s instead of 1–3).
     const ready = url.searchParams.get('fresh') !== '1' && acct().replyCache?.get(id);
-    if (ready) return json(res, 200, { draft: ready.reply, suggestions: ready.suggestions, language: ready.language, translation: ready.translation || '', to: ready.to, subject: ready.subject, prefetched: true });
+    if (ready) return json(res, 200, { draft: ready.reply, suggestions: ready.suggestions, language: ready.language, translation: ready.translation || '', suggestionsTranslation: ready.suggestionsTranslation || [], to: ready.to, subject: ready.subject, prefetched: true });
     try {
       const draft = await replyDraft(letter, url.searchParams.get('model') === 'light' ? await fastestModel() : undefined);
       (acct().replyCache ??= new Map()).set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
-      return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, language: draft.language, translation: draft.translation || '', to: letter.replyTo, subject: letter.replySubject });
+      return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, language: draft.language, translation: draft.translation || '', suggestionsTranslation: draft.suggestionsTranslation || [], to: letter.replyTo, subject: letter.replySubject });
     }
     catch (error) { return json(res, 502, { error: error.message }); }
   }

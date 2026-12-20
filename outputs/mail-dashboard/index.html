@@ -966,7 +966,25 @@
     .reply-draft-note { margin: 0; color: var(--text-2); font-size: 13px; }
     .reply-draft-note.is-error { color: var(--danger); }
     /* The draft being written: three pixel cubes leapfrog (keyframes shared with pull to refresh). */
-    .reply-draft-busy { display: flex; align-items: center; min-height: 32px; }
+    /* The text field holds its place while the model writes: cubes over the faded text, the box does not change size. */
+    .reply-draft-field { position: relative; display: block; }
+    .reply-draft-busy { position: absolute; inset: 0; display: none; flex-direction: column; align-items: flex-start; gap: 9px; padding: 12px 12px 0; pointer-events: none; }
+    .reply-draft.is-busy .reply-draft-busy { display: flex; }
+    /* First draft: the field is quiet (no frame), cubes at the top left and three grey stand-in lines; a new draft
+       over an old one: the old text stays faded under the cubes. */
+    .reply-draft.is-busy .reply-draft-text { opacity: .3; }
+    .reply-draft.is-busy .reply-draft-text:placeholder-shown { opacity: 0; }
+    .reply-skeleton { display: block; width: var(--w); height: 9px; background: var(--surface-3); }
+    .reply-draft.is-busy:has(.reply-draft-text:not(:placeholder-shown)) .reply-skeleton { display: none; }
+    .reply-draft.is-busy:has(.reply-draft-text:not(:placeholder-shown)) .reply-draft-busy { align-items: flex-end; }
+    :root:not([data-style="mono"]) .reply-skeleton { border-radius: 5px; }
+    .reply-draft.is-busy .reply-draft-actions .bulk-archive-button.bulk-archive-button { background: transparent; color: var(--text-muted); opacity: .55; }
+    .reply-draft.is-busy .reply-suggestion { opacity: .4; pointer-events: none; }
+    .reply-draft.is-busy .reply-suggestions.is-hidden { grid-template-rows: auto 1fr; gap: 6px; opacity: 1; padding-top: 10px; border-color: var(--border); }
+    /* Stand-in phrases while the first draft is written. */
+    .reply-draft.is-busy .reply-suggestion-list:empty::before, .reply-draft.is-busy .reply-suggestion-list:empty::after { content: ""; display: block; width: 46%; height: 22px; background: var(--surface-3); }
+    .reply-draft.is-busy .reply-suggestion-list:empty::after { width: 34%; }
+    .reply-draft.is-busy .reply-draft-to:empty::before, .reply-draft-to:empty::before { content: "Кому: …"; }
     .model-cubes { width: 24px; height: 17px; overflow: visible; }
     .model-cubes .px-cube { fill: var(--accent-bg); animation: pull-cube-roll 1.2s steps(12) infinite; animation-delay: calc(var(--c) * -.4s); }
     .model-cubes .px-cube:nth-child(2) { fill: color-mix(in srgb, var(--accent-bg) 70%, var(--surface)); }
