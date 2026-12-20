@@ -289,13 +289,14 @@
     .toolbar-progress.is-prefetching .progress-prefetch { display: grid; gap: 4px; justify-items: start; }
     /* «Моно»: the bar and the mouse move cube by cube (JS steps them); the newest cube pops in. */
     :root[data-style="mono"]:not([data-owl="off"]) #progress-bar-fill, :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-marker { transition: opacity var(--dur) steps(2), background var(--dur) var(--ease); }
-    #progress-bar-fill.is-popping::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 5px; background: var(--accent-bg); animation: cube-pop .2s steps(3) both; }
-    @keyframes cube-pop { 0% { transform: translateY(-3px) scale(1.4); } 60% { transform: translateY(-1px); } 100% { transform: none; } }
+    #progress-bar-fill.is-popping::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 5px; background: var(--accent-bg); animation: cube-pop .18s steps(3, jump-none) both; }
+    /* A new cube drops into place by whole pixels, without blurry scaling. */
+    @keyframes cube-pop { 0% { transform: translateY(-4px); } 100% { transform: none; } }
     .prefetch-mini { display: block; width: 160px; max-width: 100%; height: 3px; background: var(--surface-3); }
     .prefetch-mini > b { display: block; width: 0; height: 100%; background: color-mix(in srgb, var(--accent-bg) 40%, transparent); transition: width 1.5s linear; }
     :root[data-style="mono"] .prefetch-mini { height: 4px; background: repeating-linear-gradient(90deg, var(--surface-3) 0 4px, transparent 4px 6px); }
     :root[data-style="mono"] .prefetch-mini > b { position: relative; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent-bg) 45%, transparent) 0 4px, transparent 4px 6px); transition: none; }
-    :root[data-style="mono"] .prefetch-mini > b.is-popping::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 4px; background: color-mix(in srgb, var(--accent-bg) 45%, transparent); animation: cube-pop .2s steps(3) both; }
+    :root[data-style="mono"] .prefetch-mini > b.is-popping::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 4px; background: color-mix(in srgb, var(--accent-bg) 45%, transparent); animation: cube-pop .18s steps(3, jump-none) both; }
     :root:not([data-style="mono"]) .prefetch-mini, :root:not([data-style="mono"]) .prefetch-mini > b { border-radius: 2px; }
     :root:is(:not([data-style="mono"]), [data-owl="off"]) .prefetch-fill { display: none; }
     /* «Моно»: the same indicator in pixels — eight squares fill as the page is pulled, run round while mail is checked,

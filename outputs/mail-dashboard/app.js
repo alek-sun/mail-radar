@@ -489,7 +489,9 @@ const progressCells = cellStepper((cells, pop) => {
   fill.style.width = `${Math.max(0, cells * progressCellPx - 2)}px`;
   // The mouse rides the front cube, but stops with her nose at the cheese.
   $('#progress-marker').style.left = `${Math.min(cells * progressCellPx, bar.clientWidth - 44)}px`;
-  if (pop) { fill.classList.remove('is-popping'); void fill.offsetWidth; fill.classList.add('is-popping'); }
+  // The popping cube sits at the fill's right edge: with no cells it would show as a lone filled cube at the start.
+  fill.classList.remove('is-popping');
+  if (pop && cells) { void fill.offsetWidth; fill.classList.add('is-popping'); }
 });
 const cellMode = () => document.documentElement.dataset.style === 'mono' && document.documentElement.dataset.owl !== 'off';
 function setProgressCells(percent, { reset = false } = {}) {
@@ -4126,14 +4128,14 @@ function mouseAnswers(text = '', anchor = null, { pause = 10_000 } = {}) {
   mouseBubble = document.createElement('div');
   mouseBubble.className = 'owl-bubble is-mouse';
   mouseBubble.textContent = text || mouseReplies[Math.floor(Math.random() * mouseReplies.length)];
-  document.body.append(mouseBubble);
-  const rect = mouse.getBoundingClientRect();
-  const centre = rect.left + rect.width / 2;
   // The bubble stays within the plaque she runs on.
   const plaque = (mouse.closest('#progress') || document.body).getBoundingClientRect();
   const minLeft = Math.max(8, plaque.left + 8);
   const maxRight = Math.min(window.innerWidth - 8, plaque.right - 8);
   mouseBubble.style.maxWidth = `${Math.max(120, maxRight - minLeft)}px`;
+  document.body.append(mouseBubble);
+  const rect = mouse.getBoundingClientRect();
+  const centre = rect.left + rect.width / 2;
   const width = mouseBubble.offsetWidth;
   const left = Math.max(minLeft, Math.min(centre - 14, maxRight - width));
   mouseBubble.style.left = `${left + window.scrollX}px`;
@@ -4885,7 +4887,8 @@ const prefetchCells = cellStepper((cells, pop) => {
   const bar = $('#progress-prefetch .prefetch-mini > b');
   if (!bar) return;
   bar.style.width = `${Math.max(0, cells * 6 - 2)}px`;
-  if (pop) { bar.classList.remove('is-popping'); void bar.offsetWidth; bar.classList.add('is-popping'); }
+  bar.classList.remove('is-popping');
+  if (pop && cells) { void bar.offsetWidth; bar.classList.add('is-popping'); }
 });
 // Prefetch by the owl: a quiet line under her words and a small pale bar under it (not on the main bar).
 function renderPrefetch(prefetch) {
