@@ -219,13 +219,14 @@ function formatRelativeDate(value) {
   if (Number.isNaN(date.getTime())) return '';
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
   const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
-  if (days === 0) return `Сегодня, ${time}`;
-  if (days === 1) return `Вчера, ${time}`;
+  // No comma between the day and the time: «Сегодня 21:30», «Чт 11:49», «1 дек. 21:30».
+  if (days === 0) return `Сегодня ${time}`;
+  if (days === 1) return `Вчера ${time}`;
   if (days > 1 && days < 7) {
     const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date);
-    return `${weekday[0].toLocaleUpperCase('ru-RU')}${weekday.slice(1)}, ${time}`;
+    return `${weekday[0].toLocaleUpperCase('ru-RU')}${weekday.slice(1)} ${time}`;
   }
-  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+  return `${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(date)} ${time}`;
 }
 
 // Icon set for user categories: the model picks a name (categoryIconNames in server.js), the page draws it.
