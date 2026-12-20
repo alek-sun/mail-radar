@@ -398,7 +398,7 @@ function applyOwlPrefs() {
   if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
   // Colouring and shape of the owl.
   if (owlPrefs.color && owlPrefs.color !== 'brown') document.documentElement.dataset.owlColor = owlPrefs.color; else delete document.documentElement.dataset.owlColor;
-  if (owlPrefs.form === 'round') document.documentElement.dataset.owlForm = 'round'; else delete document.documentElement.dataset.owlForm;
+  if (owlPrefs.form === 'round' || owlPrefs.form === 'species') document.documentElement.dataset.owlForm = owlPrefs.form; else delete document.documentElement.dataset.owlForm;
   const species = document.querySelector('#owl-species');
   const info = owlSpeciesByKey[owlPrefs.color] || owlSpeciesByKey.brown;
   if (species) species.innerHTML = `<a class="owl-species-link" data-species="${info.key}" href="https://ru.wikipedia.org/wiki/${encodeURIComponent(info.article)}" target="_blank" rel="noopener">${escapeText(info.name)}</a>, <i>${escapeText(info.latin)}</i>`;
