@@ -284,11 +284,25 @@
     .pull-pixels { display: none; width: 26px; height: 26px; flex: 0 0 auto; opacity: min(1, calc(var(--progress) * 2)); }
     :root[data-style="mono"] .pull-indicator .pull-ring { display: none; }
     :root[data-style="mono"] .pull-indicator .pull-pixels { display: block; }
-    .pull-pixels .px-dot { fill: var(--accent-bg); opacity: clamp(.18, calc(var(--progress) * 8 - var(--i)), 1); }
     .pull-pixels .px-check { fill: var(--success-line); opacity: 0; }
-    .pull-indicator.is-loading .pull-pixels .px-dot { opacity: .18; animation: pull-pixel-run .8s steps(1) infinite; animation-delay: calc(var(--i) * .1s - .8s); }
-    @keyframes pull-pixel-run { 0% { opacity: 1; } 12.5% { opacity: .55; } 25% { opacity: .3; } 37.5%, 100% { opacity: .18; } }
-    .pull-indicator.is-done .pull-pixels .px-dot { opacity: 0; animation: none; }
+    /* While mail is checked: three pixel cubes leapfrog — the last one rolls over the other two to the front. */
+    /* Pulling: the three cubes come one by one in a row; ready to let go, they hop together. */
+    .pull-pixels .px-cube { fill: var(--accent-bg); opacity: clamp(0, calc(var(--progress) * 3 - var(--c)), 1); transform: translate(calc(var(--c) * 3.5px), 0); }
+    .pull-indicator.is-ready .pull-pixels .px-cube { animation: pull-cube-hop .36s steps(3); animation-delay: calc(var(--c) * 60ms); }
+    @keyframes pull-cube-hop { 50% { transform: translate(calc(var(--c) * 3.5px), -2px); } }
+    .pull-indicator.is-loading .pull-pixels .px-cube { opacity: 1; animation: pull-cube-roll 1.2s steps(12) infinite; animation-delay: calc(var(--c) * -.4s); }
+    .pull-indicator.is-loading .pull-pixels .px-cube:nth-child(2) { fill: color-mix(in srgb, var(--accent-bg) 70%, var(--surface)); }
+    .pull-indicator.is-loading .pull-pixels .px-cube:nth-child(3) { fill: color-mix(in srgb, var(--accent-bg) 45%, var(--surface)); }
+    @keyframes pull-cube-roll {
+      0% { transform: translate(0, 0); }
+      8% { transform: translate(1.5px, -3px); }
+      17% { transform: translate(3.5px, -4px); }
+      25% { transform: translate(5.5px, -3px); }
+      33% { transform: translate(7px, 0); }
+      66% { transform: translate(3.5px, 0); }
+      100% { transform: translate(0, 0); }
+    }
+    .pull-indicator.is-done .pull-pixels .px-cube { opacity: 0; animation: none; }
     .pull-indicator.is-done .pull-pixels .px-check { opacity: 1; }
     main { max-width: 1240px; margin: auto; animation: page-in var(--dur-slow) var(--ease) both; }
     @keyframes page-in { from { opacity: 0; } }
@@ -998,7 +1012,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-loading .pull-pixels .px-dot, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing, .owlet.is-dizzy svg, .cheese.is-tumbling svg, .owl-scene.is-scatter .px-pile-env, .owl-scene.is-quake .owl-shelf, .owl-scene.is-ruffled .owl, .hole-z, .mouse-hole.is-knocked > svg, .mouse-peek.is-peeking, .cheese.is-hopping svg { animation: none; }
+      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-loading .pull-pixels .px-cube, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing, .owlet.is-dizzy svg, .cheese.is-tumbling svg, .owl-scene.is-scatter .px-pile-env, .owl-scene.is-quake .owl-shelf, .owl-scene.is-ruffled .owl, .hole-z, .mouse-hole.is-knocked > svg, .mouse-peek.is-peeking, .cheese.is-hopping svg { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
@@ -1913,7 +1927,7 @@
       </aside>
     </div>
   </main>
-  <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><svg class="pull-ring" viewBox="0 0 32 32"><circle class="pull-track" cx="16" cy="16" r="12"/><circle class="pull-arc" cx="16" cy="16" r="12"/><path class="pull-check" d="m11 16.5 3.5 3.5 6.5-7"/></svg><svg class="pull-pixels" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><rect class="px-dot" style="--i:0" x="4" y="0" width="2" height="2"/><rect class="px-dot" style="--i:1" x="7" y="1" width="2" height="2"/><rect class="px-dot" style="--i:2" x="8" y="4" width="2" height="2"/><rect class="px-dot" style="--i:3" x="7" y="7" width="2" height="2"/><rect class="px-dot" style="--i:4" x="4" y="8" width="2" height="2"/><rect class="px-dot" style="--i:5" x="1" y="7" width="2" height="2"/><rect class="px-dot" style="--i:6" x="0" y="4" width="2" height="2"/><rect class="px-dot" style="--i:7" x="1" y="1" width="2" height="2"/><g class="px-check"><rect x="1" y="5" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="7" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="5" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="5" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/></g></svg><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
+  <div class="pull-indicator" id="pull-indicator" aria-hidden="true"><svg class="pull-ring" viewBox="0 0 32 32"><circle class="pull-track" cx="16" cy="16" r="12"/><circle class="pull-arc" cx="16" cy="16" r="12"/><path class="pull-check" d="m11 16.5 3.5 3.5 6.5-7"/></svg><svg class="pull-pixels" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><g class="px-cubes" transform="translate(0 -2)"><rect class="px-cube" style="--c:0" x="0" y="6" width="3" height="3"/><rect class="px-cube" style="--c:1" x="0" y="6" width="3" height="3"/><rect class="px-cube" style="--c:2" x="0" y="6" width="3" height="3"/></g><g class="px-check"><rect x="1" y="5" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="7" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="5" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="5" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/></g></svg><span class="pull-label" id="pull-label">Потяните, чтобы проверить почту</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="menu-list account-menu hidden" id="account-menu" role="menu"></div>
   <script type="module" src="/app.js"></script>
