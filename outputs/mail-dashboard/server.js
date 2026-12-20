@@ -1215,8 +1215,17 @@ async function owlFactsFromModel(seen = []) {
     { role: 'user', content: JSON.stringify({ вид: species, название_вида: owlNamesRu[species] || species, названия: owlNamesRu, уже_рассказано: seen.slice(-20), статья: article }) }
   ];
   const data = await ollamaJson(messages, schema, 600, 0.4);
-  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 5);
-  return { facts, debug: { model: modelName, ms: Date.now() - started, species, system: messages[0].content, user: JSON.stringify({ вид: species, уже_рассказано: seen.slice(-20), статья: `${article.slice(0, 300)}…` }), raw: JSON.stringify(data.facts, null, 1) } };
+  const drafted = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 5);
+  // Second pass: each fact is checked against the same article; what the text does not support is dropped.
+  const checkSchema = { type: 'object', properties: { checks: { type: 'array', items: { type: 'object', properties: { index: { type: 'integer' }, supported: { type: 'boolean' } }, required: ['index', 'supported'], additionalProperties: false } } }, required: ['checks'], additionalProperties: false };
+  const check = drafted.length ? await ollamaJson([
+    { role: 'system', content: 'Ты строгий проверяющий фактов. Для каждого утверждения ответь, подтверждается ли оно прямо текстом статьи: supported=true, только если в статье есть это сведение (числа, названия и смысл совпадают); если утверждение преувеличивает, обобщает, добавляет сравнение или деталь, которой нет в статье, — supported=false. Русские названия видов сверяй по словарю «названия».' },
+    { role: 'user', content: JSON.stringify({ названия: owlNamesRu, утверждения: drafted.map((text, index) => ({ index, text })), статья: article }) }
+  ], checkSchema, 300, 0) : { checks: [] };
+  const supported = new Set((check.checks || []).filter(item => item.supported).map(item => item.index));
+  const facts = drafted.filter((_, index) => supported.has(index));
+  const rejected = drafted.filter((_, index) => !supported.has(index));
+  return { facts, debug: { model: modelName, ms: Date.now() - started, species, rejected, system: messages[0].content, user: JSON.stringify({ вид: species, уже_рассказано: seen.slice(-20), статья: `${article.slice(0, 300)}…` }), raw: `${JSON.stringify(data.facts, null, 1)}\n\nОТБРОШЕНО ПРОВЕРКОЙ ПО СТАТЬЕ:\n${JSON.stringify(rejected, null, 1)}` } };
 }
 
 async function owlLineFromModel({ state, recent, mailFacts = [] }) {
