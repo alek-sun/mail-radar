@@ -6,6 +6,23 @@ Your mail is read by an AI model that runs on your computer too, so it never lea
 
 > The interface is in Russian. The steps below are in English.
 
+![Mail Radar: the owl's strip, the letters with short summaries and the calendar with dates from the letters](docs/screenshots/overview-light.png)
+
+## What it looks like
+
+- **One short card per letter.** The model reads each new letter and writes a one-line headline and a two-sentence summary, so you rarely need to open Gmail. Bold marks the dates, times and amounts.
+- **Categories.** Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs ("Home and bills", "Trips") with a short description, and the model sorts letters into them. Newsletters go to a separate tab, and the archive and recently deleted letters have their own tabs.
+- **Calendar.** Dates from letters (meetings, appointments, deadlines, tickets) appear in the calendar on the right and in "Upcoming events". **Добавить в календарь** opens a short form, and the event goes to Google Calendar after you confirm.
+- **Replies.** Letters that wait for an answer are marked, and the **Ждут ответа** filter shows only them. The pencil writes a short draft with the local model and offers a few phrases to add. For a letter in another language, you approve the Russian draft and it is translated into the sender's language. You can send the reply from Mail Radar or open it in Gmail or ChatGPT.
+- **The owl.** A pixel owl sorts the letters while mail is checked, and a mouse carries the progress bar to the cheese. Between checks the owl dozes and, when clicked, tells facts about your mail statistics and about owls.
+- **Light and dark themes**, a pixel style («Моно») and a plain one («Классический»), and a phone-sized layout.
+
+| Quick reply with a translation | Mail check in the dark theme | On a phone |
+| --- | --- | --- |
+| ![Quick reply popover with a Russian draft, phrases to add and a DE language button](docs/screenshots/quick-reply.png) | ![Dark theme during a mail check: the owl reads letters with a magnifier, the mouse runs along the progress bar](docs/screenshots/overview-dark.png) | ![Phone layout](docs/screenshots/phone.png) |
+
+The screenshots show made-up letters ([`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) draws them on demo data).
+
 ## What you need
 
 - A Mac (Windows and Linux work too, but the steps below are written for macOS).
