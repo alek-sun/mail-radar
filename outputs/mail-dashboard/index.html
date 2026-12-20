@@ -944,6 +944,13 @@
     .reply-draft-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .reply-draft-note { margin: 0; color: var(--text-2); font-size: 13px; }
     .reply-draft-note.is-error { color: var(--danger); }
+    /* The draft being written: three pixel cubes leapfrog (keyframes shared with pull to refresh). */
+    .reply-draft-busy { display: flex; align-items: center; min-height: 44px; }
+    .model-cubes { width: 40px; height: 28px; overflow: visible; }
+    .model-cubes .px-cube { fill: var(--accent-bg); animation: pull-cube-roll 1.2s steps(12) infinite; animation-delay: calc(var(--c) * -.4s); }
+    .model-cubes .px-cube:nth-child(2) { fill: color-mix(in srgb, var(--accent-bg) 70%, var(--surface)); }
+    .model-cubes .px-cube:nth-child(3) { fill: color-mix(in srgb, var(--accent-bg) 45%, var(--surface)); }
+    @media (prefers-reduced-motion: reduce) { .model-cubes .px-cube { animation: none; transform: translate(calc(var(--c) * 3.5px), 0); } }
     .reply-draft-text { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
     /* A change of language: the text fades out and back in; phrases fold away while the translation shows. */
     .reply-draft-text { transition: opacity 140ms var(--ease); }
@@ -963,6 +970,7 @@
     .reply-suggestion:hover { border-color: var(--accent); background: var(--surface); color: var(--accent); }
     /* The pencil's quick reply: a popover under the button, outside main (the text zoom must not move it). */
     .reply-popover { position: fixed; z-index: 45; margin: 0; background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-hover); }
+    .reply-draft-to abbr { text-decoration: none; cursor: help; }
     .reply-draft-to { margin: -2px 0 0; color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
     /* «Отправить» is the one filled button; copy and expand stay quiet. */
     :root .reply-draft-actions .reply-draft-send.reply-draft-send { background: var(--accent-bg); color: #fff; }
