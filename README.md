@@ -94,6 +94,8 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 - **How often to check mail:** the **Автообновление** switch above the owl.
 - **Notifications:** the bell at the top; a crossed-out bell means they are off, a click turns them on.
 - **Archive, delete, undo:** `Cmd+]` archives the selected letter (in the archive tab it brings it back), `Cmd+Backspace` moves it to the Trash. Letters handled in a row leave together half a second after the last one, and the notice at the bottom ("5 letters archived") has **Отменить**, which brings the whole batch back.
+- **Deleted letters:** the trash-can tab keeps letters you deleted from Mail Radar for 30 days; `Cmd+]` or the arrow on a card brings one back where it was.
+- **Replying:** letters that wait for an answer have two blue icons on the card, and **Ждут ответа** above the list shows only them. The pencil writes a quick draft with the local model (with ready phrases to add), the speech bubble opens ChatGPT with the letter and a ready prompt; **Ответить** in the letter's details opens the full draft. **Отправить** sends the reply in the same Gmail thread after a second press.
 - **Check mail now:** pull the page down at the very top (or swipe up with two fingers on the trackpad).
 
 ## If something doesn't work
