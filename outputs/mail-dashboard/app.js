@@ -742,11 +742,29 @@ function findCard(id) {
   return [...document.querySelectorAll('.card[data-message-id]')].find(card => card.dataset.messageId === id);
 }
 
+// Mail being archived or trashed: id → 'archive' | 'trash'. It leaves the list as soon as its card has folded,
+// and answers that arrive meanwhile (another deletion, a poll) must not bring it back.
+const leavingIds = new Map();
+const notLeaving = (list, kinds = ['archive', 'trash']) => list.filter(mail => !kinds.includes(leavingIds.get(mail.id)));
+// While a card folds, a re-render would rebuild the list under it (a jump, a flash): it waits until the folding ends.
+let collapsingCards = 0;
+let renderAfterCollapse = false;
+function renderSoon() {
+  if (collapsingCards) renderAfterCollapse = true;
+  else render();
+}
 function collapseCard(card) {
   if (!card?.isConnected || reducedMotion.matches) return Promise.resolve();
+  collapsingCards++;
   return new Promise(resolve => {
     let finished = false;
-    const done = () => { if (!finished) { finished = true; resolve(); } };
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      collapsingCards--;
+      if (!collapsingCards && renderAfterCollapse) { renderAfterCollapse = false; render(); }
+      resolve();
+    };
     // The last card of a day group takes its heading along, so nothing jumps after the re-render.
     const heading = card.previousElementSibling;
     const lastInGroup = heading?.classList.contains('day-group-title') && !card.nextElementSibling?.classList.contains('card');
@@ -762,16 +780,6 @@ function collapseCard(card) {
   });
 }
 
-// Puts a card back when the request behind an optimistic collapse fails.
-function uncollapseCard(card) {
-  if (!card?.isConnected) return;
-  const heading = card.previousElementSibling;
-  for (const element of [card, heading]) {
-    if (!element?.classList.contains('is-leaving')) continue;
-    element.classList.remove('is-leaving');
-    element.style.height = '';
-  }
-}
 
 // The server answers 409 while a refresh or another mail operation is running; wait and retry.
 async function apiWhenIdle(url, options) {
@@ -798,22 +806,28 @@ function calendarNote(calendar) {
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
 async function trashMail(item, { lead = '' } = {}) {
   const card = findCard(item.id);
-  const leaving = collapseCard(card);
-  let result;
-  try { result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }); }
-  catch (error) { uncollapseCard(card); throw error; }
-  await leaving;
-  allMessages = withKnownReadStatus(result.messages || allMessages.filter(mail => mail.id !== item.id));
-  hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== item.id));
-  marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(mail => mail.id !== item.id));
-  render();
+  leavingIds.set(item.id, 'trash');
+  const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
+  await collapseCard(card);
+  // Gone from the list right away, so no gap waits for Gmail; the answer only brings the rest in sync.
+  allMessages = allMessages.filter(mail => mail.id !== item.id);
+  marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
+  hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
+  renderSoon();
+  const { result, error } = await request;
+  leavingIds.delete(item.id);
+  if (error) { await loadSavedMessages(); throw error; }
+  allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
+  hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
+  marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
+  renderSoon();
   showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
     try {
       const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
       allMessages = withKnownReadStatus(restored.messages || allMessages);
       hiddenMessages = withKnownReadStatus(restored.hiddenMessages || hiddenMessages);
       marketingMessages = withKnownReadStatus(restored.marketingMessages || marketingMessages);
-      render();
+      renderSoon();
       showToast(`Письмо возвращено из корзины.${calendarNote(restored.calendar)}`);
     } catch (error) { setMessage(error.message, 'error'); }
   } });
@@ -821,17 +835,21 @@ async function trashMail(item, { lead = '' } = {}) {
 
 async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
   const card = findCard(item.id);
-  const leaving = collapseCard(card);
-  let result;
-  try { result = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }); }
-  catch (error) { uncollapseCard(card); throw error; }
-  await leaving;
-  const nextMessages = result.messages || allMessages.filter(mail => mail.id !== item.id);
-  const nextHidden = result.hiddenMessages || [...hiddenMessages, item];
-  marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(mail => mail.id !== item.id));
-  allMessages = withKnownReadStatus(nextMessages);
-  hiddenMessages = withKnownReadStatus(nextHidden);
-  render();
+  leavingIds.set(item.id, 'archive');
+  const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
+  await collapseCard(card);
+  // Out of the list (and into the archive) right away; the server answer only brings the rest in sync.
+  allMessages = allMessages.filter(mail => mail.id !== item.id);
+  marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
+  if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
+  renderSoon();
+  const { result, error } = await request;
+  leavingIds.delete(item.id);
+  if (error) { await loadSavedMessages(); throw error; }
+  allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
+  hiddenMessages = withKnownReadStatus(notLeaving(result.hiddenMessages || hiddenMessages, ['trash']));
+  marketingMessages = withKnownReadStatus(notLeaving(result.marketingMessages || marketingMessages));
+  renderSoon();
   showToast(`${text}${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
 }
 
@@ -3559,15 +3577,15 @@ let resetPinnedNew = false;
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   const previousIds = knownMessageIds;
-  allMessages = data.messages || [];
+  allMessages = notLeaving(data.messages || []);
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
   resetPinnedNew = false;
-  hiddenMessages = data.hiddenMessages || [];
-  marketingMessages = data.marketingMessages || [];
+  hiddenMessages = notLeaving(data.hiddenMessages || [], ['trash']);
+  marketingMessages = notLeaving(data.marketingMessages || []);
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
-  render();
+  renderSoon();
   void loadCalendarSync();
 }
 
