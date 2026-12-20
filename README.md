@@ -92,7 +92,7 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 - **Another Gmail account:** the **+** next to your address at the top.
 - **Settings:** the **⋯** button, in folding sections: the look (theme, style, font, text size, colour), the owl (its kind, sounds, volume) and developer tools (owl debug panel, clearing the cache).
 - **How often to check mail:** the owl's line says when mail was last checked and when the next check is; the interval is in **⋯ → Почта**.
-- **What the model is doing:** its dot in the header blinks while it works, and a small line under the owl's status says what it is doing (and, during a check, how many letters it has handled).
+- **The model at work:** its dot in the header blinks while it works.
 - **Notifications:** the bell at the top; a crossed-out bell means they are off, a click turns them on.
 - **Archive, delete, undo:** `Cmd+]` archives the selected letter (in the archive tab it brings it back), `Cmd+Backspace` moves it to the Trash. Letters handled in a row leave together half a second after the last one, and the notice at the bottom ("5 letters archived") has **Отменить**, which brings the whole batch back.
 - **Deleted letters:** the trash-can tab keeps letters you deleted from Mail Radar for 30 days; `Cmd+]` or the arrow on a card brings one back where it was.

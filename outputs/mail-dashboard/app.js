@@ -63,12 +63,10 @@ const calendarExpandedKey = 'mailRadar.calendarMonths';
 let calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
 let messagesLoaded = false;
 let searchQuery = '';
-// The model indicator: busy on the server, waited for here, what it does now, why it cannot work.
+// The model indicator: busy on the server, waited for here, why it cannot work.
 let modelBusyOnServer = false;
 let modelWorkHere = 0;
-let modelTasksNow = [];
 let modelProblem = '';
-let checkStats = null; // counts of the running check, told with the model's tasks
 // Mails held in the «Новые» section until the next check ends.
 let pinnedNewIds = null;
 let resetPinnedNew = false;
@@ -520,9 +518,10 @@ function renderProgress(progress) {
   panel.classList.toggle('is-error', failed);
   panel.classList.toggle('is-cancelled', progress?.phase === 'cancelled');
   const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
-  $('#progress-phase-text').textContent = failed ? (progress.error || progress.status || 'Проверка не удалась.')
+  // Only the owl's own words, without a final full stop.
+  $('#progress-phase-text').textContent = (failed ? (progress.error || progress.status || 'Не получилось проверить почту')
     : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`
-    : progress.phase === 'cancelled' ? 'Проверка остановлена.' : `Проверка завершена.${note}`;
+    : progress.phase === 'cancelled' ? 'Проверка остановлена' : `Почта проверена${note}`).replace(/(?<!\.)\.$/, '');
   setPixelNumber($('#progress-percent'), `${Math.round(progress.percent || 0)}%`);
   setPixelNumber($('#stat-new'), progress.newMailTotal || 0);
   setPixelNumber($('#stat-headers'), progress.headerOnly || 0);
@@ -565,7 +564,7 @@ function renderIdlePhase() {
   const next = formatNextRefresh(nextRefreshAt);
   const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
   const last = label ? (label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`) : '';
-  const text = `${next ? `Сова дремлет до ${next.replace(/^в /, '')}` : 'Сова дремлет до следующей проверки'}${last ? ` · проверено ${last}` : ''}`;
+  const text = `${next ? `Дремлю до ${next.replace(/^в /, '')}` : 'Дремлю до следующей проверки'}${last ? ` · последняя проверка ${last}` : ''}`;
   if ($('#progress-phase-text').textContent !== text) $('#progress-phase-text').textContent = text;
   $('#progress-phase-text').title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
@@ -4629,13 +4628,6 @@ function renderModelBusy() {
   const busy = modelBusyOnServer || modelWorkHere > 0;
   $('#model-status')?.classList.toggle('is-thinking', busy);
   $('#model-status')?.classList.toggle('has-problem', Boolean(modelProblem));
-  // Under the owl's line: what the model is doing right now, then the running check's counts.
-  const lines = [];
-  const tasks = modelTasksNow.length ? modelTasksNow : modelWorkHere ? ['Пишет черновик ответа'] : [];
-  if (tasks.length) lines.push(`Модель: ${tasks.map((task, index) => index ? task[0].toLocaleLowerCase('ru-RU') + task.slice(1) : task.toLocaleLowerCase('ru-RU')).join(', ')}`);
-  if (checkStats) lines.push(`Новых писем: ${checkStats.newMail} · разобрано по теме: ${checkStats.headers} · прочитано целиком: ${checkStats.full}`);
-  const note = $('#progress-model');
-  if (note && note.textContent !== lines.join('\n')) note.replaceChildren(...lines.map(text => Object.assign(document.createElement('span'), { textContent: text })));
   // The header keeps only the blinking dot; on hover it tells why the model cannot work.
   const activity = $('#model-activity');
   if (activity) activity.textContent = modelProblem;
@@ -4651,8 +4643,6 @@ async function loadProgress() {
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
     modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
-    modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
-    checkStats = progress.active ? { newMail: progress.newMailTotal || 0, headers: progress.headerOnly || 0, full: progress.fullText || 0 } : null;
     renderModelBusy();
     renderProgress(progress);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
