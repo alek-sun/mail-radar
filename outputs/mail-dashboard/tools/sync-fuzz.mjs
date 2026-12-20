@@ -1,6 +1,6 @@
 // Random sync test for Mail Radar: a faithful mock server (inbox, archive, trash, marketing; one mail operation at a
 // time, 409 for the others, random delays, list snapshots that can come back stale) and random user actions — trash,
-// archive, return from «Архив», «Отменить», tab switches, ends of a check. At the end the page must match the server:
+// archive, return from «Архив» and «Удалённые», «Отменить», tab switches, ends of a check. At the end the page must match the server:
 // the same letters in «Все» and «Архив», right counters, no dimmed leftovers, no error in the message bar.
 // Only GET goes to the real server (read-only); every change is mocked. Needs Playwright in /tmp/pw (see CLAUDE.md).
 // Run: cd /tmp/pw && SEED=1 STEPS=60 node "<repo>/outputs/mail-dashboard/tools/sync-fuzz.mjs"
@@ -19,8 +19,9 @@ await p.addInitScript(() => { localStorage.setItem('mailRadar.styleVariant', 'mo
 await p.route('**/api/**', x => x.request().method() === 'GET' ? x.continue() : x.fulfill({ json: { ok: true } }));
 await p.route('**/api/owl-mail-facts*', x => x.fulfill({ json: { facts: [] } }));
 const real = await (await fetch('http://127.0.0.1:8765/api/messages')).json();
-const S = { inbox: real.messages.map(m => ({ ...m, isRead: true })), hidden: [], marketing: real.marketingMessages.slice(0, 5), trash: new Map() };
-const view = () => ({ messages: [...S.inbox].sort((a, b) => b.date.localeCompare(a.date)), hiddenMessages: [...S.hidden].sort((a, b) => b.date.localeCompare(a.date)), marketingMessages: S.marketing });
+const S = { inbox: real.messages.map((m, i) => ({ ...m, isRead: i % 3 !== 0 })), hidden: [], marketing: real.marketingMessages.slice(0, 5), trash: new Map() };
+const view = () => ({ messages: [...S.inbox].sort((a, b) => b.date.localeCompare(a.date)), hiddenMessages: [...S.hidden].sort((a, b) => b.date.localeCompare(a.date)), marketingMessages: S.marketing,
+  trashedMessages: [...S.trash.values()].map(t => ({ ...t.m, trashedAt: t.at, trashedFrom: t.from === 'inbox' ? 'messages' : t.from })).sort((a, b) => b.trashedAt.localeCompare(a.trashedAt)) });
 let busy = false, inFlight = 0, lastActivity = Date.now(); const serverLog = [];
 let progressActive = false, lastUpdated = 5;
 await p.route('**/api/progress', x => x.fulfill({ json: { active: progressActive, phase: progressActive ? 'fetch' : 'complete', percent: progressActive ? 50 : 100, lastUpdated } }));
@@ -37,11 +38,21 @@ await p.route(/\/api\/messages\/[^/]+\/(hide|trash|untrash|restore)$/, async x =
   busy = true; inFlight++; await sleep(150 + rnd() * 900); busy = false; inFlight--;
   let status = 200, error = '';
   if (op === 'hide') { const m = take(S.inbox, id) || take(S.marketing, id); if (m) S.hidden.push(m); else { status = 404; error = 'Письмо не найдено.'; } }
-  if (op === 'trash') { const inbox = take(S.inbox, id), mk = !inbox && take(S.marketing, id), hid = !inbox && !mk && take(S.hidden, id); const m = inbox || mk || hid; if (m) S.trash.set(id, { m, from: inbox ? 'inbox' : mk ? 'marketing' : 'hidden' }); }
+  if (op === 'trash') { const inbox = take(S.inbox, id), mk = !inbox && take(S.marketing, id), hid = !inbox && !mk && take(S.hidden, id); const m = inbox || mk || hid; if (m) S.trash.set(id, { m, from: inbox ? 'inbox' : mk ? 'marketing' : 'hidden', at: new Date().toISOString() }); }
   if (op === 'untrash') { const t = S.trash.get(id); if (!t) { status = 404; error = 'Письмо уже нельзя вернуть из корзины здесь: откройте корзину Gmail.'; } else { S.trash.delete(id); (t.from === 'hidden' ? S.hidden : t.from === 'marketing' ? S.marketing : S.inbox).push(t.m); } }
   if (op === 'restore') { const m = take(S.hidden, id); if (m) S.inbox.push(m); else if (!S.inbox.some(x => x.id === id)) { status = 404; error = 'Письмо больше не находится в архиве.'; } }
   serverLog.push(`${op}:${id.slice(-4)}${status !== 200 ? '!' + status : ''}`);
   await x.fulfill({ status, json: status === 200 ? { ok: true, ...view() } : { error } });
+});
+// Marking read: like the real server, only for letters it still lists (a letter in the trash answers 404).
+await p.route(/\/api\/messages\/[^/]+\/read-status$/, async x => {
+  const id = decodeURIComponent(x.request().url().match(/messages\/([^/]+)\//)[1]);
+  if (busy) return x.fulfill({ status: 409, json: { error: 'Дождитесь завершения текущей операции и повторите попытку.' } });
+  lastActivity = Date.now();
+  const m = [...S.inbox, ...S.hidden, ...S.marketing].find(item => item.id === id);
+  if (!m) { serverLog.push(`read:${id.slice(-4)}!404`); return x.fulfill({ status: 404, json: { error: 'Письмо не найдено в Mail Radar.' } }); }
+  m.isRead = JSON.parse(x.request().postData() || '{}').isRead;
+  await x.fulfill({ json: { ok: true, isRead: m.isRead } });
 });
 await p.goto('http://127.0.0.1:8765/'); await sleep(2500);
 const actions = [];
@@ -51,12 +62,12 @@ for (let i = 0; i < steps; i++) {
   if (roll < 0.35 || roll < 0.6) {
     const kind = roll < 0.35 ? 'Meta+Backspace' : 'Meta+BracketRight';
     const ok = await p.evaluate(k => { const cs = [...document.querySelectorAll('#cards .card[data-message-id]:not(.is-out)')]; if (!cs.length) return false; const f = document.activeElement?.closest?.('.card:not(.is-out)'); if (!f || Math.random() < 0.3) cs[Math.floor(Math.random() * Math.min(cs.length, 6))].focus({ preventScroll: true }); return true; }, kind);
-    if (ok) { await p.keyboard.press(kind); actions.push(`${tab}:${kind === 'Meta+Backspace' ? 'trash' : tab === 'archive' ? 'restore' : 'archive'}`); }
+    if (ok) { await p.keyboard.press(kind); actions.push(`${tab}:${kind === 'Meta+Backspace' ? 'trash' : tab === 'archive' ? 'restore' : tab === 'trash' ? 'untrash' : 'archive'}`); }
   } else if (roll < 0.72) {
     const btn = await p.$('#toast.is-visible .toast-action');
     if (btn) { await btn.click().catch(() => {}); actions.push('undo'); }
   } else if (roll < 0.88) {
-    const t = pick(['all', 'archive', 'all']); await p.click(`[data-category="${t}"]`).catch(() => {}); actions.push('tab:' + t);
+    const t = pick(['all', 'archive', 'all', 'trash']); await p.click(`[data-category="${t}"]`).catch(() => {}); actions.push('tab:' + t);
   } else {
     progressActive = true; await sleep(1700); progressActive = false; lastUpdated++; actions.push('check');
   }
@@ -66,14 +77,16 @@ for (let i = 0; i < steps; i++) {
 for (let i = 0; i < 240 && (inFlight || busy || Date.now() - lastActivity < 4000); i++) await sleep(500);
 await sleep(1500);
 const ui = async tab => { await p.click(`[data-category="${tab}"]`); await sleep(700); return p.evaluate(() => ({ ids: [...document.querySelectorAll('#cards .card[data-message-id]')].map(c => c.dataset.messageId), out: document.querySelectorAll('#cards .card.is-out').length, count: document.querySelector('.category-tab[aria-selected="true"] .category-count')?.dataset.value })); };
-const all = await ui('all'), arch = await ui('archive');
+const all = await ui('all'), arch = await ui('archive'), bin = await ui('trash');
 const v = view(); const problems = [];
 const cmp = (name, got, want) => { const g = new Set(got), w = new Set(want); const missing = want.filter(x => !g.has(x)), extra = got.filter(x => !w.has(x)); if (missing.length || extra.length) problems.push(`${name}: missing ${missing.map(x => x.slice(-4))} extra ${extra.map(x => x.slice(-4))}`); if (g.size !== got.length) problems.push(`${name}: duplicate cards`); };
-cmp('Все', all.ids, v.messages.map(m => m.id)); cmp('Архив', arch.ids, v.hiddenMessages.map(m => m.id));
+cmp('Все', all.ids, v.messages.map(m => m.id)); cmp('Архив', arch.ids, v.hiddenMessages.map(m => m.id)); cmp('Удалённые', bin.ids, v.trashedMessages.map(m => m.id));
+if (Number(bin.count || 0) !== v.trashedMessages.length) problems.push(`count Удалённые ${bin.count} != ${v.trashedMessages.length}`);
 if (Number(all.count) !== v.messages.length) problems.push(`count Все ${all.count} != ${v.messages.length}`);
 if (Number(arch.count || 0) !== v.hiddenMessages.length) problems.push(`count Архив ${arch.count} != ${v.hiddenMessages.length}`);
-if (all.out || arch.out) problems.push(`stuck dimmed cards ${all.out}/${arch.out}`);
+if (all.out || arch.out || bin.out) problems.push(`stuck dimmed cards ${all.out}/${arch.out}/${bin.out}`);
 const msg = await p.$eval('#message', e => e.textContent); if (msg) problems.push('message bar: ' + msg);
+const notFound = serverLog.filter(entry => entry.includes('!404')); if (notFound.length) problems.push('server answered 404: ' + notFound.join(' '));
 console.log(`seed ${seed}: ${problems.length || errors.length ? 'FAIL' : 'ok'} (${actions.length} actions, server ${serverLog.length} ops)`);
 if (problems.length || errors.length) { console.log(' actions:', actions.join(' ')); console.log(' server:', serverLog.join(' ')); console.log(' ' + [...problems, ...errors].join('\n ')); }
 await b.close();

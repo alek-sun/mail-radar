@@ -11,6 +11,8 @@ let allMessages = [];
 let hiddenMessages = [];
 // «Маркетинг»: offers picked from unimportant mailings, kept apart from «Все», the calendar and the counters.
 let marketingMessages = [];
+// «Удалённые»: letters moved to the Gmail Trash from Mail Radar in the last 30 days (`trashedFrom` says where «Вернуть» puts them).
+let trashedMessages = [];
 // The model rates every mailing 0–3; the slider shows mailings from the chosen level up.
 const marketingLevelOptions = [
   { label: 'Все', hint: 'Все рассылки, даже без выгоды' },
@@ -142,7 +144,7 @@ function gmailUrl(url) {
 }
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
-const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив', marketing: 'Маркетинг' };
+const categoryLabels = { all: 'Все', security: 'Безопасность', appointments: 'События', finance: 'Финансы', other: 'Остальное', archive: 'Архив', trash: 'Удалённые', marketing: 'Маркетинг' };
 
 let mailPeriodDays = 7;
 const periodLabel = days => `${days} ${plural(days, 'день', 'дня', 'дней')}`;
@@ -800,6 +802,12 @@ function applyServerLists(result = {}) {
   allMessages = withKnownReadStatus(withPendingRestore(outOf(result.messages || allMessages), 'messages'));
   hiddenMessages = withKnownReadStatus(withPendingRestore(withPendingArchive(outOf(result.hiddenMessages || hiddenMessages).concat()), 'hidden'));
   marketingMessages = withKnownReadStatus(withPendingRestore(outOf(result.marketingMessages || marketingMessages), 'marketing'));
+  // The trash: without letters being brought back, with letters still on their way in (already folded away here).
+  const trashedIds = new Set((result.trashedMessages || trashedMessages).map(mail => mail.id));
+  trashedMessages = [
+    ...(result.trashedMessages || trashedMessages).filter(mail => leavingIds.get(mail.id) !== 'restore'),
+    ...trashedMessages.filter(mail => leavingIds.get(mail.id) === 'trash' && !trashedIds.has(mail.id))
+  ].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
 }
 // A done move stays in leavingIds for a while: answers to earlier requests come back out of order and still show the
 // mail where it was, which then flashed back for a moment. «Отменить» replaces it at once.
@@ -914,6 +922,7 @@ async function flushOut() {
     }
     allMessages = allMessages.filter(mail => mail.id !== item.id);
     marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
+    if (kind === 'trash' && !trashedMessages.some(mail => mail.id === item.id)) trashedMessages = [{ ...item, trashedAt: new Date().toISOString(), trashedFrom: trashOrigins.get(item.id) || 'messages' }, ...trashedMessages];
     if (kind === 'trash') hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
     else if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
   }
@@ -991,9 +1000,11 @@ function calendarNote(calendar) {
 
 // Delete = Gmail Trash; the toast can bring the mail back.
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
+// Where each trashed letter came from: «Отменить» and «Вернуть» in «Удалённые» put it back there.
+const trashOrigins = new Map();
 async function trashMail(item, { lead = '' } = {}) {
-  // Where «Отменить» puts it back.
   const from = hiddenMessages.some(mail => mail.id === item.id) ? 'hidden' : marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
+  trashOrigins.set(item.id, from);
   forgetMoveNotice(item.id);
   const token = setLeaving(item.id, 'trash');
   mailEpoch++;
@@ -1026,12 +1037,12 @@ async function archiveMail(item, text = '') {
 
 // One letter returned from the «Архив» tab goes the way of archive and trash: it dims at once, the selection moves on,
 // and the returned letters fold away together half a second after the last one.
-async function restoreFromArchive(item) {
+async function restoreFromArchive(item, { endpoint = 'restore', target = restoreTarget(item) } = {}) {
   forgetMoveNotice(item.id);
   const token = setLeaving(item.id, 'restore');
-  restoringItems.set(item.id, { item, target: restoreTarget(item) });
+  restoringItems.set(item.id, { item, target });
   mailEpoch++;
-  const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/restore`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
+  const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/${endpoint}`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   mailEpoch++;
   if (error) {
@@ -1110,8 +1121,9 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
 }
 
 async function restoreMails(ids, { silent = false } = {}) {
-  if (ids.length === 1 && !silent && activeCategory === 'archive' && findCard(ids[0]) && !reducedMotion.matches) {
+  if (ids.length === 1 && !silent && ['archive', 'trash'].includes(activeCategory) && findCard(ids[0]) && !reducedMotion.matches) {
     const item = getMailById(ids[0]);
+    if (item && activeCategory === 'trash') return restoreFromArchive(item, { endpoint: 'untrash', target: item.trashedFrom || 'messages' });
     if (item) return restoreFromArchive(item);
   }
   const entries = ids.map(id => hiddenMessages.find(mail => mail.id === id)).filter(Boolean).map(item => ({ item, target: restoreTarget(item) }));
@@ -1760,7 +1772,7 @@ async function updateStatus() {
 }
 
 function getMailById(id) {
-  return allMessages.find(item => item.id === id) || hiddenMessages.find(item => item.id === id) || marketingMessages.find(item => item.id === id);
+  return allMessages.find(item => item.id === id) || hiddenMessages.find(item => item.id === id) || marketingMessages.find(item => item.id === id) || (activeCategory === 'trash' ? trashedMessages.find(item => item.id === id) : undefined);
 }
 
 function clearReadTimer(id) {
@@ -1794,17 +1806,22 @@ async function syncReadStatusWithGmail(id, isRead) {
   if (!gmailModifyEnabled || readStatusInFlight.has(id)) return false;
   readStatusInFlight.add(id);
   try {
-    const request = readStatusQueue.then(() => apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/read-status`, {
+    // In the letter's own queue (after a trash sent before it), and not at all once it is in the trash: the server no
+    // longer knows it there and answered «Письмо не найдено в Mail Radar».
+    const gone = () => leavingIds.get(id) === 'trash' || trashedMessages.some(mail => mail.id === id);
+    const request = readStatusQueue.then(() => mailRequest(id, () => gone() ? null : apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/read-status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isRead })
-      }));
+      })));
     readStatusQueue = request.then(() => undefined, () => undefined);
     const result = await request;
+    if (!result) return false;
     updateReadStateLocally(id, result.isRead);
     return true;
   } catch (error) {
-    setMessage(error.message, 'error');
+    // Deleted meanwhile (here or in another tab): nothing to mark.
+    if (error.status !== 404) setMessage(error.message, 'error');
     return false;
   } finally {
     readStatusInFlight.delete(id);
@@ -1821,7 +1838,7 @@ function startReadTimer(card, id) {
   if (!item || item.isRead || suppressAutoReadUntilExit.has(id) || readStatusInFlight.has(id) || pendingReadTimers.has(id)) return;
   const timer = setTimeout(() => {
     pendingReadTimers.delete(id);
-    if (!card.isConnected || document.visibilityState !== 'visible' || !isCardVisibleInViewport(card) || getMailById(id)?.isRead) return;
+    if (!card.isConnected || card.classList.contains('is-out') || ['archive', 'trash'].includes(leavingIds.get(id)) || document.visibilityState !== 'visible' || !isCardVisibleInViewport(card) || getMailById(id)?.isRead) return;
     void syncReadStatusWithGmail(id, true);
   }, 1_000);
   pendingReadTimers.set(id, timer);
@@ -2173,7 +2190,8 @@ const customIds = category => new Set(customCategoryFor(category)?.ids || []);
 
 function categoryMessages() {
   const custom = isCustomCategory(activeCategory) ? customIds(activeCategory) : null;
-  const list = activeCategory === 'archive' ? hiddenMessages
+  const list = activeCategory === 'trash' ? trashedMessages
+    : activeCategory === 'archive' ? hiddenMessages
     : activeCategory === 'marketing' ? marketingVisible()
     : activeCategory === 'all' ? allMessages
     : custom ? allMessages.filter(item => custom.has(item.id))
@@ -2182,6 +2200,7 @@ function categoryMessages() {
   // ordinary cards, and a second trash of the same letter followed).
   const away = item => {
     const kind = leavingIds.get(item.id);
+    if (activeCategory === 'trash') return kind === 'restore';
     if (activeCategory === 'archive') return kind === 'trash' || (kind === 'restore' && restoringItems.get(item.id)?.target !== 'hidden');
     return kind === 'archive' || kind === 'trash';
   };
@@ -2200,8 +2219,8 @@ function updateListSummary() {
   const unread = visible.filter(item => item.isRead !== true).length;
   const count = `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`;
   if (searchQuery.trim()) setRollingText(summary, `Найдено ${visible.length} из ${categoryMessages().length}`);
-  else setRollingText(summary, activeCategory === 'archive'
-    ? `${count} в архиве`
+  else setRollingText(summary, activeCategory === 'archive' ? `${count} в архиве`
+    : activeCategory === 'trash' ? `${count} в корзине`
     : unread ? `${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : '');
 }
 
@@ -2521,7 +2540,7 @@ function listSignature() {
 }
 // Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
 function countsSignature() {
-  return JSON.stringify([mailKeys(allMessages), mailKeys(hiddenMessages), mailKeys(marketingMessages)]);
+  return JSON.stringify([mailKeys(allMessages), mailKeys(hiddenMessages), mailKeys(marketingMessages), mailKeys(trashedMessages)]);
 }
 let renderedCounts = '';
 let renderedSignature = '';
@@ -2552,7 +2571,8 @@ function renderTabCounts() {
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
     const custom = isCustomCategory(category) ? customIds(category) : null;
-    const count = category === 'archive' ? hiddenMessages.length
+    const count = category === 'trash' ? trashedMessages.length
+      : category === 'archive' ? hiddenMessages.length
       : category === 'marketing' ? marketingVisible().length
       : category === 'all' ? allMessages.length
       : custom ? allMessages.filter(item => custom.has(item.id)).length
@@ -2560,7 +2580,7 @@ function renderTabCounts() {
     setOdometer(tab.querySelector('.category-count'), count);
     tab.querySelector('.category-count')?.classList.toggle('is-zero', count === 0);
     // New (unread) letters: a small accent badge after the total, as on the account tab.
-    if (category === 'archive') continue;
+    if (category === 'archive' || category === 'trash') continue;
     const unread = (category === 'marketing' ? marketingVisible()
       : category === 'all' ? allMessages
       : custom ? allMessages.filter(item => custom.has(item.id))
@@ -2576,7 +2596,8 @@ function render() {
   renderedCounts = countsSignature();
   const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
   const hadIdleFocus = Boolean(focusedId) || isIdleFocus();
-  const showingArchive = activeCategory === 'archive';
+  const showingTrash = activeCategory === 'trash';
+  const showingArchive = activeCategory === 'archive' || showingTrash;
   const visible = visibleMessages();
   const listActions = $('#list-actions');
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
@@ -2612,6 +2633,7 @@ function render() {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
+      : showingTrash ? 'Удалённых писем нет. Здесь 30 дней хранятся письма, удалённые в корзину Gmail из Mail Radar, — их можно вернуть.'
       : showingArchive ? 'В архиве писем пока нет.'
       : activeCategory === 'marketing' ? (marketingEnabled ? 'Выгодных предложений пока нет. Модель отбирает их из рассылок при каждой проверке почты.' : 'Отбор маркетинга приостановлен. Нажмите «Возобновить отбор», чтобы модель снова искала выгодные предложения.')
       : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory] || customCategoryFor(activeCategory)?.name || ''}» пока нет ${isCustomCategory(activeCategory) && customCategoryFor(activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
@@ -2635,6 +2657,7 @@ function render() {
       cards.append(heading);
       for (const item of group.items) {
         const card = renderMailCard(item, showingArchive);
+        if (showingTrash) adaptTrashedCard(card);
         if (animateNew && !knownMessageIds.has(item.id)) card.classList.add('is-entering');
         else if (switching && switchIndex < 12) {
           card.classList.add('is-switching');
@@ -2645,9 +2668,21 @@ function render() {
       }
     }
   }
-  knownMessageIds = new Set([...allMessages, ...hiddenMessages].map(item => item.id));
+  knownMessageIds = new Set([...allMessages, ...hiddenMessages, ...trashedMessages].map(item => item.id));
   observeUnreadCards();
   restoreCardFocus(focusedId, hadIdleFocus);
+}
+
+// A card in «Удалённые»: the action brings it back out of the Gmail Trash (restoreMails() knows the tab); there is no
+// deleting further from here.
+function adaptTrashedCard(card) {
+  card.classList.add('trashed-mail');
+  card.querySelector('.mail-trash')?.remove();
+  const action = card.querySelector('.mail-action');
+  if (!action) return;
+  action.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
+  action.setAttribute('aria-label', 'Вернуть из корзины');
+  action.title = 'Вернуть из корзины туда, где письмо было';
 }
 
 // «Удалить категорию» sits with the list actions of the open category (shown on hover in the minimal mode), away
@@ -3111,7 +3146,7 @@ categoryTabs.addEventListener('click', event => {
 });
 
 // Reordering: every tab except «Все» and «Архив» can be dragged with the mouse or moved with Alt+arrows.
-const isMovableTab = tab => tab?.classList.contains('category-tab') && !['all', 'archive', 'marketing'].includes(tab.dataset.category);
+const isMovableTab = tab => tab?.classList.contains('category-tab') && !['all', 'archive', 'trash', 'marketing'].includes(tab.dataset.category);
 const movableTabs = () => [...categoryTabs.querySelectorAll('.category-tab')].filter(isMovableTab);
 let tabOrder = [];
 let suppressTabClick = false;
@@ -3987,7 +4022,7 @@ scheduleClock();
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   const previousIds = knownMessageIds;
-  applyServerLists({ messages: data.messages || [], hiddenMessages: data.hiddenMessages || [], marketingMessages: data.marketingMessages || [] });
+  applyServerLists({ messages: data.messages || [], hiddenMessages: data.hiddenMessages || [], marketingMessages: data.marketingMessages || [], trashedMessages: data.trashedMessages || [] });
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
   resetPinnedNew = false;
   newMessageIds = new Set(data.newMessageIds || []);
@@ -4283,7 +4318,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   button.disabled = true;
   // Trash, archive and restoring from the archive move the selection to the next letter at once (sendOff()).
-  const restoring = !toTrash && activeCategory === 'archive';
+  const restoring = !toTrash && (activeCategory === 'archive' || activeCategory === 'trash');
   const action = toTrash ? trashMail(item) : restoring ? restoreMails([item.id]) : archiveMail(item);
   action
     .then(() => { if (restoring && findCard(item.id)) button.disabled = false; })

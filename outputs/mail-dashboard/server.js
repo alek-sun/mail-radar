@@ -91,6 +91,7 @@ function accountState(id) {
       customJobAgain: false,
       summaryCachePath: path.join(dir, 'summary-cache.json'),
       importantMailPath: path.join(dir, 'important-mail.json'),
+      trashedMailPath: path.join(dir, 'trashed-mail.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
       mailFactsPending: null,
       statsLock: Promise.resolve(),
@@ -470,6 +471,29 @@ async function saveImportantMail(data) {
   await fs.writeFile(acct().importantMailPath, JSON.stringify(data, null, 2), { mode: 0o600 });
   await fs.chmod(acct().importantMailPath, 0o600);
 }
+
+// Letters moved to the Gmail Trash from Mail Radar: what the card showed (no bodies) and where it came from, so «Удалённые»
+// can show them and bring them back after a restart. Kept 30 days, as long as Gmail keeps its Trash.
+const trashKeepMs = 30 * 24 * 60 * 60 * 1000;
+async function loadTrashedMail() {
+  try {
+    const list = JSON.parse(await fs.readFile(acct().trashedMailPath, 'utf8'));
+    return (Array.isArray(list) ? list : []).filter(entry => entry?.item?.id && Date.parse(entry.trashedAt) > Date.now() - trashKeepMs);
+  } catch { return []; }
+}
+async function saveTrashedMail(list) {
+  await fs.mkdir(path.dirname(acct().trashedMailPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(acct().trashedMailPath, JSON.stringify(list, null, 2), { mode: 0o600 });
+  await fs.chmod(acct().trashedMailPath, 0o600);
+}
+async function addTrashedMail(entries) {
+  const ids = new Set(entries.map(entry => entry.item.id));
+  await saveTrashedMail([...entries, ...(await loadTrashedMail()).filter(entry => !ids.has(entry.item.id))]);
+}
+// For the page: the card data plus when it was deleted and where «Вернуть» puts it back.
+const publicTrashed = list => list
+  .map(entry => ({ ...entry.item, trashedAt: entry.trashedAt, trashedFrom: entry.wasHidden ? 'hidden' : entry.item.marketing ? 'marketing' : 'messages' }))
+  .sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
 
 // Serializes read-modify-write of the account's mail file between routes and the refresh checkpoints.
 function withMailFileLock(action) {
@@ -2156,7 +2180,8 @@ async function accountRoute(req, res, url) {
     const marketingMessages = (saved.marketingMessages || []).filter(item => Date.parse(item.date) >= cutoff && !(item.until && item.until < today)).map(item => ({ ...item, details: cleanOfferDetails(item.details), isRead: unreadIds ? !unreadIds.has(item.id) : true }));
     const newMessageIds = [...new Set([...messages, ...hiddenMessages].filter(item => item.isNew).map(item => item.id))];
     const customCategories = (await loadCustomCategories()).map(publicCustomCategory);
-    return json(res, 200, { messages, hiddenMessages, marketingMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
+    const trashedMessages = publicTrashed(await loadTrashedMail());
+    return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
     const origin = req.headers.origin;
@@ -2489,7 +2514,7 @@ async function accountRoute(req, res, url) {
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Подробности доступны только с этой локальной страницы.' });
     const id = decodeURIComponent(detailsMatch[1]);
     const saved = await loadImportantMail();
-    if (![...(saved.messages || []), ...(saved.hiddenMessages || [])].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
+    if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
     if (!acct().detailsCache.has(id)) {
       const model = await ollamaStatus();
       if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
@@ -2503,7 +2528,7 @@ async function accountRoute(req, res, url) {
     const id = decodeURIComponent(attachmentMatch[1]);
     const attachmentId = decodeURIComponent(attachmentMatch[2]);
     const saved = await loadImportantMail();
-    if (![...(saved.messages || []), ...(saved.hiddenMessages || [])].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
+    if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
     let data;
     try { data = await gmail(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`, await accessToken()); }
     catch (error) { return json(res, 502, { error: error.message }); }
@@ -2598,12 +2623,12 @@ async function accountRoute(req, res, url) {
       return await withMailFileLock(async () => {
         const current = await loadImportantMail();
         const trashed = new Set(done);
-        acct().trashedItems ??= new Map();
-        for (const item of current.marketingMessages || []) if (trashed.has(item.id)) acct().trashedItems.set(item.id, { item: { ...item, marketing: true }, wasHidden: false });
+        const trashedAt = new Date().toISOString();
+        await addTrashedMail((current.marketingMessages || []).filter(item => trashed.has(item.id)).map(item => ({ item: { ...item, marketing: true }, wasHidden: false, trashedAt })));
         const next = { ...current, marketingMessages: (current.marketingMessages || []).filter(item => !trashed.has(item.id)) };
         await saveImportantMail(next);
         for (const id of done) recordArchiveOp({ type: 'trash', item: { id } });
-        return json(res, 200, { trashed: done, failed: ids.length - done.length, marketingMessages: next.marketingMessages });
+        return json(res, 200, { trashed: done, failed: ids.length - done.length, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()) });
       });
     } finally {
       acct().updatingMailState = false;
@@ -2616,7 +2641,7 @@ async function accountRoute(req, res, url) {
     const id = decodeURIComponent(trashMatch[1]);
     const toTrash = trashMatch[2] === 'trash';
     if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
-    if (!toTrash && !acct().trashedItems?.has(id)) return json(res, 404, { error: 'Письмо уже нельзя вернуть из корзины здесь: откройте корзину Gmail.' });
+    if (!toTrash && !(await loadTrashedMail()).some(entry => entry.item.id === id)) return json(res, 404, { error: 'Письмо уже нельзя вернуть из корзины здесь: откройте корзину Gmail.' });
     acct().updatingMailState = true;
     try {
       try { await gmail(`messages/${encodeURIComponent(id)}/${toTrash ? 'trash' : 'untrash'}`, await accessToken(), { method: 'POST' }); }
@@ -2626,21 +2651,21 @@ async function accountRoute(req, res, url) {
         : await restoreMailCalendarEvents(id).catch(error => ({ restored: 0, error: error.message }));
       return await withMailFileLock(async () => {
         const saved = await loadImportantMail();
-        acct().trashedItems ??= new Map();
         if (toTrash) {
           const visible = (saved.messages || []).find(item => item.id === id);
           const marketing = (saved.marketingMessages || []).find(item => item.id === id);
           const hidden = (saved.hiddenMessages || []).find(item => item.id === id);
-          if (visible || marketing || hidden) acct().trashedItems.set(id, { item: visible || (marketing && { ...marketing, marketing: true }) || hidden, wasHidden: !visible && !marketing, hiddenDate: saved.hiddenById?.[id] });
+          if (visible || marketing || hidden) await addTrashedMail([{ item: visible || (marketing && { ...marketing, marketing: true }) || hidden, wasHidden: !visible && !marketing, hiddenDate: saved.hiddenById?.[id], trashedAt: new Date().toISOString() }]);
           const hiddenById = { ...(saved.hiddenById || {}) };
           delete hiddenById[id];
           const next = { ...saved, messages: (saved.messages || []).filter(item => item.id !== id), marketingMessages: (saved.marketingMessages || []).filter(item => item.id !== id), hiddenMessages: (saved.hiddenMessages || []).filter(item => item.id !== id), hiddenById, newMessageIds: (saved.newMessageIds || []).filter(item => item !== id) };
           await saveImportantMail(next);
           recordArchiveOp({ type: 'trash', item: { id } });
-          return json(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, calendar });
+          return json(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()), calendar });
         }
-        const { item, wasHidden, hiddenDate } = acct().trashedItems.get(id);
-        acct().trashedItems.delete(id);
+        const trashedList = await loadTrashedMail();
+        const { item, wasHidden, hiddenDate } = trashedList.find(entry => entry.item.id === id);
+        await saveTrashedMail(trashedList.filter(entry => entry.item.id !== id));
         // Gmail's untrash does not put the mail back into the inbox; a mail that was in the list goes back there.
         if (!wasHidden) { try { await moveInGmail([id], { archive: false }); } catch { } }
         const next = wasHidden
@@ -2650,7 +2675,7 @@ async function accountRoute(req, res, url) {
             : { ...saved, messages: [...(saved.messages || []).filter(entry => entry.id !== id), item].sort((a, b) => b.date.localeCompare(a.date)) };
         await saveImportantMail(next);
         recordArchiveOp({ type: wasHidden ? 'hide' : 'restore', item });
-        return json(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, calendar });
+        return json(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()), calendar });
       });
     } finally {
       acct().updatingMailState = false;
