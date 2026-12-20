@@ -3435,9 +3435,18 @@ $('.cheese').addEventListener('click', event => {
   replayPoke(event.currentTarget, 'is-poked', 600);
   playPropSound('cheese');
   if (overclicked('cheese')) return pixelFuss('cheese');
-  // The mouse minds her cheese: if she is on the bar, she hops at every touch of it and now and then squeaks.
+  // The mouse minds her cheese: if she is on the bar, she hops at every touch of it and now and then squeaks;
+  // when she is home, touching the crumbs wakes her in the hole: a squeak from inside and, now and then, a word.
   const mouse = document.querySelector('.owlet');
-  if (!mouse?.offsetWidth || mouse.classList.contains('is-gone')) return;
+  const home = $('#progress').classList.contains('is-idle') || mouse?.classList.contains('is-gone');
+  if (home) {
+    const hole = $('.mouse-hole');
+    replayPoke(hole, 'is-awake', 3_000);
+    // A word comes with its own squeak; otherwise, now and then, just a squeak.
+    setTimeout(() => { if (!(Math.random() < 0.3 && mouseAnswers(pickLine(pixelFussLines.crumbs), hole)) && Math.random() < 0.5) playMouseSqueak(); }, 300);
+    return;
+  }
+  if (!mouse?.offsetWidth) return;
   if (!reducedMotion.matches && !mouse.classList.contains('is-tossed')) replayPoke(mouse, 'is-jumping', 400);
   if (Math.random() < 0.4) setTimeout(playMouseSqueak, 120);
 });
