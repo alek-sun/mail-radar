@@ -890,9 +890,16 @@
     .today-sheet-label span { color: var(--text-muted); font-size: 13px; }
     .today-sheet-title { position: absolute; top: 16px; right: 14px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
     .today-sheet .day-facts { padding: 0; border-top: 0; }
+    /* Compact sheet: smaller type and tighter spacing. */
+    .today-sheet .day-facts { gap: 6px; }
+    .today-sheet .day-holiday { padding: 2px 7px; font-size: 11.5px; }
+    .today-sheet .day-facts-list { gap: 4px; }
+    .today-sheet .day-fact { gap: 6px; font-size: 12.5px; line-height: 1.35; }
     .day-holiday.is-ru { background: var(--accent-soft); color: var(--accent); }
     .day-fact.is-ru .day-fact-year { color: var(--accent); }
     .day-fact.is-nl .day-fact-year { color: var(--soon); }
+    .day-fact-link { color: inherit; text-decoration: none; }
+    .day-fact-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
     .day-holiday.is-nl { background: var(--soon-soft); color: var(--soon); }
     @media (prefers-reduced-motion: reduce) { .today-sheet, .today-sheet.is-torn { animation: none; } }
     /* Play-in of «Этот день»: chips pop with a bounce, facts slide in one by one (years spin in app.js). */
@@ -1253,6 +1260,13 @@
     @keyframes bubble-pop { from { opacity: 0; transform: scale(.6) translateY(6px); } 60% { opacity: 1; transform: scale(1.05); } to { transform: none; } }
     @keyframes bubble-out { to { opacity: 0; transform: translateY(-6px); } }
     @media (prefers-reduced-motion: reduce) { .owl-bubble, .owl-bubble.is-leaving { animation: none; } }
+    /* Temporary owl-line log (bottom left). */
+    .owl-log { position: fixed; bottom: 12px; left: 12px; z-index: 60; width: min(520px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-hover); color: var(--text-2); font-size: 12px; line-height: 1.45; }
+    .owl-log summary { cursor: pointer; font-weight: 600; }
+    .owl-log-queue { margin: 6px 0; color: var(--text-muted); }
+    .owl-log ol { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
+    .owl-log li.is-shown { color: var(--accent); }
+    .owl-log pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 6px; background: var(--surface-2); white-space: pre-wrap; font-size: 11px; }
     /* Accent colour picked in «⋯» (data-accent on <html>; blue is the default tokens). Each has light and dark shades. */
     :root[data-accent="violet"] { --accent: #6a3fc8; --accent-bg: #6a3fc8; --accent-soft: #efe9fb; --focus: #8a63e0; --info-line: #d8ccf3; }
     @media (prefers-color-scheme: dark) { :root[data-accent="violet"]:not([data-theme="light"]) { --accent: #c3aaff; --accent-bg: #7c55e0; --accent-soft: #352b55; --focus: #a487f0; --info-line: #4b3d78; } }

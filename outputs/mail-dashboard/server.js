@@ -1003,11 +1003,13 @@ async function ollamaJson(messages, schema, numPredict, temperature = 0) {
 // picked and put into short Russian lines by the local model. Only the date leaves the computer.
 const dayFactsDir = path.join(dataDir, 'day-facts');
 const appIconDir = path.join(dataDir, 'app-icon');
-const dayFactsVersion = 6;
+const dayFactsVersion = 8;
 const publicHolidayYears = new Map();
 const dayFactsPending = new Map();
 // Wars, disasters, crimes and other heavy topics are left out before the model sees the list.
 const heavyPattern = /\b(?:war|wars|battle|siege|invasion|invade[sd]?|bomb\w*|attack\w*|massacre\w*|genocide|holocaust|killing|killed|kills|murder\w*|assassinat\w*|execut\w*|terror\w*|shooting|shot|hostage\w*|army|armies|armed|military|weapons?|missiles?|troops|soldiers?|navy|warship|occupation|occupied|nazi\w*|concentration camp|deport\w*|famine|epidemic|pandemic|plague|earthquake|tsunami|hurricane|flood\w*|disaster|crash\w*|explosion|sinks?|sank|wreck\w*|fire|died|dies|death\w*|deaths|casualt\w*|victims?|riots?|coup|revolt|rebellion|uprising|smog|nuclear|chernobyl|apartheid|slaver\w*|crimes?)\b/i;
+// The user's interests: culture, art, photography, IT, history and languages.
+const interestPattern = /\b(?:art|artist|paint\w*|museum|gallery|exhibition|sculpt\w*|architect\w*|film|cinema|movie|photograph\w*|camera|Kodak|daguerreotype|music\w*|opera|ballet|theat(?:re|er)|novel\w*|poet\w*|poem|writer|literature|book|publish\w*|library|language|dictionary|alphabet|linguist\w*|grammar|script|writing|translat\w*|Esperanto|computer|software|internet|web|program\w*|programming|algorithm|Apple|Microsoft|Google|IBM|Intel|Wikipedia|e-mail|email|video game|transistor|archaeolog\w*|ancient|manuscript|discover\w*|inven\w*|patent|UNESCO)\b/i;
 const russianPattern = /Russia|Russian|Soviet|USSR|Moscow|Saint Petersburg|St\. Petersburg|Leningrad|Petrograd|Tsar|Romanov|Siberia|Kremlin|Bolshoi|Hermitage|Tolstoy|Dostoevsky|Pushkin|Chekhov|Tchaikovsky|Gagarin|Sputnik|Vostok|Mendeleev/i;
 const dutchPattern = /Netherlands|Dutch|Holland|Amsterdam|Rotterdam|The Hague|Utrecht|Eindhoven|Leiden|Delft|Groningen|Maastricht|Haarlem|Zeeland|Friesland|Frisian|Rembrandt|Vermeer|Van Gogh|Orange-Nassau|William of Orange/i;
 
@@ -1071,8 +1073,11 @@ async function wikipediaOnThisDay(date) {
   const russian = [...events.filter(item => russianPattern.test(item.text) && !dutchPattern.test(item.text)).slice(0, 12), ...births.filter(item => russianPattern.test(item.text)).slice(0, 3)];
   // A spread of other events across the centuries, newest first, so the model has a choice.
   const others = events.filter(item => !dutchPattern.test(item.text) && !russianPattern.test(item.text));
-  const step = Math.max(1, Math.floor(others.length / 24));
-  return { dutch, russian, events: others.filter((_, index) => index % step === 0).slice(0, 24), births: births.filter(item => !dutchPattern.test(item.text) && !russianPattern.test(item.text)).slice(0, 4), holidays: holidays.slice(0, 14) };
+  // Matching the interests first, then a spread of the rest.
+  const interesting = others.filter(item => interestPattern.test(item.text)).slice(0, 18);
+  const rest = others.filter(item => !interestPattern.test(item.text));
+  const step = Math.max(1, Math.floor(rest.length / 10));
+  return { dutch, russian, events: [...interesting, ...rest.filter((_, index) => index % step === 0).slice(0, 10)], births: births.filter(item => !dutchPattern.test(item.text) && !russianPattern.test(item.text)).slice(0, 4), holidays: holidays.slice(0, 14) };
 }
 
 // The owl's fun lines, written by the local model: playful granny phrases only, no facts and no mail content
@@ -1085,14 +1090,17 @@ const owlStates = {
 };
 async function owlLineFromModel({ state, recent }) {
   const schema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
-  const data = await ollamaJson([
+  const started = Date.now();
+  const messages = [
     { role: 'system', content: 'Ты — сова-бабушка из почтового помощника Mail Radar. Добрая, заботливая и немного ворчливая: ворчишь на мышь, сыр, спам, рекламщиков и «нынешние времена», но никогда не на собеседницу — к ней обращаешься тепло («милая», «солнышко»). Ты давно хочешь поймать мышь, которая бегает по полосе загрузки и ест твой сыр, но тебе мешают письма. Скажи одну короткую весёлую реплику на русском, одну мысль, не длиннее 110 знаков: шутливую тёплую бабушкину фразу — о своём состоянии, мыши, сыре, письмах вообще, погоде, чае. Никаких фактов, цифр и научных сведений: факты рассказывают отдельно. Только настоящие русские слова, простой разговорный язык, без выдуманных слов. Не упоминай конкретные письма, даты и имена. Учитывай своё состояние. Не повторяй недавние реплики и их начала. Без эмодзи и без кавычек вокруг фразы. Примеры: «Ох, задремала над конвертами. Ничего, сова старая, но глаз зоркий.», «Мышь опять у сыра крутится. Вот доразберу почту — поговорим!», «Чайку бы сейчас, милая, с вареньем. Письма подождут.»' },
     { role: 'user', content: JSON.stringify({ состояние: owlStates[state] || owlStates.asleep, недавние_реплики: recent }) }
-  ], schema, 120, 0.95);
+  ];
+  const data = await ollamaJson(messages, schema, 120, 0.95);
   let text = String(data.text || '').replace(/^[«"'\s]+|[»"'\s]+$/g, '');
   // Too long: keep whole sentences that fit.
   if (text.length > 150) text = (text.slice(0, 150).match(/^.*[.!?…](?=\s|$)/s)?.[0] || text.slice(0, 147) + '…');
-  return text;
+  // Debug for the temporary widget on the page: what the model was asked, its raw answer and how long it took.
+  return { text, debug: { model: modelName, ms: Date.now() - started, system: messages[0].content, user: messages[1].content, raw: data.text } };
 }
 
 const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
@@ -1121,7 +1129,7 @@ async function buildDayFacts(date) {
   };
   try {
     const data = await ollamaJson([
-      { role: 'system', content: 'Ты готовишь листок отрывного календаря «Этот день» для человека из России, который живёт в Нидерландах. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». russianHolidays: российские праздники по-русски, без скобок (из входных данных; если названия уже русские — оставь как есть, убери повторы). holidays: до 2 широко известных праздников или памятных дней из списка holidays, только по-русски, без названия на других языках и без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: от 3 до 5 самых интересных фактов этого числа. Бери прежде всего события — открытия, изобретения, рекорды, культуру, науку, спорт, основание городов и компаний, первые полёты и т. п.; рождения — не больше одного и только очень известных людей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы, даже если они есть в данных. Порядок: один-два факта из списка dutch, один-два из списка russian, остальное — мировые; если в каком-то списке ничего интересного, бери из других. Для каждого факта верни id строки из данных и text — одно короткое предложение по-русски до 110 знаков, без года, без оценок, преувеличений и восклицаний.' },
+      { role: 'system', content: 'Ты готовишь листок отрывного календаря «Этот день» для человека из России, который живёт в Нидерландах. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». russianHolidays: российские праздники по-русски, без скобок (из входных данных; если названия уже русские — оставь как есть, убери повторы). holidays: до 2 широко известных праздников или памятных дней из списка holidays, только по-русски, без названия на других языках и без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: ровно 3 факта этого числа, самых интересных для девушки, которая любит культуру, искусство, фотографию, IT, историю и лингвистику (языки, письменность, словари). Бери прежде всего события на эти темы — выставки, фильмы, книги, изобретения, компьютеры и интернет, фотография, археология, языки; спорт и политику — только если ничего другого нет; рождения — не больше одного и только очень известных людей из этих областей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы. Голландский или российский факт ставь первым, если он по этим темам. Для каждого факта верни id строки из данных и text — одно короткое предложение по-русски до 80 знаков, без года, без оценок, преувеличений и восклицаний.' },
       { role: 'user', content: JSON.stringify({ date, dutchHolidays, russianHolidays, holidays: wiki.holidays, dutch: withIds(wiki.dutch, 'n'), russian: withIds(wiki.russian, 'r'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b') }) }
     ], schema, 900);
     // Year and the Dutch mark come from the source line, not from the model.
@@ -1130,8 +1138,9 @@ async function buildDayFacts(date) {
       ...base,
       dutchHolidays: (data.dutchHolidays || []).map(String).filter(Boolean).slice(0, 3),
       russianHolidays: (data.russianHolidays || []).map(String).filter(Boolean).slice(0, 3),
-      holidays: (data.holidays || []).map(String).filter(Boolean).slice(0, 2),
-      facts: (data.facts || []).filter(item => item.text && sources.has(item.id)).slice(0, 5).map(item => ({ year: sources.get(item.id).year, text: String(item.text).slice(0, 160), country: item.id.startsWith('n') ? 'nl' : item.id.startsWith('r') ? 'ru' : '' }))
+      // A world holiday that is already among the Dutch or Russian ones is not repeated.
+      holidays: (data.holidays || []).map(String).filter(Boolean).filter(name => ![...(data.dutchHolidays || []), ...(data.russianHolidays || []), ...russianHolidays].some(other => String(other).toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(String(other).toLowerCase()))).slice(0, 2),
+      facts: (data.facts || []).filter(item => item.text && sources.has(item.id)).slice(0, 3).map(item => ({ year: sources.get(item.id).year, text: String(item.text).slice(0, 160), country: item.id.startsWith('n') ? 'nl' : item.id.startsWith('r') ? 'ru' : '' }))
     };
   } catch {
     // No model: the Dutch-related lines in English are still better than nothing.
@@ -2060,7 +2069,7 @@ async function accountRoute(req, res, url) {
     try { body = await readJsonBody(req, 60_000); } catch { return json(res, 400, { error: 'Не удалось прочитать запрос.' }); }
     const clip = (value, max) => String(value || '').slice(0, max);
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-8).map(line => String(line || '').slice(0, 200));
-    try { return json(res, 200, { text: await owlLineFromModel({ state: String(body.state || 'asleep'), recent }) }); }
+    try { return json(res, 200, await owlLineFromModel({ state: String(body.state || 'asleep'), recent })); }
     catch (error) { return json(res, 503, { error: error.message }); }
   }
   if (req.method === 'GET' && url.pathname === '/api/day-facts') {

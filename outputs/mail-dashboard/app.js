@@ -1199,7 +1199,13 @@ function dayFactsBlock(date) {
       if (fact.year && animate) setTimeout(() => spinYear(year, fact.year), 120 * (list.children.length + holidays.length));
       else year.textContent = fact.year ? String(fact.year) : '';
       item.style.setProperty('--i', String(list.children.length + holidays.length));
-      const text = document.createElement('span');
+      // The fact opens a Google search for it (text and year) in a new tab.
+      const text = document.createElement('a');
+      text.className = 'day-fact-link';
+      text.href = `https://www.google.com/search?q=${encodeURIComponent(`${fact.text} ${fact.year || ''}`.trim())}`;
+      text.target = '_blank';
+      text.rel = 'noreferrer noopener';
+      text.title = 'Найти в Google';
       text.textContent = `${flags[country] ? `${flags[country]} ` : ''}${fact.text}`;
       item.append(year, text);
       list.append(item);
@@ -3055,6 +3061,7 @@ function showOwlFact(text) {
     const busyLines = [owlGrumble('busy')];
     // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
     const ready = !justWoke && Math.random() < 0.65 && owlLineQueue[state]?.shift();
+    owlLogAdd({ kind: 'shown', state, source: ready ? 'модель' : justWoke ? 'заготовка (только проснулась)' : 'заготовка', text: ready || null });
     if (ready) {
       text = ready;
       toMouse = state === 'busy' && /мыш/i.test(text) && Math.random() < 0.6;
@@ -3099,11 +3106,14 @@ async function prefetchOwlLine(state) {
   if (!owlPrefs.scene || document.documentElement.dataset.style !== 'mono') return;
   if ((owlLineQueue[state]?.length || 0) >= 1 || owlLineFetching[state]) return;
   owlLineFetching[state] = true;
+  const entry = owlLogAdd({ kind: 'request', state, status: 'идёт', recent: [...recentOwlLines] });
   try {
     const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, recent: recentOwlLines }) });
     const data = response.ok ? await response.json() : null;
+    if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
+    else Object.assign(entry, { status: data?.text ? 'готово' : 'пусто', text: data?.text, debug: data?.debug, duplicate: recentOwlLines.includes(data?.text) });
     if (data?.text && !recentOwlLines.includes(data.text)) owlLineQueue[state].push(data.text);
-  } catch { } finally { owlLineFetching[state] = false; }
+  } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); } finally { owlLineFetching[state] = false; renderOwlLog(); }
 }
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
@@ -3698,3 +3708,42 @@ setInterval(() => {
 // The first line is prepared soon after the page has the mail.
 setTimeout(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep'), 4_000);
 
+
+// Temporary widget (bottom left): what the model is asked for the owl's lines, how long it takes and what comes back.
+const owlLog = [];
+function owlLogAdd(entry) {
+  const item = { at: new Date(), ...entry };
+  owlLog.unshift(item);
+  owlLog.length = Math.min(owlLog.length, 30);
+  renderOwlLog();
+  return item;
+}
+const owlLogBox = Object.assign(document.createElement('details'), { className: 'owl-log' });
+owlLogBox.innerHTML = '<summary>Сова: как пишутся реплики (временно)</summary><div class="owl-log-queue"></div><ol></ol>';
+document.body.append(owlLogBox);
+const owlStateNames = { asleep: 'спит', busy: 'работает', done: 'закончила', error: 'ошибка' };
+function renderOwlLog() {
+  const time = date => date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  owlLogBox.querySelector('.owl-log-queue').textContent = `Готово в очереди: ${Object.entries(owlLineQueue).map(([state, list]) => `${owlStateNames[state]} — ${list.length}${owlLineFetching[state] ? ' (пишется…)' : ''}`).join(', ')}`;
+  const list = owlLogBox.querySelector('ol');
+  list.replaceChildren(...owlLog.map(item => {
+    const row = document.createElement('li');
+    if (item.kind === 'shown') {
+      row.className = 'is-shown';
+      row.textContent = `${time(item.at)} · показано (${owlStateNames[item.state]}): ${item.source}${item.text ? ` — «${item.text}»` : ''}`;
+      return row;
+    }
+    const head = document.createElement('div');
+    const seconds = item.debug ? ` за ${(item.debug.ms / 1000).toFixed(1)} с, ${item.debug.model}` : '';
+    head.textContent = `${time(item.at)} · запрос (${owlStateNames[item.state]}): ${item.status}${seconds}${item.text ? ` — «${item.text}»` : ''}${item.duplicate ? ' (повтор, отброшено)' : ''}${item.error ? ` — ${item.error}` : ''}`;
+    row.append(head);
+    if (item.debug) {
+      const more = document.createElement('details');
+      more.innerHTML = '<summary>Промпт и ответ</summary><pre></pre>';
+      more.querySelector('pre').textContent = `СИСТЕМА:\n${item.debug.system}\n\nПОЛЬЗОВАТЕЛЬ:\n${item.debug.user}\n\nОТВЕТ МОДЕЛИ:\n${item.debug.raw}`;
+      row.append(more);
+    }
+    return row;
+  }));
+}
+renderOwlLog();
