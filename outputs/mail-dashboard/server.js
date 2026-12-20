@@ -1164,13 +1164,14 @@ async function ollamaJson(...args) {
     if (modelTasks.get(label) > 1) modelTasks.set(label, modelTasks.get(label) - 1); else modelTasks.delete(label);
   }
 }
-// The owl's talk comes after the work: her lines and facts wait while letters are still being prepared (details and
-// reply drafts), at most three minutes. They wait before starting, so the preparation never waits for a queued line.
+// The owl's talk comes after the work: her lines and facts wait while a check runs, letters are being prepared or the
+// model does anything else, at most three minutes. They wait before starting, so other work never waits for them.
 const owlTasks = new Set(['Придумывает реплику совы', 'Готовит факты о совах', 'Пишет факты дня для совы']);
 const preparing = () => [...accountStates.values()].some(state => state.prefetchRunning && (state.prefetchCurrent || state.prefetchQueue?.length));
 async function afterPreparation() {
   const until = Date.now() + 180_000;
-  while (preparing() && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 1_000));
+  const busy = () => preparing() || ollamaActive > 0 || [...accountStates.values()].some(state => state.refreshInProgress);
+  while (busy() && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 1_000));
 }
 // Work done ahead of time (prefetch) is labelled «Заранее: …», so it reads apart from what someone is waiting for.
 const prefetchContext = new AsyncLocalStorage();
@@ -1520,6 +1521,30 @@ async function buildDayFacts(date, avoid = []) {
   const [nlDays, ruDays, wiki] = await Promise.all([
     publicHolidays('NL', year),
     publicHolidays('RU', year),
+// The owl's lines are made ahead: a few per state, one at a time, only when the model has nothing else to do (no check,
+// no letter preparation, no other request), and renewed after two hours. Requests take them from here.
+const owlLineStock = new Map(); // state → [{ text, debug, at }]
+const owlLineStockSize = 3;
+const owlLineMaxAgeMs = 2 * 60 * 60 * 1000;
+let owlLineContext = { recent: [], mailFacts: [] };
+let owlLineRefilling = false;
+const modelIdle = () => ollamaActive === 0 && !preparing() && ![...accountStates.values()].some(state => state.refreshInProgress);
+async function refillOwlLines() {
+  if (owlLineRefilling || !modelIdle()) return;
+  for (const [state, lines] of owlLineStock) owlLineStock.set(state, lines.filter(line => Date.now() - line.at < owlLineMaxAgeMs));
+  const state = Object.keys(owlStates).sort((a, b) => (owlLineStock.get(a)?.length || 0) - (owlLineStock.get(b)?.length || 0))[0];
+  if ((owlLineStock.get(state)?.length || 0) >= owlLineStockSize) return;
+  owlLineRefilling = true;
+  try {
+    const model = await ollamaStatus().catch(() => null);
+    if (!model?.available || !model.modelReady) return;
+    const have = (owlLineStock.get(state) || []).map(line => line.text);
+    const line = await owlLineFromModel({ state, recent: [...owlLineContext.recent, ...have].slice(-10), mailFacts: owlLineContext.mailFacts });
+    if (line.text && !have.includes(line.text)) owlLineStock.set(state, [...(owlLineStock.get(state) || []), { ...line, at: Date.now() }]);
+  } catch { } finally { owlLineRefilling = false; }
+}
+setInterval(() => void refillOwlLines(), 20_000).unref();
+
     wikipediaOnThisDay(date).catch(() => null)
   ]);
   const dutchHolidays = [...nlDays.filter(item => item.date === date).map(item => item.name), ...dutchObservances(date)];
@@ -2683,8 +2708,14 @@ async function accountRoute(req, res, url) {
     const clip = (value, max) => String(value || '').slice(0, max);
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-8).map(line => String(line || '').slice(0, 200));
     const mailFacts = (Array.isArray(body.mailFacts) ? body.mailFacts : []).slice(0, 3).map(fact => String(fact || '').slice(0, 200));
-    try { return json(res, 200, await owlLineFromModel({ state: String(body.state || 'asleep'), recent, mailFacts })); }
-    catch (error) { return json(res, 503, { error: error.message }); }
+    // From the stock, at once: the model is never started for a line on request (it has more important work).
+    const state = owlStates[body.state] ? String(body.state) : 'asleep';
+    owlLineContext = { recent, mailFacts };
+    const stock = owlLineStock.get(state) || [];
+    const index = stock.findIndex(line => !recent.includes(line.text));
+    const [line] = index < 0 ? [] : stock.splice(index, 1);
+    setTimeout(() => void refillOwlLines(), 2_000);
+    return json(res, 200, line ? { text: line.text, debug: { ...line.debug, fromStock: true, ageMin: Math.round((Date.now() - line.at) / 60_000) } } : { text: '', debug: { fromStock: true, empty: true } });
   }
   if (req.method === 'GET' && url.pathname === '/api/day-facts') {
     const date = url.searchParams.get('date') || '';
