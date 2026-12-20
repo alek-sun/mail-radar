@@ -417,12 +417,17 @@ function saveOwlPrefs() {
   if (!mailRefreshActive && !progressHideTimer) showIdleOwl();
   renderOwlLog();
 }
-function playOwlHoot() {
+// Loud at the end of a check (and as the volume preview); a quiet hoot goes with every line and every trick,
+// but never over a hoot that is still sounding.
+let lastOwlHootAt = 0;
+function playOwlHoot({ quiet = false } = {}) {
   // «Классический» and the plain bar have no owl; the hoot can be switched off.
   if (document.documentElement.dataset.style !== 'mono' || !owlPrefs.scene || !owlPrefs.hoot) return;
+  if (quiet && Date.now() - lastOwlHootAt < 1_800) return;
+  lastOwlHootAt = Date.now();
   try {
     const audio = owlHoot();
-    audio.volume = owlPrefs.volume / 100;
+    audio.volume = owlPrefs.volume / 100 * (quiet ? 0.3 : 1);
     audio.currentTime = 0;
     void audio.play().catch(() => {});
   } catch { }
@@ -3330,8 +3335,8 @@ function showOwlFact(text) {
     // Plain counts are not told any more: the observations come from the stored statistics (prepareOwlMailFacts()).
     const mailFactsNow = owlMailFactsList;
     const busyLines = [owlGrumble('busy')];
-    // Facts come more often than plain lines: about 60 % of what she says (the day's facts about the mail first, then owl facts).
-    const fact = !justWoke && state !== 'error' && Math.random() < 0.6 ? nextOwlFact() : null;
+    // Facts come far more often than plain lines: about 85 % of what she says (the day's facts about the mail first, then owl facts).
+    const fact = !justWoke && state !== 'error' && Math.random() < 0.85 ? nextOwlFact() : null;
     // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
     const ready = !fact && !justWoke && Math.random() < 0.65 && owlLineQueue[state]?.shift();
     owlLogAdd({ kind: 'shown', state, source: fact ? `факт (${fact.kind})` : ready ? 'модель' : justWoke ? 'заготовка (только проснулась)' : 'заготовка', text: fact?.text || ready || null });
@@ -3377,6 +3382,7 @@ function showOwlFact(text) {
   clearTimeout(owlBubbleTimer);
   owlBubbleTimer = setTimeout(hideOwlBubble, owlBubbleMs(lastOwlFact));
   if (toMouse) setTimeout(mouseAnswers, 900);
+  playOwlHoot({ quiet: true });
 }
 let owlWokeAt = 0;
 // Fun lines written by the local model (POST /api/owl-line; no mail content goes to it), one kept ready per state.
@@ -3643,7 +3649,7 @@ function owlTrick(scene = document.querySelector('.owl-scene')) {
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
   scene.classList.add('is-tricking');
-  playOwlHoot();
+  playOwlHoot({ quiet: true });
   clearTimeout(scene.trickTimer);
   scene.trickTimer = setTimeout(() => scene.classList.remove('is-tricking'), 1_900);
 }
@@ -4304,7 +4310,7 @@ document.querySelector('#owl-volume')?.addEventListener('input', event => {
   owlPrefs.volume = Number(event.target.value);
   saveOwlPrefs();
 });
-document.querySelector('#owl-volume')?.addEventListener('change', () => playOwlHoot());
+document.querySelector('#owl-volume')?.addEventListener('change', () => { lastOwlHootAt = 0; playOwlHoot(); });
 applyOwlPrefs();
 
 // During a check the owl glances at the mouse every ~25 s and grumbles that the letters keep her from it.
