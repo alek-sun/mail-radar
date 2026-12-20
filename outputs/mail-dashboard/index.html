@@ -947,6 +947,11 @@
     .reply-filter-count { color: var(--accent); font-variant-numeric: tabular-nums; }
     .reply-filter[aria-pressed="true"] .reply-filter-count { color: #fff; }
     .list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    /* «Удалить категорию» acts on the tab, not on letters: it stands apart at the end, behind a thin divider, smaller and
+       quieter, red only on hover. */
+    .list-actions .category-delete { position: relative; margin-left: 10px; padding-left: 14px; font-size: 12px; font-weight: 500; }
+    .list-actions .category-delete::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; border-left: 1px solid var(--border-strong); }
+    .list-actions .category-delete svg { width: 13px; height: 13px; }
     .list-actions:empty { display: none; }
     .list-summary { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
     .bulk-archive-button { white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 10px; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; }
