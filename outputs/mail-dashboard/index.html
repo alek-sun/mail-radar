@@ -1161,7 +1161,7 @@
       100% { transform: translate(38px, 8px); opacity: 0; }
     }
     @keyframes px-pile { 50% { opacity: .45; } }
-    @container (max-width: 690px) { .category-tab:not(.archive-tab) > svg, .custom-tab-icon { display: none; } }
+    @container (max-width: 690px) { .category-tab:not(.archive-tab, .marketing-tab) > svg, .custom-tab-icon { display: none; } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .empty { color: var(--text-muted); padding: 30px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px; }
     .hidden { display: none !important; }
@@ -1756,7 +1756,7 @@
           <button class="category-tab" id="category-tab-appointments" type="button" role="tab" data-category="appointments" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3"/></svg><span>События</span><span class="category-count" id="category-count-appointments">0</span></button>
           <button class="category-tab" id="category-tab-finance" type="button" role="tab" data-category="finance" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/><path d="M16 14v4"/></svg><span>Финансы</span><span class="category-count" id="category-count-finance">0</span></button>
           <button class="category-tab" id="category-tab-other" type="button" role="tab" data-category="other" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Остальное</span><span class="category-count" id="category-count-other">0</span></button>
-          <button class="category-tab marketing-tab" id="category-tab-marketing" title="Выгодные предложения из рассылок" type="button" role="tab" data-category="marketing" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg><span>Маркетинг</span><span class="category-count" id="category-count-marketing">0</span></button>
+          <button class="category-tab marketing-tab" id="category-tab-marketing" title="Маркетинг: выгодные предложения из рассылок" type="button" role="tab" data-category="marketing" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg><span class="visually-hidden">Маркетинг</span><span class="category-count" id="category-count-marketing">0</span></button>
           <button class="category-tab archive-tab" id="category-tab-archive" title="Архив Mail Radar" type="button" role="tab" data-category="archive" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span class="visually-hidden">Архив</span><span class="category-count" id="category-count-archive">0</span></button>
           <button class="category-add" id="category-add" type="button" aria-label="Своя категория" title="Своя категория: модель сама придумает правило"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
         </div>
