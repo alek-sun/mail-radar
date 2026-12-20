@@ -262,8 +262,9 @@
     * { box-sizing: border-box; }
     body { margin: 0; padding: 32px 18px; overscroll-behavior-y: contain; }
     /* Pull to refresh: the page follows the gesture frame by frame (app.js), a ring draws itself in the space above. */
-    html.is-pulling main { transform: translate3d(0, var(--pull, 0px), 0); will-change: transform; }
-    .pull-indicator { --progress: 0; position: fixed; z-index: 0; top: 0; right: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: var(--pull, 0px); overflow: hidden; color: var(--text-muted); font-size: 12px; font-weight: 600; pointer-events: none; }
+    /* Pull to refresh moves the page under the header; the sticky header itself stays at the top with nothing above it. */
+    html.is-pulling main > :not(header) { transform: translate3d(0, var(--pull, 0px), 0); will-change: transform; }
+    .pull-indicator { --progress: 0; position: fixed; z-index: 0; top: var(--pull-top, 0px); right: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: var(--pull, 0px); overflow: hidden; color: var(--text-muted); font-size: 12px; font-weight: 600; pointer-events: none; }
     .pull-ring { width: 26px; height: 26px; flex: 0 0 auto; overflow: visible; opacity: min(1, calc(var(--progress) * 2)); transform: scale(calc(.6 + var(--progress) * .4)); }
     .pull-ring circle { fill: none; stroke-width: 2.4; }
     .pull-track { stroke: var(--border-strong); opacity: .6; }

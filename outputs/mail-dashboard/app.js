@@ -2667,6 +2667,8 @@ function drawPull() {
   pullShown = instant ? pullTarget : pullShown + (pullTarget - pullShown) * 0.3;
   if (Math.abs(pullTarget - pullShown) < 0.3) pullShown = pullTarget;
   pageRoot.classList.toggle('is-pulling', pullShown > 0.3);
+  // The indicator opens right under the header, in the gap the page leaves when it moves down.
+  pageRoot.style.setProperty('--pull-top', `${Math.max(0, document.querySelector('main > header').getBoundingClientRect().bottom)}px`);
   pageRoot.style.setProperty('--pull', `${pullShown}px`);
   const progress = pullState === 'pulling' ? Math.min(1, pullShown / pullThreshold) : pullState === 'idle' ? Math.min(1, pullShown / pullThreshold) : 1;
   pullIndicator.style.setProperty('--progress', progress.toFixed(3));
@@ -2714,6 +2716,8 @@ async function releasePull() {
   setPullState('idle');
   setPullTarget(0);
 }
+// Scrolling away while a check pulled from the top runs: the gap closes, so nothing shows above the content.
+addEventListener('scroll', () => { if (window.scrollY > 0 && pullState !== 'pulling' && pullTarget) setPullTarget(0); }, { passive: true });
 const pullBlocked = () => (pullState !== 'idle' && pullState !== 'pulling') || window.scrollY > 0 || Boolean(document.querySelector('dialog[open]')) || isTypingTarget(document.activeElement);
 let touchStartY = null;
 addEventListener('touchstart', event => { touchStartY = !pullBlocked() && event.touches.length === 1 ? event.touches[0].clientY : null; }, { passive: true });
