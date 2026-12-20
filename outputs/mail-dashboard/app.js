@@ -4128,10 +4128,16 @@ function mouseAnswers(text = '', anchor = null, { pause = 10_000 } = {}) {
   document.body.append(mouseBubble);
   const rect = mouse.getBoundingClientRect();
   const centre = rect.left + rect.width / 2;
-  const left = Math.min(Math.max(8, centre - 14), window.innerWidth - mouseBubble.offsetWidth - 8);
+  // The bubble stays within the plaque she runs on.
+  const plaque = (mouse.closest('#progress') || document.body).getBoundingClientRect();
+  const minLeft = Math.max(8, plaque.left + 8);
+  const maxRight = Math.min(window.innerWidth - 8, plaque.right - 8);
+  mouseBubble.style.maxWidth = `${Math.max(120, maxRight - minLeft)}px`;
+  const width = mouseBubble.offsetWidth;
+  const left = Math.max(minLeft, Math.min(centre - 14, maxRight - width));
   mouseBubble.style.left = `${left + window.scrollX}px`;
   mouseBubble.style.top = `${rect.top + window.scrollY - 4 - mouseBubble.offsetHeight}px`;
-  mouseBubble.style.setProperty('--tail', `${Math.round(centre - left)}px`);
+  mouseBubble.style.setProperty('--tail', `${Math.round(Math.max(10, Math.min(width - 10, centre - left)))}px`);
   playMouseSqueak();
   const bubble = mouseBubble;
   const shownMs = Math.min(6_000, Math.max(3_500, 2_000 + bubble.textContent.length * 60));
