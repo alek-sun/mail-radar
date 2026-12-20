@@ -2926,6 +2926,7 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
 const barWaves = [];
 let barWaveLoop = 0;
 function barWave(bar, clientX) {
+  trackActivity('wave');
   const rect = bar.getBoundingClientRect();
   const from = Math.max(0, Math.min(rect.width, clientX - rect.left));
   const element = document.createElement('span');
@@ -3007,6 +3008,7 @@ function playMouseSqueak() {
   } catch { }
 }
 $('.owlet').addEventListener('click', event => {
+  trackActivity('mouse-click');
   const mouse = event.currentTarget;
   playMouseSqueak();
   if (Math.random() < 0.4) setTimeout(() => showOwlFact(owlGrumble('squeak')), 500);
@@ -3225,6 +3227,7 @@ $('.owl-scene').addEventListener('click', event => {
   if (event.target.closest('.px-pile2')) { playPropSound('pile'); return replayPoke(scene, 'is-poke-pile', 900); }
   if (event.target.closest('.owl-shelf, .px-sorted')) { playPropSound('shelf'); return replayPoke(scene, 'is-poke-shelf', 1_000); }
   if (!event.target.closest('.owl, .owl-lens')) return;
+  trackActivity('owl-click');
   showOwlFact();
   scene.classList.remove('is-tricking');
   void scene.offsetWidth;
@@ -3248,6 +3251,7 @@ function closeTodaySheet() {
   sheet.addEventListener('animationend', () => sheet.remove(), { once: true });
 }
 function openTodaySheet() {
+  trackActivity('sheet');
   const now = new Date();
   const date = isoDate(now);
   dayFactsShown = false;
@@ -3775,6 +3779,52 @@ setInterval(() => {
 setTimeout(() => prepareOwlMailFacts().finally(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep')).finally(prefetchOwlFacts), 4_000);
 
 
+// Charts for the debug panel from the stored statistics (GET /api/owl-stats): plain SVG bars in token colours.
+let owlStatsData = null;
+async function loadOwlStats() {
+  try { owlStatsData = await (await fetch('/api/owl-stats')).json(); } catch { }
+  renderOwlLog();
+}
+function owlChartsHtml() {
+  if (!owlStatsData) return '<p class="owl-debug-empty">Загружаю статистику…</p>';
+  const { days, activity, labels } = owlStatsData;
+  const today = new Date();
+  const dayKeys = Array.from({ length: 30 }, (_, index) => { const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29 + index); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; });
+  const W = 540, H = 90;
+  const bars = (values, { stacked = null, labelsUnder = null } = {}) => {
+    const series = stacked || [values];
+    const totals = series[0].map((_, index) => series.reduce((sum, list) => sum + list[index], 0));
+    const max = Math.max(1, ...totals);
+    const width = W / totals.length;
+    let svg = `<svg class="owl-chart" viewBox="0 0 ${W} ${H + 14}" role="img">`;
+    totals.forEach((_, index) => {
+      let y = H;
+      series.forEach((list, layer) => {
+        const h = list[index] / max * H;
+        if (h > 0) svg += `<rect class="owl-chart-s${layer}" x="${index * width + 1}" y="${y - h}" width="${Math.max(1, width - 2)}" height="${h}"><title>${list[index]}</title></rect>`;
+        y -= h;
+      });
+      if (labelsUnder && labelsUnder[index]) svg += `<text x="${index * width + width / 2}" y="${H + 11}" text-anchor="middle">${labelsUnder[index]}</text>`;
+    });
+    return `${svg}<text class="owl-chart-max" x="${W}" y="9" text-anchor="end">макс. ${max}</text></svg>`;
+  };
+  const hoursSum = (source, keys, pick) => { const out = new Array(24).fill(0); for (const key of keys) (pick(source[key]) || []).forEach((value, hour) => { out[hour] += value; }); return out; };
+  const hourLabels = Array.from({ length: 24 }, (_, hour) => (hour % 3 === 0 ? String(hour) : ''));
+  const dayLabels = dayKeys.map((key, index) => (index % 5 === 0 ? key.slice(8) : ''));
+  const mailStack = [dayKeys.map(key => days[key]?.important || 0), dayKeys.map(key => days[key]?.archived || 0), dayKeys.map(key => days[key]?.ads || 0)];
+  const actionTotals = {};
+  for (const key of dayKeys) for (const [type, value] of Object.entries(activity.days?.[key]?.counts || {})) actionTotals[type] = (actionTotals[type] || 0) + value;
+  const actionRows = Object.entries(actionTotals).sort((a, b) => b[1] - a[1]);
+  const actionMax = Math.max(1, ...actionRows.map(([, value]) => value));
+  const reaction = activity.reaction || {};
+  const avg = key => reaction[key]?.count ? `${(reaction[key].sum / reaction[key].count).toFixed(1).replace('.', ',')} ч` : '—';
+  return `<h4>Письма за 30 дней</h4><p class="owl-chart-legend"><i class="owl-chart-s0"></i>важные <i class="owl-chart-s1"></i>в архиве <i class="owl-chart-s2"></i>реклама</p>${bars(null, { stacked: mailStack, labelsUnder: dayLabels })}
+    <h4>Когда приходят письма (по часам, 30 дней)</h4>${bars(hoursSum(days, dayKeys, day => day?.hours), { labelsUnder: hourLabels })}
+    <h4>Когда вы на сайте (действия по часам, 30 дней)</h4>${bars(hoursSum(activity.days || {}, dayKeys, day => day?.hours), { labelsUnder: hourLabels })}
+    <h4>Действия за 30 дней</h4>${actionRows.length ? `<div class="owl-chart-rows">${actionRows.map(([type, value]) => `<div class="owl-chart-row"><span>${escapeText(labels[type] || type)}</span><span class="owl-chart-track"><span style="width: ${value / actionMax * 100}%"></span></span><b>${value}</b></div>`).join('')}</div>` : '<p class="owl-debug-empty">Действий ещё не было — они копятся с этого обновления.</p>'}
+    <h4>Скорость реакции</h4><p>От прихода письма до архива: <b>${avg('archive')}</b>, до корзины: <b>${avg('trash')}</b>, до открытия подробностей: <b>${avg('details')}</b>. Проверка почты в среднем: <b>${reaction['check-ms']?.count ? `${Math.round(reaction['check-ms'].sum / reaction['check-ms'].count / 1000)} с` : '—'}</b>.</p>`;
+}
+
 // Owl debug panel (bottom left, «⋯ → Сова → Отладка»): the three pipelines behind the owl's speech and a timeline of model calls.
 const owlLog = [];
 function owlLogAdd(entry) {
@@ -3793,6 +3843,7 @@ owlDebug.innerHTML = `<header class="owl-debug-head"><strong>Отладка со
     <div class="owl-debug-card" data-card="mail"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Почта → наблюдения</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="refresh">Обновить</button><button type="button" data-action="stats">Статистика</button></div></div>
     <div class="owl-debug-card" data-card="owl"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Википедия → факты о совах</b></div><div class="owl-debug-card-main"></div><div class="owl-debug-card-actions"><button type="button" data-action="more">Ещё партию</button></div></div>
     <div class="owl-debug-card" data-card="lines"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Реплики</b></div><div class="owl-debug-card-main"></div></div>
+    <div class="owl-debug-card" data-card="charts"><div class="owl-debug-card-head"><span class="owl-debug-dot"></span><b>Графики</b></div><div class="owl-debug-card-main"></div></div>
   </div>
   <div class="owl-debug-detail"></div>
   <h4>Лента</h4><ol class="owl-debug-timeline"></ol>`;
@@ -3805,7 +3856,7 @@ owlDebug.addEventListener('click', event => {
   if (action === 'more') return prefetchOwlFacts();
   if (action === 'stats') { owlDebugOpen = owlDebugOpen === 'stats' ? 'mail' : 'stats'; return renderOwlLog(); }
   const card = event.target.closest('.owl-debug-card')?.dataset.card;
-  if (card) { owlDebugOpen = card; renderOwlLog(); }
+  if (card) { owlDebugOpen = card; renderOwlLog(); if (card === 'charts') loadOwlStats(); }
 });
 function renderOwlLog() {
   if (!owlPrefs.debug) return;
@@ -3818,12 +3869,14 @@ function renderOwlLog() {
   };
   setCard('mail', owlMailFactsFetching ? 'busy' : owlMailFactsList.length ? 'ok' : 'empty', `<span class="owl-debug-big">${owlMailFactsList.length}</span> наблюдений<br><small>обновлено ${time(owlMailFactsAt)}</small>`);
   setCard('owl', owlFactsFetching ? 'busy' : owlFactsQueue.length ? 'ok' : 'empty', `<span class="owl-debug-big">${owlFactsQueue.length}</span> в запасе · ${owlFactsSeen.length} рассказано<br><small>${owlFactsSpecies ? `последняя статья: ${escapeText(owlFactsSpecies)}` : 'статья ещё не загружалась'}</small>`);
+  setCard('charts', owlStatsData ? 'ok' : 'empty', owlStatsData ? `<span class="owl-debug-big">${Object.keys(owlStatsData.days).length}</span> дней почты<br><small>${Object.keys(owlStatsData.activity.days || {}).length} дней активности</small>` : '<small>нажмите, чтобы построить</small>');
   setCard('lines', Object.values(owlLineFetching).some(Boolean) ? 'busy' : Object.values(owlLineQueue).some(list => list.length) ? 'ok' : 'empty', Object.entries(owlLineQueue).map(([state, list]) => `<span class="owl-debug-chip${list.length ? ' is-ready' : ''}${owlLineFetching[state] ? ' is-busy' : ''}">${owlStateNames[state]} ${owlLineFetching[state] ? '…' : list.length}</span>`).join(''));
   // The open card's contents below the cards.
   const detail = owlDebug.querySelector('.owl-debug-detail');
   const listHtml = (title, items, empty) => `<h4>${title}</h4>${items.length ? `<ul>${items.map(text => `<li>${escapeText(text)}</li>`).join('')}</ul>` : `<p class="owl-debug-empty">${empty}</p>`}`;
   detail.innerHTML = owlDebugOpen === 'stats' ? `<h4>Статистика по периодам, которую видит модель</h4><pre>${escapeText(owlMailStatsShown || 'Сводка не менялась с прошлого раза: наблюдения взяты из сохранённых.')}</pre>`
     : owlDebugOpen === 'owl' ? listHtml('Факты о совах в запасе', owlFactsQueue, 'Запас пуст — партия готовится.') + listHtml('Уже рассказаны (не повторятся)', [...owlFactsSeen].reverse().slice(0, 30), 'Пока ни одного.')
+    : owlDebugOpen === 'charts' ? owlChartsHtml()
     : owlDebugOpen === 'lines' ? listHtml('Готовые реплики', Object.entries(owlLineQueue).flatMap(([state, list]) => list.map(text => `${owlStateNames[state]}: ${text}`)), 'Пока нет — пишутся в фоне.') + listHtml('Последние показанные', [...recentOwlLines].reverse(), 'Сова ещё ничего не говорила.')
     : listHtml('Наблюдения о почте (их получает сова)', owlMailFactsList, 'Пока нет — модель ещё не собрала.');
   // Timeline: what happened, how long the model took, what came back.
@@ -3845,3 +3898,18 @@ function renderOwlLog() {
   }));
 }
 renderOwlLog();
+
+// What the user does on the page, counted on the server for the owl's statistics (POST /api/activity; no content is sent).
+function trackActivity(type) {
+  fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type }) }).catch(() => {});
+}
+trackActivity('visit');
+document.addEventListener('click', event => {
+  if (event.target.closest('.category-tab')) trackActivity('tab');
+  if (event.target.closest('.text-link, .details-link')) trackActivity('link');
+}, true);
+let searchTracked = 0;
+document.querySelector('#mail-search, .list-search input')?.addEventListener('input', event => {
+  // One search per typing session, not per key.
+  if (event.target.value.trim().length >= 2 && Date.now() - searchTracked > 10_000) { searchTracked = Date.now(); trackActivity('search'); }
+});

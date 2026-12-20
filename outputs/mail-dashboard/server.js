@@ -91,6 +91,7 @@ function accountState(id) {
       importantMailPath: path.join(dir, 'important-mail.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
       mailFactsPending: null,
+      statsLock: Promise.resolve(),
       lastRefreshAt: 0,
       refreshInProgress: null,
       archiveOps: [],
@@ -606,6 +607,7 @@ async function refreshImportantMail() {
   const abort = new AbortController();
   acct().refreshAbort = abort;
   const check = () => { if (abort.signal.aborted) throw Object.assign(new Error('Проверка остановлена.'), { code: 'cancelled' }); };
+  const checkStarted = Date.now();
   acct().refreshInProgress = refreshContext.run({ signal: abort.signal }, async () => {
     const token = await accessToken();
     const accountEmail = (await getGmailAccountEmail()).toLowerCase();
@@ -984,6 +986,7 @@ async function refreshImportantMail() {
     acct().refreshInProgress = null;
     acct().refreshAbort = null;
     acct().archiveOps = [];
+    recordActivity('check', { durationMs: Date.now() - checkStarted }).catch(() => {});
   }
 }
 
@@ -1114,15 +1117,64 @@ async function saveMailStats(stats) {
   await fs.mkdir(path.dirname(acct().mailStatsPath), { recursive: true, mode: 0o700 });
   await fs.writeFile(acct().mailStatsPath, JSON.stringify(stats), { mode: 0o600 });
 }
+// One writer at a time for mail-stats.json (activity is recorded on every action).
+function withStatsLock(action) {
+  const state = acct();
+  const run = state.statsLock.then(action, action);
+  state.statsLock = run.catch(() => {});
+  return run;
+}
+// What the user does on the page, counted per day and hour (no content): opens, checks, actions on mail, calendar, owl games.
+const activityLabels = { visit: 'заходы на страницу', 'check-manual': 'проверки вручную', check: 'проверки почты (все)', archive: 'писем в архив', trash: 'писем в корзину', untrash: 'вернуто из корзины', restore: 'восстановлено из архива', 'archive-read': '«Архивировать прочитанные»', 'read-toggle': 'отметки прочитано/непрочитано', unsubscribe: 'отписок', 'trash-many': 'рекламы удалено пачкой', details: 'открыто подробностей', attachment: 'открыто вложений', 'calendar-add': 'событий добавлено в календарь', 'calendar-event-delete': 'событий удалено', search: 'поисков', tab: 'переключений вкладок', link: 'переходов по ссылкам из писем', sheet: 'открытий «Этот день»', 'owl-click': 'кликов по сове', 'mouse-click': 'кликов по мышке', wave: 'волн по полосе' };
+const clientActivity = new Set(['visit', 'search', 'tab', 'link', 'sheet', 'owl-click', 'mouse-click', 'wave']);
+async function recordActivity(type, { reactionHours = null, durationMs = null } = {}) {
+  if (!activityLabels[type]) return;
+  await withStatsLock(async () => {
+    const stats = await loadMailStats();
+    const now = new Date();
+    stats.activity ??= { days: {}, reaction: {} };
+    const day = stats.activity.days[localDay(now)] ??= { counts: {}, hours: new Array(24).fill(0) };
+    day.counts[type] = (day.counts[type] || 0) + 1;
+    day.hours[now.getHours()]++;
+    // Reaction: hours from the letter's arrival to the action; checks: how long they took.
+    const average = (key, value) => { const entry = stats.activity.reaction[key] ??= { sum: 0, count: 0 }; entry.sum += value; entry.count++; };
+    if (Number.isFinite(reactionHours) && reactionHours >= 0) average(type, reactionHours);
+    if (Number.isFinite(durationMs) && durationMs > 0) average('check-ms', durationMs);
+    const keys = Object.keys(stats.activity.days).sort();
+    for (const key of keys.slice(0, Math.max(0, keys.length - 400))) delete stats.activity.days[key];
+    await saveMailStats(stats);
+  });
+}
+async function mailAgeHours(id) {
+  const saved = await loadImportantMail();
+  const item = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])].find(entry => entry.id === id);
+  return item ? (Date.now() - Date.parse(item.date)) / 3_600_000 : null;
+}
+function activityOf(req, url) {
+  const path = url.pathname;
+  if (req.method === 'POST' && path === '/api/refresh') return { type: 'check-manual' };
+  if (req.method === 'POST' && path === '/api/archive-read') return { type: 'archive-read' };
+  if (req.method === 'POST' && path === '/api/messages/trash-many') return { type: 'trash-many' };
+  if (req.method === 'POST' && path === '/api/calendar/events') return { type: 'calendar-add' };
+  let match = path.match(/^\/api\/messages\/([^/]+)\/(hide|trash|untrash|restore|read-status|unsubscribe|details|events\/delete)$/);
+  if (req.method === 'POST' && match) return { type: { hide: 'archive', 'read-status': 'read-toggle', 'events/delete': 'calendar-event-delete' }[match[2]] || match[2], id: decodeURIComponent(match[1]) };
+  match = path.match(/^\/api\/messages\/([^/]+)\/attachments\//);
+  if (req.method === 'GET' && match) return { type: 'attachment' };
+  return null;
+}
+
 const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 async function updateMailStats() {
+  return withStatsLock(() => updateMailStatsUnlocked());
+}
+async function updateMailStatsUnlocked() {
   const saved = await loadImportantMail();
   const stats = await loadMailStats();
   const fresh = {};
   const add = (item, kind) => {
     const date = new Date(item.date);
     if (Number.isNaN(date.getTime())) return;
-    const day = fresh[localDay(date)] ??= { important: 0, archived: 0, ads: 0, categories: {}, senders: {}, hours: new Array(24).fill(0), adShops: {}, events: 0 };
+    const day = fresh[localDay(date)] ??= { important: 0, archived: 0, ads: 0, categories: {}, senders: {}, hours: new Array(24).fill(0), adShops: {}, events: 0, eventKinds: {} };
     const sender = String(item.senderName || '').slice(0, 60);
     if (kind === 'ad') { day.ads++; if (sender) day.adShops[sender] = (day.adShops[sender] || 0) + 1; return; }
     day[kind]++;
@@ -1131,6 +1183,7 @@ async function updateMailStats() {
     if (sender) day.senders[sender] = (day.senders[sender] || 0) + 1;
     day.hours[date.getHours()]++;
     day.events += (item.events || []).length;
+    for (const event of item.events || []) day.eventKinds[event.kind || 'other'] = (day.eventKinds[event.kind || 'other'] || 0) + 1;
   };
   for (const item of saved.messages || []) add(item, 'important');
   for (const item of saved.hiddenMessages || []) add(item, 'archived');
@@ -1162,7 +1215,26 @@ function mailPeriodSummary(days, from, to) {
     часы_пик: hours.map((value, hour) => [hour, value]).filter(([, value]) => value).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([hour, value]) => ({ час: hour, писем: value })),
     ночью_0_4: hours.slice(0, 4).reduce((a, b) => a + b, 0), утром_4_8: hours.slice(4, 8).reduce((a, b) => a + b, 0),
     по_дням_недели: weekdays,
+    события_по_типам: Object.fromEntries(merge(day => day.eventKinds).map(([key, value]) => [{ deadline: 'дедлайны', appointment: 'записи', meeting: 'встречи', reminder: 'напоминания' }[key] || 'другие', value])),
     самый_почтовый_день: busiest ? { дата: busiest[0], важных: busiest[1].important + busiest[1].archived } : null
+  };
+}
+function activityPeriodSummary(activity, from, to) {
+  const entries = Object.entries(activity?.days || {}).filter(([key]) => key >= from && key <= to);
+  if (!entries.length) return null;
+  const counts = {};
+  const hours = new Array(24).fill(0);
+  const weekdays = Object.fromEntries(weekdayNames.map(name => [name, 0]));
+  for (const [key, day] of entries) {
+    for (const [type, value] of Object.entries(day.counts || {})) counts[type] = (counts[type] || 0) + value;
+    day.hours.forEach((value, hour) => { hours[hour] += value; });
+    weekdays[weekdayNames[new Date(`${key}T12:00:00`).getDay()]] += Object.values(day.counts || {}).reduce((a, b) => a + b, 0);
+  }
+  return {
+    дней_с_активностью: entries.length,
+    действия: Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([type, value]) => [activityLabels[type] || type, value])),
+    часы_активности_пик: hours.map((value, hour) => [hour, value]).filter(([, value]) => value).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([hour, value]) => ({ час: hour, действий: value })),
+    активность_по_дням_недели: weekdays
   };
 }
 function mailStatsForModel(stats, now = new Date()) {
@@ -1174,25 +1246,46 @@ function mailStatsForModel(stats, now = new Date()) {
     предыдущие_7_дней: mailPeriodSummary(stats.days, day(13), day(7)),
     последние_30_дней: mailPeriodSummary(stats.days, day(29), day(0)),
     предыдущие_30_дней: mailPeriodSummary(stats.days, day(59), day(30)),
-    всё_время_наблюдений: keys.length ? mailPeriodSummary(stats.days, keys[0], keys[keys.length - 1]) : null
+    всё_время_наблюдений: keys.length ? mailPeriodSummary(stats.days, keys[0], keys[keys.length - 1]) : null,
+    привычки_пользователя: (() => {
+      const activity = stats.activity;
+      if (!activity) return null;
+      const reaction = activity.reaction || {};
+      const avg = key => reaction[key]?.count ? +(reaction[key].sum / reaction[key].count).toFixed(1) : null;
+      let streak = 0;
+      for (let offset = 0; activity.days[day(offset)]?.counts?.visit; offset++) streak++;
+      return {
+        последние_7_дней: activityPeriodSummary(activity, day(6), day(0)),
+        предыдущие_7_дней: activityPeriodSummary(activity, day(13), day(7)),
+        последние_30_дней: activityPeriodSummary(activity, day(29), day(0)),
+        часов_от_прихода_до_архива_в_среднем: avg('archive'),
+        часов_от_прихода_до_корзины_в_среднем: avg('trash'),
+        часов_от_прихода_до_подробностей_в_среднем: avg('details'),
+        секунд_на_проверку_почты_в_среднем: reaction['check-ms']?.count ? Math.round(reaction['check-ms'].sum / reaction['check-ms'].count / 1000) : null,
+        дней_подряд_с_заходами: streak
+      };
+    })()
   };
 }
 // Interesting observations from the stored statistics, written by the model and kept with them; remade only when the numbers change.
 async function owlMailFacts() {
   const stats = await updateMailStats();
   const summary = mailStatsForModel(stats);
-  const key = JSON.stringify(summary);
-  if (stats.factsKey === key && stats.facts?.length) return { facts: stats.facts, debug: stats.factsDebug };
+  // Habits change with every click: the facts are remade when the mail part changes or after 6 hours.
+  const { привычки_пользователя: habits, ...mailPart } = summary;
+  const key = JSON.stringify(mailPart);
+  if (stats.factsKey === key && stats.facts?.length && Date.now() - (stats.factsAt || 0) < 6 * 3_600_000) return { facts: stats.facts, debug: stats.factsDebug };
   const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
   const started = Date.now();
   const messages = [
-    { role: 'system', content: 'Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте пользователя. Тебе дана статистика за разные промежутки: последние 7 дней, предыдущие 7, последние 30, предыдущие 30 и всё время наблюдений. Найди 8 разных неочевидных наблюдений: сравнения периодов (рост, спад, смена лидеров), привычки отправителей, часы и дни, когда приходит почта, перемены в категориях, ночные и утренние письма, реклама по магазинам, рекорды. Не пиши простые подсчёты вроде «пришло 20 писем» или «в категории 9 писем» — только то, что интересно: сравнение, перемену, закономерность, рекорд. Используй только числа из данных, ничего не выдумывай и не считай заново неверно; если периода нет, не сравнивай с ним. Каждое наблюдение — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном, без ласковых обращений и без форм, по которым видно пол собеседника.' },
-    { role: 'user', content: key }
+    { role: 'system', content: 'Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте пользователя. Тебе дана статистика за разные промежутки: последние 7 дней, предыдущие 7, последние 30, предыдущие 30 и всё время наблюдений. Найди 10 разных неочевидных наблюдений: сравнения периодов (рост, спад, смена лидеров), привычки отправителей, часы и дни, когда приходит почта, перемены в категориях, события по типам, ночные и утренние письма, реклама по магазинам, рекорды, а также привычки самого пользователя из «привычки_пользователя»: когда чаще заходит и разбирает почту, что делает с письмами (архив, корзина, отписки, календарь, подробности, вложения), как быстро реагирует, серии заходов, игры с совой. Не пиши простые подсчёты вроде «пришло 20 писем» или «в категории 9 писем» — только то, что интересно: сравнение, перемену, закономерность, рекорд. Используй только числа из данных, ничего не выдумывай и не считай заново неверно; если периода нет, не сравнивай с ним. Каждое наблюдение — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном, без ласковых обращений и без форм, по которым видно пол собеседника.' },
+    { role: 'user', content: JSON.stringify(summary) }
   ];
   const data = await ollamaJson(messages, schema, 900, 0.3);
-  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 8);
+  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 10);
   const debug = { model: modelName, ms: Date.now() - started, system: messages[0].content, user: JSON.stringify(summary, null, 1), raw: JSON.stringify(data.facts, null, 1) };
-  if (facts.length) { stats.facts = facts; stats.factsKey = key; stats.factsDebug = debug; await saveMailStats(stats); }
+  // Saved under the lock on a fresh read, so activity recorded meanwhile is kept.
+  if (facts.length) await withStatsLock(async () => { const current = await loadMailStats(); Object.assign(current, { facts, factsKey: key, factsAt: Date.now(), factsDebug: debug }); await saveMailStats(current); });
   return { facts, debug };
 }
 
@@ -1958,7 +2051,15 @@ async function route(req, res) {
   if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
-  return withAccount(accountId, () => accountRoute(req, res, url));
+  return withAccount(accountId, async () => {
+    const activity = activityOf(req, url);
+    const result = await accountRoute(req, res, url);
+    if (activity && res.statusCode < 300) {
+      const reactionHours = activity.id && ['archive', 'trash', 'details'].includes(activity.type) ? await mailAgeHours(activity.id).catch(() => null) : null;
+      recordActivity(activity.type, { reactionHours }).catch(() => {});
+    }
+    return result;
+  });
 }
 
 async function noAccountRoute(req, res, url) {
@@ -2223,6 +2324,17 @@ async function accountRoute(req, res, url) {
     const seen = (Array.isArray(body.seen) ? body.seen : []).slice(-40).map(fact => String(fact || '').slice(0, 200));
     try { return json(res, 200, await owlFactsFromModel(seen)); }
     catch (error) { return json(res, 503, { error: error.message }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/activity') {
+    let body;
+    try { body = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать.' }); }
+    if (!clientActivity.has(body.type)) return json(res, 400, { error: 'Неизвестное действие.' });
+    await recordActivity(body.type);
+    return json(res, 200, { ok: true });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/owl-stats') {
+    const stats = await updateMailStats();
+    return json(res, 200, { days: stats.days, activity: stats.activity || { days: {}, reaction: {} }, labels: activityLabels });
   }
   if (req.method === 'GET' && url.pathname === '/api/owl-mail-facts') {
     try {
