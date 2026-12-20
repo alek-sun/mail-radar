@@ -563,7 +563,11 @@ function renderIdlePhase() {
   if (!panel?.classList.contains('is-idle')) return;
   const next = formatNextRefresh(nextRefreshAt);
   const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
-  const last = label ? (label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`) : '';
+  // How long ago, exactly to the minute: «только что», «7 мин назад», «1 ч 12 мин назад»; older than a day — the date.
+  const minutes = lastRefreshAtValue ? Math.floor((Date.now() - new Date(lastRefreshAtValue).getTime()) / 60_000) : -1;
+  const last = minutes < 0 ? '' : minutes < 1 ? 'только что' : minutes < 60 ? `${minutes} мин назад`
+    : minutes < 1_440 ? `${Math.floor(minutes / 60)} ч${minutes % 60 ? ` ${minutes % 60} мин` : ''} назад`
+    : label ? `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}` : '';
   const text = `${next ? `Дремлю до ${next.replace(/^в /, '')}` : 'Дремлю до следующей проверки'}${last ? ` · последняя проверка ${last}` : ''}`;
   if ($('#progress-phase-text').textContent !== text) $('#progress-phase-text').textContent = text;
   $('#progress-phase-text').title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
