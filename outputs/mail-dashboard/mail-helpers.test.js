@@ -133,15 +133,15 @@ test('mailFacts counts senders, unread mail, events and archive', () => {
   ];
   const archived = [{ senderName: 'GitHub', date: '2026-12-10T09:00:00' }, { senderName: 'A', date: '2026-12-11T09:00:00' }, { senderName: 'B', date: '2026-12-12T09:00:00' }];
   const facts = mailFacts({ messages, archived, categoryLabels: { other: 'Остальное', finance: 'Финансы' } }, now);
-  assert.ok(facts.includes('Ох, этот GitHub опять — 3 письма! Всё пишет и пишет, делать ему нечего.'));
-  assert.ok(facts.includes('Непрочитанных 1, милочка. Я в твои годы всё сразу читала!'));
+  assert.ok(facts.includes('Чаще всех тебе пишет GitHub — 3 письма. Ишь, какой настойчивый!'));
+  assert.ok(facts.includes('Непрочитанных 1. Не спеши, милая, я покараулю.'));
   assert.ok(facts.some(fact => fact.startsWith('1 событие на неделе, ближайшее — «Встреча» завтра')));
   assert.ok(facts.some(fact => fact.startsWith('В 06:12 письмо прислал GitHub')));
-  assert.ok(facts.some(fact => fact.startsWith('В 23:30 ночи письмо')));
+  assert.ok(facts.some(fact => fact.startsWith('В 23:30 ночи пришло письмо')));
   const night = mailFacts({ messages: [...messages, { senderName: 'Wizz Air', isRead: true, date: '2026-12-19T00:02:00' }] }, now);
-  assert.ok(night.some(fact => fact.startsWith('В 00:02 ночи письмо от Wizz Air')));
+  assert.ok(night.some(fact => fact.startsWith('В 00:02 ночи пришло письмо от Wizz Air')));
   assert.ok(night.some(fact => fact.startsWith('В 06:12 письмо прислал')));
-  assert.ok(facts.includes('В архиве уже 3 письма. Полка не резиновая, между прочим!'));
+  assert.ok(facts.includes('В архиве уже 3 письма. Полка трещит, но держится.'));
 });
 
 test('mailFacts adds the record day, weekend mail, today, streak and the best discount', () => {
@@ -156,10 +156,10 @@ test('mailFacts adds the record day, weekend mail, today, streak and the best di
   ];
   const facts = mailFacts({ messages, marketing: [{ headline: 'Скидка 25% на всё', details: 'до −60 %' }] }, now);
   assert.ok(facts.some(fact => fact.startsWith('18 декабря пришло 3 письма за день')));
-  assert.ok(facts.includes('В выходные — 2 письма. Ни стыда ни совести, в выходной-то!'));
-  assert.ok(facts.includes('Сегодня пришло 1 письмо. Сиди разбирай теперь.'));
+  assert.ok(facts.includes('В выходные пришло 2 письма. И отдохнуть-то людям некогда…'));
+  assert.ok(facts.includes('Сегодня пришло 1 письмо. Разберёмся, не впервой.'));
   assert.ok(facts.some(fact => fact.startsWith('Письма идут 3 дня подряд')));
-  assert.ok(facts.some(fact => fact.startsWith('Письмо лежит непрочитанным 5 дней')));
+  assert.ok(facts.some(fact => fact.startsWith('Одно письмо ждёт уже 5 дней')));
   assert.ok(facts.some(fact => fact.startsWith('Скидка 60 % в рассылках')));
-  assert.ok(facts.includes('Тебе писали 6 разных отправителей. И всем от тебя чего-то надо!'));
+  assert.ok(facts.includes('Тебе писали 6 разных отправителей. Популярная ты у меня!'));
 });

@@ -2916,10 +2916,8 @@ function barWave(bar, clientX) {
   const element = document.createElement('span');
   element.className = 'bar-wave';
   bar.append(element);
-  const mouse = document.querySelector('.owlet');
-  const mouseX = mouse.offsetWidth ? mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left : -1;
   // Only during a check: on a finished bar the mouse has gone and the wave leaves her alone.
-  barWaves.push({ bar, element, from, width: rect.width, started: performance.now(), mouseX, tossed: !mailRefreshActive || mouseX < from || mouseX > rect.width });
+  barWaves.push({ bar, element, from, width: rect.width, left: rect.left, started: performance.now(), tossed: !mailRefreshActive, passed: false });
   if (!barWaveLoop) barWaveLoop = requestAnimationFrame(drawBarWaves);
 }
 function drawBarWaves(now) {
@@ -2944,7 +2942,16 @@ function drawBarWaves(now) {
       if ((lift.get(x)?.height || 0) >= height) continue;
       lift.set(x, { height, wave });
     }
-    if (!wave.tossed && wave.centre >= wave.mouseX) { wave.tossed = true; tossMouse(); }
+    // The mouse moves on as the check goes, so she is looked up every frame: the toss comes when the crest really reaches her.
+    if (!wave.tossed && mailRefreshActive) {
+      const mouse = document.querySelector('.owlet');
+      if (mouse?.offsetWidth) {
+        const box = mouse.getBoundingClientRect();
+        const mouseX = box.left + box.width / 2 - wave.left;
+        if (mouseX < wave.from - 4) wave.tossed = true; // she is behind the wave's start: leave her be
+        else if (wave.centre >= mouseX - 6 && mouseX <= wave.width + 4) { wave.tossed = true; tossMouse(); }
+      }
+    }
   }
   for (const wave of barWaves) wave.shadows = [];
   for (const [x, { height, wave }] of lift) wave.shadows.push(`${x}px ${-height.toFixed(1)}px 0 0 ${x < filled ? accent : empty}`);

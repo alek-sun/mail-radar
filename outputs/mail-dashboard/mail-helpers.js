@@ -212,7 +212,7 @@ export function parseListUnsubscribe(header, postHeader = '') {
   return null;
 }
 
-// Fun facts about the mail for the owl's speech bubble, in the voice of a grumpy old granny: counted on the page from the loaded lists, nothing leaves the computer.
+// Fun facts about the mail for the owl's speech bubble, in the voice of a kind but grumbly old granny (she grumbles about the mail and the world, never at the user): counted on the page from the loaded lists, nothing leaves the computer.
 const factWeekdays = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
 export function mailFacts({ messages = [], archived = [], marketing = [], categoryLabels = {} } = {}, now = new Date()) {
   const facts = [];
@@ -221,14 +221,14 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   const bySender = new Map();
   for (const item of all) if (item.senderName) bySender.set(item.senderName, (bySender.get(item.senderName) || 0) + 1);
   const [topSender, topCount] = [...bySender].sort((a, b) => b[1] - a[1])[0] || [];
-  if (topCount >= 2) facts.push(`Ох, этот ${topSender} опять — ${letters(topCount)}! Всё пишет и пишет, делать ему нечего.`);
+  if (topCount >= 2) facts.push(`Чаще всех тебе пишет ${topSender} — ${letters(topCount)}. Ишь, какой настойчивый!`);
   const unread = messages.filter(item => item.isRead === false).length;
-  if (messages.length) facts.push(unread ? `Непрочитанных ${unread}, милочка. Я в твои годы всё сразу читала!` : 'Всё прочитано. Ну хоть что-то в этом доме в порядке.');
+  if (messages.length) facts.push(unread ? `Непрочитанных ${unread}. Не спеши, милая, я покараулю.` : 'Всё прочитано, умница! Можно и чайку попить.');
   const read = messages.filter(item => item.isRead).length;
-  if (messages.length >= 5) facts.push(`Прочитано ${Math.round(read / messages.length * 100)} % важных писем. А остальное кто читать будет, Пушкин?`);
+  if (messages.length >= 5) facts.push(`Ты прочитала ${Math.round(read / messages.length * 100)} % важных писем. Остальные подождут, никуда не денутся.`);
   const upcoming = messages.flatMap(item => (item.events || []).map(event => ({ event, countdown: eventCountdown(event.date, now) }))).filter(entry => entry.countdown);
   const week = upcoming.filter(entry => entry.countdown.days <= 7).sort((a, b) => a.countdown.days - b.countdown.days);
-  if (week.length) facts.push(`${week.length} ${plural(week.length, 'событие', 'события', 'событий')} на неделе, ближайшее — «${week[0].event.title}» ${week[0].countdown.label}. Не забудь, а то знаю я тебя.`);
+  if (week.length) facts.push(`${week.length} ${plural(week.length, 'событие', 'события', 'событий')} на неделе, ближайшее — «${week[0].event.title}» ${week[0].countdown.label}. Я напомню, если что.`);
   const dated = all.map(item => ({ item, date: new Date(item.date) })).filter(entry => !Number.isNaN(entry.date.getTime()));
   if (dated.length >= 3) {
     const minutes = entry => entry.date.getHours() * 60 + entry.date.getMinutes();
@@ -237,18 +237,18 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
     const early = dated.filter(entry => minutes(entry) >= 4 * 60 && minutes(entry) < 8 * 60).sort((a, b) => minutes(a) - minutes(b))[0];
     const nightMinutes = entry => (minutes(entry) < 4 * 60 ? minutes(entry) + 24 * 60 : minutes(entry));
     const late = dated.filter(entry => nightMinutes(entry) >= 22 * 60).sort((a, b) => nightMinutes(b) - nightMinutes(a))[0];
-    if (early) facts.push(`В ${time(early)} письмо прислал ${early.item.senderName || 'кто-то'}. Ни свет ни заря, а туда же!`);
-    if (late) facts.push(`В ${time(late)} ночи письмо${late.item.senderName ? ` от ${late.item.senderName}` : ''}. Порядочные люди в это время спят! Ну, кроме сов.`);
+    if (early) facts.push(`В ${time(early)} письмо прислал ${early.item.senderName || 'кто-то'}. Ни свет ни заря — и не спится же людям!`);
+    if (late) facts.push(`В ${time(late)} ночи пришло письмо${late.item.senderName ? ` от ${late.item.senderName}` : ''}. Вот это я понимаю — совиный режим.`);
     const days = new Array(7).fill(0);
     for (const entry of dated) days[entry.date.getDay()]++;
     const busiest = days.indexOf(Math.max(...days));
-    if (days[busiest] >= 3) facts.push(`Больше всего писем ${factWeekdays[busiest]}. Ни минуты покоя старой сове.`);
+    if (days[busiest] >= 3) facts.push(`Больше всего писем приходит ${factWeekdays[busiest]}. Ох и денёк, все разом пишут.`);
   }
   const byCategory = new Map();
   for (const item of messages) if (item.category && categoryLabels[item.category]) byCategory.set(item.category, (byCategory.get(item.category) || 0) + 1);
   const [topCategory, categoryCount] = [...byCategory].sort((a, b) => b[1] - a[1])[0] || [];
-  if (categoryCount >= 2) facts.push(`Больше всего писем в «${categoryLabels[topCategory]}» — ${categoryCount}. Куда катится мир…`);
-  if (archived.length >= 3) facts.push(`В архиве уже ${letters(archived.length)}. Полка не резиновая, между прочим!`);
+  if (categoryCount >= 2) facts.push(`Больше всего писем в «${categoryLabels[topCategory]}» — ${categoryCount}. Вот уж где жизнь кипит.`);
+  if (archived.length >= 3) facts.push(`В архиве уже ${letters(archived.length)}. Полка трещит, но держится.`);
   // More facts: the record day, weekends, today, senders, daily average, streak, the oldest unread letter, the busiest event month, night owls, the best discount.
   const dayKey = date => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -258,32 +258,32 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
     const record = [...perDay.values()].sort((a, b) => b.count - a.count)[0];
     if (record.count >= 3) facts.push(`${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(record.date)} пришло ${letters(record.count)} за день. Я тогда глаз не сомкнула!`);
     const weekend = dated.filter(entry => entry.date.getDay() === 0 || entry.date.getDay() === 6).length;
-    if (weekend >= 2) facts.push(`В выходные — ${letters(weekend)}. Ни стыда ни совести, в выходной-то!`);
+    if (weekend >= 2) facts.push(`В выходные пришло ${letters(weekend)}. И отдохнуть-то людям некогда…`);
     const first = Math.min(...dated.map(entry => entry.date.getTime()));
     const spanDays = Math.max(1, Math.round((now - first) / 86_400_000));
     const average = dated.length / spanDays;
-    if (spanDays >= 3) facts.push(average >= 1 ? `В среднем ${average.toFixed(1).replace('.', ',')} важного письма в день. А в наше время одно в месяц писали — и то от души.` : `Важное письмо раз в ${Math.round(1 / average)} ${plural(Math.round(1 / average), 'день', 'дня', 'дней')}. Ну хоть не балуют.`);
+    if (spanDays >= 3) facts.push(average >= 1 ? `В среднем ${average.toFixed(1).replace('.', ',')} важного письма в день. В наше время одно в месяц писали — и то радость была.` : `Важное письмо раз в ${Math.round(1 / average)} ${plural(Math.round(1 / average), 'день', 'дня', 'дней')}. Спокойно у тебя, хорошо.`);
     let streak = 0;
     for (let day = new Date(startOfToday); perDay.has(dayKey(day)); day.setDate(day.getDate() - 1)) streak++;
     if (streak >= 3) facts.push(`Письма идут ${streak} ${plural(streak, 'день', 'дня', 'дней')} подряд. Почтальону бы отдохнуть, бедному.`);
     const night = dated.filter(entry => entry.date.getHours() < 4).length;
-    if (night >= 2) facts.push(`${letters(night)} пришли глубокой ночью. Ну хоть кто-то меня понимает.`);
+    if (night >= 2) facts.push(`${letters(night)} пришли глубокой ночью. Не одна я, выходит, полуночница.`);
   }
   const today = all.filter(item => new Date(item.date) >= startOfToday).length;
-  facts.push(today ? `Сегодня пришло ${letters(today)}. Сиди разбирай теперь.` : 'Сегодня тишина, ни одного важного письма. Подозрительно…');
+  facts.push(today ? `Сегодня пришло ${letters(today)}. Разберёмся, не впервой.` : 'Сегодня тишина, ни одного важного письма. Даже подозрительно.');
   const senders = new Set(all.map(item => item.senderName).filter(Boolean)).size;
-  if (senders >= 3) facts.push(`Тебе писали ${senders} ${plural(senders, 'разный отправитель', 'разных отправителя', 'разных отправителей')}. И всем от тебя чего-то надо!`);
+  if (senders >= 3) facts.push(`Тебе писали ${senders} ${plural(senders, 'разный отправитель', 'разных отправителя', 'разных отправителей')}. Популярная ты у меня!`);
   const oldestUnread = messages.filter(item => item.isRead === false).map(item => new Date(item.date)).filter(date => !Number.isNaN(date.getTime())).sort((a, b) => a - b)[0];
   if (oldestUnread) {
     const days = Math.floor((startOfToday - new Date(oldestUnread.getFullYear(), oldestUnread.getMonth(), oldestUnread.getDate())) / 86_400_000);
-    if (days >= 2) facts.push(`Письмо лежит непрочитанным ${days} ${plural(days, 'день', 'дня', 'дней')}. Пылится, бедное!`);
+    if (days >= 2) facts.push(`Одно письмо ждёт уже ${days} ${plural(days, 'день', 'дня', 'дней')}. Загляни, как будет минутка.`);
   }
   const eventMonths = new Map();
   for (const entry of upcoming) { const date = new Date(`${entry.event.date}T12:00:00`); const key = `${date.getFullYear()}-${date.getMonth()}`; eventMonths.set(key, { date, count: (eventMonths.get(key)?.count || 0) + 1 }); }
   const busyMonth = [...eventMonths.values()].sort((a, b) => b.count - a.count)[0];
-  if (busyMonth?.count >= 2) facts.push(`Больше всего событий ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(busyMonth.date).replace(/ь$/, 'е').replace(/й$/, 'е').replace(/т$/, 'те')}: ${busyMonth.count}. Готовься заранее, милочка.`);
+  if (busyMonth?.count >= 2) facts.push(`Больше всего событий ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(busyMonth.date).replace(/ь$/, 'е').replace(/й$/, 'е').replace(/т$/, 'те')}: ${busyMonth.count}. Ничего, всё успеем.`);
   const discounts = marketing.map(item => Math.max(0, ...String(`${item.headline || ''} ${item.details || ''} ${item.subject || ''}`).match(/\d{1,2}(?=\s?%)/g)?.map(Number) || [])).filter(Boolean);
   if (discounts.length) facts.push(`Скидка ${Math.max(...discounts)} % в рассылках. Знаю я их скидки… но глянуть можно.`);
-  if (marketing.length) facts.push(`Рекламщики прислали ${marketing.length} ${plural(marketing.length, 'предложение', 'предложения', 'предложений')}. Ишь, торгаши! Лучше бы сыр прислали.`);
+  if (marketing.length) facts.push(`Рекламщики прислали ${marketing.length} ${plural(marketing.length, 'предложение', 'предложения', 'предложений')}. Ишь, торгаши! Сыра бы лучше прислали.`);
   return facts;
 }
