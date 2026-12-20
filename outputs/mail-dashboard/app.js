@@ -2904,6 +2904,7 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
   if (event.target.closest('.owlet, .cheese')) return;
   if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
   if ($('#progress').classList.contains('is-idle')) return;
+  playPropSound('dice');
   barWave(event.currentTarget, event.clientX);
 });
 // A smooth wave: its centre glides to the end of the bar, and every cell near it rises in a bell (up to 11 px) and settles back.
@@ -2927,8 +2928,8 @@ function drawBarWaves(now) {
   const cellsLayer = document.querySelector('.progress-cells');
   const css = getComputedStyle(document.documentElement);
   const accent = css.getPropertyValue('--accent-bg').trim();
-  // Lifted empty cells are lighter than the bar, so the wave reads on the empty part too.
-  const empty = css.getPropertyValue('--text-muted').trim();
+  // Lifted cells keep their own colour: blue from the filled part, the bar's grey from the empty part.
+  const empty = css.getPropertyValue('--border').trim();
   const filled = getComputedStyle(fill).opacity === '0' ? 0 : fill.offsetWidth;
   const lift = new Map();
   for (const wave of barWaves) {
@@ -3006,7 +3007,7 @@ $('.owlet').addEventListener('click', event => {
 // A click on the owl plays a little trick; clicking again restarts it.
 $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
 // Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
-const propSoundVersion = { pile: 2, shelf: 2, cheese: 2 };
+const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, dice: 1 };
 const propSounds = {};
 function playPropSound(kind) {
   if (!owlPrefs.props) return;
@@ -3053,7 +3054,7 @@ function showOwlFact(text) {
     const mailFactsNow = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
     const busyLines = [owlGrumble('busy')];
     // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
-    const ready = !justWoke && owlLineQueue[state]?.shift();
+    const ready = !justWoke && Math.random() < 0.65 && owlLineQueue[state]?.shift();
     if (ready) {
       text = ready;
       toMouse = state === 'busy' && /мыш/i.test(text) && Math.random() < 0.6;
@@ -3090,30 +3091,16 @@ function showOwlFact(text) {
   if (toMouse) setTimeout(mouseAnswers, 900);
 }
 let owlWokeAt = 0;
-// Lines written by the local model (POST /api/owl-line) from the mail on the page, one kept ready per state.
+// Fun lines written by the local model (POST /api/owl-line; no mail content goes to it), one kept ready per state.
 const owlLineQueue = { asleep: [], busy: [], done: [], error: [] };
 const owlLineFetching = {};
 const recentOwlLines = [];
-function owlMailContext() {
-  return [...allMessages].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15).map(item => {
-    const when = cardDateParts(item.date);
-    return { from: item.senderName || '', subject: item.headline || item.subject || '', when: `${when.day} ${when.time}`.trim(), category: categoryLabels[categoryOf(item)] || '', summary: String(item.summary || '').slice(0, 160), events: (item.events || []).map(event => `${event.title} ${event.date}`) };
-  });
-}
-// Ads go to the model only as a count and the shops that send most of them.
-function owlAdsContext() {
-  const bySender = new Map();
-  for (const item of marketingMessages) if (item.senderName) bySender.set(item.senderName, (bySender.get(item.senderName) || 0) + 1);
-  return { count: marketingMessages.length, senders: [...bySender].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name]) => name) };
-}
 async function prefetchOwlLine(state) {
   if (!owlPrefs.scene || document.documentElement.dataset.style !== 'mono') return;
   if ((owlLineQueue[state]?.length || 0) >= 1 || owlLineFetching[state]) return;
   owlLineFetching[state] = true;
   try {
-    const left = Math.max(0, (lastProgress?.total || 0) - (lastProgress?.loaded || 0));
-    const facts = mailFacts({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
-    const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, left, mail: owlMailContext(), ads: owlAdsContext(), facts, recent: recentOwlLines }) });
+    const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, recent: recentOwlLines }) });
     const data = response.ok ? await response.json() : null;
     if (data?.text && !recentOwlLines.includes(data.text)) owlLineQueue[state].push(data.text);
   } catch { } finally { owlLineFetching[state] = false; }
