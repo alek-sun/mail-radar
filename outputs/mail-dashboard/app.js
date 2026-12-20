@@ -3140,6 +3140,7 @@ async function prefetchOwlFacts() {
 
 // Observations about the mail, prepared by the model from exact statistics after the mail loads and after each check.
 let owlMailFactsList = [];
+let owlMailStatsShown = '';
 async function prepareOwlMailFacts() {
   // The server keeps the statistics over time and remakes the facts only when the numbers change.
   const entry = owlLogAdd({ kind: 'facts', state: 'asleep', status: 'идёт' });
@@ -3147,7 +3148,7 @@ async function prepareOwlMailFacts() {
     const response = await fetch('/api/owl-mail-facts');
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
-    else { owlMailFactsList = data.facts || []; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} наблюдений`, debug: data.debug }); }
+    else { owlMailFactsList = data.facts || []; owlMailStatsShown = data.debug?.user || ''; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} наблюдений`, debug: data.debug }); }
   } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); }
   renderOwlLog();
 }
@@ -3772,12 +3773,35 @@ function owlLogAdd(entry) {
   return item;
 }
 const owlLogBox = Object.assign(document.createElement('details'), { className: 'owl-log' });
-owlLogBox.innerHTML = '<summary>Сова: как пишутся реплики (временно)</summary><div class="owl-log-queue"></div><ol></ol>';
+owlLogBox.innerHTML = '<summary>Сова: как пишутся реплики (временно)</summary><details class="owl-knowledge" open><summary>Что знает сова</summary><div class="owl-knowledge-body"></div><button type="button" class="owl-knowledge-refresh">Обновить наблюдения</button></details><div class="owl-log-queue"></div><ol></ol>';
+owlLogBox.querySelector('.owl-knowledge-refresh').addEventListener('click', () => prepareOwlMailFacts());
 document.body.append(owlLogBox);
 const owlStateNames = { asleep: 'спит', busy: 'работает', done: 'закончила', error: 'ошибка' };
 function renderOwlLog() {
   const time = date => date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   owlLogBox.querySelector('.owl-log-queue').textContent = `Фактов о совах в запасе: ${owlFactsQueue.length}${owlFactsFetching ? ' (пишутся…)' : ''}, уже рассказано: ${owlFactsSeen.length}. Готово в очереди: ${Object.entries(owlLineQueue).map(([state, list]) => `${owlStateNames[state]} — ${list.length}${owlLineFetching[state] ? ' (пишется…)' : ''}`).join(', ')}`;
+  // What the owl works with: observations from the stored statistics, the statistics themselves, owl facts and ready lines.
+  const knowledge = owlLogBox.querySelector('.owl-knowledge-body');
+  const section = (title, items, empty) => {
+    const block = document.createElement('details');
+    block.innerHTML = `<summary></summary>`;
+    block.querySelector('summary').textContent = `${title} (${items.length})`;
+    if (!items.length) { const note = document.createElement('p'); note.textContent = empty; block.append(note); }
+    else { const ul = document.createElement('ul'); for (const item of items) { const li = document.createElement('li'); li.textContent = item; ul.append(li); } block.append(ul); }
+    return block;
+  };
+  const statsBlock = document.createElement('details');
+  statsBlock.innerHTML = '<summary>Статистика по периодам, которую видит модель</summary><pre></pre>';
+  statsBlock.querySelector('pre').textContent = owlMailStatsShown || 'Ещё не собрана или не менялась с прошлого раза (наблюдения взяты из сохранённых).';
+  const openState = [...knowledge.querySelectorAll(':scope > details')].map(block => block.open);
+  knowledge.replaceChildren(
+    section('Наблюдения о почте', owlMailFactsList, 'Пока нет — модель ещё не собрала.'),
+    statsBlock,
+    section('Факты о совах в запасе', owlFactsQueue, 'Запас пуст — следующая партия готовится.'),
+    section('Уже рассказанные факты о совах', [...owlFactsSeen].reverse(), 'Пока ни одного.'),
+    section('Готовые реплики в очереди', Object.entries(owlLineQueue).flatMap(([state, list]) => list.map(text => `${owlStateNames[state]}: ${text}`)), 'Пока нет.')
+  );
+  [...knowledge.querySelectorAll(':scope > details')].forEach((block, index) => { block.open = Boolean(openState[index]) || (index === 0 && !openState.length); });
   const list = owlLogBox.querySelector('ol');
   list.replaceChildren(...owlLog.map(item => {
     const row = document.createElement('li');
