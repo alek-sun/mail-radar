@@ -1987,9 +1987,9 @@ function renderMailCard(item, archived = false) {
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions"><button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Черновик ответа локально" title="Черновик ответа локальной моделью"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
+    <div class="mail-title-actions"><button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
     <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}</p>
-    <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
+    <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div><button type="button" class="reply-open" title="Черновик ответа локальной моделью под письмом">Ответить</button></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
   const trashButton = card.querySelector('.mail-trash');
@@ -1999,8 +1999,10 @@ function renderMailCard(item, archived = false) {
     catch (error) { setMessage(error.message, 'error'); trashButton.disabled = false; }
   });
   card.querySelector('.mail-reply-gpt').addEventListener('click', () => void openReplyInChatGpt(item));
-  card.querySelector('.mail-reply-local').addEventListener('click', () => void showReplyDraft(card, item));
-  if (replyDrafts.has(item.id)) renderReplyDraft(card, item);
+  const replyButton = card.querySelector('.mail-reply-local');
+  replyButton.addEventListener('click', () => openReplyPopover(replyButton, item));
+  card.querySelector('.reply-open').addEventListener('click', () => openReplyInline(card, item));
+  if (replyInline.has(item.id)) renderReplyDraft(card, item);
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
@@ -2020,6 +2022,8 @@ function renderMailCard(item, archived = false) {
 // once the server has fetched it from Gmail. Local: the draft from the local model shows under the summary, editable,
 // with «Копировать» and «Открыть ответ в Gmail» (a new Gmail message to the sender with this text; sending stays manual).
 const replyDrafts = new Map(); // id → { status: 'busy' | 'ready' | 'error', text, to, subject, error }
+const replyInline = new Set(); // letters whose full draft is open under the summary
+let replyPopover = null; // { element, item, button }
 async function openReplyInChatGpt(item) {
   const tab = window.open('', '_blank');
   try {
@@ -2032,39 +2036,92 @@ async function openReplyInChatGpt(item) {
     setMessage(error.message, 'error');
   }
 }
-async function showReplyDraft(card, item) {
+// One draft per letter, shown in the quick popover and/or in full under the summary.
+async function generateReplyDraft(item) {
   if (replyDrafts.get(item.id)?.status === 'busy') return;
   replyDrafts.set(item.id, { status: 'busy' });
-  renderReplyDraft(card, item);
+  refreshReplyViews(item);
   try {
     const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft`, { method: 'POST', signal: AbortSignal.timeout(180_000) });
     replyDrafts.set(item.id, { status: 'ready', text: result.draft, to: result.to, subject: result.subject });
   } catch (error) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
-  const current = findCard(item.id);
-  if (current) renderReplyDraft(current, item);
+  refreshReplyViews(item);
+}
+function refreshReplyViews(item) {
+  if (replyPopover?.item.id === item.id) fillReplyBox(replyPopover.element, item, { compact: true });
+  const card = findCard(item.id);
+  if (card) renderReplyDraft(card, item);
+}
+function closeReplyPopover() {
+  replyPopover?.element.remove();
+  replyPopover = null;
+}
+// The pencil: a quick reply in a popover under the button.
+function openReplyPopover(button, item) {
+  if (replyPopover?.item.id === item.id) return closeReplyPopover();
+  closeReplyPopover();
+  const element = document.createElement('div');
+  element.className = 'reply-draft reply-popover';
+  element.setAttribute('role', 'dialog');
+  element.setAttribute('aria-label', 'Быстрый ответ');
+  document.body.append(element);
+  replyPopover = { element, item, button };
+  if (!replyDrafts.has(item.id) || replyDrafts.get(item.id).status === 'error') void generateReplyDraft(item);
+  else fillReplyBox(element, item, { compact: true });
+  placeReplyPopover();
+}
+function placeReplyPopover() {
+  if (!replyPopover) return;
+  const { element, button } = replyPopover;
+  if (!button.isConnected) return closeReplyPopover();
+  const rect = button.getBoundingClientRect();
+  const width = Math.min(420, window.innerWidth - 16);
+  element.style.width = `${width}px`;
+  element.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
+  const below = rect.bottom + 6;
+  const height = element.offsetHeight;
+  element.style.top = `${below + height > window.innerHeight - 8 && rect.top - height - 6 > 8 ? rect.top - height - 6 : below}px`;
+}
+addEventListener('resize', placeReplyPopover);
+addEventListener('scroll', placeReplyPopover, { passive: true });
+document.addEventListener('pointerdown', event => {
+  if (replyPopover && !replyPopover.element.contains(event.target) && !replyPopover.button.contains(event.target)) closeReplyPopover();
+}, true);
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && replyPopover) { event.stopPropagation(); closeReplyPopover(); } }, true);
+// «Ответить» under the summary: the full draft in the card.
+function openReplyInline(card, item) {
+  replyInline.add(item.id);
+  if (!replyDrafts.has(item.id) || replyDrafts.get(item.id).status === 'error') void generateReplyDraft(item);
+  else renderReplyDraft(card, item);
 }
 function renderReplyDraft(card, item) {
-  const draft = replyDrafts.get(item.id);
-  let box = card.querySelector('.reply-draft');
-  if (!draft) { box?.remove(); return; }
+  let box = card.querySelector(':scope > .reply-draft');
+  if (!replyInline.has(item.id) || !replyDrafts.has(item.id)) { box?.remove(); return; }
   if (!box) {
     box = document.createElement('div');
     box.className = 'reply-draft';
     card.querySelector('.summary-plate')?.after(box);
   }
-  const head = '<div class="reply-draft-head"><span>Черновик ответа</span><button type="button" class="reply-draft-close" aria-label="Скрыть черновик" title="Скрыть черновик"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>';
+  fillReplyBox(box, item, { compact: false });
+}
+function fillReplyBox(box, item, { compact }) {
+  const draft = replyDrafts.get(item.id);
+  if (!draft) return;
+  const head = `<div class="reply-draft-head"><span>${compact ? 'Быстрый ответ' : 'Черновик ответа'}</span><button type="button" class="reply-draft-close" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>`;
   if (draft.status === 'busy') box.innerHTML = `${head}<p class="reply-draft-note">Локальная модель пишет ответ…</p>`;
   else if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-retry">Попробовать ещё раз</button></div>`;
   else {
-    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="7" aria-label="Черновик ответа"></textarea><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button><a class="bulk-archive-button reply-draft-gmail" target="_blank" rel="noreferrer noopener">Открыть ответ в Gmail</a><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button></div>`;
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || '')}</p><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа"></textarea><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
+      ? '<button type="button" class="bulk-archive-button reply-draft-expand">Развернуть</button>'
+      : '<a class="bulk-archive-button reply-draft-gmail" target="_blank" rel="noreferrer noopener">Открыть ответ в Gmail</a><button type="button" class="bulk-archive-button reply-draft-retry">Написать заново</button>'}</div>`;
     const area = box.querySelector('textarea');
     area.value = draft.text;
     const link = box.querySelector('.reply-draft-gmail');
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(draft.to || '')}&su=${encodeURIComponent(draft.subject || '')}&body=${encodeURIComponent(area.value)}`;
-    link.href = gmailLink();
-    area.addEventListener('input', () => { draft.text = area.value; link.href = gmailLink(); });
+    if (link) link.href = gmailLink();
+    area.addEventListener('input', () => { draft.text = area.value; if (link) link.href = gmailLink(); });
     // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s).
     const send = box.querySelector('.reply-draft-send');
     let armed = 0;
@@ -2081,7 +2138,9 @@ function renderReplyDraft(card, item) {
       try {
         const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: area.value, to: draft.to }), signal: AbortSignal.timeout(30_000) });
         replyDrafts.delete(item.id);
-        box.remove();
+        replyInline.delete(item.id);
+        if (replyPopover?.item.id === item.id) closeReplyPopover();
+        refreshReplyViews(item);
         showToast(`Ответ отправлен: ${result.to}.`);
       } catch (error) {
         armed = 0;
@@ -2096,9 +2155,19 @@ function renderReplyDraft(card, item) {
       catch { area.select(); document.execCommand('copy'); }
       showToast('Ответ скопирован.');
     });
+    box.querySelector('.reply-draft-expand')?.addEventListener('click', () => {
+      closeReplyPopover();
+      const card = findCard(item.id);
+      if (card) { openReplyInline(card, item); card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true }); }
+    });
   }
-  box.querySelector('.reply-draft-close').addEventListener('click', () => { replyDrafts.delete(item.id); box.remove(); });
-  box.querySelector('.reply-draft-retry')?.addEventListener('click', () => void showReplyDraft(card, item));
+  box.querySelector('.reply-draft-close').addEventListener('click', () => {
+    if (compact) return closeReplyPopover();
+    replyInline.delete(item.id);
+    box.remove();
+  });
+  box.querySelector('.reply-draft-retry')?.addEventListener('click', () => void generateReplyDraft(item));
+  if (compact) placeReplyPopover();
 }
 
 const mapsUrl = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;

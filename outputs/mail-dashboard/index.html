@@ -880,6 +880,12 @@
     .reply-draft-text { width: 100%; min-height: 120px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
     .reply-draft-text:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
     .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    /* «Ответить» at the bottom of the summary opens the full draft under it. */
+    .card .summary-plate { display: flow-root; }
+    .reply-open { float: right; margin: 4px -4px -4px 8px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .reply-open:hover { background: var(--surface-3); color: var(--accent); }
+    /* The pencil's quick reply: a popover under the button, outside main (the text zoom must not move it). */
+    .reply-popover { position: fixed; z-index: 45; margin: 0; background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-hover); }
     .reply-draft-to { margin: -2px 0 0; color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
     .reply-draft-actions .reply-draft-send { color: var(--accent); }
     .reply-draft-actions .reply-draft-send.is-armed { background: var(--accent-bg); color: #fff; }
@@ -1248,6 +1254,8 @@
       .period-control:hover input[type="range"], .period-control:focus-within input[type="range"], .list-toolbar:hover .period-control input[type="range"] { width: 96px; opacity: 1; }
       .list-actions { opacity: 0; transition: opacity var(--dur) var(--ease); }
       .list-toolbar:hover .list-actions, .list-actions:focus-within, .list-toolbar.is-marketing .list-actions { opacity: 1; }
+      .reply-open { opacity: 0; transition: opacity var(--dur) var(--ease); }
+      .card:hover .reply-open, .reply-open:focus-visible { opacity: 1; }
       /* The rule of an own category («Модель отбирает: …») is the tab's tooltip here; the row under the tabs is not shown. */
       .custom-rule { display: none; }
 
