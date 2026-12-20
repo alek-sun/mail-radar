@@ -67,6 +67,7 @@ let searchQuery = '';
 let modelBusyOnServer = false;
 let modelWorkHere = 0;
 let modelProblem = '';
+let modelTasksNow = [];
 // Mails held in the «Новые» section until the next check ends.
 let pinnedNewIds = null;
 let resetPinnedNew = false;
@@ -562,9 +563,9 @@ function renderIdlePhase() {
   const panel = $('#progress');
   if (!panel?.classList.contains('is-idle')) return;
   const next = formatNextRefresh(nextRefreshAt);
-  const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
   // How long ago, exactly to the minute: «только что», «7 мин назад», «1 ч 12 мин назад»; older than a day — the date.
   const minutes = lastRefreshAtValue ? Math.floor((Date.now() - new Date(lastRefreshAtValue).getTime()) / 60_000) : -1;
+  const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
   const last = minutes < 0 ? '' : minutes < 1 ? 'только что' : minutes < 60 ? `${minutes} мин назад`
     : minutes < 1_440 ? `${Math.floor(minutes / 60)} ч${minutes % 60 ? ` ${minutes % 60} мин` : ''} назад`
     : label ? `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}` : '';
@@ -2065,13 +2066,15 @@ async function openReplyInChatGpt(item) {
   }
 }
 // One draft per letter, shown in the quick popover and/or in full under the summary.
-async function generateReplyDraft(item) {
+async function generateReplyDraft(item, { fresh = false } = {}) {
   if (replyDrafts.get(item.id)?.status === 'busy') return;
   replyDrafts.set(item.id, { status: 'busy' });
   refreshReplyViews(item);
   try {
-    const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft`, { method: 'POST', signal: AbortSignal.timeout(180_000) }));
-    replyDrafts.set(item.id, { status: 'ready', text: result.draft, russian: result.draft, language: result.language || 'русский', translated: false, to: result.to, subject: result.subject, suggestions: result.suggestions || [] });
+    // A draft prepared in the background comes at once; «Написать заново» asks for a new one (?fresh=1).
+    const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft${fresh ? '?fresh=1' : ''}`, { method: 'POST', signal: AbortSignal.timeout(180_000) }));
+    // The translation (made by the server together with the draft) is kept for the language toggle.
+    replyDrafts.set(item.id, { status: 'ready', text: result.draft, russian: result.draft, translation: result.translation || '', translationOf: result.translation ? result.draft : '', language: result.language || 'русский', translated: false, to: result.to, subject: result.subject, suggestions: result.suggestions || [] });
   } catch (error) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
@@ -2297,9 +2300,25 @@ function fillReplyBox(box, item, { compact }) {
     replyInline.delete(item.id);
     box.remove();
   });
-  box.querySelector('.reply-draft-retry')?.addEventListener('click', () => void generateReplyDraft(item));
+  box.querySelector('.reply-draft-retry')?.addEventListener('click', () => { box.dataset.state = ''; void generateReplyDraft(item, { fresh: true }); });
   if (compact) placeReplyPopover();
 }
+
+// Letters on screen go first in the server's prefetch queue (details and reply drafts made ahead of the click).
+let prefetchTimer = 0;
+let prefetchSent = '';
+function prefetchVisible() {
+  clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(() => {
+    if (document.hidden || activeCategory === 'marketing' || activeCategory === 'trash') return;
+    const ids = [...cards.querySelectorAll('.card[data-message-id]:not(.is-out)')].filter(card => { const rect = card.getBoundingClientRect(); return rect.bottom > 0 && rect.top < window.innerHeight; }).slice(0, 6).map(card => card.dataset.messageId);
+    const key = ids.join(',');
+    if (!ids.length || key === prefetchSent) return;
+    prefetchSent = key;
+    void api('/api/prefetch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => {});
+  }, 900);
+}
+addEventListener('scroll', prefetchVisible, { passive: true });
 
 const mapsUrl = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 
@@ -2978,6 +2997,7 @@ function render() {
   knownMessageIds = new Set([...allMessages, ...hiddenMessages, ...trashedMessages].map(item => item.id));
   observeUnreadCards();
   restoreCardFocus(focusedId, hadIdleFocus);
+  prefetchVisible();
 }
 
 // A card in «Удалённые»: the action brings it back out of the Gmail Trash (restoreMails() knows the tab); there is no
@@ -4724,9 +4744,10 @@ function renderModelBusy() {
   const busy = modelBusyOnServer || modelWorkHere > 0;
   $('#model-status')?.classList.toggle('is-thinking', busy);
   $('#model-status')?.classList.toggle('has-problem', Boolean(modelProblem));
-  // The header keeps only the blinking dot; on hover it tells why the model cannot work.
+  // Hover over the model: what it is doing right now, one line per task (or why it cannot work).
+  const lines = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
   const activity = $('#model-activity');
-  if (activity) activity.textContent = modelProblem;
+  if (activity && activity.textContent !== lines.join('')) activity.replaceChildren(...lines.map(text => Object.assign(document.createElement('span'), { textContent: text })));
 }
 async function withModelWork(promise) {
   modelWorkHere++;
@@ -4734,13 +4755,26 @@ async function withModelWork(promise) {
   try { return await promise; }
   finally { modelWorkHere--; renderModelBusy(); }
 }
+// Prefetch on the bar: a paler fill as far as it has got, and a quiet line under the owl's words.
+function renderPrefetch(prefetch) {
+  const panel = $('#progress');
+  if (!panel) return;
+  const total = (prefetch?.done || 0) + (prefetch?.left || 0);
+  const working = Boolean(prefetch?.running) && total > 0 && !mailRefreshActive;
+  panel.classList.toggle('is-prefetching', working);
+  $('#progress-prefetch').textContent = working ? `Готовлю пересказы и ответы · ${prefetch.done} из ${total}` : '';
+  if (!working) return;
+  $('#prefetch-fill').style.width = `min(${Math.max(2, Math.round((prefetch.done / total) * 100))}%, calc(100% - 44px))`;
+}
 async function loadProgress() {
   try {
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
     modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
+    modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
     renderModelBusy();
     renderProgress(progress);
+    renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (error && message.textContent !== error) setMessage(error, 'error');
     clearConnectionNotice();

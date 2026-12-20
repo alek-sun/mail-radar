@@ -395,6 +395,43 @@ async function ollamaModels() {
     .sort((a, b) => a.size - b.size);
 }
 
+// Prefetch, so opening details or a reply is instant: after each check the newest letters, and while the page scrolls
+// the letters on screen (sent first). One letter at a time, only when no check runs and the model is otherwise idle;
+// at most prefetchLimit letters a check. Details and drafts are kept in memory only (no letter text on disk).
+const prefetchLimit = 40;
+function queuePrefetch(ids, { front = false } = {}) {
+  const state = acct();
+  state.prefetchDone ??= new Set();
+  state.prefetchQueue ??= [];
+  const fresh = ids.filter(id => !state.prefetchDone.has(id) && !state.prefetchQueue.includes(id));
+  const room = Math.max(0, prefetchLimit - state.prefetchDone.size);
+  state.prefetchQueue = (front ? [...fresh, ...state.prefetchQueue] : [...state.prefetchQueue, ...fresh]).slice(0, room);
+  if (!state.prefetchRunning && state.prefetchQueue.length) {
+    state.prefetchRunning = true;
+    void runPrefetch(state);
+  }
+}
+async function runPrefetch(state) {
+  await accountContext.run(state, async () => {
+    try {
+      while (state.prefetchQueue.length) {
+        if (state.refreshInProgress || ollamaActive > 0) { await new Promise(resolve => setTimeout(resolve, 3_000)); continue; }
+        const model = await ollamaStatus().catch(() => null);
+        if (!model?.available || !model.modelReady) break;
+        const id = state.prefetchQueue.shift();
+        state.prefetchDone.add(id);
+        await messageDetails(id).catch(() => {});
+        state.replyCache ??= new Map();
+        if ((await loadReplyable())[id] === true && !state.replyCache.has(id)) {
+          const letter = await replyLetter(id).catch(error => { console.error(`Предзагрузка: письмо ${id}: ${error.message}`); return null; });
+          const draft = letter && await replyDraft(letter).catch(error => { console.error(`Предзагрузка: черновик ${id}: ${error.message}`); return null; });
+          if (draft) state.replyCache.set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
+        }
+      }
+    } finally { state.prefetchRunning = false; }
+  });
+}
+
 // Quick replies use the lightest installed model (the list is sorted by size); the chosen one is kept a minute.
 let fastestModelCache = { at: 0, name: '' };
 async function fastestModel() {
@@ -1069,6 +1106,8 @@ async function refreshImportantMail() {
     const savedCount = messages.length + hiddenMessages.length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
     refreshContext.exit(() => queueCustomCategoryJobs());
+    // Afterwards, quietly: details for the newest letters and drafts for those awaiting a reply (see queuePrefetch()).
+    refreshContext.exit(() => { acct().prefetchDone = new Set(); queuePrefetch([...messages].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 10).map(item => item.id)); });
     return { messages, hiddenMessages, truncated, lastRefreshAt: acct().lastRefreshAt };
   });
   try { return await acct().refreshInProgress; }
@@ -2011,7 +2050,10 @@ async function replyDraft(letter, model) {
   if (!cyrillic(reply)) reply = clean(await replyTranslate(reply, 'русский').catch(() => reply));
   let phrases = suggestions;
   if (phrases.length && !cyrillic(phrases.join(' '))) phrases = (await replyTranslate(phrases.join('\n'), 'русский').catch(() => phrases.join('\n'))).split('\n').map(item => item.trim()).filter(Boolean);
-  return { reply, suggestions: phrases, language: language || 'русский' };
+  // A letter in another language: the translation is made right away too, so the language toggle switches at once.
+  const lang = language || 'русский';
+  const translation = lang !== 'русский' ? await replyTranslate(reply, lang).catch(() => '') : '';
+  return { reply, suggestions: phrases, language: lang, translation };
 }
 // The approved Russian draft in the letter's language: same meaning, same paragraphs and line breaks, nothing added.
 // Line by line: the model gets the non-empty lines as a list and returns as many, so the layout (blank lines, line
@@ -2323,7 +2365,9 @@ function googleCloudUrl() {
 
 async function accountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/progress') {
-    return json(res, 200, { ...acct().refreshProgress, modelBusy: ollamaActive > 0, modelTasks: [...modelTasks.keys()] });
+    const state = acct();
+    const prefetch = { running: Boolean(state.prefetchRunning), done: state.prefetchDone?.size || 0, left: state.prefetchQueue?.length || 0, drafts: state.replyCache?.size || 0 };
+    return json(res, 200, { ...state.refreshProgress, modelBusy: ollamaActive > 0, modelTasks: [...modelTasks.keys()], prefetch });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaStatus();
@@ -2730,6 +2774,18 @@ async function accountRoute(req, res, url) {
     try { return json(res, 200, { text: await replyTranslate(text, language) }); }
     catch (error) { return json(res, 502, { error: error.message }); }
   }
+  // The page tells which letters are on screen: they go first in the prefetch queue.
+  if (req.method === 'POST' && url.pathname === '/api/prefetch') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать список писем.' }); }
+    const ids = (Array.isArray(values?.ids) ? values.ids : []).filter(id => typeof id === 'string' && /^[\w-]{6,40}$/.test(id)).slice(0, 12);
+    const saved = await loadImportantMail();
+    const known = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
+    queuePrefetch(ids.filter(id => known.has(id)), { front: true });
+    return json(res, 200, { queued: acct().prefetchQueue?.length || 0 });
+  }
   const replyMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-(prompt|draft|send)$/);
   if (replyMatch) {
     const origin = req.headers.origin;
@@ -2767,7 +2823,13 @@ async function accountRoute(req, res, url) {
     const model = await ollamaStatus();
     if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
     // Drafts come from the main model: the lightest one repeated the letter and asked odd questions (5–6 s instead of 1–3).
-    try { const draft = await replyDraft(letter, url.searchParams.get('model') === 'light' ? await fastestModel() : undefined); return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, language: draft.language, to: letter.replyTo, subject: letter.replySubject }); }
+    const ready = url.searchParams.get('fresh') !== '1' && acct().replyCache?.get(id);
+    if (ready) return json(res, 200, { draft: ready.reply, suggestions: ready.suggestions, language: ready.language, translation: ready.translation || '', to: ready.to, subject: ready.subject, prefetched: true });
+    try {
+      const draft = await replyDraft(letter, url.searchParams.get('model') === 'light' ? await fastestModel() : undefined);
+      (acct().replyCache ??= new Map()).set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
+      return json(res, 200, { draft: draft.reply, suggestions: draft.suggestions, language: draft.language, translation: draft.translation || '', to: letter.replyTo, subject: letter.replySubject });
+    }
     catch (error) { return json(res, 502, { error: error.message }); }
   }
   const detailsMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/details$/);
