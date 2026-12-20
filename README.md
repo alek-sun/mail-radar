@@ -90,7 +90,9 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 - **Start:** open the Mail Radar app, or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
 - **Stop:** the power button in the top right corner of the page, or close the Terminal window.
 - **Another Gmail account:** the **+** next to your address at the top.
-- **Settings:** the **⋯** button: theme, colours, the owl and its sounds, how often to check mail.
+- **Settings:** the **⋯** button, in folding sections: the look (theme, style, font, text size, colour) and the owl (its kind, sounds, volume).
+- **How often to check mail:** the **Автообновление** switch above the owl.
+- **Notifications:** the bell at the top; a crossed-out bell means a click turns them off.
 
 ## If something doesn't work
 
