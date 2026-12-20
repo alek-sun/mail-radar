@@ -2044,7 +2044,7 @@ async function generateReplyDraft(item) {
   replyDrafts.set(item.id, { status: 'busy' });
   refreshReplyViews(item);
   try {
-    const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft`, { method: 'POST', signal: AbortSignal.timeout(180_000) });
+    const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft`, { method: 'POST', signal: AbortSignal.timeout(180_000) }));
     replyDrafts.set(item.id, { status: 'ready', text: result.draft, to: result.to, subject: result.subject, suggestions: result.suggestions || [] });
   } catch (error) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
@@ -4572,10 +4572,24 @@ async function refreshAccountCounts() {
 setInterval(refreshAccountCounts, 15_000);
 loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
+// The model at work (any call on the server, or one this page is waiting for): the header indicator comes alive.
+let modelBusyOnServer = false;
+let modelWorkHere = 0;
+function renderModelBusy() {
+  $('#model-status')?.classList.toggle('is-thinking', modelBusyOnServer || modelWorkHere > 0);
+}
+async function withModelWork(promise) {
+  modelWorkHere++;
+  renderModelBusy();
+  try { return await promise; }
+  finally { modelWorkHere--; renderModelBusy(); }
+}
 async function loadProgress() {
   try {
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
+    modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
+    renderModelBusy();
     renderProgress(progress);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (error && message.textContent !== error) setMessage(error, 'error');

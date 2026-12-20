@@ -1104,7 +1104,14 @@ async function runBackgroundRefresh(ids = accountList.map(account => account.id)
   }
 }
 
-async function ollamaJson(messages, schema, numPredict, temperature = 0, model = modelName) {
+// How many model calls run right now (summaries, owl lines, details, replies): the header shows the model at work.
+let ollamaActive = 0;
+async function ollamaJson(...args) {
+  ollamaActive++;
+  try { return await ollamaCall(...args); }
+  finally { ollamaActive--; }
+}
+async function ollamaCall(messages, schema, numPredict, temperature = 0, model = modelName) {
   const response = await fetch(`${ollamaUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2280,7 +2287,7 @@ function googleCloudUrl() {
 
 async function accountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/progress') {
-    return json(res, 200, acct().refreshProgress);
+    return json(res, 200, { ...acct().refreshProgress, modelBusy: ollamaActive > 0 });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaStatus();
