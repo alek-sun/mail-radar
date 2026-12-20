@@ -388,7 +388,7 @@ const owlHootVersion = 4;
 const owlHoot = () => (owlHootAudio ??= Object.assign(new Audio(`/sounds/owl-hoot.m4a?v=${owlHootVersion}`), { volume: 0.7, preload: 'auto' }));
 // «⋯ → Сова»: hoot and squeak on or off, their volume, and the owl scene or a plain bar; kept in localStorage.
 const owlPrefsKey = 'mailRadar.owl';
-const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true };
+const owlPrefs = { hoot: true, squeak: true, props: true, volume: 70, scene: true, always: true };
 try { Object.assign(owlPrefs, JSON.parse(localStorage.getItem(owlPrefsKey) || '{}')); } catch { }
 function applyOwlPrefs() {
   if (owlPrefs.scene) delete document.documentElement.dataset.owl; else document.documentElement.dataset.owl = 'off';
@@ -400,6 +400,7 @@ function applyOwlPrefs() {
 function saveOwlPrefs() {
   try { localStorage.setItem(owlPrefsKey, JSON.stringify(owlPrefs)); } catch { }
   applyOwlPrefs();
+  if (!mailRefreshActive && !progressHideTimer) showIdleOwl();
 }
 function playOwlHoot() {
   // «Классический» and the plain bar have no owl; the hoot can be switched off.
@@ -455,10 +456,10 @@ function renderProgress(progress) {
   }
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
-    panel.classList.remove('hidden', 'is-leaving');
+    panel.classList.remove('hidden', 'is-leaving', 'is-idle');
   } else {
-    // Idle or a finished check seen on page load: nothing to report.
-    if (!progressHideTimer) panel.classList.add('hidden');
+    // Idle or a finished check seen on page load: the owl dozes on the strip, or the strip hides.
+    if (!progressHideTimer) showIdleOwl();
     return;
   }
   panel.classList.toggle('is-active', mailRefreshActive);
@@ -480,6 +481,7 @@ function renderProgress(progress) {
     progressHideTimer = setTimeout(function leave() {
       // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
       if (panel.matches(':hover') || Date.now() - lastOwlPoke < 4_000) { progressHideTimer = setTimeout(leave, 1_500); return; }
+      if (owlAlwaysShown()) { progressHideTimer = 0; showIdleOwl(); return; }
       panel.classList.add('is-leaving');
       panel.addEventListener('animationend', () => {
         if (panel.classList.contains('is-leaving')) panel.classList.add('hidden');
@@ -494,6 +496,19 @@ function renderProgress(progress) {
 }
 
 let progressHideTimer = 0;
+// «⋯ → Сова → Показывать: Всегда»: between checks the owl dozes on the strip instead of the strip hiding.
+function owlAlwaysShown() {
+  return owlPrefs.always && owlPrefs.scene && document.documentElement.dataset.style === 'mono';
+}
+function showIdleOwl() {
+  const panel = $('#progress');
+  if (mailRefreshActive) return;
+  if (!owlAlwaysShown()) { panel.classList.add('hidden'); panel.classList.remove('is-idle'); return; }
+  panel.classList.remove('hidden', 'is-leaving', 'is-active', 'is-error', 'is-cancelled');
+  panel.classList.add('is-idle');
+  $('#progress-phase').textContent = 'Сова дремлет до следующей проверки.';
+  $('#progress-bar-fill').style.width = '0%';
+}
 let lastOwlPoke = 0;
 // Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
 function setOdometer(element, value, { from } = {}) {
@@ -2900,11 +2915,9 @@ function barWave(bar, clientX) {
   element.className = 'bar-wave';
   bar.append(element);
   const mouse = document.querySelector('.owlet');
-  let mouseX = mouse.offsetWidth ? mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left : -1;
-  // After a check the mouse has run off past the end: the wave knocks her back in at the cheese.
-  const runAway = mouseX > rect.width;
-  if (runAway) mouseX = rect.width - 10;
-  barWaves.push({ bar, element, from, width: rect.width, started: performance.now(), mouseX, runAway, tossed: mouseX < from });
+  const mouseX = mouse.offsetWidth ? mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left : -1;
+  // Only during a check: on a finished bar the mouse has gone and the wave leaves her alone.
+  barWaves.push({ bar, element, from, width: rect.width, started: performance.now(), mouseX, tossed: !mailRefreshActive || mouseX < from || mouseX > rect.width });
   if (!barWaveLoop) barWaveLoop = requestAnimationFrame(drawBarWaves);
 }
 function drawBarWaves(now) {
@@ -2913,7 +2926,8 @@ function drawBarWaves(now) {
   const cellsLayer = document.querySelector('.progress-cells');
   const css = getComputedStyle(document.documentElement);
   const accent = css.getPropertyValue('--accent-bg').trim();
-  const empty = css.getPropertyValue('--border').trim();
+  // Lifted empty cells are lighter than the bar, so the wave reads on the empty part too.
+  const empty = css.getPropertyValue('--text-muted').trim();
   const filled = getComputedStyle(fill).opacity === '0' ? 0 : fill.offsetWidth;
   const lift = new Map();
   for (const wave of barWaves) {
@@ -2928,7 +2942,7 @@ function drawBarWaves(now) {
       if ((lift.get(x)?.height || 0) >= height) continue;
       lift.set(x, { height, wave });
     }
-    if (!wave.tossed && wave.centre >= wave.mouseX) { wave.tossed = true; tossMouse(wave.runAway); }
+    if (!wave.tossed && wave.centre >= wave.mouseX) { wave.tossed = true; tossMouse(); }
   }
   for (const wave of barWaves) wave.shadows = [];
   for (const [x, { height, wave }] of lift) wave.shadows.push(`${x}px ${-height.toFixed(1)}px 0 0 ${x < filled ? accent : empty}`);
@@ -2943,9 +2957,8 @@ function drawBarWaves(now) {
   barWaveLoop = barWaves.length ? requestAnimationFrame(drawBarWaves) : 0;
   if (!barWaves.length) for (const layer of [fill, cellsLayer]) { layer.style.maskImage = ''; layer.style.webkitMaskImage = ''; }
 }
-function tossMouse(back = false) {
+function tossMouse() {
   const mouse = document.querySelector('.owlet');
-  if (back) mouse.classList.add('is-back');
   mouse.classList.remove('is-tossed', 'is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-tossed');
@@ -3002,15 +3015,15 @@ function owlGrumble(kind) {
   const left = Math.max(0, (lastProgress?.total || 0) - (lastProgress?.loaded || 0));
   const lines = {
     busy: [
-      `Эх, мышку бы поймать… а тут ещё ${left || 'куча'} ${left ? plural(left, 'письмо', 'письма', 'писем') : 'писем'}.`,
-      'Пи-пи-пи она тут! Вот разберу почту — и доберусь.',
-      'Вижу тебя, мышь. Не до тебя сейчас: письма.',
-      'Только нацелилась на мышь — опять конверт прилетел. Ворчу.',
-      'Сначала почта, потом мышь. Такой у совы порядок.',
-      'Эта мышь доест мой сыр, пока я читаю письма…'
+      `Ох, мышку бы поймать… а тут ещё ${left || 'куча'} ${left ? plural(left, 'письмо', 'письма', 'писем') : 'писем'}. Старость не радость.`,
+      'Пищит она мне тут! Вот разберу почту — доберусь до тебя, негодница.',
+      'Вижу, вижу тебя, мышь. Некогда мне, письма!',
+      'Только на мышь нацелилась — опять конверт. Безобразие!',
+      'Сначала почта, потом мышь. Порядок должен быть!',
+      'Эта мышь мой сыр доест, пока я тут письма читаю… Тьфу.'
     ],
-    squeak: ['Не пищи, я работаю!', 'Ш-ш! Я письмо читаю.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух! Отвлекаешь.'],
-    escaped: ['Письма разобраны, а мышь опять сбежала. Ворчу.', 'Всё разложила по полкам. Мышь, конечно, уже удрала.', 'Почта готова. Мышь — нет. В смысле, не поймана.']
+    squeak: ['Не пищи, окаянная, я работаю!', 'Ш-ш! Письмо читаю, не мешай старухе.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух, распищалась тут!'],
+    escaped: ['Всё разобрала, а мышь опять удрала. Вот всегда так!', 'Почта по полочкам, а мышь — в норку. Эх, годы мои…', 'Письма разобраны. Мышь не поймана. Ворчу.']
   }[kind];
   return pick(lines);
 }
@@ -3327,6 +3340,7 @@ function applyStyleVariant(choice) {
   else document.documentElement.dataset.style = 'mono';
   for (const button of document.querySelectorAll('[data-style-choice]')) button.setAttribute('aria-pressed', String(button.dataset.styleChoice === (choice === 'classic' ? 'classic' : 'mono')));
   updateDocumentTitle();
+  if (!mailRefreshActive && typeof progressHideTimer !== 'undefined' && !progressHideTimer) showIdleOwl();
   // Widths change with the font: let sliding indicators and tab dividers re-measure.
   requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
 }
