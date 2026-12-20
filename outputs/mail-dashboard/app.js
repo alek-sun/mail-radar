@@ -3427,7 +3427,17 @@ $('.mouse-hole-rim').addEventListener('click', event => {
   }
 });
 let lastKnockRemark = 0;
-$('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); playPropSound('cheese'); if (overclicked('cheese')) pixelFuss('cheese'); });
+$('.cheese').addEventListener('click', event => {
+  event.stopPropagation();
+  replayPoke(event.currentTarget, 'is-poked', 600);
+  playPropSound('cheese');
+  if (overclicked('cheese')) return pixelFuss('cheese');
+  // The mouse minds her cheese: if she is on the bar, she hops at every touch of it and now and then squeaks.
+  const mouse = document.querySelector('.owlet');
+  if (!mouse?.offsetWidth || mouse.classList.contains('is-gone')) return;
+  if (!reducedMotion.matches && !mouse.classList.contains('is-tossed')) replayPoke(mouse, 'is-jumping', 400);
+  if (Math.random() < 0.4) setTimeout(playMouseSqueak, 120);
+});
 $('.owl-scene').addEventListener('click', event => {
   lastOwlPoke = Date.now();
   const scene = event.currentTarget;
