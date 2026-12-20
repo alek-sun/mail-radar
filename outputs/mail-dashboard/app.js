@@ -2886,24 +2886,66 @@ $('#calendar-today').addEventListener('click', () => {
 document.querySelector('.progress-bar').addEventListener('click', event => {
   if (event.target.closest('.owlet, .cheese')) return;
   if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
-  const bar = event.currentTarget;
-  const rect = bar.getBoundingClientRect();
-  // Snap to the 7 px cell grid of the bar so the lifted cells sit on its own cells.
-  const from = Math.round(Math.max(0, Math.min(rect.width, event.clientX - rect.left)) / 7) * 7;
-  const distance = rect.width - from;
-  const duration = Math.max(200, distance / 1.6);
-  const wave = document.createElement('span');
-  wave.className = 'bar-wave';
-  wave.style.left = `${from}px`;
-  bar.append(wave);
-  const motion = wave.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${distance}px)` }], { duration: reducedMotion.matches ? 1 : duration, easing: `steps(${Math.max(1, Math.round(distance / 7))})` });
-  motion.onfinish = () => wave.remove();
-  const mouse = document.querySelector('.owlet');
-  const mouseX = mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left;
-  if (mouse.offsetWidth && mouseX >= from) setTimeout(() => tossMouse(), (mouseX - from) / Math.max(distance, 1) * duration);
+  barWave(event.currentTarget, event.clientX);
 });
-function tossMouse() {
+// A smooth wave: its centre glides to the end of the bar, and every cell near it rises in a bell (up to 11 px) and settles back.
+// Several waves can run at once: one loop draws them all and cuts a gap under each one in the cells and the fill (mask),
+// so the cells look lifted rather than copied.
+const barWaves = [];
+let barWaveLoop = 0;
+function barWave(bar, clientX) {
+  const rect = bar.getBoundingClientRect();
+  const from = Math.max(0, Math.min(rect.width, clientX - rect.left));
+  const element = document.createElement('span');
+  element.className = 'bar-wave';
+  bar.append(element);
   const mouse = document.querySelector('.owlet');
+  let mouseX = mouse.offsetWidth ? mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left : -1;
+  // After a check the mouse has run off past the end: the wave knocks her back in at the cheese.
+  const runAway = mouseX > rect.width;
+  if (runAway) mouseX = rect.width - 10;
+  barWaves.push({ bar, element, from, width: rect.width, started: performance.now(), mouseX, runAway, tossed: mouseX < from });
+  if (!barWaveLoop) barWaveLoop = requestAnimationFrame(drawBarWaves);
+}
+function drawBarWaves(now) {
+  const speed = reducedMotion.matches ? 99 : 0.55; // px per ms
+  const fill = document.querySelector('#progress-bar-fill');
+  const cellsLayer = document.querySelector('.progress-cells');
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue('--accent-bg').trim();
+  const empty = css.getPropertyValue('--border').trim();
+  const filled = getComputedStyle(fill).opacity === '0' ? 0 : fill.offsetWidth;
+  const lift = new Map();
+  for (const wave of barWaves) {
+    wave.centre = wave.from + (now - wave.started) * speed;
+    const shadows = [];
+    for (let k = Math.floor((wave.centre - 40) / 7); k <= Math.ceil((wave.centre + 40) / 7); k++) {
+      const x = k * 7;
+      if (x < 0 || x > wave.width - 5) continue;
+      const height = 11 * Math.exp(-(((x + 2.5 - wave.centre) / 15) ** 2));
+      if (height < 0.6) continue;
+      // Where two waves meet, a cell follows the higher one and is drawn once.
+      if ((lift.get(x)?.height || 0) >= height) continue;
+      lift.set(x, { height, wave });
+    }
+    if (!wave.tossed && wave.centre >= wave.mouseX) { wave.tossed = true; tossMouse(wave.runAway); }
+  }
+  for (const wave of barWaves) wave.shadows = [];
+  for (const [x, { height, wave }] of lift) wave.shadows.push(`${x}px ${-height.toFixed(1)}px 0 0 ${x < filled ? accent : empty}`);
+  for (const wave of barWaves) wave.element.style.boxShadow = wave.shadows.join(', ') || 'none';
+  // One mask with a transparent window under every lifted cell.
+  const gaps = [...lift.keys()].sort((a, b) => a - b);
+  const stops = ['#000 0'];
+  for (const x of gaps) stops.push(`#000 ${x}px`, `transparent ${x}px`, `transparent ${x + 5}px`, `#000 ${x + 5}px`);
+  const mask = gaps.length ? `linear-gradient(90deg, ${stops.join(', ')})` : '';
+  for (const layer of [fill, cellsLayer]) { layer.style.maskImage = mask; layer.style.webkitMaskImage = mask; }
+  for (let i = barWaves.length - 1; i >= 0; i--) if (barWaves[i].centre > barWaves[i].width + 40) { barWaves[i].element.remove(); barWaves.splice(i, 1); }
+  barWaveLoop = barWaves.length ? requestAnimationFrame(drawBarWaves) : 0;
+  if (!barWaves.length) for (const layer of [fill, cellsLayer]) { layer.style.maskImage = ''; layer.style.webkitMaskImage = ''; }
+}
+function tossMouse(back = false) {
+  const mouse = document.querySelector('.owlet');
+  if (back) mouse.classList.add('is-back');
   mouse.classList.remove('is-tossed', 'is-jumping');
   void mouse.offsetWidth;
   mouse.classList.add('is-tossed');
