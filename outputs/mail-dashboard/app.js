@@ -1786,6 +1786,7 @@ function updateReadStateLocally(id, isRead) {
     card.classList.toggle('unread-mail', !isRead);
   }
   updateListSummary();
+  renderTabCounts();
   renderCalendar();
 }
 
@@ -2355,11 +2356,15 @@ function renderPixelBar(category) {
 }
 
 // While the model works, a banner sits where the sorted mail appears; afterwards a quiet rule line stays.
+// The row under the tabs belongs to the open category: its rule (own categories) and «Удалить категорию» — away from
+// the tabs, so switching tabs never deletes one by a slip (it used to be a cross in the tab's corner).
 function renderCustomRule() {
   const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
   const working = category?.status === 'rule' || category?.status === 'sorting';
+  const removable = isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`));
   $('#sorting-banner').classList.toggle('hidden', !working);
-  $('#custom-rule').classList.toggle('hidden', !category || working);
+  $('#custom-rule').classList.toggle('hidden', !removable);
+  $('#custom-rule-text').textContent = '';
   if (!category) return;
   if (working) {
     renderPixelBar(category);
@@ -2389,6 +2394,7 @@ function toggleCustomForm(open = $('#custom-form').classList.contains('hidden'))
   if (open) { $('#custom-keyword').value = ''; $('#custom-keyword').focus(); }
 }
 $('#category-add').addEventListener('click', () => toggleCustomForm());
+$('#category-delete').addEventListener('click', () => void deleteCategory(activeCategory));
 $('#custom-cancel').addEventListener('click', () => toggleCustomForm(false));
 $('#custom-keyword').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleCustomForm(false); } });
 $('#custom-form').addEventListener('submit', async event => {
@@ -2558,6 +2564,16 @@ function renderTabCounts() {
       : allMessages.filter(item => categoryOf(item) === category).length;
     setOdometer(tab.querySelector('.category-count'), count);
     tab.querySelector('.category-count')?.classList.toggle('is-zero', count === 0);
+    // New (unread) letters: a small accent badge after the total, as on the account tab.
+    if (category === 'archive') continue;
+    const unread = (category === 'marketing' ? marketingVisible()
+      : category === 'all' ? allMessages
+      : custom ? allMessages.filter(item => custom.has(item.id))
+      : allMessages.filter(item => categoryOf(item) === category)).filter(item => item.isRead !== true && leavingIds.get(item.id) !== 'archive' && leavingIds.get(item.id) !== 'trash').length;
+    let badge = tab.querySelector('.category-new');
+    if (!badge) { badge = document.createElement('span'); badge.className = 'category-new'; tab.querySelector('.category-count')?.after(badge); }
+    badge.textContent = unread ? String(unread) : '';
+    badge.title = unread ? `Новых писем: ${unread}` : '';
   }
 }
 function render() {
@@ -3081,11 +3097,6 @@ refreshFrequencyOptions.addEventListener('click', async event => {
 });
 
 categoryTabs.addEventListener('click', event => {
-  const remove = event.target.closest('.tab-remove');
-  if (remove) {
-    event.stopPropagation();
-    return void deleteCategory(remove.closest('.category-tab').dataset.category);
-  }
   const tab = event.target.closest('.category-tab');
   if (!tab || suppressTabClick) { suppressTabClick = false; return; }
   switchCategory(tab.dataset.category);
@@ -3097,24 +3108,12 @@ const movableTabs = () => [...categoryTabs.querySelectorAll('.category-tab')].fi
 let tabOrder = [];
 let suppressTabClick = false;
 
-function decorateTab(tab) {
-  if (!isMovableTab(tab) || tab.querySelector('.tab-remove')) return;
-  const remove = document.createElement('span');
-  remove.className = 'tab-remove';
-  remove.setAttribute('role', 'button');
-  remove.setAttribute('aria-label', 'Удалить категорию');
-  remove.title = 'Удалить категорию';
-  remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8M16 8l-8 8"/></svg>';
-  tab.append(remove);
-}
-
 function applyTabOrder(order = tabOrder) {
   tabOrder = order;
   const archive = $('#category-tab-marketing');
   const tabs = movableTabs();
   const position = key => { const index = tabOrder.indexOf(key); return index < 0 ? tabOrder.length + tabs.findIndex(tab => tab.dataset.category === key) : index; };
   tabs.sort((a, b) => position(a.dataset.category) - position(b.dataset.category)).forEach(tab => categoryTabs.insertBefore(tab, archive));
-  categoryTabs.querySelectorAll('.category-tab').forEach(decorateTab);
   moveTabIndicator();
 }
 
@@ -3143,7 +3142,7 @@ function flipTabs(change, skip) {
 let tabDrag = null;
 categoryTabs.addEventListener('pointerdown', event => {
   const tab = event.target.closest('.category-tab');
-  if (event.pointerType !== 'mouse' || event.button !== 0 || !isMovableTab(tab) || event.target.closest('.tab-remove')) return;
+  if (event.pointerType !== 'mouse' || event.button !== 0 || !isMovableTab(tab)) return;
   tabDrag = { tab, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false };
 });
 document.addEventListener('pointermove', event => {
