@@ -45,6 +45,7 @@
       --owl-eye: #ffffff;
       --owl-pupil: #1d2433;
       --owl-beak: #f0a92b;
+      --owl-feet: #c27510;
       --owl-wing: #6f533c;
       --owl-wing-light: #a3825f;
       --owl-dark: #5e4532;
@@ -130,6 +131,7 @@
         --owl-eye: #f4f1e8;
         --owl-pupil: #0e131c;
         --owl-beak: #f2b13c;
+        --owl-feet: #c27510;
         --owl-wing: #85664a;
         --owl-wing-light: #bc9a74;
         --owl-dark: #6e5039;
@@ -202,6 +204,7 @@
       --owl-eye: #f4f1e8;
       --owl-pupil: #0e131c;
       --owl-beak: #f2b13c;
+      --owl-feet: #c27510;
       --owl-wing: #85664a;
       --owl-wing-light: #bc9a74;
       --owl-dark: #6e5039;
@@ -467,7 +470,7 @@
     .owl-scene { flex: none; display: block; width: 196px; height: 72px; margin: 6px -6px -10px -8px; image-rendering: pixelated; }
     .owl-scene svg { display: block; width: 100%; height: 100%; overflow: visible; }
     .owl-b { fill: var(--owl-body); } .owl-l { fill: var(--owl-belly); } .owl-w { fill: var(--owl-eye); } .owl-p { fill: var(--owl-pupil); }
-    .owl-y { fill: var(--owl-beak); } .owl-f { fill: var(--owl-beak); } .owl-wing { fill: var(--owl-wing); } .owl-lid { fill: var(--owl-dark); opacity: 0; }
+    .owl-y { fill: var(--owl-beak); } .owl-f { fill: var(--owl-feet); } .owl-wing { fill: var(--owl-wing); } .owl-lid { fill: var(--owl-dark); opacity: 0; }
     .owl-glint { fill: var(--owl-glint); }
     .owl-blush { opacity: .8; }
     /* Eyeing the mouse: the pupils slide right and down towards her for a moment (overrides the reading glance). */
@@ -1325,11 +1328,14 @@
     .owl-debug-text { margin: 4px 0 0; color: var(--text); }
     .owl-debug-text.is-error { color: var(--danger); }
     /* Owl colourings (data-owl-color on <html>, «⋯ → Сова → Окрас»): the same in both themes, so they come after the theme blocks. */
-    :root[data-owl-color="snowy"] { --owl-body: #e6eaef; --owl-belly: #ffffff; --owl-wing: #c3cad5; --owl-dark: #56606e; --owl-belly-dark: #b7c0cc; --owl-iris: #f2c230; --owl-wing-light: #f5f7fa; --owl-beak: #3b414b; }
-    :root[data-owl-color="grey"] { --owl-body: #8d929a; --owl-belly: #dcdee2; --owl-wing: #6c7179; --owl-dark: #43474e; --owl-belly-dark: #a8acb3; --owl-iris: #5a3d26; --owl-wing-light: #b2b6bc; --owl-beak: #e2c48a; }
-    :root[data-owl-color="barn"] { --owl-body: #c8985a; --owl-belly: #fbf4e8; --owl-wing: #a77a44; --owl-dark: #6a4a2a; --owl-belly-dark: #e6d2b2; --owl-iris: #2e2018; --owl-wing-light: #dcb57e; --owl-beak: #e8dac6; }
-    :root[data-owl-color="rufous"] { --owl-body: #b4552f; --owl-belly: #f1d4bb; --owl-wing: #8e3e20; --owl-dark: #5c2a16; --owl-belly-dark: #d39b74; --owl-iris: #f0b13c; --owl-wing-light: #d27a4f; --owl-beak: #e8c27a; }
-    :root[data-owl-color="night"] { --owl-body: #3f4c66; --owl-belly: #93a1ba; --owl-wing: #2d374c; --owl-dark: #1a2130; --owl-belly-dark: #6e7b94; --owl-iris: #f5c04a; --owl-wing-light: #58678c; --owl-beak: #e0a83a; }
+    :root[data-owl-color="snowy"] { --owl-body: #e6eaef; --owl-belly: #ffffff; --owl-wing: #c3cad5; --owl-dark: #56606e; --owl-belly-dark: #b7c0cc; --owl-iris: #f2c230; --owl-wing-light: #f5f7fa; --owl-beak: #3b414b; --owl-feet: #7b8390; }
+    :root[data-owl-color="grey"] { --owl-body: #8d929a; --owl-belly: #dcdee2; --owl-wing: #6c7179; --owl-dark: #43474e; --owl-belly-dark: #a8acb3; --owl-iris: #5a3d26; --owl-wing-light: #b2b6bc; --owl-beak: #e2c48a; --owl-feet: #ab7a20; }
+    :root[data-owl-color="barn"] { --owl-body: #c8985a; --owl-belly: #fbf4e8; --owl-wing: #a77a44; --owl-dark: #6a4a2a; --owl-belly-dark: #e6d2b2; --owl-iris: #2e2018; --owl-wing-light: #dcb57e; --owl-beak: #e8dac6; --owl-feet: #a07e58; }
+    :root[data-owl-color="rufous"] { --owl-body: #b4552f; --owl-belly: #f1d4bb; --owl-wing: #a34c27; --owl-dark: #5c2a16; --owl-belly-dark: #d39b74; --owl-iris: #f0b13c; --owl-wing-light: #d27a4f; --owl-beak: #e8c27a; --owl-feet: #bb7722; }
+    :root[data-owl-color="night"] { --owl-body: #3f4c66; --owl-belly: #93a1ba; --owl-wing: #2d374c; --owl-dark: #1a2130; --owl-belly-dark: #6e7b94; --owl-iris: #f5c04a; --owl-wing-light: #58678c; --owl-beak: #e0a83a; --owl-feet: #bf8318; }
+    /* The night owl is too dark for the dark theme: lighter feathers keep her off the background. */
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-owl-color="night"] { --owl-body: #71819f; --owl-belly: #b4c0d6; --owl-wing: #5a6a8c; --owl-wing-light: #8c9cbd; --owl-belly-dark: #8a98b3; } }
+    :root[data-theme="dark"][data-owl-color="night"] { --owl-body: #71819f; --owl-belly: #b4c0d6; --owl-wing: #5a6a8c; --owl-wing-light: #8c9cbd; --owl-belly-dark: #8a98b3; }
     /* Owl shapes: ear tufts (default) or a round head («⋯ → Сова → Форма»). */
     .form-round { display: none; }
     :root[data-owl-form="round"] .form-round { display: inline; }
