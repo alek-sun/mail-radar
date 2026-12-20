@@ -494,7 +494,7 @@ function renderProgress(progress) {
   const fill = Math.max(2, Math.min(100, progress.percent || 0));
   $('#progress-bar-fill').style.width = `${fill}%`;
   // The mouse stops with its nose at the cheese that lies at the end of the bar.
-  $('#progress-marker').style.left = `min(${fill}%, calc(100% - 38px))`;
+  $('#progress-marker').style.left = `min(${fill}%, calc(100% - 44px))`;
   if (finished) {
     progressHideTimer = setTimeout(function leave() {
       // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
