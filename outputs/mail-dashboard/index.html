@@ -869,6 +869,14 @@
     /* In «Маркетинг» the level switch and «Удалить все» get their own row, so they do not jump with the period text. */
     .list-toolbar.is-marketing .list-actions { display: flex; flex: 1 0 100%; align-items: center; justify-content: flex-start; gap: 8px; }
     .list-toolbar-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; }
+    /* «Ждут ответа»: a compact switch next to the summary that leaves only the letters awaiting a reply. */
+    .reply-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .reply-filter svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--accent); }
+    .reply-filter:hover { border-color: var(--accent); color: var(--accent); }
+    .reply-filter[aria-pressed="true"] { border-color: var(--accent-bg); background: var(--accent-bg); color: #fff; }
+    .reply-filter[aria-pressed="true"] svg { color: #fff; }
+    .reply-filter-count { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .reply-filter[aria-pressed="true"] .reply-filter-count { color: #fff; }
     .list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .list-actions:empty { display: none; }
     .list-summary { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -1093,6 +1101,7 @@
     .mail-title-actions button { display: inline-grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
     .mail-title-actions button:hover { background: var(--surface-3); color: var(--accent); }
     .mail-title-actions .mail-trash:hover { background: var(--danger-soft); color: var(--danger); }
+    :root .mail-title-actions :is(.mail-reply-gpt.mail-reply-gpt, .mail-reply-local.mail-reply-local) { color: var(--accent); }
     .mail-title-actions .mkt-unsub:hover { background: var(--danger-soft); color: var(--danger); }
     .calendar-event-actions { display: grid; gap: 2px; align-content: start; }
     .calendar-event-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -1256,8 +1265,10 @@
       .frequency-settings:not(:hover):not(:focus-within) .frequency-option[aria-pressed="false"] { min-width: 0; max-width: 0; padding-inline: 0; border-width: 0; opacity: 0; pointer-events: none; }
 
       /* Mail card actions. */
-      .mail-title-actions { opacity: 0; transform: translateX(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
-      .card:hover .mail-title-actions, .card:focus-within .mail-title-actions, .card.is-expanded .mail-title-actions { opacity: 1; transform: none; }
+      .mail-title-actions > * { opacity: 0; transform: translateX(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+      .card:hover .mail-title-actions > *, .card:focus-within .mail-title-actions > *, .card.is-expanded .mail-title-actions > * { opacity: 1; transform: none; }
+      /* The reply buttons stay: they mark the letters that wait for an answer. */
+      .mail-title-actions > :is(.mail-reply-gpt, .mail-reply-local) { opacity: 1; transform: none; }
 
       /* Period: the slider slides out next to «За». */
       .period-control input[type="range"] { width: 0; opacity: 0; transition: width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
@@ -1814,6 +1825,7 @@
               <span class="period-since" id="mail-period-since" aria-live="polite"><span>с</span><span class="odometer" id="mail-period-since-day"></span><span class="period-since-month" id="mail-period-since-month"></span></span>
             </label>
             <span class="list-summary" id="list-summary"></span>
+            <button type="button" class="reply-filter hidden" id="reply-filter" aria-pressed="false" title="Показать только письма, которые ждут ответа"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg><span>Ждут ответа</span><span class="reply-filter-count"></span></button>
           </div>
           <div class="list-actions" id="list-actions"></div>
         </div>

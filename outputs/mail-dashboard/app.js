@@ -2380,9 +2380,23 @@ function categoryMessages() {
   return list.filter(item => !away(item)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
+// «Ждут ответа» above the list: only the letters that await a reply (`canReply`), within the open category.
+let replyFilter = false;
 function visibleMessages() {
-  return categoryMessages().filter(item => matchesSearch(item, searchQuery));
+  return categoryMessages().filter(item => matchesSearch(item, searchQuery) && (!replyFilter || item.canReply));
 }
+function renderReplyFilter() {
+  const button = $('#reply-filter');
+  const count = categoryMessages().filter(item => item.canReply).length;
+  if (!count && replyFilter) replyFilter = false;
+  button.classList.toggle('hidden', !count);
+  button.setAttribute('aria-pressed', String(replyFilter));
+  button.querySelector('.reply-filter-count').textContent = count ? String(count) : '';
+}
+$('#reply-filter').addEventListener('click', () => {
+  replyFilter = !replyFilter;
+  quietRender();
+});
 
 function updateListSummary() {
   updateDocumentTitle();
@@ -2709,7 +2723,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
 const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}`);
 function listSignature() {
-  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
+  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
 // Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
 function countsSignature() {
@@ -2765,6 +2779,8 @@ function renderTabCounts() {
   }
 }
 function render() {
+  // First: the filter drops itself when the category has no letter awaiting a reply, before the list is taken.
+  renderReplyFilter();
   renderedSignature = listSignature();
   renderedCounts = countsSignature();
   const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
