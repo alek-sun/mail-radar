@@ -2880,6 +2880,35 @@ $('#calendar-today').addEventListener('click', () => {
   slideCalendar(direction);
 });
 // A click on the progress mouse makes her jump.
+// A click on the progress bar sends a wave from that spot to the end; if the mouse is ahead, the wave tosses her up with a squeak.
+document.querySelector('.progress-bar').addEventListener('click', event => {
+  if (event.target.closest('.owlet, .cheese')) return;
+  if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
+  const bar = event.currentTarget;
+  const rect = bar.getBoundingClientRect();
+  const from = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+  const distance = rect.width - from;
+  const duration = Math.max(250, distance / 0.9);
+  const wave = document.createElement('span');
+  wave.className = 'bar-wave';
+  wave.style.left = `${from}px`;
+  bar.append(wave);
+  const motion = wave.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${distance}px)` }], { duration: reducedMotion.matches ? 1 : duration, easing: 'linear' });
+  motion.onfinish = () => wave.remove();
+  const mouse = document.querySelector('.owlet');
+  const mouseX = mouse.getBoundingClientRect().left + mouse.offsetWidth / 2 - rect.left;
+  if (mouse.offsetWidth && mouseX >= from) setTimeout(() => tossMouse(), (mouseX - from) / Math.max(distance, 1) * duration);
+});
+function tossMouse() {
+  const mouse = document.querySelector('.owlet');
+  mouse.classList.remove('is-tossed', 'is-jumping');
+  void mouse.offsetWidth;
+  mouse.classList.add('is-tossed');
+  playMouseSqueak();
+  clearTimeout(mouse.tossTimer);
+  mouse.tossTimer = setTimeout(() => mouse.classList.remove('is-tossed'), 650);
+}
+
 // The mouse squeaks when clicked (sounds/mouse-squeak.m4a; bump the version when the file changes).
 let mouseSqueakVersion = 2;
 let mouseSqueakAudio = null;
@@ -2905,7 +2934,7 @@ $('.owlet').addEventListener('click', event => {
 // A click on the owl plays a little trick; clicking again restarts it.
 $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
 // Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
-const propSoundVersion = { pile: 1, shelf: 1, cheese: 1 };
+const propSoundVersion = { pile: 2, shelf: 2, cheese: 2 };
 const propSounds = {};
 function playPropSound(kind) {
   if (!owlPrefs.props) return;
@@ -3490,47 +3519,6 @@ async function loadProgress() {
 loadProgress();
 setInterval(loadProgress, 1_500);
 
-
-// Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
-// «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
-(async () => {
-  const kinds = [['pile', 'Стопка писем (временно)'], ['shelf', 'Полка (временно)'], ['cheese', 'Сыр (временно)'], ['owl', 'Звук совы (временно)']];
-  const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
-  if (!lists.some(list => list.length)) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'sound-picker-wrap';
-  let playing = null;
-  const play = src => { playing?.pause(); playing = new Audio(src); playing.play().catch(() => {}); };
-  kinds.forEach(([kind, label], index) => {
-    const list = lists[index];
-    if (!list.length) return;
-    const box = document.createElement('details');
-    box.className = 'sound-picker';
-    box.innerHTML = `<summary>${label}</summary><ol></ol>`;
-    for (const item of list) {
-      const row = document.createElement('li');
-      row.innerHTML = '<span class="sound-picker-name"></span><button type="button" data-kind="clip">▶ фрагмент</button><button type="button" data-kind="orig">▶ оригинал</button><button type="button" data-kind="pick">Выбрать</button>';
-      const name = row.querySelector('.sound-picker-name');
-      name.textContent = `${item.title.replace(/\.(wav|mp3|m4a|ogg)$/i, '')} — ${item.author}`;
-      name.title = item.url;
-      row.addEventListener('click', async event => {
-        const action = event.target.closest('button')?.dataset.kind;
-        if (action === 'clip') play(`/sound-candidates/${kind}/${item.id}-clip.m4a`);
-        if (action === 'orig') play(`/sound-candidates/${kind}/${item.id}-orig.mp3`);
-        if (action !== 'pick') return;
-        const response = await fetch('/api/sound-choice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: item.id }) });
-        if (!response.ok) return;
-        if (kind === 'mouse') { mouseSqueakAudio = null; mouseSqueakVersion = Date.now(); }
-        if (propSoundVersion[kind]) { propSounds[kind] = null; propSoundVersion[kind] = Date.now(); }
-        for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
-        setMessage(`Выбрано: «${name.textContent}».`, 'info');
-      });
-      box.querySelector('ol').append(row);
-    }
-    wrap.append(box);
-  });
-  document.body.append(wrap);
-})();
 
 document.querySelector('.menu-owl')?.addEventListener('click', event => {
   event.stopPropagation();
