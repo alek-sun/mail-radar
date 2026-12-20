@@ -3770,9 +3770,23 @@ for (const row of document.querySelectorAll('.menu-colors')) {
 applyColors();
 
 // Theme: «Авто» follows the system, «Светлая»/«Тёмная» set data-theme on <html> (read early by a script in <head>).
-// Monospace font of «Моно» («⋯ → Шрифт»): JetBrains Mono by default, others bundled in fonts/.
+// Sections of «⋯» fold; the ones left open stay open next time.
+const menuSectionsKey = 'mailRadar.menuSections';
+(() => {
+  let open = [];
+  try { open = JSON.parse(localStorage.getItem(menuSectionsKey) || '[]'); } catch { }
+  for (const section of document.querySelectorAll('#more-menu .menu-section')) {
+    section.open = open.includes(section.dataset.section);
+    section.addEventListener('toggle', () => {
+      const now = [...document.querySelectorAll('#more-menu .menu-section[open]')].map(element => element.dataset.section);
+      try { localStorage.setItem(menuSectionsKey, JSON.stringify(now)); } catch { }
+    });
+  }
+})();
+
+// Monospace font of «Моно» («⋯ → Вид → Шрифт»): JetBrains Mono by default or Fira Code, both bundled in fonts/.
 const fontKey = 'mailRadar.font';
-const fontChoices = ['jetbrains', 'plex', 'source', 'roboto', 'fira', 'pt', 'anonymous'];
+const fontChoices = ['jetbrains', 'fira'];
 function applyFont(choice) {
   if (choice && choice !== 'jetbrains' && fontChoices.includes(choice)) document.documentElement.dataset.font = choice;
   else delete document.documentElement.dataset.font;
