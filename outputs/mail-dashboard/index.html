@@ -425,7 +425,7 @@
     .toolbar .toolbar-status + .frequency-settings { margin-left: 4px; }
     .toolbar .toolbar-status :is(.last-updated, .next-refresh).last-updated, .toolbar .toolbar-status .next-refresh { color: var(--text-muted); font-size: 12px; font-weight: 400; }
     .next-refresh:empty { display: none; }
-    .next-refresh { display: inline-block; max-width: 16em; margin-left: .5ch; overflow: hidden; vertical-align: bottom; transition: max-width var(--dur-slow) var(--ease), margin var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+    .next-refresh { position: relative; display: inline-block; max-width: 16em; margin-left: .5ch; overflow: hidden; vertical-align: bottom; transition: max-width var(--dur-slow) var(--ease), margin var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
     .frequency-label { display: inline-flex; align-items: center; gap: 6px; max-width: 14em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
     .frequency-label svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .frequency-label-text { max-width: 12em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
