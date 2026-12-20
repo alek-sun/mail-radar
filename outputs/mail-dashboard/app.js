@@ -2999,7 +2999,7 @@ $('#calendar-today').addEventListener('click', () => {
 document.querySelector('.progress-bar').addEventListener('click', event => {
   if (event.target.closest('.owlet, .cheese')) return;
   if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
-  if ($('#progress').classList.contains('is-idle')) return;
+  // Waves run in the idle strip too: then they reach the hole and bother the mouse at home.
   // No waves right by the mouse hole and the cheese: there they would run straight into the hole.
   if (event.clientX > document.querySelector('.cheese').getBoundingClientRect().left - 24) return;
   playPropSound('patter');
@@ -3011,6 +3011,24 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
 // so the cells look lifted rather than copied.
 const barWaves = [];
 let barWaveLoop = 0;
+const holeWaves = [];
+function waveHitsHole() {
+  const mouse = document.querySelector('.owlet');
+  const home = $('#progress').classList.contains('is-idle') || mouse?.classList.contains('is-gone');
+  if (!home) return;
+  const hole = $('.mouse-hole');
+  if (!reducedMotion.matches) replayPoke(hole, 'is-knocked', 320);
+  replayPoke(hole, 'is-awake', 3_000);
+  // Three waves within 8 s: she has had enough — peeks out and grumbles (at most once in 10 s).
+  const now = Date.now();
+  holeWaves.push(now);
+  while (holeWaves.length && now - holeWaves[0] > 8_000) holeWaves.shift();
+  if (holeWaves.length < 3 || now - (waveHitsHole.last || 0) < 10_000) return;
+  waveHitsHole.last = now;
+  holeWaves.length = 0;
+  peekMouse();
+  setTimeout(() => mouseAnswers(pickLine(pixelFussLines.waves), hole) || playMouseSqueak(), 500);
+}
 function barWave(bar, clientX) {
   trackActivity('wave');
   const rect = bar.getBoundingClientRect();
@@ -3067,6 +3085,8 @@ function drawBarWaves(now) {
   for (const x of gaps) stops.push(`#000 ${x}px`, `transparent ${x}px`, `transparent ${x + 5}px`, `#000 ${x + 5}px`);
   const mask = gaps.length ? `linear-gradient(90deg, ${stops.join(', ')})` : '';
   for (const layer of [fill, cellsLayer]) { layer.style.maskImage = mask; layer.style.webkitMaskImage = mask; }
+  // A wave that reaches the end of the bar rocks the mouse hole; with the mouse at home that wakes and, in a row, annoys her.
+  for (const wave of barWaves) if (!wave.hitHole && wave.centre >= wave.width - 16) { wave.hitHole = true; waveHitsHole(); }
   for (let i = barWaves.length - 1; i >= 0; i--) if (barWaves[i].centre > barWaves[i].width + 40) { barWaves[i].element.remove(); barWaves.splice(i, 1); }
   barWaveLoop = barWaves.length ? requestAnimationFrame(drawBarWaves) : 0;
   if (!barWaves.length) for (const layer of [fill, cellsLayer]) { layer.style.maskImage = ''; layer.style.webkitMaskImage = ''; }

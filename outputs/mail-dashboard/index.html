@@ -451,7 +451,6 @@
     /* Between checks only the crumbs of the last cheese stay by the hole, until the next check brings a new piece. */
     .toolbar-progress.is-idle .cheese :is(.cheese-1, .cheese-2) { opacity: 0 !important; animation: none !important; }
     .toolbar-progress.is-idle .cheese .cheese-3 { opacity: 1 !important; animation: none !important; }
-    :root[data-style="mono"] .toolbar-progress.is-idle .progress-bar { cursor: auto; }
     .toolbar-progress.is-idle .progress-phase { grid-row: 1 / 3; align-self: center; color: var(--text-muted); }
     .toolbar-progress.is-idle .progress-phase::before { background: var(--border-strong); }
     @keyframes mouse-toss { 0% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 45% { transform: translateY(-34px) rotate(-12deg); animation-timing-function: cubic-bezier(.6, 0, 1, .5); } 85% { transform: translateY(0) rotate(4deg); } 92% { transform: translateY(-3px); } 100% { transform: none; } }
@@ -476,7 +475,7 @@
     .mouse-hole-rim > svg { display: block; width: 100%; height: 100%; }
     :root:is(:not([data-style="mono"]), [data-owl="off"]) :is(.mouse-hole-rim, .mouse-peek) { display: none; }
     /* Pestered at home, the mouse puts only her head out of the hole, looks round and hides again (peekMouse()). */
-    .mouse-peek { position: absolute; z-index: 2; right: 2px; bottom: 6px; width: 28px; height: 20px; opacity: 0; pointer-events: none; clip-path: inset(0 15px 0 0); }
+    .mouse-peek { position: absolute; z-index: 2; right: -3px; bottom: 6px; width: 28px; height: 20px; opacity: 0; pointer-events: none; clip-path: inset(0 17px 0 0); }
     .mouse-peek svg { display: block; width: 100%; height: 100%; transform: scaleX(-1); }
     .mouse-peek.is-peeking { animation: mouse-peek 3.2s steps(1) both; }
     @keyframes mouse-peek {
