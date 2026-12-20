@@ -458,6 +458,59 @@ function playOwlLens(name) {
 }
 // The fill follows the mouse; once she has stopped at the cheese (100%), the last cells under the cheese fill in.
 let fillEndTimer = 0;
+// Bars in «Моно» grow by whole cubes, one at a time, each new cube popping in (no smooth sliding). A stepper moves
+// the shown count towards the target, spreading the steps over about the time a smooth transition took.
+function cellStepper(draw) {
+  let shown = 0;
+  let target = 0;
+  let timer = 0;
+  return {
+    to(cells, durationMs = 1_500) {
+      target = Math.max(0, cells);
+      clearInterval(timer);
+      const distance = Math.abs(target - shown);
+      if (!distance) return;
+      timer = setInterval(() => {
+        shown += Math.sign(target - shown);
+        draw(shown, true);
+        if (shown === target) clearInterval(timer);
+      }, Math.max(12, Math.min(160, durationMs / distance)));
+    },
+    set(cells) { clearInterval(timer); shown = target = Math.max(0, cells); draw(shown, false); },
+    get shown() { return shown; }
+  };
+}
+const progressCellPx = 7; // a 5 px cube and a 2 px gap
+let progressFillEnd = false;
+const progressCells = cellStepper((cells, pop) => {
+  const fill = $('#progress-bar-fill');
+  const bar = fill?.parentElement;
+  if (!fill || !bar) return;
+  fill.style.width = `${Math.max(0, cells * progressCellPx - 2)}px`;
+  // The mouse rides the front cube, but stops with her nose at the cheese.
+  $('#progress-marker').style.left = `${Math.min(cells * progressCellPx, bar.clientWidth - 44)}px`;
+  if (pop) { fill.classList.remove('is-popping'); void fill.offsetWidth; fill.classList.add('is-popping'); }
+});
+const cellMode = () => document.documentElement.dataset.style === 'mono' && document.documentElement.dataset.owl !== 'off';
+function setProgressCells(percent, { reset = false } = {}) {
+  const bar = $('#progress-bar-fill')?.parentElement;
+  if (!bar) return;
+  const width = bar.clientWidth;
+  const cellsAt = px => Math.floor((px + 2) / progressCellPx);
+  const mouseStop = cellsAt(Math.min(width * percent / 100, width - 44));
+  if (reset || percent < 100) { clearTimeout(fillEndTimer); progressFillEnd = false; }
+  if (reset) return progressCells.set(cellsAt(width * percent / 100));
+  // Done: once the mouse is at the cheese, the last cubes under the cheese and the hole fill in — planned once
+  // (the progress poll comes every 1.5 s and must not keep putting it off).
+  if (percent >= 100) {
+    if (progressFillEnd) return;
+    progressFillEnd = true;
+    progressCells.to(mouseStop);
+    fillEndTimer = setTimeout(() => progressCells.to(cellsAt(width), 400), 1_600);
+    return;
+  }
+  progressCells.to(mouseStop);
+}
 function setProgressFill(percent, width) {
   const bar = $('#progress-bar-fill');
   if (percent >= 100 && width !== '100%') {
@@ -547,8 +600,11 @@ function renderProgress(progress) {
   // with the same expression, so on a fast check it does not run past her (they share the 1.5 s transition).
   const mouseAt = `min(${fill}%, calc(100% - 44px))`;
   const withMouse = document.documentElement.dataset.style === 'mono' && document.documentElement.dataset.owl !== 'off';
-  setProgressFill(fill, withMouse ? mouseAt : `${fill}%`);
-  $('#progress-marker').style.left = mouseAt;
+  if (withMouse) setProgressCells(fill);
+  else {
+    setProgressFill(fill, `${fill}%`);
+    $('#progress-marker').style.left = mouseAt;
+  }
   if (finished) {
     progressHideTimer = setTimeout(function leave() {
       // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
@@ -595,7 +651,7 @@ function showIdleOwl() {
   panel.classList.remove('hidden', 'is-leaving', 'is-active', 'is-error', 'is-cancelled');
   panel.classList.add('is-idle');
   renderIdlePhase();
-  setProgressFill(0, '0%');
+  if (cellMode()) setProgressCells(0, { reset: true }); else setProgressFill(0, '0%');
 }
 let lastOwlPoke = 0;
 // Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
@@ -4797,6 +4853,13 @@ async function withModelWork(promise) {
   try { return await promise; }
   finally { modelWorkHere--; renderModelBusy(); }
 }
+// The small prefetch bar in «Моно»: 27 cubes of 4 px with 2 px gaps (160 px), stepped like the main bar.
+const prefetchCells = cellStepper((cells, pop) => {
+  const bar = $('#progress-prefetch .prefetch-mini > b');
+  if (!bar) return;
+  bar.style.width = `${Math.max(0, cells * 6 - 2)}px`;
+  if (pop) { bar.classList.remove('is-popping'); void bar.offsetWidth; bar.classList.add('is-popping'); }
+});
 // Prefetch by the owl: a quiet line under her words and a small pale bar under it (not on the main bar).
 function renderPrefetch(prefetch) {
   const panel = $('#progress');
@@ -4808,7 +4871,9 @@ function renderPrefetch(prefetch) {
     : prefetch.waiting ? `Жду, пока освободится модель · готово ${prefetch.done} из ${total}`
     : `Готовлю пересказы и ответы · ${prefetch.done} из ${total}`;
   if (!working) return;
-  $('#progress-prefetch .prefetch-mini > b').style.width = `${Math.max(3, Math.round(((prefetch.done + (prefetch.step || 0)) / total) * 100))}%`;
+  const share = (prefetch.done + (prefetch.step || 0)) / total;
+  if (cellMode()) prefetchCells.to(Math.max(1, Math.round(share * 27)), 1_200);
+  else $('#progress-prefetch .prefetch-mini > b').style.width = `${Math.max(3, Math.round(share * 100))}%`;
 }
 async function loadProgress() {
   try {
