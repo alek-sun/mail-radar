@@ -3330,10 +3330,14 @@ async function prefetchOwlLine(state) {
 }
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
+// The mouse speaks rarely: at most once in 25 s, whatever asks her to.
+let lastMouseLine = 0;
 function mouseAnswers(text = '', anchor = null) {
   // From her hole she can answer too: the bubble then points at the hole.
   const mouse = anchor || document.querySelector('.owlet');
   if (!mouse?.offsetWidth || (!anchor && mouse.classList.contains('is-gone')) || (!text && !mailRefreshActive)) return false;
+  if (Date.now() - lastMouseLine < 25_000) return false;
+  lastMouseLine = Date.now();
   mouseBubble?.remove();
   mouseBubble = document.createElement('div');
   mouseBubble.className = 'owl-bubble is-mouse';
@@ -3402,9 +3406,21 @@ $('.mouse-hole-rim').addEventListener('click', event => {
   if (!reducedMotion.matches) replayPoke(hole, 'is-knocked', 320);
   replayPoke(hole, 'is-awake', 4_000);
   const home = $('#progress').classList.contains('is-idle') || document.querySelector('.owlet')?.classList.contains('is-gone');
-  if (overclicked('hole')) { setTimeout(() => mouseAnswers(pickLine(pixelFussLines.holeFuss), hole), 350); return; }
-  if (home && Math.random() < 0.45) setTimeout(() => mouseAnswers(pickLine(pixelFussLines.hole), hole), 450);
+  // The owl hears it: she glances at the hole (asleep, she opens her eyes for a moment) and now and then remarks on it.
+  const scene = document.querySelector('.owl-scene');
+  if (scene?.offsetWidth) {
+    wakeOwl(2_400);
+    if (!reducedMotion.matches) replayPoke(scene, 'is-eyeing-mouse', 1_600);
+  }
+  let mouseSpoke = false;
+  if (overclicked('hole')) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole);
+  else if (home && Math.random() < 0.25) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.hole), hole);
+  if (!mouseSpoke && Date.now() > owlFussUntil && Date.now() - lastKnockRemark > 30_000 && Math.random() < 0.35) {
+    lastKnockRemark = Date.now();
+    setTimeout(() => showOwlFact(pickLine(pixelFussLines.knockOwl)), 600);
+  }
 });
+let lastKnockRemark = 0;
 $('.cheese').addEventListener('click', event => { event.stopPropagation(); replayPoke(event.currentTarget, 'is-poked', 600); playPropSound('cheese'); if (overclicked('cheese')) pixelFuss('cheese'); });
 $('.owl-scene').addEventListener('click', event => {
   lastOwlPoke = Date.now();
