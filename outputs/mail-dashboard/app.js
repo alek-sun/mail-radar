@@ -2932,6 +2932,9 @@ function showOwlFact() {
   owlBubble.className = 'owl-bubble';
   owlBubble.setAttribute('role', 'status');
   owlBubble.textContent = lastOwlFact;
+  owlBubble.title = 'Скрыть';
+  // A click on the bubble puts it out.
+  owlBubble.addEventListener('click', event => { event.stopPropagation(); hideOwlBubble(); });
   document.body.append(owlBubble);
   // Above the owl's head; the tail points down at it.
   const rect = scene.getBoundingClientRect();
@@ -2942,11 +2945,14 @@ function showOwlFact() {
   owlBubble.style.top = `${rect.top + window.scrollY + 4 - owlBubble.offsetHeight}px`;
   owlBubble.style.setProperty('--tail', `${Math.round(headX - left)}px`);
   clearTimeout(owlBubbleTimer);
-  owlBubbleTimer = setTimeout(() => {
-    const bubble = owlBubble;
-    bubble?.classList.add('is-leaving');
-    setTimeout(() => { bubble?.remove(); if (owlBubble === bubble) owlBubble = null; }, 300);
-  }, 6_000);
+  owlBubbleTimer = setTimeout(hideOwlBubble, 6_000);
+}
+function hideOwlBubble() {
+  clearTimeout(owlBubbleTimer);
+  const bubble = owlBubble;
+  if (!bubble) return;
+  bubble.classList.add('is-leaving');
+  setTimeout(() => { bubble.remove(); if (owlBubble === bubble) owlBubble = null; }, 300);
 }
 window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null; });
 

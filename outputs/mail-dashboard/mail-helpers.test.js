@@ -143,3 +143,23 @@ test('mailFacts counts senders, unread mail, events and archive', () => {
   assert.ok(night.some(fact => fact.startsWith('Самое раннее письмо пришло в 06:12')));
   assert.ok(facts.includes('В архиве уже 3 письма. Полка не резиновая!'));
 });
+
+test('mailFacts adds the record day, weekend mail, today, streak and the best discount', () => {
+  const now = new Date('2026-12-20T12:00:00');
+  const messages = [
+    { senderName: 'A', isRead: false, date: '2026-12-15T09:00:00' },
+    { senderName: 'B', isRead: true, date: '2026-12-18T09:00:00' },
+    { senderName: 'C', isRead: true, date: '2026-12-18T10:00:00' },
+    { senderName: 'D', isRead: true, date: '2026-12-18T11:00:00' },
+    { senderName: 'E', isRead: true, date: '2026-12-19T11:00:00' },
+    { senderName: 'F', isRead: true, date: '2026-12-20T08:30:00' }
+  ];
+  const facts = mailFacts({ messages, marketing: [{ headline: 'Скидка 25% на всё', details: 'до −60 %' }] }, now);
+  assert.ok(facts.some(fact => fact.startsWith('Рекордный день — 18 декабря: 3 письма')));
+  assert.ok(facts.includes('В выходные пришло 2 письма. Кто-то не отдыхает!'));
+  assert.ok(facts.includes('Сегодня пришло 1 письмо.'));
+  assert.ok(facts.some(fact => fact.startsWith('Письма приходят 3 дня подряд')));
+  assert.ok(facts.some(fact => fact.startsWith('Самое старое непрочитанное письмо ждёт тебя 5 дней')));
+  assert.ok(facts.some(fact => fact.startsWith('Самая большая скидка в рассылках — 60 %')));
+  assert.ok(facts.includes('Тебе писали 6 разных отправителей.'));
+});
