@@ -3262,18 +3262,18 @@ function replayPoke(element, name, ms) {
   clearTimeout(element[`${name}Timer`]);
   element[`${name}Timer`] = setTimeout(() => element.classList.remove(name), ms);
 }
-// Each pixel thing with a sound reacts on its own to fast clicking: 5 clicks within 2.5 s, about 6 times out of 10
-// and at most once in 25 s per thing, so it stays a surprise. The owl's general grumble waits a minute after it.
+// Each pixel thing with a sound reacts on its own to fast clicking: 4 clicks within 2.5 s, about 85 times out of 100
+// and at most once in 10 s per thing. The owl's general grumble waits 20 s after it.
 const overclicks = {};
 function overclicked(kind) {
   const state = overclicks[kind] ??= { clicks: [], last: 0 };
   const now = Date.now();
   state.clicks.push(now);
   while (state.clicks.length && now - state.clicks[0] > 2_500) state.clicks.shift();
-  if (state.clicks.length < 5 || now - state.last < 25_000) return false;
+  if (state.clicks.length < 4 || now - state.last < 10_000) return false;
   state.last = now;
   state.clicks.length = 0;
-  if (Math.random() >= 0.6) return false;
+  if (Math.random() >= 0.85) return false;
   lastFuss = now;
   return true;
 }
@@ -3308,7 +3308,7 @@ let lastOwlClickLine = 0;
 let lastOwlTrick = 0;
 let owlFussUntil = 0;
 // The owl notices fast clicking around the page, especially at things that make sounds, and sometimes grumbles about it:
-// about half the times it happens and at most once a minute, so it stays a surprise and never nags.
+// about 8 times out of 10 and at most once in 20 s, so it does not nag.
 const fussClicks = [];
 let lastFuss = 0;
 let lastFussLine = '';
@@ -3319,11 +3319,11 @@ document.addEventListener('pointerdown', event => {
   const loud = Boolean(event.target.closest('.owl-scene, .owlet, .cheese, #progress'));
   fussClicks.push({ at: now, weight: loud ? 2 : 1 });
   while (fussClicks.length && now - fussClicks[0].at > 5_000) fussClicks.shift();
-  if (fussClicks.reduce((sum, click) => sum + click.weight, 0) < 14 || now - lastFuss < 60_000) return;
+  if (fussClicks.reduce((sum, click) => sum + click.weight, 0) < 10 || now - lastFuss < 20_000) return;
   // Counted as a fuss either way, so a skipped one does not fire again on the very next click.
   lastFuss = now;
   fussClicks.length = 0;
-  if (Math.random() < 0.5) return;
+  if (Math.random() < 0.2) return;
   const lines = fussLines.filter(line => line !== lastFussLine);
   lastFussLine = lines[Math.floor(Math.random() * lines.length)];
   setTimeout(() => {

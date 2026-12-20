@@ -144,7 +144,7 @@ def short_tufts(G):
     for y in (0,1):
         G[y]=['.']*W
     return G
-def face(G, fill='l', rim=None, rim_from=7.0, inner=None):
+def face(G, fill='l', rim=None, rim_from=6.7, inner=None):
     # Repaints the facial disc around the eyes; rim — a ring at its edge, inner — a ring right around the eye rings.
     for y in range(6,HEAD_ROW):
         for x in range(W):
@@ -179,13 +179,13 @@ def bars(G, rows, c='w', step=6, length=2, offset=0, cols=None):
     return cells(G,pts,c)
 species_heads={
  'brown':     lambda: grid_copy(grid),
- 'eagle':     lambda: face(grid_copy(grid), 'l', rim='w', rim_from=7.0),
+ 'eagle':     lambda: face(grid_copy(grid), 'l', rim='w', rim_from=6.7),
  'shorteared':lambda: face(short_tufts(grid), 'l', inner='w'),
- 'rufous':    lambda: face(short_tufts(grid), 'l', rim='w', rim_from=7.0),
+ 'rufous':    lambda: face(short_tufts(grid), 'l', rim='w', rim_from=6.7),
  'snowy':     lambda: bars(face(grid_copy(R), 'l'), (3,5), 'w', step=7, length=2, cols=(9,34)),
- 'grey':      lambda: cells(face(grid_copy(R), 'l', rim='k', rim_from=7.2, inner='k'), [(21,21),(22,21),(21,20),(22,20)], 'D'),
- 'tawny':     lambda: face(grid_copy(R), 'l', rim='w', rim_from=7.0),
- 'ural':      lambda: face(grid_copy(R), 'l', rim='k', rim_from=7.1),
+ 'grey':      lambda: cells(face(grid_copy(R), 'l', rim='k', rim_from=6.9, inner='k'), [(21,21),(22,21),(21,20),(22,20)], 'D'),
+ 'tawny':     lambda: face(grid_copy(R), 'l', rim='w', rim_from=6.7),
+ 'ural':      lambda: face(grid_copy(R), 'l', rim='k', rim_from=6.7),
  'barn':      lambda: heart(grid_copy(R)),
  'little':    lambda: bars(brows(face(grid_copy(R), 'b'), 'l'), (3,5), 'l', step=6, length=1, cols=(10,33)),
  'burrowing': lambda: throat(brows(face(grid_copy(R), 'b'), 'l'), 'l'),
@@ -194,13 +194,13 @@ species_heads={
 def grid_copy(G): return [r[:] for r in G]
 def heart(G):
     # Barn owl: a pale heart-shaped disc with a thin rim and a dip in the middle of the forehead.
-    G=face(G,'l',rim='b',rim_from=7.0)
+    G=face(G,'l',rim='b',rim_from=6.7)
     return cells(G,[(21,7),(22,7),(21,8),(22,8),(21,9),(22,9)],'b')
 # Body markings: streaks on the chest of eared owls, bars on the snowy owl, pale spots on the little owl.
 def body_marks(key):
-    pts={'eagle':[(x,y) for x in (15,21,27) for y in (26,27,28)]+[(x,y) for x in (18,24) for y in (31,32)],
-         'brown':[(x,y) for x in (16,22,27) for y in (27,28)],
-         'shorteared':[(x,y) for x in (15,21,27) for y in (24,25)],
+    pts={'eagle':[(x,y) for x in (16,22,27) for y in range(24,30)]+[(x,y) for x in (19,25) for y in range(30,34)],
+         'brown':[(x,y) for x in (16,22,27) for y in range(25,29)],
+         'shorteared':[(x,y) for x in (15,21,27) for y in range(23,27)],
          'snowy':[(x+k,y) for y in (25,29,33) for x in range(12+(y%2)*3,30,7) for k in (0,1)],
          'little':[(x,y) for y in (24,28) for x in range(9,35,5)]}.get(key,[])
     c={'little':'l','snowy':'w'}.get(key,'w')

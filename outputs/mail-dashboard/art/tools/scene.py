@@ -89,6 +89,6 @@ def z(x0,y0,n):
 z(96,2,6); z(104,-5,4)
 tail=f'<g {S}>'+P('owl-check',check)+'</g><g '+S+'>'+P('owl-z',zs)+'</g>'
 parts=json.load(open('/tmp/owlgen/parts.json'))
-svg=f'<svg viewBox="0 -3 71 26" shape-rendering="crispEdges">{pile}{shelf}{sorted_}{parts["lensback"]}<g class="owl">{parts["body"]}{parts["head"]}</g>{flyer}{parts["lens"]}{hearts}{tail}{spark_pile}{spark_shelf}</svg>'
+svg=f'<svg viewBox="0 -3 71 26" shape-rendering="crispEdges">{pile}{shelf}{sorted_}<g class="owl-size">{parts["lensback"]}</g><g class="owl-size"><g class="owl">{parts["body"]}{parts["head"]}</g></g>{flyer}<g class="owl-size">{parts["lens"]}</g>{hearts}{tail}{spark_pile}{spark_shelf}</svg>'
 open('/tmp/owlgen/scene_svg.txt','w').write(svg)
 print(len(svg))

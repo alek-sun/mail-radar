@@ -31,6 +31,10 @@ def clean_beak(G):
     for y in range(15,22):
         for x in range(18,26):
             if G[y][x] not in 'Dr': G[y][x]='l'
+    # The dotted line along the lower edge of the face disc reads as a broken stroke: the face simply runs into the chest.
+    for y in range(14,22):
+        for x in range(len(G[y])):
+            if G[y][x]=='k': G[y][x]='l'
     for y,xs in ((17,(21,22)),(18,(20,21,22,23)),(19,(20,21,22,23)),(20,(21,22))):
         for x in xs: G[y][x]='y'
     return G

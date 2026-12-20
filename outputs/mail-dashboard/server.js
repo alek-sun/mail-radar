@@ -1265,7 +1265,9 @@ async function owlSpeciesCard(key) {
   const species = owlSpeciesByKey[key];
   if (!species) return null;
   owlSpeciesCache ??= await fs.readFile(owlSpeciesCachePath, 'utf8').then(JSON.parse).catch(() => ({}));
-  if (owlSpeciesCache[key]) return owlSpeciesCache[key];
+  // A card that came without a photo or a map (Wikimedia throttled us) is fetched again after an hour, not kept for good.
+  const cached = owlSpeciesCache[key];
+  if (cached && ((cached.photo && cached.map) || Date.now() - (cached.at || 0) < 3_600_000)) return cached;
   const headers = { 'User-Agent': 'MailRadar/1.0 (local mail dashboard)', Accept: 'application/json' };
   // Wikimedia answers 429 to quick bursts: one retry after a pause.
   const get = async (url, retry = true) => {
@@ -1290,7 +1292,7 @@ async function owlSpeciesCard(key) {
     const file = images.find(name => /iucn|range|distr|verbreitung|ареал|map/i.test(name) && !/^status_/i.test(name));
     if (file) map = await thumb(file);
   } catch { }
-  const card = { extract: String(summary.extract || '').slice(0, 600), photo: summary.thumbnail?.source || '', map, url: summary.content_urls?.desktop?.page || `https://ru.wikipedia.org/wiki/${title}` };
+  const card = { extract: String(summary.extract || '').slice(0, 600), photo: summary.thumbnail?.source || '', map, url: summary.content_urls?.desktop?.page || `https://ru.wikipedia.org/wiki/${title}`, at: Date.now() };
   owlSpeciesCache[key] = card;
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   await fs.writeFile(owlSpeciesCachePath, JSON.stringify(owlSpeciesCache), { mode: 0o600 });
