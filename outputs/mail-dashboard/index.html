@@ -856,6 +856,12 @@
     .card:focus { outline: none; border-color: var(--info-line); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
     .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .card.is-leaving { overflow: hidden; margin-bottom: -10px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; transform: translateX(-18px); box-shadow: none; pointer-events: none; transition: opacity 180ms var(--ease), transform 220ms var(--ease), height 300ms var(--ease-collapse) 60ms, padding 300ms var(--ease-collapse) 60ms, margin 300ms var(--ease-collapse) 60ms, border-width 300ms var(--ease-collapse) 60ms; }
+    /* Sent off (archive or trash), waiting for the batch to fold: dimmed and out of the way of the next letter. */
+    /* A folded card must take no room at all: other rules (borders of the card states) would leave a pixel or two each. */
+    .cards .card.is-leaving { border-top-width: 0 !important; border-bottom-width: 0 !important; }
+    /* The heading that will open the list once the cards above it are gone loses its top margin while they fold. */
+    .day-group-title.is-first-now { margin-top: 0; transition: margin 300ms var(--ease-collapse) 60ms; }
+    .card.is-out:not(.is-leaving) { opacity: .35; pointer-events: none; transition: opacity 150ms var(--ease); }
     .card.is-entering { animation: card-enter 520ms var(--ease) both; }
     @keyframes card-enter { from { opacity: 0; transform: translateY(-10px) scale(.99); } }
     .card.is-switching { animation: card-switch var(--dur-slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }

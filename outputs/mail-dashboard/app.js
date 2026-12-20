@@ -750,8 +750,62 @@ const notLeaving = (list, kinds = ['archive', 'trash']) => list.filter(mail => !
 let collapsingCards = 0;
 let renderAfterCollapse = false;
 function renderSoon() {
-  if (collapsingCards) renderAfterCollapse = true;
+  if (collapsingCards || outQueue.length) renderAfterCollapse = true;
   else render();
+}
+// Deleting or archiving several letters in a row: each card dims at once and the selection moves to the next letter,
+// the list stays still, and half a second after the last one all dimmed cards fold away together.
+const outQueue = [];
+let outTimer = 0;
+function nextLiveCard(card) {
+  const live = [...cards.querySelectorAll('.card[data-message-id]')].filter(element => element === card || !element.classList.contains('is-out'));
+  const index = live.indexOf(card);
+  return live[index + 1] || live[index - 1] || null;
+}
+function sendOff(item) {
+  const card = findCard(item.id);
+  if (card) {
+    if (card === document.activeElement || card.contains(document.activeElement) || card === targetCard()) {
+      const next = nextLiveCard(card);
+      if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); }
+    }
+    card.classList.add('is-out');
+    card.tabIndex = -1;
+  }
+  return new Promise(resolve => {
+    outQueue.push({ item, resolve });
+    clearTimeout(outTimer);
+    outTimer = setTimeout(flushOut, 500);
+  });
+}
+async function flushOut() {
+  const batch = outQueue.splice(0);
+  collapsingCards++;
+  // Headings whose whole group goes fold along, and the heading that will open the list drops its top margin,
+  // so the list after the re-render stands exactly where the folding left it.
+  const goingIds = new Set(batch.map(({ item }) => item.id));
+  const children = [...cards.children];
+  const going = new Set(children.filter(element => goingIds.has(element.dataset?.messageId)));
+  children.forEach((element, index) => {
+    if (!element.classList.contains('day-group-title')) return;
+    const group = [];
+    for (let next = index + 1; next < children.length && !children[next].classList.contains('day-group-title'); next++) group.push(children[next]);
+    if (group.length && group.every(card => going.has(card))) going.add(element);
+  });
+  const firstStaying = children.find(element => !going.has(element));
+  if (firstStaying?.classList.contains('day-group-title') && firstStaying !== children[0]) firstStaying.classList.add('is-first-now');
+  await Promise.all([...going].map(element => (element.classList.contains('day-group-title') && !element.classList.contains('is-leaving') ? collapseCard(element) : element.classList.contains('card') ? collapseCard(element) : null)));
+  // Out of the list (archived ones into the archive) right away; the server answers only bring the rest in sync.
+  for (const { item } of batch) {
+    allMessages = allMessages.filter(mail => mail.id !== item.id);
+    marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
+    if (leavingIds.get(item.id) === 'trash') hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
+    else if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
+  }
+  collapsingCards--;
+  renderAfterCollapse = false;
+  render();
+  for (const { resolve } of batch) resolve();
 }
 function collapseCard(card) {
   if (!card?.isConnected || reducedMotion.matches) return Promise.resolve();
@@ -805,16 +859,9 @@ function calendarNote(calendar) {
 // Delete = Gmail Trash; the toast can bring the mail back.
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
 async function trashMail(item, { lead = '' } = {}) {
-  const card = findCard(item.id);
   leavingIds.set(item.id, 'trash');
   const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
-  await collapseCard(card);
-  // Gone from the list right away, so no gap waits for Gmail; the answer only brings the rest in sync.
-  allMessages = allMessages.filter(mail => mail.id !== item.id);
-  marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
-  hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
-  renderSoon();
-  const { result, error } = await request;
+  const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   leavingIds.delete(item.id);
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
@@ -834,16 +881,9 @@ async function trashMail(item, { lead = '' } = {}) {
 }
 
 async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
-  const card = findCard(item.id);
   leavingIds.set(item.id, 'archive');
   const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
-  await collapseCard(card);
-  // Out of the list (and into the archive) right away; the server answer only brings the rest in sync.
-  allMessages = allMessages.filter(mail => mail.id !== item.id);
-  marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
-  if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
-  renderSoon();
-  const { result, error } = await request;
+  const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   leavingIds.delete(item.id);
   if (error) { await loadSavedMessages(); throw error; }
   allMessages = withKnownReadStatus(notLeaving(result.messages || allMessages));
@@ -3860,9 +3900,11 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   const index = [...cards.querySelectorAll('.card[data-message-id]')].indexOf(current);
   button.disabled = true;
-  const action = toTrash ? trashMail(item) : activeCategory === 'archive' ? restoreMails([item.id]) : archiveMail(item);
+  // Trash and archive move the selection to the next letter at once (sendOff()); restoring from the archive does it when done.
+  const restoring = !toTrash && activeCategory === 'archive';
+  const action = toTrash ? trashMail(item) : restoring ? restoreMails([item.id]) : archiveMail(item);
   action
-    .then(() => { if (!findCard(item.id)) focusCardAt(index); else button.disabled = false; })
+    .then(() => { if (!restoring) return; if (!findCard(item.id)) focusCardAt(index); else button.disabled = false; })
     .catch(error => {
       setMessage(error.message, 'error');
       button.disabled = false;
