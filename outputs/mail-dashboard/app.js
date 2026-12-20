@@ -204,7 +204,10 @@ function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPerio
 
 function markFrequency(minutes) {
   for (const option of refreshFrequencyOptions.querySelectorAll('[data-interval-minutes]')) {
-    option.setAttribute('aria-pressed', String(Number(option.dataset.intervalMinutes) === minutes));
+    const chosen = Number(option.dataset.intervalMinutes) === minutes;
+    option.setAttribute('aria-pressed', String(chosen));
+    // Alone in the folded toolbar, the chosen interval says what it is.
+    option.title = chosen ? `Автообновление: ${option.textContent.trim()}` : '';
   }
   frequencyIndicator ??= createSlidingIndicator(refreshFrequencyOptions, '[aria-pressed="true"]');
   frequencyIndicator.move();
@@ -314,13 +317,11 @@ function showLastUpdated(value = lastRefreshAtValue) {
   if (value) lastRefreshAtValue = value;
   const element = $('#last-updated');
   const next = formatNextRefresh(nextRefreshAt);
-  const parts = [];
-  if (lastRefreshAtValue) {
-    const label = formatRelativeDate(lastRefreshAtValue);
-    if (label) parts.push(`Обновлено ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`);
-  }
-  if (next) parts.push(parts.length ? `следующая ${next}` : `следующая автопроверка ${next}`);
-  setRollingText(element, parts.length ? capitalize(parts.join(' · ')) : '');
+  // Always shown: when mail was last checked («в 16:22» today); the next check shows on hover (see the CSS).
+  const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
+  const last = label ? `Обновлено ${label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`}` : '';
+  setRollingText(element, last || (next ? `Следующая автопроверка ${next}` : ''));
+  setRollingText($('#next-refresh'), last && next ? `· следующая ${next}` : '');
   element.title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 
@@ -4599,9 +4600,6 @@ setInterval(refreshAccountCounts, 15_000);
 loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
 // The model at work (any call on the server, or one this page is waiting for): the header indicator comes alive.
-let modelBusyOnServer = false;
-let modelWorkHere = 0;
-let modelTasksNow = [];
 function renderModelBusy() {
   const busy = modelBusyOnServer || modelWorkHere > 0;
   $('#model-status')?.classList.toggle('is-thinking', busy);

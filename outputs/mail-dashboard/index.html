@@ -414,12 +414,20 @@
     .last-updated:empty { display: none; }
     /* «Обновлено … · следующая …» sits quietly next to the auto-refresh control: the owl's speech bubble no longer covers it.
        With a mouse it shows on hover over that control; on touch screens it stays visible, small and muted. */
-    .toolbar .toolbar-status { flex: 0 1 auto; margin-left: auto; text-align: right; }
+    /* Always: «Обновлено в 16:22» and the chosen auto-refresh interval. With a mouse, hovering the row adds
+       «· следующая в 16:37», the «Автообновление» label and the other intervals; on touch screens all of it shows. */
+    .toolbar .toolbar-status { display: flex; align-items: baseline; flex: 0 1 auto; margin-left: auto; text-align: right; white-space: nowrap; }
     .toolbar .toolbar-status + .frequency-settings { margin-left: 4px; }
-    .toolbar .toolbar-status .last-updated.last-updated { color: var(--text-muted); font-size: 12px; font-weight: 400; transition: opacity var(--dur-fast) var(--ease); }
+    .toolbar .toolbar-status :is(.last-updated, .next-refresh).last-updated, .toolbar .toolbar-status .next-refresh { color: var(--text-muted); font-size: 12px; font-weight: 400; }
+    .next-refresh:empty { display: none; }
+    .next-refresh { display: inline-block; max-width: 16em; margin-left: .5ch; overflow: hidden; vertical-align: bottom; transition: max-width var(--dur-slow) var(--ease), margin var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+    .frequency-label { display: inline-flex; align-items: center; gap: 6px; max-width: 14em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+    .frequency-label svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .frequency-label-text { max-width: 12em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
     @media (hover: hover) {
-      .toolbar .toolbar-status .last-updated { opacity: 0; }
-      .toolbar:has(.frequency-settings:hover, .frequency-settings:focus-within, .toolbar-status:hover) .toolbar-status .last-updated { opacity: 1; }
+      .toolbar:not(:hover):not(:focus-within) .next-refresh { max-width: 0; margin-left: 0; opacity: 0; }
+      .toolbar:not(:hover):not(:focus-within) .frequency-label { max-width: 0; opacity: 0; }
+      .toolbar:not(:hover):not(:focus-within) .frequency-settings { gap: 0; }
     }
     .toolbar-progress { position: relative; display: flex; flex: 1 0 calc(100% + 16px); flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin: 0 -8px -8px; padding: 10px 16px 13px; overflow: hidden; border-top: 1px solid var(--border-soft); border-radius: 0 0 13px 13px; background: var(--surface-2); animation: progress-in var(--dur-slow) var(--ease) both; }
     .toolbar-progress.is-leaving { animation: progress-out var(--dur-slow) var(--ease) both; }
@@ -1268,8 +1276,8 @@
       /* Auto refresh: only the chosen interval until the pointer comes. */
       .frequency-option { max-width: 5em; overflow: hidden; transition: max-width var(--dur-slow) var(--ease), min-width var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease), opacity var(--dur) var(--ease), background .15s, color .15s, box-shadow .15s; }
       .frequency-options { gap: 0; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
-      .frequency-settings:not(:hover):not(:focus-within) .frequency-options { border-color: transparent; background: transparent; }
-      .frequency-settings:not(:hover):not(:focus-within) .frequency-option[aria-pressed="false"] { min-width: 0; max-width: 0; padding-inline: 0; border-width: 0; opacity: 0; pointer-events: none; }
+      .toolbar:not(:hover) .frequency-settings:not(:focus-within) .frequency-options { border-color: transparent; background: transparent; }
+      .toolbar:not(:hover) .frequency-settings:not(:focus-within) .frequency-option[aria-pressed="false"] { min-width: 0; max-width: 0; padding-inline: 0; border-width: 0; opacity: 0; pointer-events: none; }
 
       /* Mail card actions. */
       .mail-title-actions > * { opacity: 0; transform: translateX(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
@@ -1745,10 +1753,10 @@
     <section class="toolbar" aria-label="Обновление почты">
       <button id="refresh" class="hidden" type="button" title="Проверить почту сейчас" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg><span>Обновить</span></button>
       <div class="toolbar-status">
-        <span class="last-updated" id="last-updated"></span>
+        <span class="last-updated" id="last-updated"></span><span class="next-refresh" id="next-refresh"></span>
       </div>
       <div class="frequency-settings">
-        <span class="frequency-label" id="frequency-label">Автообновление</span>
+        <span class="frequency-label" id="frequency-label" title="Как часто проверять почту"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/></svg><span class="frequency-label-text">Автообновление</span></span>
         <div class="frequency-options" id="refresh-frequency-options" role="group" aria-labelledby="frequency-label">
           <button class="frequency-option" type="button" data-interval-minutes="0.5" aria-pressed="false" title="Каждые 30 секунд">30 с</button>
           <button class="frequency-option" type="button" data-interval-minutes="5" aria-pressed="false">5 м</button>
