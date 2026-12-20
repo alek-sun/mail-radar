@@ -3000,6 +3000,8 @@ document.querySelector('.progress-bar').addEventListener('click', event => {
   if (event.target.closest('.owlet, .cheese')) return;
   if (document.documentElement.dataset.style !== 'mono' || document.documentElement.dataset.owl === 'off') return;
   if ($('#progress').classList.contains('is-idle')) return;
+  // No waves right by the mouse hole and the cheese: there they would run straight into the hole.
+  if (event.clientX > document.querySelector('.cheese').getBoundingClientRect().left - 24) return;
   playPropSound('patter');
   barWave(event.currentTarget, event.clientX);
   if (overclicked('bar')) pixelFuss('bar');
@@ -3137,7 +3139,9 @@ $('.owlet').addEventListener('click', event => {
 // A click on the owl plays a little trick; clicking again restarts it.
 $('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
 // Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
-const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, patter: 1, knock: 1 };
+const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, patter: 1, knock: 2 };
+// Some sounds are louder than the others: their own share of the volume.
+const propSoundGain = { knock: 0.5 };
 const propSounds = {};
 const propSoundAt = {};
 function playPropSound(kind) {
@@ -3147,7 +3151,7 @@ function playPropSound(kind) {
   propSoundAt[kind] = Date.now();
   try {
     propSounds[kind] ??= new Audio(`/sounds/${kind}.m4a?v=${propSoundVersion[kind]}`);
-    propSounds[kind].volume = Math.min(1, owlPrefs.volume / 100 * 0.8);
+    propSounds[kind].volume = Math.min(1, owlPrefs.volume / 100 * 0.8 * (propSoundGain[kind] ?? 1));
     propSounds[kind].currentTime = 0;
     void propSounds[kind].play().catch(() => {});
   } catch { }
@@ -3391,9 +3395,9 @@ function pixelFuss(kind) {
 }
 // A knock on the mouse hole: «тук-тук», the hole shudders and the «z» stop for a while; the mouse sometimes answers
 // from inside when she is home, and grumbles at a knocking spree.
-$('.mouse-hole').addEventListener('click', event => {
+$('.mouse-hole-rim').addEventListener('click', event => {
   event.stopPropagation();
-  const hole = event.currentTarget;
+  const hole = $('.mouse-hole');
   playPropSound('knock');
   if (!reducedMotion.matches) replayPoke(hole, 'is-knocked', 320);
   replayPoke(hole, 'is-awake', 4_000);
@@ -4331,43 +4335,3 @@ document.querySelector('#mail-search, .list-search input')?.addEventListener('in
   if (event.target.value.trim().length >= 2 && Date.now() - searchTracked > 10_000) { searchTracked = Date.now(); trackActivity('search'); }
 });
 
-// Temporary sound picker (bottom left): candidates from /api/sound-candidates/<kind>; «фрагмент» is the cut sound,
-// «оригинал» the whole recording, «Выбрать» makes it the sound right away. Remove when the user has chosen.
-(async () => {
-  const kinds = [['knock', 'Стук по норке (временно)']];
-  const lists = await Promise.all(kinds.map(([kind]) => fetch(`/api/sound-candidates/${kind}`).then(r => r.json()).catch(() => [])));
-  if (!lists.some(list => list.length)) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'sound-picker-wrap';
-  let playing = null;
-  const play = src => { playing?.pause(); playing = new Audio(src); playing.volume = owlPrefs.volume / 100; playing.play().catch(() => {}); };
-  kinds.forEach(([kind, label], index) => {
-    const list = lists[index];
-    if (!list.length) return;
-    const box = document.createElement('details');
-    box.className = 'sound-picker';
-    box.open = true;
-    box.innerHTML = `<summary>${label}</summary><ol></ol>`;
-    for (const item of list) {
-      const row = document.createElement('li');
-      row.innerHTML = `<span class="sound-picker-name"></span><button type="button" data-kind="clip">▶ фрагмент</button>${item.url ? '<button type="button" data-kind="orig">▶ оригинал</button>' : ''}<button type="button" data-kind="pick">Выбрать</button>`;
-      const name = row.querySelector('.sound-picker-name');
-      name.textContent = item.url ? `${item.title.replace(/\.(wav|mp3|m4a|ogg|flac)$/i, '')} — ${item.author}` : item.title;
-      name.title = item.url;
-      row.addEventListener('click', async event => {
-        const action = event.target.closest('button')?.dataset.kind;
-        if (action === 'clip') play(`/sound-candidates/${kind}/${item.id}-clip.m4a`);
-        if (action === 'orig') play(`/sound-candidates/${kind}/${item.id}-orig.mp3`);
-        if (action !== 'pick') return;
-        const response = await fetch('/api/sound-choice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: item.id }) });
-        if (!response.ok) return;
-        if (propSoundVersion[kind]) { propSounds[kind] = null; propSoundVersion[kind] = Date.now(); }
-        for (const other of box.querySelectorAll('li')) other.classList.toggle('is-chosen', other === row);
-        setMessage(`Выбрано: «${name.textContent}».`, 'info');
-      });
-      box.querySelector('ol').append(row);
-    }
-    wrap.append(box);
-  });
-  document.body.append(wrap);
-})();
