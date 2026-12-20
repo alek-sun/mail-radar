@@ -1,5 +1,5 @@
 import { owlLine, mouseReplies } from './owl-lines.js';
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, mailFacts } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, mailFacts, mailStats } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -455,6 +455,7 @@ function renderProgress(progress) {
     lastHootedCheck = progress.lastUpdated;
     setTimeout(playOwlHoot, 1_500);
     setTimeout(() => { showOwlFact(owlLineQueue.done.shift() || owlGrumble('escaped')); prefetchOwlLine('asleep'); }, 1_700);
+    setTimeout(prepareOwlMailFacts, 4_000);
   }
   if (mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
@@ -3034,15 +3035,15 @@ function owlGrumble(kind) {
   const left = Math.max(0, (lastProgress?.total || 0) - (lastProgress?.loaded || 0));
   const lines = {
     busy: [
-      `Ох, мышку бы поймать… а тут ещё ${left || 'куча'} ${left ? plural(left, 'письмо', 'письма', 'писем') : 'писем'}. Старость не радость.`,
-      'Пищит она мне тут! Вот разберу почту — доберусь до тебя, негодница.',
+      `Эх, мышь бы поймать… а тут ещё ${left || 'куча'} ${left ? plural(left, 'письмо', 'письма', 'писем') : 'писем'}.`,
+      'Пищит она тут! Вот разберу почту — и доберусь до тебя.',
       'Вижу, вижу тебя, мышь. Некогда мне, письма!',
       'Только на мышь нацелилась — опять конверт. Безобразие!',
       'Сначала почта, потом мышь. Порядок должен быть!',
       'Эта мышь мой сыр доест, пока я тут письма читаю… Тьфу.'
     ],
-    squeak: ['Не пищи, окаянная, я работаю!', 'Ш-ш! Письмо читаю, не мешай старухе.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух, распищалась тут!'],
-    escaped: ['Всё разобрала, милая. А мышка опять сыр утащила — ну ничего, в другой раз поймаю.', 'Почта по полочкам, а мышь — в норку. Эх, годы мои… Зато письма в порядке.', 'Готово, солнышко! Мышь опять удрала, хитрюга. Пойду вздремну.']
+    squeak: ['Не пищи, я работаю!', 'Ш-ш! Письмо читаю.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух, распищалась тут!'],
+    escaped: ['Всё разобрано. А мышь опять сыр утащила — ничего, в другой раз поймаю.', 'Почта по полочкам, а мышь — в норку. Зато письма в порядке.', 'Готово. Мышь опять удрала, хитрюга. Пойду вздремну.']
   }[kind];
   return pick(lines);
 }
@@ -3102,13 +3103,33 @@ let owlWokeAt = 0;
 const owlLineQueue = { asleep: [], busy: [], done: [], error: [] };
 const owlLineFetching = {};
 const recentOwlLines = [];
+// Observations about the mail, prepared by the model from exact statistics after the mail loads and after each check.
+let owlMailFactsList = [];
+let owlMailFactsKey = '';
+async function prepareOwlMailFacts() {
+  const stats = mailStats({ messages: allMessages, archived: hiddenMessages, marketing: marketingMessages, categoryLabels });
+  const key = JSON.stringify(stats);
+  if (!allMessages.length || key === owlMailFactsKey) return;
+  owlMailFactsKey = key;
+  const entry = owlLogAdd({ kind: 'facts', state: 'asleep', status: 'идёт' });
+  try {
+    const response = await fetch('/api/owl-mail-facts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stats }) });
+    const data = response.ok ? await response.json() : null;
+    if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
+    else { owlMailFactsList = data.facts || []; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} наблюдений`, debug: data.debug }); }
+  } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); owlMailFactsKey = ''; }
+  renderOwlLog();
+}
+function pickOwlMailFacts() {
+  return [...owlMailFactsList].sort(() => Math.random() - 0.5).slice(0, 3);
+}
 async function prefetchOwlLine(state) {
   if (!owlPrefs.scene || document.documentElement.dataset.style !== 'mono') return;
   if ((owlLineQueue[state]?.length || 0) >= 1 || owlLineFetching[state]) return;
   owlLineFetching[state] = true;
   const entry = owlLogAdd({ kind: 'request', state, status: 'идёт', recent: [...recentOwlLines] });
   try {
-    const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, recent: recentOwlLines }) });
+    const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, recent: recentOwlLines, mailFacts: pickOwlMailFacts() }) });
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
     else Object.assign(entry, { status: data?.text ? 'готово' : 'пусто', text: data?.text, debug: data?.debug, duplicate: recentOwlLines.includes(data?.text) });
@@ -3706,7 +3727,8 @@ setInterval(() => {
 }, 25_000);
 
 // The first line is prepared soon after the page has the mail.
-setTimeout(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep'), 4_000);
+// Facts first, so the first prepared line can already use them.
+setTimeout(() => prepareOwlMailFacts().finally(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep')), 4_000);
 
 
 // Temporary widget (bottom left): what the model is asked for the owl's lines, how long it takes and what comes back.
@@ -3735,7 +3757,7 @@ function renderOwlLog() {
     }
     const head = document.createElement('div');
     const seconds = item.debug ? ` за ${(item.debug.ms / 1000).toFixed(1)} с, ${item.debug.model}` : '';
-    head.textContent = `${time(item.at)} · запрос (${owlStateNames[item.state]}): ${item.status}${seconds}${item.text ? ` — «${item.text}»` : ''}${item.duplicate ? ' (повтор, отброшено)' : ''}${item.error ? ` — ${item.error}` : ''}`;
+    head.textContent = `${time(item.at)} · ${item.kind === 'facts' ? 'факты о почте' : `запрос (${owlStateNames[item.state]})`}: ${item.status}${seconds}${item.text ? ` — «${item.text}»` : ''}${item.duplicate ? ' (повтор, отброшено)' : ''}${item.error ? ` — ${item.error}` : ''}`;
     row.append(head);
     if (item.debug) {
       const more = document.createElement('details');

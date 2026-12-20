@@ -134,7 +134,7 @@ test('mailFacts counts senders, unread mail, events and archive', () => {
   const archived = [{ senderName: 'GitHub', date: '2026-12-10T09:00:00' }, { senderName: 'A', date: '2026-12-11T09:00:00' }, { senderName: 'B', date: '2026-12-12T09:00:00' }];
   const facts = mailFacts({ messages, archived, categoryLabels: { other: 'Остальное', finance: 'Финансы' } }, now);
   assert.ok(facts.includes('Чаще всех тебе пишет GitHub — 3 письма. Ишь, какой настойчивый!'));
-  assert.ok(facts.includes('Непрочитанных 1. Не спеши, милая, я покараулю.'));
+  assert.ok(facts.includes('Непрочитанных 1. Не горит, я покараулю.'));
   assert.ok(facts.some(fact => fact.startsWith('1 событие на неделе, ближайшее — «Встреча» завтра')));
   assert.ok(facts.some(fact => fact.startsWith('В 06:12 письмо прислал GitHub')));
   assert.ok(facts.some(fact => fact.startsWith('В 23:30 ночи пришло письмо')));
@@ -162,5 +162,20 @@ test('mailFacts adds the record day, weekend mail, today, streak and the best di
   assert.ok(facts.some(fact => fact.startsWith('Одно письмо ждёт уже 5 дней')));
   assert.ok(!facts.some(fact => fact.includes('%') && fact.includes('Скидка')));
   assert.ok(facts.some(fact => fact.startsWith('Рекламщики прислали 1 предложение')));
-  assert.ok(facts.includes('Тебе писали 6 разных отправителей. Популярная ты у меня!'));
+  assert.ok(facts.includes('Писем от 6 разных отправителей. Целая толпа.'));
+});
+
+test('mailStats counts the mail for the owl', async () => {
+  const { mailStats } = await import('./mail-helpers.js');
+  const now = new Date('2026-12-20T12:00:00');
+  const stats = mailStats({ messages: [{ senderName: 'A', isRead: false, date: '2026-12-20T02:00:00', category: 'finance' }, { senderName: 'A', isRead: true, date: '2026-12-19T06:00:00', category: 'finance' }], archived: [{ senderName: 'B', date: '2026-12-18T10:00:00' }], marketing: [{ senderName: 'Shop' }], categoryLabels: { finance: 'Финансы' } }, now);
+  assert.equal(stats.важных_писем, 2);
+  assert.equal(stats.непрочитанных, 1);
+  assert.equal(stats.пришло_сегодня, 1);
+  assert.deepEqual(stats.частые_отправители[0], { имя: 'A', писем: 2 });
+  assert.equal(stats.ночных_с_0_до_4, 1);
+  assert.equal(stats.ранних_с_4_до_8, 1);
+  assert.equal(stats.в_выходные, 2);
+  assert.deepEqual(stats.по_категориям, { Финансы: 2 });
+  assert.deepEqual(stats.рекламу_шлют, ['Shop']);
 });

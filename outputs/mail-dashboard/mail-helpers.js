@@ -212,7 +212,7 @@ export function parseListUnsubscribe(header, postHeader = '') {
   return null;
 }
 
-// Fun facts about the mail for the owl's speech bubble, in the voice of a kind but grumbly old granny (she grumbles about the mail and the world, never at the user): counted on the page from the loaded lists, nothing leaves the computer.
+// Fun facts about the mail for the owl's speech bubble, in the owl's calm, slightly grumpy and ironic voice (she grumbles about the mail and the world, never at the user; gender-neutral): counted on the page from the loaded lists, nothing leaves the computer.
 const factWeekdays = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
 export function mailFacts({ messages = [], archived = [], marketing = [], categoryLabels = {} } = {}, now = new Date()) {
   const facts = [];
@@ -223,9 +223,9 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   const [topSender, topCount] = [...bySender].sort((a, b) => b[1] - a[1])[0] || [];
   if (topCount >= 2) facts.push(`Чаще всех тебе пишет ${topSender} — ${letters(topCount)}. Ишь, какой настойчивый!`);
   const unread = messages.filter(item => item.isRead === false).length;
-  if (messages.length) facts.push(unread ? `Непрочитанных ${unread}. Не спеши, милая, я покараулю.` : 'Всё прочитано, умница! Можно и чайку попить.');
+  if (messages.length) facts.push(unread ? `Непрочитанных ${unread}. Не горит, я покараулю.` : 'Всё прочитано. Можно и чаю попить, пока не остыл.');
   const read = messages.filter(item => item.isRead).length;
-  if (messages.length >= 5) facts.push(`Ты прочитала ${Math.round(read / messages.length * 100)} % важных писем. Остальные подождут, никуда не денутся.`);
+  if (messages.length >= 5) facts.push(`Прочитано ${Math.round(read / messages.length * 100)} % важных писем. Остальные подождут, никуда не денутся.`);
   const upcoming = messages.flatMap(item => (item.events || []).map(event => ({ event, countdown: eventCountdown(event.date, now) }))).filter(entry => entry.countdown);
   const week = upcoming.filter(entry => entry.countdown.days <= 7).sort((a, b) => a.countdown.days - b.countdown.days);
   if (week.length) facts.push(`${week.length} ${plural(week.length, 'событие', 'события', 'событий')} на неделе, ближайшее — «${week[0].event.title}» ${week[0].countdown.label}. Я напомню, если что.`);
@@ -262,7 +262,7 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
     const first = Math.min(...dated.map(entry => entry.date.getTime()));
     const spanDays = Math.max(1, Math.round((now - first) / 86_400_000));
     const average = dated.length / spanDays;
-    if (spanDays >= 3) facts.push(average >= 1 ? `В среднем ${average.toFixed(1).replace('.', ',')} важного письма в день. В наше время одно в месяц писали — и то радость была.` : `Важное письмо раз в ${Math.round(1 / average)} ${plural(Math.round(1 / average), 'день', 'дня', 'дней')}. Спокойно у тебя, хорошо.`);
+    if (spanDays >= 3) facts.push(average >= 1 ? `В среднем ${average.toFixed(1).replace('.', ',')} важного письма в день. Раньше письма шли неделями — а теперь вон сколько.` : `Важное письмо раз в ${Math.round(1 / average)} ${plural(Math.round(1 / average), 'день', 'дня', 'дней')}. Спокойно у тебя, хорошо.`);
     let streak = 0;
     for (let day = new Date(startOfToday); perDay.has(dayKey(day)); day.setDate(day.getDate() - 1)) streak++;
     if (streak >= 3) facts.push(`Письма идут ${streak} ${plural(streak, 'день', 'дня', 'дней')} подряд. Почтальону бы отдохнуть, бедному.`);
@@ -272,7 +272,7 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   const today = all.filter(item => new Date(item.date) >= startOfToday).length;
   facts.push(today ? `Сегодня пришло ${letters(today)}. Разберёмся, не впервой.` : 'Сегодня тишина, ни одного важного письма. Даже подозрительно.');
   const senders = new Set(all.map(item => item.senderName).filter(Boolean)).size;
-  if (senders >= 3) facts.push(`Тебе писали ${senders} ${plural(senders, 'разный отправитель', 'разных отправителя', 'разных отправителей')}. Популярная ты у меня!`);
+  if (senders >= 3) facts.push(`Писем от ${senders} ${plural(senders, 'разного отправителя', 'разных отправителей', 'разных отправителей')}. Целая толпа.`);
   const oldestUnread = messages.filter(item => item.isRead === false).map(item => new Date(item.date)).filter(date => !Number.isNaN(date.getTime())).sort((a, b) => a - b)[0];
   if (oldestUnread) {
     const days = Math.floor((startOfToday - new Date(oldestUnread.getFullYear(), oldestUnread.getMonth(), oldestUnread.getDate())) / 86_400_000);
@@ -288,4 +288,37 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
     facts.push(`Рекламщики прислали ${marketing.length} ${plural(marketing.length, 'предложение', 'предложения', 'предложений')}${brands.length ? `, больше всего от ${brands.join(', ')}` : ''}. Ишь, торгаши! Сыра бы лучше прислали.`);
   }
   return facts;
+}
+
+// Plain numbers about the mail, for the model to turn into the owl's observations (exact counts, no wording).
+const statWeekdays = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+export function mailStats({ messages = [], archived = [], marketing = [], categoryLabels = {} } = {}, now = new Date()) {
+  const all = [...messages, ...archived];
+  const dated = all.map(item => ({ item, date: new Date(item.date) })).filter(entry => !Number.isNaN(entry.date.getTime()));
+  const count = (list, key) => { const map = new Map(); for (const item of list) { const value = key(item); if (value) map.set(value, (map.get(value) || 0) + 1); } return [...map].sort((a, b) => b[1] - a[1]); };
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const perDay = count(dated, entry => entry.date.toISOString().slice(0, 10));
+  const weekdays = Object.fromEntries(statWeekdays.map(day => [day, 0]));
+  for (const entry of dated) weekdays[statWeekdays[entry.date.getDay()]]++;
+  const upcoming = messages.flatMap(item => (item.events || []).map(event => ({ event, countdown: eventCountdown(event.date, now) }))).filter(entry => entry.countdown && entry.countdown.days <= 7).sort((a, b) => a.countdown.days - b.countdown.days);
+  const first = dated.length ? Math.min(...dated.map(entry => entry.date.getTime())) : now.getTime();
+  return {
+    период_дней: Math.max(1, Math.round((now - first) / 86_400_000)),
+    важных_писем: messages.length,
+    непрочитанных: messages.filter(item => item.isRead === false).length,
+    в_архиве: archived.length,
+    пришло_сегодня: dated.filter(entry => entry.date >= startOfToday).length,
+    разных_отправителей: new Set(all.map(item => item.senderName).filter(Boolean)).size,
+    частые_отправители: count(all, item => item.senderName).slice(0, 3).map(([name, letters]) => ({ имя: name, писем: letters })),
+    по_дням_недели: weekdays,
+    рекордный_день: perDay[0] ? { дата: perDay[0][0], писем: perDay[0][1] } : null,
+    ночных_с_0_до_4: dated.filter(entry => entry.date.getHours() < 4).length,
+    ранних_с_4_до_8: dated.filter(entry => entry.date.getHours() >= 4 && entry.date.getHours() < 8).length,
+    в_выходные: dated.filter(entry => entry.date.getDay() === 0 || entry.date.getDay() === 6).length,
+    по_категориям: Object.fromEntries(count(messages, item => categoryLabels[item.category]).slice(0, 5)),
+    событий_на_неделе: upcoming.length,
+    ближайшее_событие: upcoming[0] ? { название: upcoming[0].event.title, когда: upcoming[0].countdown.label } : null,
+    рекламных_писем: marketing.length,
+    рекламу_шлют: count(marketing, item => item.senderName).slice(0, 3).map(([name]) => name)
+  };
 }

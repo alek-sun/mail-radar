@@ -1088,13 +1088,27 @@ const owlStates = {
   done: 'Ты только что закончила разбирать почту, а мышь опять сбежала.',
   error: 'Проверка почты сейчас не удалась.'
 };
-async function owlLineFromModel({ state, recent }) {
+// Interesting observations about the mail, made once from the page's exact statistics (mailStats() in mail-helpers.js);
+// the owl gets a few of them as material for her lines.
+async function owlMailFactsFromModel(stats) {
+  const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
+  const started = Date.now();
+  const messages = [
+    { role: 'system', content: 'Ты готовишь для совы из почтового помощника Mail Radar короткие интересные наблюдения о почте пользователя по статистике. Используй только числа и данные из статистики, ничего не выдумывай, не округляй и не обобщай неверно. Сделай от 6 до 8 разных наблюдений: рекорды, привычки отправителей, ночные и ранние письма, выходные, дни недели, категории, события на неделе, реклама (только сколько и от каких магазинов). Каждое наблюдение — одно предложение по-русски до 100 знаков, нейтрально и с любопытством, без оценок пользователя и без советов. Если данных для наблюдения нет или число равно нулю, пропусти его.' },
+    { role: 'user', content: JSON.stringify(stats) }
+  ];
+  const data = await ollamaJson(messages, schema, 600, 0.3);
+  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(Boolean).slice(0, 8);
+  return { facts, debug: { model: modelName, ms: Date.now() - started, system: messages[0].content, user: messages[1].content, raw: JSON.stringify(data.facts, null, 1) } };
+}
+
+async function owlLineFromModel({ state, recent, mailFacts = [] }) {
   const schema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
   const started = Date.now();
   const messages = [
     // The system prompt is the user's own text, kept word for word in owl-prompt.txt.
     { role: 'system', content: await fs.readFile(path.join(root, 'owl-prompt.txt'), 'utf8') },
-    { role: 'user', content: JSON.stringify({ состояние: owlStates[state] || owlStates.asleep, недавние_реплики: recent }) }
+    { role: 'user', content: JSON.stringify({ состояние: owlStates[state] || owlStates.asleep, недавние_реплики: recent, ...(mailFacts.length ? { наблюдения_о_почте: mailFacts } : {}) }) }
   ];
   const data = await ollamaJson(messages, schema, 120, 0.95);
   let text = String(data.text || '').replace(/^[«"'\s]+|[»"'\s]+$/g, '');
@@ -2063,6 +2077,15 @@ async function accountRoute(req, res, url) {
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
     return json(res, 200, { hidden: true, ...archived });
   }
+  if (req.method === 'POST' && url.pathname === '/api/owl-mail-facts') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только для этой локальной страницы.' });
+    let body;
+    try { body = await readJsonBody(req, 20_000); } catch { return json(res, 400, { error: 'Не удалось прочитать статистику.' }); }
+    if (!body.stats || typeof body.stats !== 'object') return json(res, 400, { error: 'Нет статистики.' });
+    try { return json(res, 200, await owlMailFactsFromModel(body.stats)); }
+    catch (error) { return json(res, 503, { error: error.message }); }
+  }
   if (req.method === 'POST' && url.pathname === '/api/owl-line') {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только для этой локальной страницы.' });
@@ -2070,7 +2093,8 @@ async function accountRoute(req, res, url) {
     try { body = await readJsonBody(req, 60_000); } catch { return json(res, 400, { error: 'Не удалось прочитать запрос.' }); }
     const clip = (value, max) => String(value || '').slice(0, max);
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-8).map(line => String(line || '').slice(0, 200));
-    try { return json(res, 200, await owlLineFromModel({ state: String(body.state || 'asleep'), recent })); }
+    const mailFacts = (Array.isArray(body.mailFacts) ? body.mailFacts : []).slice(0, 3).map(fact => String(fact || '').slice(0, 200));
+    try { return json(res, 200, await owlLineFromModel({ state: String(body.state || 'asleep'), recent, mailFacts })); }
     catch (error) { return json(res, 503, { error: error.message }); }
   }
   if (req.method === 'GET' && url.pathname === '/api/day-facts') {
