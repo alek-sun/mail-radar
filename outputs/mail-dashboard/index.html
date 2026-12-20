@@ -1221,16 +1221,23 @@
     :root[data-style="mono"] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) :is(path, rect, circle) { stroke-linecap: square !important; stroke-linejoin: miter !important; }
     :root[data-style="mono"] svg:not(.owl-scene svg):not(.owlet svg):not(.cheese svg) { stroke-linecap: square !important; stroke-linejoin: miter !important; stroke-width: 2 !important; }
     /* «Моно» check panel layout: owl scene | stage over counters | big percent | Stop; the bottom lane stays for the mouse. */
-    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "scene phase percent stop" "scene stats percent stop"; align-items: center; gap: 6px 20px; }
+    /* The owl's speech bubble opens above her head and to the right, so the phase and the counters sit low, level with her feet. */
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "scene . percent stop" "scene phase percent stop" "scene stats percent stop"; align-items: center; gap: 6px 20px; }
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-row: 2 / 4; align-self: end; margin-bottom: 4px; }
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-head { display: contents; }
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .owl-scene { grid-area: scene; align-self: end; margin: 3px -8px -13px -10px; }
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-phase { grid-area: phase; align-self: end; min-width: 0; font-size: 15px; }
-    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-stats { grid-area: stats; align-self: start; }
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-stats { grid-area: stats; align-self: end; }
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-percent { grid-area: percent; color: var(--accent); font-size: 28px; font-weight: 600; line-height: 1; }
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-percent .px-num { font-size: inherit; }
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-stop { grid-area: stop; }
+    /* Percent and «Остановить» line up with the phase and the counters below, not with the middle of the owl. */
+    :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress :is(.progress-percent, .progress-stop) { grid-row: 2 / 4; align-self: end; margin-bottom: 2px; }
     @media (max-width: 700px) {
-      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "scene scene percent" "phase phase phase" "stats stats stop"; }
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; grid-template-areas: "scene scene scene" "phase phase percent" "stats stats stop"; }
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-phase, :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-row: auto; margin: 10px 0 0; }
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress :is(.progress-percent, .progress-stop) { grid-row: auto; align-self: end; margin: 10px 0 0; }
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-column: 1 / -1; }
     }
     /* «Классический»: the plain check strip from before the pixel owl (no owl, mouse or cheese; thin bar, round dot, pill, word labels) and the smooth logo. */
     :root:not([data-style="mono"]) .brand-logo-pixel { display: none; }
