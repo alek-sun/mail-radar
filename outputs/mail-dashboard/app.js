@@ -3027,7 +3027,7 @@ function waveHitsHole() {
   waveHitsHole.last = now;
   holeWaves.length = 0;
   peekMouse();
-  setTimeout(() => mouseAnswers(pickLine(pixelFussLines.waves), hole) || playMouseSqueak(), 500);
+  setTimeout(() => mouseAnswers(pickLine(pixelFussLines.waves), hole, { pause: 4_000 }) || playMouseSqueak(), 500);
 }
 function barWave(bar, clientX) {
   trackActivity('wave');
@@ -3357,13 +3357,13 @@ async function prefetchOwlLine(state) {
 }
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
-// The mouse speaks rarely: at most once in 25 s, whatever asks her to.
+// The mouse speaks now and then: at most once in 10 s; when pestered (fuss lines), after 4 s already.
 let lastMouseLine = 0;
-function mouseAnswers(text = '', anchor = null) {
+function mouseAnswers(text = '', anchor = null, { pause = 10_000 } = {}) {
   // From her hole she can answer too: the bubble then points at the hole.
   const mouse = anchor || document.querySelector('.owlet');
   if (!mouse?.offsetWidth || (!anchor && mouse.classList.contains('is-gone')) || (!text && !mailRefreshActive)) return false;
-  if (Date.now() - lastMouseLine < 25_000) return false;
+  if (Date.now() - lastMouseLine < pause) return false;
   lastMouseLine = Date.now();
   mouseBubble?.remove();
   mouseBubble = document.createElement('div');
@@ -3419,11 +3419,11 @@ function pixelFuss(kind) {
   const scene = document.querySelector('.owl-scene');
   const lines = pixelFussLines;
   const owlSays = text => { owlFussUntil = Date.now() + 3_500; showOwlFact(text); owlLogAdd({ kind: 'shown', state: 'asleep', source: `частые клики: ${kind}`, text }); };
-  if (kind === 'mouse') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => mouseAnswers(pickLine(lines.mouse)), 300); }
-  if (kind === 'cheese') { if (!reducedMotion.matches) replayPoke(document.querySelector('.cheese'), 'is-tumbling', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.cheeseMouse))) owlSays(pickLine(lines.cheese)); }, 300); }
+  if (kind === 'mouse') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => mouseAnswers(pickLine(lines.mouse), null, { pause: 4_000 }), 300); }
+  if (kind === 'cheese') { if (!reducedMotion.matches) replayPoke(document.querySelector('.cheese'), 'is-tumbling', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.cheeseMouse), null, { pause: 4_000 })) owlSays(pickLine(lines.cheese)); }, 300); }
   if (kind === 'pile') { if (!reducedMotion.matches) replayPoke(scene, 'is-scatter', 1_100); setTimeout(() => owlSays(pickLine(lines.pile)), 400); }
   if (kind === 'shelf') { if (!reducedMotion.matches) replayPoke(scene, 'is-quake', 1_100); setTimeout(() => owlSays(pickLine(lines.shelf)), 400); }
-  if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.bar))) owlSays(pickLine(lines.barOwl)); }, 300); }
+  if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.bar), null, { pause: 4_000 })) owlSays(pickLine(lines.barOwl)); }, 300); }
 }
 // Pestered at home, the mouse peeks out of the hole: only her head shows, facing the cheese, then she hides again.
 function peekMouse() {
@@ -3451,9 +3451,9 @@ $('.mouse-hole-rim').addEventListener('click', event => {
   let mouseSpoke = false;
   if (overclicked('hole')) {
     if (home) peekMouse();
-    mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole);
+    mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole, { pause: 4_000 });
   }
-  else if (home && Math.random() < 0.25) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.hole), hole);
+  else if (home && Math.random() < 0.4) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.hole), hole);
   if (!mouseSpoke && Date.now() > owlFussUntil && Date.now() - lastKnockRemark > 30_000 && Math.random() < 0.35) {
     lastKnockRemark = Date.now();
     setTimeout(() => showOwlFact(pickLine(pixelFussLines.knockOwl)), 600);
@@ -3472,9 +3472,9 @@ $('.cheese').addEventListener('click', event => {
   if (home) {
     const hole = $('.mouse-hole');
     replayPoke(hole, 'is-awake', 3_000);
-    if (overclicked('crumbs')) { peekMouse(); setTimeout(() => mouseAnswers(pickLine(pixelFussLines.crumbs), hole) || playMouseSqueak(), 500); return; }
+    if (overclicked('crumbs')) { peekMouse(); setTimeout(() => mouseAnswers(pickLine(pixelFussLines.crumbs), hole, { pause: 4_000 }) || playMouseSqueak(), 500); return; }
     // A word comes with its own squeak; otherwise, now and then, just a squeak.
-    setTimeout(() => { if (!(Math.random() < 0.3 && mouseAnswers(pickLine(pixelFussLines.crumbs), hole)) && Math.random() < 0.5) playMouseSqueak(); }, 300);
+    setTimeout(() => { if (!(Math.random() < 0.5 && mouseAnswers(pickLine(pixelFussLines.crumbs), hole)) && Math.random() < 0.5) playMouseSqueak(); }, 300);
     return;
   }
   if (!mouse?.offsetWidth) return;

@@ -474,8 +474,8 @@
     .mouse-hole-rim { position: absolute; z-index: 1; right: -4px; bottom: 6px; width: 24px; height: 20px; cursor: pointer; }
     .mouse-hole-rim > svg { display: block; width: 100%; height: 100%; }
     :root:is(:not([data-style="mono"]), [data-owl="off"]) :is(.mouse-hole-rim, .mouse-peek) { display: none; }
-    /* Pestered at home, the mouse puts only her head out of the hole, looks round and hides again (peekMouse()). */
-    .mouse-peek { position: absolute; z-index: 2; right: -3px; bottom: 6px; width: 28px; height: 20px; opacity: 0; pointer-events: none; clip-path: inset(0 17px 0 0); }
+    /* Pestered at home, the mouse shows her head in the opening of the hole, looks round and hides again (peekMouse()). */
+    .mouse-peek { position: absolute; z-index: 2; right: -12px; bottom: 6px; width: 28px; height: 20px; opacity: 0; pointer-events: none; -webkit-mask-image: linear-gradient(to right, #000 9px, transparent 16px); mask-image: linear-gradient(to right, #000 9px, transparent 16px); }
     .mouse-peek svg { display: block; width: 100%; height: 100%; transform: scaleX(-1); }
     .mouse-peek.is-peeking { animation: mouse-peek 3.2s steps(1) both; }
     @keyframes mouse-peek {
