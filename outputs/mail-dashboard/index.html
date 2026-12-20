@@ -952,6 +952,10 @@
     /* Small line icons before the sender and the time, so the meta line reads at a glance. */
     .mail-meta :is(.mail-sender, time) { display: inline-flex; align-items: center; gap: 5px; }
     .meta-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+    /* Card structure: a quiet meta line, then the summary as its own block with a thin rule; dates, times and sums stand out. */
+    .card .mail-meta { margin-bottom: 10px; font-size: 12.5px; }
+    .card .ai-summary { padding-left: 12px; border-left: 2px solid var(--border-strong); }
+    .ai-summary mark.fact { padding: 0; background: none; color: var(--text); font-weight: 600; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; }
     .marketing-tab { position: relative; flex: 0 0 auto; margin-left: 9px; }

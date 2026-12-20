@@ -544,6 +544,19 @@ function linkifyText(value) {
     : escapeText(part.text)).join('');
 }
 
+// Summary on the card: links as in linkifyText(), and dates, times and amounts marked so the eye finds them.
+const summaryFactPattern = new RegExp([
+  String.raw`\b\d{1,2}(?:[–-]\d{1,2})?\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+\d{4}(?:\s+года?)?)?`,
+  String.raw`\b\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\b`,
+  String.raw`\b\d{1,2}:\d{2}\b`,
+  String.raw`(?:€|\$|£)\s?\d[\d\s.,]*\d|\b\d[\d\s]*(?:[.,]\d+)?\s?(?:€|евро|EUR|USD|\$|₽|руб(?:\.|лей|ля)?)`
+].join('|'), 'giu');
+function summaryHtml(value) {
+  return linkifyParts(value).map(part => part.href
+    ? `<a class="text-link" href="${escapeText(part.href)}" title="${escapeText(part.title)}"${part.href.startsWith('mailto:') ? '' : ' target="_blank" rel="noreferrer noopener"'}>${escapeText(part.label)}</a>`
+    : escapeText(part.text).replace(summaryFactPattern, match => `<mark class="fact">${match}</mark>`)).join('');
+}
+
 function escapeText(value) {
   return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
@@ -1626,7 +1639,7 @@ function renderMailCard(item, archived = false) {
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions"><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
     <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(formatRelativeDate(item.date))}</time>${eventChip}</p>
-    <div class="ai-summary">${linkifyText(item.summary || '')}</div>
+    <div class="ai-summary">${summaryHtml(item.summary || '')}</div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
   const trashButton = card.querySelector('.mail-trash');
