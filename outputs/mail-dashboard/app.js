@@ -3173,7 +3173,7 @@ applyStyleVariant((() => { try { return localStorage.getItem(styleKey) || 'mono'
 // Accent and logo colours from «⋯»: data-accent switches the accent tokens, --logo paints the logo and the tab icon.
 const accentKey = 'mailRadar.accent';
 const logoColorKey = 'mailRadar.logoColor';
-const logoColors = {"red": "#d63a33", "orange": "#ef7d32", "amber": "#e0a21a", "olive": "#7b8a26", "lime": "#7ab51e", "green": "#3a944a", "mint": "#22a884", "teal": "#138f9a", "sky": "#1e92d6", "blue": "#2f63d8", "navy": "#24427f", "indigo": "#4c4fd6", "violet": "#7a4fe0", "plum": "#9a3f8e", "pink": "#d8447f", "rose": "#e46f8f", "coffee": "#8a5a35", "graphite": "#4b5566"};
+const logoColors = {"red": "#d63a33", "crimson": "#b02a3e", "coral": "#f0705a", "orange": "#ef7d32", "amber": "#e0a21a", "olive": "#7b8a26", "lime": "#7ab51e", "green": "#3a944a", "forest": "#2f6b3e", "mint": "#22a884", "teal": "#138f9a", "cyan": "#1aa7c4", "sky": "#1e92d6", "blue": "#2f63d8", "navy": "#24427f", "indigo": "#4c4fd6", "lavender": "#9a86e8", "violet": "#7a4fe0", "plum": "#9a3f8e", "magenta": "#c23aa6", "pink": "#d8447f", "rose": "#e46f8f", "coffee": "#8a5a35", "graphite": "#4b5566"};
 function applyColors() {
   // One choice colours both the accent and the logo.
   let accent = 'blue';
@@ -3187,9 +3187,15 @@ function applyColors() {
 }
 for (const row of document.querySelectorAll('.menu-colors')) {
   row.addEventListener('click', event => {
+    event.stopPropagation();
+    const toggle = event.target.closest('.menu-color-toggle');
+    if (toggle) {
+      const open = row.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', String(open));
+      return;
+    }
     const button = event.target.closest('[data-accent-choice]');
     if (!button) return;
-    event.stopPropagation();
     try { localStorage.setItem(accentKey, button.dataset.accentChoice); localStorage.removeItem(logoColorKey); } catch { }
     applyColors();
   });
