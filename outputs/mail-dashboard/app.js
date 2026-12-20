@@ -1141,10 +1141,10 @@ function spinYear(element, year) {
   };
   requestAnimationFrame(frame);
 }
-function loadDayFacts(date) {
-  if (dayFactsCache.has(date)) return;
+function loadDayFacts(date, regenerate = false) {
+  if (dayFactsCache.has(date) && !regenerate) return;
   dayFactsCache.set(date, { status: 'loading' });
-  fetch(`/api/day-facts?date=${date}`)
+  fetch(`/api/day-facts?date=${date}${regenerate ? '&regenerate=1' : ''}`)
     .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
     .then(data => {
       dayFactsCache.set(date, { status: 'ok', data });
@@ -1233,6 +1233,18 @@ function dayFactsBlock(date) {
     note.textContent = 'Ничего примечательного об этом дне не нашлось.';
     section.append(note);
   }
+  // Other facts of the same day: the server asks the model again and keeps the new ones.
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'day-facts-again';
+  again.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span>Перегенерировать</span>';
+  again.addEventListener('click', event => {
+    event.stopPropagation();
+    dayFactsShown = false;
+    loadDayFacts(date, true);
+    section.replaceWith(dayFactsBlock(date));
+  });
+  section.append(again);
   return section;
 }
 

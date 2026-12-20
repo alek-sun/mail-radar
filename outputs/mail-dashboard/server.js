@@ -1349,7 +1349,7 @@ async function owlLineFromModel({ state, recent, mailFacts = [] }) {
 
 const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
 
-async function buildDayFacts(date) {
+async function buildDayFacts(date, avoid = []) {
   const year = Number(date.slice(0, 4));
   const [nlDays, ruDays, wiki] = await Promise.all([
     publicHolidays('NL', year),
@@ -1374,8 +1374,9 @@ async function buildDayFacts(date) {
   try {
     const data = await ollamaJson([
       { role: 'system', content: 'Ты готовишь листок отрывного календаря «Этот день» для человека из России, который живёт в Нидерландах. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». russianHolidays: российские праздники по-русски, без скобок (из входных данных; если названия уже русские — оставь как есть, убери повторы). holidays: до 2 широко известных праздников или памятных дней из списка holidays, только по-русски, без названия на других языках и без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: ровно 3 факта этого числа, самых интересных для девушки, которая любит культуру, искусство, фотографию, IT, историю и лингвистику (языки, письменность, словари). Бери прежде всего события на эти темы — выставки, фильмы, книги, изобретения, компьютеры и интернет, фотография, археология, языки; спорт и политику — только если ничего другого нет; рождения — не больше одного и только очень известных людей из этих областей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы. Голландский или российский факт ставь первым, если он по этим темам. Для каждого факта верни id строки из данных и text — одно короткое предложение по-русски до 80 знаков, без года, без оценок, преувеличений и восклицаний.' },
-      { role: 'user', content: JSON.stringify({ date, dutchHolidays, russianHolidays, holidays: wiki.holidays, dutch: withIds(wiki.dutch, 'n'), russian: withIds(wiki.russian, 'r'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b') }) }
-    ], schema, 900);
+      // On «Перегенерировать» the facts shown before are passed as already_shown, so the model picks others.
+      { role: 'user', content: JSON.stringify({ date, dutchHolidays, russianHolidays, holidays: wiki.holidays, dutch: withIds(wiki.dutch, 'n'), russian: withIds(wiki.russian, 'r'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b'), ...(avoid.length ? { already_shown: avoid, note: 'Эти факты уже показаны: выбери другие строки.' } : {}) }) }
+    ], schema, 900, avoid.length ? 0.7 : 0);
     // Year and the Dutch mark come from the source line, not from the model.
     const sources = new Map([...withIds(wiki.dutch, 'n'), ...withIds(wiki.russian, 'r'), ...withIds(wiki.events, 'e'), ...withIds(wiki.births, 'b')].map(item => [item.id, item]));
     return {
@@ -1392,16 +1393,18 @@ async function buildDayFacts(date) {
   }
 }
 
-async function dayFacts(date) {
+async function dayFacts(date, { regenerate = false } = {}) {
   const file = path.join(dayFactsDir, `${date}.json`);
+  let avoid = [];
   try {
     const saved = JSON.parse(await fs.readFile(file, 'utf8'));
-    if (saved.version === dayFactsVersion) return saved;
+    if (saved.version === dayFactsVersion && !regenerate) return saved;
+    avoid = (saved.facts || []).map(fact => fact.text);
   } catch { }
   if (!dayFactsPending.has(date)) {
     dayFactsPending.set(date, (async () => {
       try {
-        const facts = await buildDayFacts(date);
+        const facts = await buildDayFacts(date, regenerate ? avoid : []);
         if (facts.complete) {
           await fs.mkdir(dayFactsDir, { recursive: true });
           await fs.writeFile(file, JSON.stringify(facts), { mode: 0o600 });
@@ -2378,7 +2381,7 @@ async function accountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/day-facts') {
     const date = url.searchParams.get('date') || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) return json(res, 400, { error: 'Нужна дата в формате ГГГГ-ММ-ДД.' });
-    return json(res, 200, await dayFacts(date));
+    return json(res, 200, await dayFacts(date, { regenerate: url.searchParams.get('regenerate') === '1' }));
   }
   if (req.method === 'GET' && url.pathname === '/api/calendar/match') {
     return json(res, 200, await calendarMatches());

@@ -927,9 +927,10 @@
     .today-sheet { position: relative; z-index: 2; display: grid; gap: 10px; margin: -4px 0 14px; padding: 18px 14px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 10px 24px #1720331f; transform-origin: 50% 0; animation: sheet-unroll .55s cubic-bezier(.34, 1.4, .64, 1) both; }
     /* Perforation of the torn edge. */
     .today-sheet::before { content: ""; position: absolute; top: 6px; right: 12px; left: 12px; height: 4px; background: radial-gradient(circle, var(--border-strong) 1.5px, transparent 2px) 0 0 / 10px 4px repeat-x; }
-    .today-sheet.is-torn { pointer-events: none; animation: sheet-tear .45s cubic-bezier(.5, 0, .9, .4) both; }
+    .today-sheet.is-torn { pointer-events: none; animation: sheet-tear .16s ease-in both; }
     @keyframes sheet-unroll { from { opacity: 0; transform: perspective(600px) rotateX(-80deg); } 60% { opacity: 1; } to { transform: none; } }
-    @keyframes sheet-tear { 0% { transform: none; } 25% { transform: rotate(-2deg); } to { opacity: 0; transform: translate(30px, 90px) rotate(14deg); } }
+    /* Closing: a short fade with a slight lift, no flying away. */
+    @keyframes sheet-tear { to { opacity: 0; transform: translateY(-4px); } }
     .today-sheet-head { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: end; gap: 0 12px; padding-bottom: 8px; border-bottom: 1px dashed var(--border-strong); }
     .today-sheet-day { grid-row: 1 / 3; color: var(--accent); font-size: 46px; font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
     .today-sheet-label { display: grid; gap: 2px; align-self: center; }
@@ -941,6 +942,9 @@
     .today-sheet .day-facts { gap: 6px; }
     .today-sheet .day-holiday { padding: 2px 7px; font-size: 11.5px; }
     .today-sheet .day-facts-list { gap: 4px; }
+    .day-facts-again { display: inline-flex; align-items: center; gap: 5px; justify-self: start; min-height: 0; padding: 3px 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 12px; }
+    .day-facts-again:hover { color: var(--accent); border-color: var(--accent); }
+    .day-facts-again svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
     .today-sheet .day-fact { gap: 6px; font-size: 12.5px; line-height: 1.35; }
     .day-holiday.is-ru { background: var(--accent-soft); color: var(--accent); }
     .day-fact.is-ru .day-fact-year { color: var(--accent); }
