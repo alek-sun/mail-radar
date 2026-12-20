@@ -415,20 +415,26 @@ async function runPrefetch(state) {
   await accountContext.run(state, async () => {
     try {
       while (state.prefetchQueue.length) {
-        if (state.refreshInProgress || ollamaActive > 0) { await new Promise(resolve => setTimeout(resolve, 3_000)); continue; }
+        // Waiting is told on the page («Жду, пока освободится модель»), progress moves within a letter too.
+        state.prefetchWaiting = Boolean(state.refreshInProgress || ollamaActive > 0);
+        if (state.prefetchWaiting) { await new Promise(resolve => setTimeout(resolve, 3_000)); continue; }
         const model = await ollamaStatus().catch(() => null);
         if (!model?.available || !model.modelReady) break;
         const id = state.prefetchQueue.shift();
         state.prefetchDone.add(id);
+        state.prefetchCurrent = id;
+        state.prefetchStep = 0;
         await messageDetails(id).catch(() => {});
+        state.prefetchStep = .5;
         state.replyCache ??= new Map();
         if ((await loadReplyable())[id] === true && !state.replyCache.has(id)) {
           const letter = await replyLetter(id).catch(error => { console.error(`Предзагрузка: письмо ${id}: ${error.message}`); return null; });
           const draft = letter && await replyDraft(letter).catch(error => { console.error(`Предзагрузка: черновик ${id}: ${error.message}`); return null; });
           if (draft) state.replyCache.set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
         }
+        state.prefetchCurrent = null;
       }
-    } finally { state.prefetchRunning = false; }
+    } finally { state.prefetchRunning = false; state.prefetchWaiting = false; state.prefetchCurrent = null; state.prefetchStep = 0; }
   });
 }
 
@@ -2372,7 +2378,10 @@ function googleCloudUrl() {
 async function accountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/progress') {
     const state = acct();
-    const prefetch = { running: Boolean(state.prefetchRunning), done: state.prefetchDone?.size || 0, left: state.prefetchQueue?.length || 0, drafts: state.replyCache?.size || 0 };
+    // done: letters finished; step (0–1): how far the letter in work has got; total: finished + in work + queued.
+    const current = state.prefetchCurrent ? 1 : 0;
+    const done = Math.max(0, (state.prefetchDone?.size || 0) - current);
+    const prefetch = { running: Boolean(state.prefetchRunning), waiting: Boolean(state.prefetchWaiting), done, step: current ? state.prefetchStep || 0 : 0, total: done + current + (state.prefetchQueue?.length || 0), drafts: state.replyCache?.size || 0 };
     return json(res, 200, { ...state.refreshProgress, modelBusy: ollamaActive > 0, modelTasks: [...modelTasks.keys()], prefetch });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {

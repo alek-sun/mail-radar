@@ -1009,7 +1009,10 @@
     .reply-suggestion-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 0; overflow: hidden; }
     .reply-draft-lang { width: auto !important; min-width: 26px; padding: 0 6px !important; font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--accent) !important; }
     .reply-draft-text:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
-    .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    /* One row that never wraps: «Отправить» on the left, small icon buttons (copy, expand or Gmail) on the right. */
+    .reply-draft-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+    .reply-draft-more { display: inline-flex; gap: 2px; margin-left: auto; }
+    .reply-draft-actions .reply-draft-send { min-width: 11em; justify-content: center; white-space: nowrap; }
     /* Phrases the reply can take on: a click adds one to the end. */
     .reply-suggestions { gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
     .reply-suggestions-label { flex: 1 0 100%; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }

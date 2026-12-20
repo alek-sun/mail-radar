@@ -2209,8 +2209,10 @@ function syncReplyBox(box, item, { fade = false } = {}) {
       list.replaceChildren(...phrases.map((text, index) => Object.assign(document.createElement('button'), { type: 'button', className: 'reply-suggestion', title: 'Дописать к ответу', textContent: `+ ${text}`, value: String(index) })));
     }
   }
+  // The label stays «Отправить» (a changing label moved the row); with the Russian text of a foreign letter showing,
+  // the first press translates, as the tooltip says.
   const send = box.querySelector('.reply-draft-send');
-  if (send && !send.classList.contains('is-armed') && !send.disabled) send.textContent = foreign && showingRussian ? 'Перевести и отправить' : 'Отправить';
+  if (send) send.title = foreign && showingRussian ? `Сначала переведу на ${draft.language}, потом можно отправить` : 'Отправить ответ (второе нажатие подтверждает)';
 }
 function syncReplyViews(box, item, options) {
   syncReplyBox(box, item, options);
@@ -2262,9 +2264,9 @@ function fillReplyBox(box, item, { compact }) {
   const head = `<div class="reply-draft-head"><span class="reply-draft-title">${compact ? 'Быстрый ответ' : 'Черновик ответа'}<svg class="model-cubes" viewBox="0 0 10 7" shape-rendering="crispEdges" aria-hidden="true"><rect class="px-cube" style="--c:0" x="0" y="4" width="3" height="3"/><rect class="px-cube" style="--c:1" x="0" y="4" width="3" height="3"/><rect class="px-cube" style="--c:2" x="0" y="4" width="3" height="3"/></svg></span><span class="reply-draft-tools">${tools}</span></div>`;
   if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p>`;
   else {
-    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || item.senderName || '')}${foreign ? ` · <abbr title="Письмо на языке: ${escapeText(draft.language)}">${escapeText(languageCode(draft.language))}</abbr>` : ''}</p><span class="reply-draft-field"><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа" placeholder=" "></textarea><span class="reply-draft-busy" role="status"><span class="visually-hidden">Локальная модель пишет ответ…</span><i class="reply-skeleton" style="--w: 62%"></i><i class="reply-skeleton" style="--w: 88%"></i><i class="reply-skeleton" style="--w: 46%"></i></span></span><div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span><span class="reply-suggestion-list"></span></div><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><button type="button" class="bulk-archive-button reply-draft-copy">Копировать</button>${compact
-      ? '<button type="button" class="bulk-archive-button reply-draft-expand">Развернуть</button>'
-      : '<button type="button" class="bulk-archive-button reply-draft-gmail">Открыть ответ в Gmail</button>'}</div>`;
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || item.senderName || '')}${foreign ? ` · <abbr title="Письмо на языке: ${escapeText(draft.language)}">${escapeText(languageCode(draft.language))}</abbr>` : ''}</p><span class="reply-draft-field"><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа" placeholder=" "></textarea><span class="reply-draft-busy" role="status"><span class="visually-hidden">Локальная модель пишет ответ…</span><i class="reply-skeleton" style="--w: 62%"></i><i class="reply-skeleton" style="--w: 88%"></i><i class="reply-skeleton" style="--w: 46%"></i></span></span><div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span><span class="reply-suggestion-list"></span></div><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><span class="reply-draft-more">${icon('reply-draft-copy', 'Копировать ответ', '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/>')}${compact
+      ? icon('reply-draft-expand', 'Развернуть под письмом', '<path d="M14 5h5v5M10 19H5v-5M19 5l-6 6M5 19l6-6"/>')
+      : icon('reply-draft-gmail', 'Открыть ответ в Gmail', '<path d="M14 5h5v5M19 5l-8 8"/><path d="M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/>')}</span></div>`;
     const area = box.querySelector('textarea');
     const current = () => replyDrafts.get(item.id) || {};
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(current().to || '')}&su=${encodeURIComponent(current().subject || '')}&body=${encodeURIComponent(area.value)}`;
@@ -2298,7 +2300,7 @@ function fillReplyBox(box, item, { compact }) {
     // in another language with the Russian text showing is translated first («Перевести и отправить»).
     const send = box.querySelector('.reply-draft-send');
     let armed = 0;
-    const disarm = () => { clearTimeout(armed); armed = 0; send.classList.remove('is-armed'); syncReplyBox(box, item); };
+    const disarm = () => { clearTimeout(armed); armed = 0; send.classList.remove('is-armed'); send.textContent = 'Отправить'; syncReplyBox(box, item); };
     send.addEventListener('click', async () => {
       if (current().language && current().language !== 'русский' && !current().translated) return void toggleReplyLanguage(box, item);
       if (!armed) {
@@ -4799,12 +4801,14 @@ async function withModelWork(promise) {
 function renderPrefetch(prefetch) {
   const panel = $('#progress');
   if (!panel) return;
-  const total = (prefetch?.done || 0) + (prefetch?.left || 0);
+  const total = prefetch?.total || 0;
   const working = Boolean(prefetch?.running) && total > 0 && !mailRefreshActive;
   panel.classList.toggle('is-prefetching', working);
-  $('#progress-prefetch .progress-prefetch-text').textContent = working ? `Готовлю пересказы и ответы · ${prefetch.done} из ${total}` : '';
+  $('#progress-prefetch .progress-prefetch-text').textContent = !working ? ''
+    : prefetch.waiting ? `Жду, пока освободится модель · готово ${prefetch.done} из ${total}`
+    : `Готовлю пересказы и ответы · ${prefetch.done} из ${total}`;
   if (!working) return;
-  $('#progress-prefetch .prefetch-mini > b').style.width = `${Math.max(3, Math.round((prefetch.done / total) * 100))}%`;
+  $('#progress-prefetch .prefetch-mini > b').style.width = `${Math.max(3, Math.round(((prefetch.done + (prefetch.step || 0)) / total) * 100))}%`;
 }
 async function loadProgress() {
   try {
