@@ -961,8 +961,8 @@
     .reply-draft-note { margin: 0; color: var(--text-2); font-size: 13px; }
     .reply-draft-note.is-error { color: var(--danger); }
     /* The draft being written: three pixel cubes leapfrog (keyframes shared with pull to refresh). */
-    .reply-draft-busy { display: flex; align-items: center; min-height: 44px; }
-    .model-cubes { width: 40px; height: 28px; overflow: visible; }
+    .reply-draft-busy { display: flex; align-items: center; min-height: 32px; }
+    .model-cubes { width: 24px; height: 17px; overflow: visible; }
     .model-cubes .px-cube { fill: var(--accent-bg); animation: pull-cube-roll 1.2s steps(12) infinite; animation-delay: calc(var(--c) * -.4s); }
     .model-cubes .px-cube:nth-child(2) { fill: color-mix(in srgb, var(--accent-bg) 70%, var(--surface)); }
     .model-cubes .px-cube:nth-child(3) { fill: color-mix(in srgb, var(--accent-bg) 45%, var(--surface)); }
@@ -985,7 +985,7 @@
     .reply-suggestion::first-letter { color: var(--accent); font-weight: 700; }
     .reply-suggestion:hover { border-color: var(--accent); background: var(--surface); color: var(--accent); }
     /* The pencil's quick reply: a popover under the button, outside main (the text zoom must not move it). */
-    .reply-popover { position: fixed; z-index: 45; margin: 0; background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-hover); }
+    .reply-popover { position: fixed; z-index: 45; margin: 0; background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-hover); transform-origin: top right; animation: menu-in var(--dur) var(--ease) both; }
     .reply-draft-to abbr { text-decoration: none; cursor: help; }
     .reply-draft-to { margin: -2px 0 0; color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
     /* «Отправить» is the one filled button; copy and expand stay quiet. */
@@ -1044,7 +1044,7 @@
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-bar > i, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-loading .pull-pixels .px-cube, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing, .owlet.is-dizzy svg, .cheese.is-tumbling svg, .owl-scene.is-scatter .px-pile-env, .owl-scene.is-quake .owl-shelf, .owl-scene.is-ruffled .owl, .hole-z, .mouse-hole.is-knocked > svg, .mouse-peek.is-peeking, .cheese.is-hopping svg { animation: none; }
+      .pixel-bar > i, .reply-popover, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-loading .pull-pixels .px-cube, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-heart, .feet-a, .feet-b, .tail-up, .owl-back, .owl-hearts, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing, .owlet.is-dizzy svg, .cheese.is-tumbling svg, .owl-scene.is-scatter .px-pile-env, .owl-scene.is-quake .owl-shelf, .owl-scene.is-ruffled .owl, .hole-z, .mouse-hole.is-knocked > svg, .mouse-peek.is-peeking, .cheese.is-hopping svg { animation: none; }
       *, *::before, *::after { transition: none !important; }
     }
     .card { position: relative; padding: 16px 18px 14px 20px; overflow: hidden; }
