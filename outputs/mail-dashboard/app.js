@@ -3184,6 +3184,8 @@ function owlGrumble(kind) {
   return pick(lines);
 }
 // Says a line in the bubble; with no text, a fact about the mail (now and then a grumble about the mouse instead).
+// Time to read a bubble: about 70 ms a character on top of 3 s, 7–14 s for the owl.
+const owlBubbleMs = text => Math.min(14_000, Math.max(7_000, 3_000 + String(text || '').length * 70));
 function showOwlFact(text) {
   const scene = document.querySelector('.owl-scene');
   if (!scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
@@ -3224,7 +3226,7 @@ function showOwlFact(text) {
   if (recentOwlLines.length > 6) recentOwlLines.shift();
   owlBubble?.remove();
   // She talks awake: asleep, she opens her eyes while the bubble is shown.
-  wakeOwl(6_500);
+  wakeOwl(owlBubbleMs(lastOwlFact) + 500);
   owlBubble = document.createElement('div');
   owlBubble.className = 'owl-bubble';
   owlBubble.setAttribute('role', 'status');
@@ -3242,7 +3244,7 @@ function showOwlFact(text) {
   owlBubble.style.top = `${rect.top + window.scrollY + 4 - owlBubble.offsetHeight}px`;
   owlBubble.style.setProperty('--tail', `${Math.round(headX - left)}px`);
   clearTimeout(owlBubbleTimer);
-  owlBubbleTimer = setTimeout(hideOwlBubble, 6_000);
+  owlBubbleTimer = setTimeout(hideOwlBubble, owlBubbleMs(lastOwlFact));
   if (toMouse) setTimeout(mouseAnswers, 900);
 }
 let owlWokeAt = 0;
@@ -3356,7 +3358,8 @@ function mouseAnswers(text = '', anchor = null) {
   mouseBubble.style.setProperty('--tail', `${Math.round(centre - left)}px`);
   playMouseSqueak();
   const bubble = mouseBubble;
-  setTimeout(() => { bubble.classList.add('is-leaving'); setTimeout(() => bubble.remove(), 300); }, 2_500);
+  const shownMs = Math.min(6_000, Math.max(3_500, 2_000 + bubble.textContent.length * 60));
+  setTimeout(() => { bubble.classList.add('is-leaving'); setTimeout(() => bubble.remove(), 300); }, shownMs);
   return true;
 }
 function hideOwlBubble() {
