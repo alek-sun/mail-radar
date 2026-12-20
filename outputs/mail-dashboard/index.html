@@ -897,7 +897,7 @@
     .bulk-archive-button:hover { background: var(--surface-3); color: var(--accent); }
     /* Draft reply from the local model, under the summary of a card. */
     .reply-draft { display: grid; gap: 8px; margin-top: 10px; padding: 10px 12px 8px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface-2); }
-    .reply-draft-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+    .reply-draft-head { display: flex; align-items: center; justify-content: space-between; color: var(--text); font-size: 13px; font-weight: 700; }
     .reply-draft-tools { display: inline-flex; gap: 2px; }
     .reply-draft-icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
     .reply-draft-icon:hover { background: var(--surface-3); color: var(--text); }
@@ -909,14 +909,18 @@
     .reply-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; }
     /* Phrases the reply can take on: a click adds one to the end. */
     .reply-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
-    .reply-suggestions-label { flex: 1 0 100%; color: var(--text-muted); font-size: 12px; font-weight: 600; }
-    .reply-suggestion { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
-    .reply-suggestion:hover { border-color: var(--accent); color: var(--accent); }
+    .reply-suggestions-label { flex: 1 0 100%; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+    .reply-suggestion { padding: 3px 9px; border: 1px solid transparent; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font: inherit; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; }
+    .reply-suggestion::first-letter { color: var(--accent); font-weight: 700; }
+    .reply-suggestion:hover { border-color: var(--accent); background: var(--surface); color: var(--accent); }
     /* The pencil's quick reply: a popover under the button, outside main (the text zoom must not move it). */
     .reply-popover { position: fixed; z-index: 45; margin: 0; background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-hover); }
     .reply-draft-to { margin: -2px 0 0; color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
-    .reply-draft-actions .reply-draft-send { color: var(--accent); }
-    .reply-draft-actions .reply-draft-send.is-armed { background: var(--accent-bg); color: #fff; }
+    /* «Отправить» is the one filled button; copy and expand stay quiet. */
+    :root .reply-draft-actions .reply-draft-send.reply-draft-send { background: var(--accent-bg); color: #fff; }
+    :root .reply-draft-actions .reply-draft-send.reply-draft-send:hover { filter: brightness(1.08); }
+    :root .reply-draft-actions .reply-draft-send.is-armed.is-armed { background: var(--danger); color: #fff; }
+    .reply-draft-actions .bulk-archive-button:not(.reply-draft-send) { font-weight: 500; }
     .reply-draft-actions .bulk-archive-button { min-height: 30px; padding: 4px 9px; font-size: 12.5px; }
     .bulk-archive-button:disabled { cursor: wait; opacity: .6; }
     .bulk-archive-button.is-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
