@@ -323,6 +323,7 @@ function showLastUpdated(value = lastRefreshAtValue) {
   const last = label ? `Обновлено ${label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`}` : '';
   setRollingText(element, last || (next ? `Следующая автопроверка ${next}` : ''));
   setRollingText($('#next-refresh'), last && next ? `· следующая ${next}` : '');
+  renderIdlePhase();
   element.title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 
@@ -557,13 +558,24 @@ let progressHideTimer = 0;
 function owlAlwaysShown() {
   return owlPrefs.scene && document.documentElement.dataset.style === 'mono';
 }
+// The owl's line at rest carries the times of the checks: «Сова дремлет до 16:48 · проверено в 16:34».
+function renderIdlePhase() {
+  const panel = $('#progress');
+  if (!panel?.classList.contains('is-idle')) return;
+  const next = formatNextRefresh(nextRefreshAt);
+  const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
+  const last = label ? (label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`) : '';
+  const text = `${next ? `Сова дремлет до ${next.replace(/^в /, '')}` : 'Сова дремлет до следующей проверки'}${last ? ` · проверено ${last}` : ''}`;
+  if ($('#progress-phase-text').textContent !== text) $('#progress-phase-text').textContent = text;
+  $('#progress-phase-text').title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
+}
 function showIdleOwl() {
   const panel = $('#progress');
   if (mailRefreshActive) return;
   if (!owlAlwaysShown()) { panel.classList.add('hidden'); panel.classList.remove('is-idle'); return; }
   panel.classList.remove('hidden', 'is-leaving', 'is-active', 'is-error', 'is-cancelled');
   panel.classList.add('is-idle');
-  $('#progress-phase-text').textContent = 'Сова дремлет до следующей проверки.';
+  renderIdlePhase();
   setProgressFill(0, '0%');
 }
 let lastOwlPoke = 0;
@@ -4347,6 +4359,8 @@ function fitMoreMenu() {
   list.style.maxHeight = `${Math.max(160, window.innerHeight - list.getBoundingClientRect().top - 12)}px`;
 }
 moreMenu.addEventListener('toggle', fitMoreMenu);
+// The interval switch lives in the menu: its sliding mark is measured once the menu (and the section) is open.
+moreMenu.addEventListener('toggle', () => requestAnimationFrame(() => frequencyIndicator?.move()), true);
 addEventListener('resize', fitMoreMenu);
 const menuSectionsKey = 'mailRadar.menuSections';
 (() => {
