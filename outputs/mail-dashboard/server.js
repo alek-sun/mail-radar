@@ -2682,6 +2682,11 @@ async function restoreArchivedMessage(res, id, calendar) {
     const decision = cache[id];
     if (decision?.important) hiddenMessage = { id, threadId: decision.threadId || id, senderName: decision.senderName || '', subject: decision.subject || decision.headline, date: saved.hiddenById[id], headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: decision.events || [], viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || id}` };
   }
+  // Already back in the list (a repeated return): nothing to do, answer with the lists as they are.
+  if (!hiddenMessage && [...(saved.messages || []), ...(saved.marketingMessages || [])].some(item => item.id === id)) {
+    const cutoff = Date.now() - periodMs();
+    return json(res, 200, { messages: (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff), hiddenMessages: (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff), marketingMessages: saved.marketingMessages || [], calendar });
+  }
   if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - periodMs()) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
   const restoredEvents = normalizeCalendarEvents(restoreExcludedEvents(hiddenMessage.events, excludedEvents), { emailDate: hiddenMessage.date, headline: hiddenMessage.headline });
   hiddenMessage = { ...hiddenMessage, events: restoredEvents };

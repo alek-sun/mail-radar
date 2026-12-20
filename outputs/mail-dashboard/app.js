@@ -318,7 +318,9 @@ function showLastUpdated(value = lastRefreshAtValue) {
 }
 
 let toastTimer;
+let toastSeq = 0;
 function showToast(text, { actionLabel = '', onAction } = {}) {
+  toastSeq++;
   const toast = $('#toast');
   const textElement = document.createElement('span');
   textElement.textContent = text;
@@ -782,20 +784,44 @@ function withPendingArchive(list) {
   const pending = hiddenMessages.filter(mail => leavingIds.get(mail.id) === 'archive' && !ids.has(mail.id));
   return pending.length ? [...list, ...pending].sort((a, b) => String(b.date).localeCompare(String(a.date))) : list;
 }
-// Mails being returned from the archive ('restore' in leavingIds): back in their list even when an answer does not
-// have them yet, and out of the archive (hidden lists are filtered with 'restore' too).
-const restoringItems = new Map();
+// Mails being brought back ('restore' in leavingIds: from the archive, or out of the trash by «Отменить»): already in
+// their list ('messages', 'marketing' or 'hidden') even when an answer does not have them yet, and out of the other lists.
+const restoringItems = new Map(); // id → { item, target }
 const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
-function withPendingRestore(list, { marketing = false } = {}) {
+function withPendingRestore(list, target = 'messages') {
   const ids = new Set(list.map(mail => mail.id));
-  const pending = [...restoringItems.values()].filter(mail => leavingIds.get(mail.id) === 'restore' && Boolean(mail.marketing) === marketing && !ids.has(mail.id));
+  const pending = [...restoringItems.values()].filter(entry => entry.target === target && leavingIds.get(entry.item.id) === 'restore' && !ids.has(entry.item.id)).map(entry => entry.item);
   return pending.length ? [...list, ...pending].sort(byDateDesc) : list;
 }
-// A done archive or trash stays filtered out for a while: answers to earlier requests come back out of order
-// and still list the mail, which then flashed back into the list for a moment. «Отменить» lets it go at once.
-function releaseLeaving(id) {
+const restoreTarget = item => item.marketing ? 'marketing' : 'messages';
+// The lists from a server answer (or the local ones again), with everything still on its way kept where it is going.
+function applyServerLists(result = {}) {
+  const outOf = list => notLeaving(list, ['archive', 'trash', 'restore']);
+  allMessages = withKnownReadStatus(withPendingRestore(outOf(result.messages || allMessages), 'messages'));
+  hiddenMessages = withKnownReadStatus(withPendingRestore(withPendingArchive(outOf(result.hiddenMessages || hiddenMessages).concat()), 'hidden'));
+  marketingMessages = withKnownReadStatus(withPendingRestore(outOf(result.marketingMessages || marketingMessages), 'marketing'));
+}
+// A done move stays in leavingIds for a while: answers to earlier requests come back out of order and still show the
+// mail where it was, which then flashed back for a moment. «Отменить» replaces it at once.
+// Each move marks the letter with its own token, so the timer of an earlier move never clears a later one of the same kind.
+const leavingTokens = new Map();
+function setLeaving(id, kind) {
+  const token = Symbol(kind);
+  leavingIds.set(id, kind);
+  leavingTokens.set(id, token);
+  return token;
+}
+const ownsLeaving = (id, token) => leavingTokens.get(id) === token;
+// The move is over: its mark stays a while against late answers, unless a newer move of the letter owns it already.
+function releaseLeaving(id, token) {
+  if (!ownsLeaving(id, token)) return;
   const kind = leavingIds.get(id);
-  setTimeout(() => { if (leavingIds.get(id) === kind) leavingIds.delete(id); }, 30_000);
+  setTimeout(() => {
+    if (leavingTokens.get(id) !== token) return;
+    leavingTokens.delete(id);
+    leavingIds.delete(id);
+    if (kind === 'restore') restoringItems.delete(id);
+  }, 30_000);
 }
 // Bumped when an archive or trash starts and ends: a list fetched across it is stale and would bring the mail back.
 let mailEpoch = 0;
@@ -826,7 +852,7 @@ function sendOff(item) {
         next.focus({ preventScroll: true });
         const rect = next.getBoundingClientRect();
         if (rect.bottom > window.innerHeight - 8 || rect.top < document.querySelector('main > header').getBoundingClientRect().bottom) next.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
-      }
+      } else card.blur(); // The last letter: the keys must not act on it a second time.
     }
     card.classList.add('is-out');
     card.tabIndex = -1;
@@ -883,9 +909,7 @@ async function flushOut() {
   for (const { item } of batch) {
     const kind = leavingIds.get(item.id);
     if (kind === 'restore') {
-      hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
-      allMessages = withPendingRestore(allMessages);
-      marketingMessages = withPendingRestore(marketingMessages, { marketing: true });
+      applyServerLists();
       continue;
     }
     allMessages = allMessages.filter(mail => mail.id !== item.id);
@@ -935,6 +959,15 @@ function collapseCard(card) {
 }
 
 
+// Requests about one mail go one after another: a return from the archive sent while its archiving still waits
+// for the server would find nothing in the archive («Письмо больше не находится в архиве»).
+const mailRequests = new Map();
+function mailRequest(id, run) {
+  const request = (mailRequests.get(id) || Promise.resolve()).catch(() => {}).then(run);
+  mailRequests.set(id, request);
+  request.catch(() => {}).finally(() => { if (mailRequests.get(id) === request) mailRequests.delete(id); });
+  return request;
+}
 // The server answers 409 while a refresh or another mail operation is running; wait and retry.
 async function apiWhenIdle(url, options) {
   for (let attempt = 0; ; attempt++) {
@@ -959,71 +992,121 @@ function calendarNote(calendar) {
 // Delete = Gmail Trash; the toast can bring the mail back.
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
 async function trashMail(item, { lead = '' } = {}) {
-  leavingIds.set(item.id, 'trash');
+  // Where «Отменить» puts it back.
+  const from = hiddenMessages.some(mail => mail.id === item.id) ? 'hidden' : marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
+  forgetMoveNotice(item.id);
+  const token = setLeaving(item.id, 'trash');
   mailEpoch++;
-  const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
+  const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  if (error) leavingIds.delete(item.id); else releaseLeaving(item.id);
+  if (!error) releaseLeaving(item.id, token);
+  else if (ownsLeaving(item.id, token)) leavingIds.delete(item.id);
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
-  allMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.messages || allMessages)));
-  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash', 'restore'])));
-  marketingMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.marketingMessages || marketingMessages), { marketing: true }));
+  applyServerLists(result);
   syncRender();
-  showToast(`${lead}Письмо удалено в корзину Gmail.${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: async () => {
-    try {
-      leavingIds.delete(item.id);
-      const restored = await apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/untrash`, { method: 'POST' });
-      allMessages = withKnownReadStatus(restored.messages || allMessages);
-      hiddenMessages = withKnownReadStatus(restored.hiddenMessages || hiddenMessages);
-      marketingMessages = withKnownReadStatus(restored.marketingMessages || marketingMessages);
-      renderSoon();
-      showToast(`Письмо возвращено из корзины.${calendarNote(restored.calendar)}`);
-    } catch (error) { setMessage(error.message, 'error'); }
-  } });
+  // Not when the letter has been moved again meanwhile: «Отменить» would undo the wrong move.
+  if (ownsLeaving(item.id, token)) announceMove('trash', { item, target: from }, { lead, note: calendarNote(result.calendar) });
 }
 
-async function archiveMail(item, text = 'Письмо перемещено в архив Gmail.') {
-  leavingIds.set(item.id, 'archive');
+async function archiveMail(item, text = '') {
+  forgetMoveNotice(item.id);
+  const token = setLeaving(item.id, 'archive');
   mailEpoch++;
-  const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
+  const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  if (error) leavingIds.delete(item.id); else releaseLeaving(item.id);
+  if (!error) releaseLeaving(item.id, token);
+  else if (ownsLeaving(item.id, token)) leavingIds.delete(item.id);
   mailEpoch++;
   if (error) { await loadSavedMessages(); throw error; }
-  allMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.messages || allMessages)));
-  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash', 'restore'])));
-  marketingMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.marketingMessages || marketingMessages), { marketing: true }));
+  applyServerLists(result);
   syncRender();
-  showToast(`${text}${calendarNote(result.calendar)}`, { actionLabel: 'Отменить', onAction: () => restoreMails([item.id]) });
+  if (ownsLeaving(item.id, token)) announceMove('archive', { item, target: restoreTarget(item) }, { text, note: calendarNote(result.calendar) });
 }
 
 // One letter returned from the «Архив» tab goes the way of archive and trash: it dims at once, the selection moves on,
 // and the returned letters fold away together half a second after the last one.
 async function restoreFromArchive(item) {
-  leavingIds.set(item.id, 'restore');
-  restoringItems.set(item.id, item);
+  forgetMoveNotice(item.id);
+  const token = setLeaving(item.id, 'restore');
+  restoringItems.set(item.id, { item, target: restoreTarget(item) });
   mailEpoch++;
-  const request = apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/restore`, { method: 'POST' }).then(result => ({ result }), error => ({ error }));
+  const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/restore`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   mailEpoch++;
   if (error) {
-    leavingIds.delete(item.id);
-    restoringItems.delete(item.id);
+    if (ownsLeaving(item.id, token)) { leavingIds.delete(item.id); restoringItems.delete(item.id); }
     await loadSavedMessages();
     setMessage(error.message, 'error');
     return 0;
   }
-  releaseLeaving(item.id);
-  setTimeout(() => { if (leavingIds.get(item.id) !== 'restore') restoringItems.delete(item.id); }, 31_000);
-  allMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.messages || allMessages)));
-  hiddenMessages = withKnownReadStatus(withPendingArchive(notLeaving(result.hiddenMessages || hiddenMessages, ['trash', 'restore'])));
-  if (result.marketingMessages) marketingMessages = withKnownReadStatus(withPendingRestore(notLeaving(result.marketingMessages), { marketing: true }));
+  releaseLeaving(item.id, token);
+  applyServerLists(result);
   syncRender();
   if (result.calendar?.restored) void loadCalendarSync();
-  showToast(`Письмо возвращено в список.${calendarNote({ restored: result.calendar?.restored || 0 })}`);
   if (result.calendar?.error) setMessage(result.calendar.error, 'error');
+  if (ownsLeaving(item.id, token)) announceMove('restore', { item }, { note: calendarNote({ restored: result.calendar?.restored || 0 }) });
   return 1;
+}
+
+// Moves done one after another share one notice: «В архив перемещено писем: 5» with one «Отменить» that brings all
+// five back (each letter used to replace the notice, so only the last one could be undone).
+let moveNotice = null;
+function announceMove(kind, entry, { text = '', lead = '', note = '' } = {}) {
+  if (!moveNotice || moveNotice.kind !== kind || moveNotice.toast !== toastSeq || !$('#toast').classList.contains('is-visible')) moveNotice = { kind, entries: [] };
+  moveNotice.entries.push(entry);
+  const notice = moveNotice;
+  const n = notice.entries.length;
+  const message = n === 1 && text ? text
+    : kind === 'archive' ? (n === 1 ? 'Письмо перемещено в архив Gmail.' : `В архив перемещено писем: ${n}.`)
+    : kind === 'trash' ? (n === 1 ? 'Письмо удалено в корзину Gmail.' : `В корзину удалено писем: ${n}.`)
+    : n === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${n}.`;
+  // The letters are read at the click: one moved again since then (say, trashed from «Архив») is no longer undone here.
+  const undo = kind === 'archive' ? () => returnMails(notice.entries, 'restore') : kind === 'trash' ? () => returnMails(notice.entries, 'untrash') : null;
+  showToast(`${n === 1 ? lead : ''}${message}${note}`, undo ? { actionLabel: 'Отменить', onAction: () => { moveNotice = null; void undo(); } } : {});
+  moveNotice.toast = toastSeq;
+}
+
+// A letter moved again leaves the notice of its previous move.
+function forgetMoveNotice(id) {
+  if (moveNotice) moveNotice.entries = moveNotice.entries.filter(entry => entry.item.id !== id);
+}
+// «Отменить» after archive or trash: every letter is back on screen at once, the server is told one letter at a time.
+async function returnMails(entries, endpoint, { silent = false } = {}) {
+  const tokens = new Map();
+  for (const entry of entries) {
+    tokens.set(entry.item.id, setLeaving(entry.item.id, 'restore'));
+    restoringItems.set(entry.item.id, entry);
+  }
+  mailEpoch++;
+  applyServerLists();
+  syncList();
+  let returned = 0;
+  let calendarBack = 0;
+  let failed = false;
+  // Every request takes its place in its letter's queue right now: an archive or trash of the same letter done
+  // meanwhile must reach the server after its return, not before.
+  const requests = entries.map(({ item }) => mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/${endpoint}`, { method: 'POST' })));
+  for (const [index, { item }] of entries.entries()) {
+    try {
+      const result = await requests[index];
+      releaseLeaving(item.id, tokens.get(item.id));
+      applyServerLists(result);
+      if (result.calendar?.error) setMessage(result.calendar.error, 'error');
+      calendarBack += result.calendar?.restored || 0;
+      returned++;
+    } catch (error) {
+      if (ownsLeaving(item.id, tokens.get(item.id))) { leavingIds.delete(item.id); restoringItems.delete(item.id); }
+      failed = true;
+      setMessage(error.message, 'error');
+    }
+  }
+  mailEpoch++;
+  if (failed) await loadSavedMessages();
+  syncRender();
+  if (calendarBack) void loadCalendarSync();
+  if (returned && !silent) showToast(`${returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`}${calendarNote({ restored: calendarBack })}`);
+  return returned;
 }
 
 async function restoreMails(ids, { silent = false } = {}) {
@@ -1031,28 +1114,8 @@ async function restoreMails(ids, { silent = false } = {}) {
     const item = getMailById(ids[0]);
     if (item) return restoreFromArchive(item);
   }
-  let restored = 0;
-  let calendarRestored = 0;
-  try {
-    for (const id of ids) {
-      leavingIds.delete(id);
-      const card = activeCategory === 'archive' ? findCard(id) : null;
-      const result = await apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/restore`, { method: 'POST' });
-      if (card) await collapseCard(card);
-      allMessages = withKnownReadStatus(result.messages || allMessages);
-      hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages.filter(mail => mail.id !== id));
-      if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
-      if (result.calendar?.error) setMessage(result.calendar.error, 'error');
-      calendarRestored += result.calendar?.restored || 0;
-      restored++;
-    }
-  } catch (error) {
-    setMessage(error.message, 'error');
-  }
-  render();
-  if (calendarRestored) void loadCalendarSync();
-  if (restored && !silent) showToast(`${restored === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${restored}.`}${calendarNote({ restored: calendarRestored })}`);
-  return restored;
+  const entries = ids.map(id => hiddenMessages.find(mail => mail.id === id)).filter(Boolean).map(item => ({ item, target: restoreTarget(item) }));
+  return returnMails(entries, 'restore', { silent });
 }
 
 // Google Calendar sync: which events from mail are already in the primary calendar, and quick adding.
@@ -2114,7 +2177,14 @@ function categoryMessages() {
     : activeCategory === 'all' ? allMessages
     : custom ? allMessages.filter(item => custom.has(item.id))
     : allMessages.filter(item => categoryOf(item) === activeCategory);
-  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  // Letters on their way out of this list are not drawn again (a tab switch before the batch folded showed them as
+  // ordinary cards, and a second trash of the same letter followed).
+  const away = item => {
+    const kind = leavingIds.get(item.id);
+    if (activeCategory === 'archive') return kind === 'trash' || (kind === 'restore' && restoringItems.get(item.id)?.target !== 'hidden');
+    return kind === 'archive' || kind === 'trash';
+  };
+  return list.filter(item => !away(item)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
 function visibleMessages() {
@@ -2423,7 +2493,7 @@ function switchCategory(category) {
 
 // The mail that hotkeys act on: the focused card, else the first card on screen.
 function firstCardOnScreen() {
-  return [...cards.querySelectorAll('.card[data-message-id]')].find(card => {
+  return [...cards.querySelectorAll('.card[data-message-id]:not(.is-out)')].find(card => {
     const rect = card.getBoundingClientRect();
     return rect.bottom > 0 && rect.top < window.innerHeight;
   }) || null;
@@ -2635,7 +2705,7 @@ async function trashAllMarketing(ids, button) {
       let restored = 0;
       for (const id of trashed) {
         try {
-          const back = await apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/untrash`, { method: 'POST' });
+          const back = await mailRequest(id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/untrash`, { method: 'POST' }));
           if (back.marketingMessages) marketingMessages = withKnownReadStatus(back.marketingMessages);
           restored++;
         } catch (error) { setMessage(error.message, 'error'); break; }
@@ -2671,10 +2741,9 @@ async function archiveReadMessages() {
     const remainingIds = new Set(nextMessages.map(item => item.id));
     const movedIds = allMessages.map(item => item.id).filter(id => !remainingIds.has(id));
     await Promise.all(movedIds.map(id => collapseCard(findCard(id))));
-    allMessages = withKnownReadStatus(nextMessages);
-    hiddenMessages = withKnownReadStatus(result.hiddenMessages || hiddenMessages);
+    applyServerLists(result);
     if (result.newMessageIds) newMessageIds = new Set(result.newMessageIds);
-    render();
+    quietRender();
     if (result.archivedCount && movedIds.length) {
       showToast(`В архив Gmail перемещено прочитанных писем: ${result.archivedCount}.`, {
         actionLabel: 'Отменить',
@@ -3911,11 +3980,9 @@ scheduleClock();
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   const previousIds = knownMessageIds;
-  allMessages = withPendingRestore(notLeaving(data.messages || []));
+  applyServerLists({ messages: data.messages || [], hiddenMessages: data.hiddenMessages || [], marketingMessages: data.marketingMessages || [] });
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
   resetPinnedNew = false;
-  hiddenMessages = withPendingArchive(notLeaving(data.hiddenMessages || [], ['trash', 'restore']));
-  marketingMessages = withPendingRestore(notLeaving(data.marketingMessages || []), { marketing: true });
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
@@ -4201,6 +4268,8 @@ document.addEventListener('keydown', event => {
   if (!toTrash && event.code !== 'BracketRight') return;
   if (event.defaultPrevented || isTypingTarget(event.target)) return;
   const current = targetCard();
+  // A letter already on its way out (archived, trashed, returned) takes no second action.
+  if (current?.classList.contains('is-out')) return;
   const button = current?.querySelector(toTrash ? '.mail-trash' : '.mail-action');
   const item = current && getMailById(current.dataset.messageId);
   if (!button || button.disabled || !item) return;
