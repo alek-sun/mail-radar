@@ -369,6 +369,11 @@
     .status-dot.is-offline { background: #d84f59; box-shadow: 0 0 0 3px #d84f5926; }
     /* The model at work: its dot gently blinks (in «Моно» in two hard steps). */
     .model-status.is-thinking .status-dot { animation: model-blink 1.1s ease-in-out infinite; }
+    /* What the model is doing, under the indicator on hover (only while it works). */
+    .model-activity { position: absolute; z-index: 35; top: calc(100% + 8px); left: 0; display: grid; gap: 2px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow); color: var(--text-2); font-size: 12.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+    .model-activity:empty { display: none; }
+    .model-status.is-thinking:hover .model-activity { opacity: 1; transform: none; }
+    .model-menu[open] .model-activity { display: none; }
     @keyframes model-blink { 50% { opacity: .25; } }
     :root[data-style="mono"] .model-status.is-thinking .status-dot { animation-timing-function: steps(1); }
     @media (prefers-reduced-motion: reduce) { .model-status.is-thinking .status-dot { animation: none; } }
@@ -1102,6 +1107,8 @@
     .mail-title-actions button:hover { background: var(--surface-3); color: var(--accent); }
     .mail-title-actions .mail-trash:hover { background: var(--danger-soft); color: var(--danger); }
     :root .mail-title-actions :is(.mail-reply-gpt.mail-reply-gpt, .mail-reply-local.mail-reply-local) { color: var(--accent); }
+    /* The reply pair sits at the right edge, a little apart from archive, trash and details. */
+    .mail-title-actions .mail-reply-gpt { margin-left: 6px; }
     .mail-title-actions .mkt-unsub:hover { background: var(--danger-soft); color: var(--danger); }
     .calendar-event-actions { display: grid; gap: 2px; align-content: start; }
     .calendar-event-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -1548,7 +1555,8 @@
     .menu-text-size > span:first-of-type { white-space: nowrap; }
     /* Notifications in the header: the icon shows the action — a crossed-out bell turns them off, a plain bell turns them on. */
     .notify-button .bell-strike { display: none; }
-    .notify-button[aria-pressed="true"] .bell-strike { display: inline; }
+    /* The bell shows the state: crossed out while notifications are off. */
+    .notify-button[aria-pressed="false"] .bell-strike { display: inline; }
     .menu-text-size-control { display: inline-flex; align-items: center; gap: 0; margin-left: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
     :root .menu-text-size-control button { min-height: 0; width: 28px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: 15px; line-height: 1; }
     :root .menu-text-size-control button:hover:not(:disabled) { color: var(--accent); }
@@ -1678,7 +1686,7 @@
       <div class="header-actions">
         <div class="status-chip">
           <details class="menu model-menu" id="model-menu">
-            <summary class="model-status" id="model-status" title="Локальная модель: проверяю состояние"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span id="model-name" class="model-name">Модель</span><svg class="model-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+            <summary class="model-status" id="model-status" title="Локальная модель: проверяю состояние"><span class="status-dot is-offline" id="model-indicator" aria-hidden="true"></span><span id="model-name" class="model-name">Модель</span><span class="model-activity" id="model-activity" role="status"></span><svg class="model-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
             <div class="menu-list model-list" role="menu" id="model-list"></div>
           </details>
         </div>

@@ -1989,7 +1989,7 @@ function renderMailCard(item, archived = false) {
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions">${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div></div>
+    <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}</div></div>
     <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
@@ -4256,7 +4256,7 @@ function renderNotificationToggle() {
   const button = $('#toggle-notifications');
   const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
   button.disabled = !serverNotify.available;
-  // A bell in the header showing the action: crossed out while notifications are on (a click turns them off); the tooltip says it too.
+  // A bell in the header showing the state: crossed out while notifications are off; the tooltip says what a click does.
   const label = !serverNotify.available ? 'Уведомления недоступны: нужно приложение Mail Radar для macOS (mac/build-app.sh)' : enabled ? 'Выключить уведомления для всех аккаунтов' : 'Включить уведомления для всех аккаунтов';
   button.setAttribute('aria-pressed', String(enabled));
   button.setAttribute('aria-label', label);
@@ -4592,8 +4592,14 @@ loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 // The model at work (any call on the server, or one this page is waiting for): the header indicator comes alive.
 let modelBusyOnServer = false;
 let modelWorkHere = 0;
+let modelTasksNow = [];
 function renderModelBusy() {
-  $('#model-status')?.classList.toggle('is-thinking', modelBusyOnServer || modelWorkHere > 0);
+  const busy = modelBusyOnServer || modelWorkHere > 0;
+  $('#model-status')?.classList.toggle('is-thinking', busy);
+  // Hover tooltip: what the model is doing right now, one line per task.
+  const tasks = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : [];
+  const activity = $('#model-activity');
+  if (activity) activity.replaceChildren(...tasks.map(text => Object.assign(document.createElement('span'), { textContent: text })));
 }
 async function withModelWork(promise) {
   modelWorkHere++;
@@ -4606,6 +4612,7 @@ async function loadProgress() {
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
     modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
+    modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
     renderModelBusy();
     renderProgress(progress);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
