@@ -2356,15 +2356,11 @@ function renderPixelBar(category) {
 }
 
 // While the model works, a banner sits where the sorted mail appears; afterwards a quiet rule line stays.
-// The row under the tabs belongs to the open category: its rule (own categories) and «Удалить категорию» — away from
-// the tabs, so switching tabs never deletes one by a slip (it used to be a cross in the tab's corner).
 function renderCustomRule() {
   const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
   const working = category?.status === 'rule' || category?.status === 'sorting';
-  const removable = isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`));
   $('#sorting-banner').classList.toggle('hidden', !working);
-  $('#custom-rule').classList.toggle('hidden', !removable);
-  $('#custom-rule-text').textContent = '';
+  $('#custom-rule').classList.toggle('hidden', !category || working);
   if (!category) return;
   if (working) {
     renderPixelBar(category);
@@ -2394,7 +2390,6 @@ function toggleCustomForm(open = $('#custom-form').classList.contains('hidden'))
   if (open) { $('#custom-keyword').value = ''; $('#custom-keyword').focus(); }
 }
 $('#category-add').addEventListener('click', () => toggleCustomForm());
-$('#category-delete').addEventListener('click', () => void deleteCategory(activeCategory));
 $('#custom-cancel').addEventListener('click', () => toggleCustomForm(false));
 $('#custom-keyword').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleCustomForm(false); } });
 $('#custom-form').addEventListener('submit', async event => {
@@ -2609,6 +2604,7 @@ function render() {
   $('#list-toolbar').classList.toggle('is-marketing', activeCategory === 'marketing');
   if (activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
   else if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
+  if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
   const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);
   if (!visible.length && sortingNow && !searching) {
     // The sorting banner already explains the empty list.
@@ -2652,6 +2648,18 @@ function render() {
   knownMessageIds = new Set([...allMessages, ...hiddenMessages].map(item => item.id));
   observeUnreadCards();
   restoreCardFocus(focusedId, hadIdleFocus);
+}
+
+// «Удалить категорию» sits with the list actions of the open category (shown on hover in the minimal mode), away
+// from the tabs: a cross in the tab's corner was hit by a slip while switching tabs.
+function createDeleteCategoryButton() {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'bulk-archive-button is-danger category-delete';
+  button.title = 'Удалить эту категорию (её можно вернуть кнопкой «Отменить»)';
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/></svg><span>Удалить категорию</span>';
+  button.addEventListener('click', () => void deleteCategory(activeCategory));
+  return button;
 }
 
 // «Показывать» slider and «Удалить все» for the «Маркетинг» tab.
