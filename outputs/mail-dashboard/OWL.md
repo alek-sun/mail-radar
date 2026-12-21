@@ -10,7 +10,7 @@
 | --- | --- |
 | Разметка сцены (SVG) | `index.html`, `<span class="owl-scene" aria-hidden="true">…</span>` внутри `#progress`; генерируется, руками не править — см. «Как перерисовать» |
 | Стили, анимации, палитры видов | `index.html`, блоки `.owl-*`, `.px-*`, `.owlet`, `.cheese`, `.mouse-hole`, `:root[data-owl-color=…]`, `.form-species-*` |
-| Поведение на странице | `app.js`: `renderProgress()`, `showIdleOwl()`, `showOwlFact()`, `owlTrick()`, `wakeOwl()`, `owlHearsSqueak()`, `barWave()`, `tossMouse()`, `mouseAnswers()`, `overclicked()`/`pixelFuss()`, `nextOwlFact()`, `prefetchOwlLine()` (берёт реплику из запаса сервера), `cellStepper()`/`setProgressCells()` (полоса по кубикам), `prepareOwlMailFacts()`, `prefetchOwlFacts()`, `trackActivity()`, `applyOwlPrefs()`, отладка `renderOwlLog()`/`owlChartsHtml()` |
+| Поведение на странице | `app.js`: `renderProgress()`, `showIdleOwl()`, `showOwlFact()`, `owlTrick()`, `wakeOwl()`, `owlHearsSqueak()`, `barWave()`, `tossMouse()`, `mouseAnswers()`, `overclicked()`/`pixelFuss()`, `nextOwlFact()`, `prefetchOwlLine()` (берёт реплику из запаса сервера), `cellStepper()`/`setProgressCells()` (полоса по кубикам), `prepareOwlMailFacts()`, `prefetchOwlFacts()`, `trackActivity()`, `applyOwlPrefs()`, отладка `owlDebugTabs`, `setOwlDebugCollapsed()`, `renderOwlLog()`/`owlChartsHtml()`, строки работы модели под словами совы `renderModelJobs()` |
 | Готовые фразы | `owl-lines.js` (+ тест): `owlLine()`, `owlFacts`, `fussLines`, `pixelFussLines`, `mouseReplies` и другие |
 | Виды сов | `owl-species.js` — 12 видов: ключ, название, латынь, статья Википедии, 2–3 факта; общий модуль сервера и страницы (`/owl-species.js`) |
 | Промпт реплик | `owl-prompt.txt` — текст пользователя слово в слово; менять только по его просьбе |
@@ -40,7 +40,7 @@
 
 - **Спит** (между проверками, `.toolbar-progress.is-idle`, подпись «Сова дремлет до следующей проверки»): веки закрыты, «z». Полоса в покое не прячется (`showIdleOwl()`, `owlAlwaysShown()` — всегда, пока включена сцена совы).
 - **Работает** (`.is-active`): цикл 3,6 с — смотрит в лупу, конверт прыгает из стопки, лупа опускается к письму, кивок с галочкой, письмо дугой улетает на полку. В начале проверки достаёт лупу из-за спины (`playOwlLens('is-drawing')`), в конце убирает (`is-stowing`). Раз в ~25 с косится на мышку (`.is-eyeing-mouse`) и ворчит.
-- **Готово**: полоса заполнена, мышка доедает сыр (три укуса, сердечко), заходит в норку за сыром и исчезает (`.owlet.is-gone` по `animationend` у `mouse-away`; снимается при старте следующей проверки). Уханье — через 1,5 с, когда мышка у сыра.
+- **Готово**: полоса заполнена, мышка доедает сыр (три укуса, сердечко), заходит в норку за сыром и исчезает (`.owlet.is-gone` по `animationend` у `mouse-away`; снимается при старте следующей проверки). Если проверка принесла новые письма (`newMailTotal`), через 1,5 с, когда мышка у сыра, сова ухает.
 - **Ошибка** (`.is-error`): красные глаза, лупа у глаза, мышка дрожит.
 - **Трюк** — клик по сове или лупе (`.is-tricking`, 1,8 с): прыжки, поворот затылком, подмигивание, сердечки, уханье. Трюк перезапускается не чаще раза в 0,9 с, новая реплика по клику — раз в 1,2 с.
 - **Просыпается**: на каждую свою реплику спящая сова открывает глаза на время облачка (+0,5 с), от писка мышки — на 3,2 с (`wakeOwl()`, `.is-woken`, `--woken-ms`).

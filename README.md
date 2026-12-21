@@ -31,7 +31,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
     <td width="45%" valign="top">
       Mail Radar picks out the letters that matter: appointments, bills, deadlines, tickets, security alerts. Each one gets a headline and a two-sentence summary, with dates, times and amounts in bold.<br><br>
       Click a card to see the main points, what to do and the attachments. <b>Показать оригинал</b> (Show original) shows the whole letter.<br><br>
-      Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips".
+      Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips". The model sorts letters into them, mailings from the <b>Маркетинг</b> (Marketing) tab too. <b>Изменить правило</b> (Edit rule) lets you rename a tab, change its description, or send every letter whose subject or sender contains a word straight into it.
     </td>
     <td><img src="docs/screenshots/details.png" alt="An open letter: summary, main points, what to do, an attachment and the original text"></td>
   </tr>
@@ -193,9 +193,9 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 
 ### Settings and the model
 
-- **Settings:** press **⋯**. The menu has the look (theme, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers.
+- **Settings:** press **⋯**. The menu has the look (theme, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
 - **Another Gmail account:** press **+** next to your address at the top.
-- **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. A small pale bar by the owl shows its progress.
+- **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
 
 ## Your privacy
 
