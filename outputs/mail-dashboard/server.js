@@ -331,7 +331,15 @@ function parseSender(raw) {
 }
 
 // HTML as text: styles, scripts, the head and comments are dropped (left in, they filled the text with CSS).
-function htmlToText(html) {
+function htmlToText(html, { links = false } = {}) {
+  // For «Показать оригинал» a link keeps its address: \u0001label\u0002url\u0003, drawn on the page as a link with its label.
+  // Links without words (pictures, tracking pixels) are dropped.
+  if (links) html = html.replace(/<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi, (match, quote, href, inner) => {
+    const label = inner.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    const url = href.replace(/&amp;/g, '&').trim();
+    if (!label || !/^(https?:|mailto:)/i.test(url)) return label;
+    return `\u0001${label.replace(/[\u0001-\u0003]/g, '')}\u0002${url.replace(/[\u0001-\u0003\s]/g, '')}\u0003`;
+  });
   return html.replace(/<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<\/(p|div|li|br|tr)>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+\n/g, '\n').trim();
 }
 function decodeBody(part) {
@@ -2064,7 +2072,11 @@ const originalTextLimit = 100_000;
 async function originalText(id) {
   const full = await gmail(`messages/${encodeURIComponent(id)}?format=full`, await accessToken());
   const code = (match, number) => { try { return String.fromCodePoint(number); } catch { return match; } };
-  const text = (decodeBody(full.payload || {}) || full.snippet || '')
+  // The HTML part, when there is one, keeps the links behind words («Подтвердить заказ»); the plain part loses them.
+  const findHtml = part => part.mimeType === 'text/html' && part.body?.data ? part : (part.parts || []).map(findHtml).find(Boolean);
+  const htmlPart = findHtml(full.payload || {});
+  const fromHtml = htmlPart ? htmlToText(Buffer.from(htmlPart.body.data, 'base64url').toString('utf8'), { links: true }) : '';
+  const text = (fromHtml || decodeBody(full.payload || {}) || full.snippet || '')
     .replace(/&#(\d+);/g, (match, value) => code(match, Number(value)))
     .replace(/&#x([\da-f]+);/gi, (match, value) => code(match, parseInt(value, 16)))
     .replace(/\r\n?/g, '\n').replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\s*\n/, '').trimEnd();

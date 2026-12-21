@@ -2745,6 +2745,17 @@ function setCardExpanded(card, expanded) {
 // «Показать оригинал» in the details: the letter's own text, fetched from Gmail at the first click. It does not wait for
 // the model, so it works while the summary is being written or has failed.
 const originalSlot = '<section class="details-original"></section>';
+// The original text with its links: \u0001label\u0002url\u0003 from the server becomes a link with that label (http(s) and
+// mailto only); bare addresses in the rest of the text are linked as everywhere.
+function originalHtml(text) {
+  return String(text).split(/(\u0001[^\u0001-\u0003]*\u0002[^\u0001-\u0003]*\u0003)/).map(part => {
+    const link = part.match(/^\u0001([^\u0001-\u0003]*)\u0002([^\u0001-\u0003]*)\u0003$/);
+    if (!link) return linkifyText(part);
+    const [, label, url] = link;
+    if (!/^(https?:|mailto:)/i.test(url)) return escapeText(label);
+    return `<a class="text-link" href="${escapeText(url)}" title="${escapeText(url)}"${url.startsWith('mailto:') ? '' : ' target="_blank" rel="noreferrer noopener"'}>${escapeText(label)}</a>`;
+  }).join('');
+}
 function renderOriginal(inner, id) {
   const section = inner.querySelector('.details-original');
   if (!section) return;
@@ -2753,7 +2764,7 @@ function renderOriginal(inner, id) {
   const body = !open ? ''
     : state.status === 'loading' ? '<p class="details-note" role="status">Загружаю письмо из Gmail…</p>'
     : state.status === 'error' ? `<p class="details-original-error">${escapeText(state.error)}</p>`
-    : state.text ? `<div class="details-original-text" tabindex="0" role="region" aria-label="Оригинал письма">${linkifyText(state.text)}</div>${state.truncated ? '<p class="details-note">Письмо очень длинное: показано только начало.</p>' : ''}`
+    : state.text ? `<div class="details-original-text" tabindex="0" role="region" aria-label="Оригинал письма">${originalHtml(state.text)}</div>${state.truncated ? '<p class="details-note">Письмо очень длинное: показано только начало.</p>' : ''}`
     : '<p class="details-note">В письме нет текста.</p>';
   section.innerHTML = `<button type="button" class="details-original-toggle" aria-expanded="${open}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>${open ? 'Скрыть оригинал' : 'Показать оригинал'}</button>${body}`;
   section.querySelector('.details-original-toggle').addEventListener('click', () => {
