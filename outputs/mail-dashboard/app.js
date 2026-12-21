@@ -27,6 +27,8 @@ let marketingEnabled = true;
 const marketingVisible = () => { const taken = new Set(customCategories.flatMap(category => category.ids || [])); return marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel && !taken.has(item.id)); };
 // The letters a user's category can hold: important mail and «Маркетинг».
 const customPool = () => [...allMessages, ...marketingMessages];
+// «Все»: important mail plus the mailings the user's categories took (they are letters there, not ads).
+const allWithTaken = () => { const taken = new Set(customCategories.flatMap(category => category.ids || [])); return [...allMessages, ...marketingMessages.filter(item => taken.has(item.id))]; };
 let newMessageIds = new Set();
 let gmailModifyEnabled = false;
 let readVisibilityObserver;
@@ -2093,7 +2095,7 @@ function renderMarketingCard(item, archived = false) {
 function renderMailCard(item, archived = false) {
   // In an own category a mailing is a letter like any other: the ordinary card, with the headline and summary the model
   // wrote for it (the subject until then).
-  if (item.marketing && !isCustomCategory(activeCategory)) return renderMarketingCard(item, archived);
+  if (item.marketing && !isCustomCategory(activeCategory) && activeCategory !== 'all') return renderMarketingCard(item, archived);
   if (item.marketing && !item.summary) item = { ...item, headline: item.subject };
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
@@ -2881,7 +2883,7 @@ function categoryMessages() {
   const list = activeCategory === 'trash' ? trashedMessages
     : activeCategory === 'archive' ? hiddenMessages
     : activeCategory === 'marketing' ? marketingVisible()
-    : activeCategory === 'all' ? allMessages
+    : activeCategory === 'all' ? allWithTaken()
     : custom ? customPool().filter(item => custom.has(item.id))
     : allMessages.filter(item => categoryOf(item) === activeCategory);
   // Letters on their way out of this list are not drawn again (a tab switch before the batch folded showed them as
@@ -3286,7 +3288,7 @@ function renderTabCounts() {
     const count = category === 'trash' ? trashedMessages.length
       : category === 'archive' ? hiddenMessages.length
       : category === 'marketing' ? marketingVisible().length
-      : category === 'all' ? allMessages.length
+      : category === 'all' ? allWithTaken().length
       : custom ? customPool().filter(item => custom.has(item.id)).length
       : allMessages.filter(item => categoryOf(item) === category).length;
     setOdometer(tab.querySelector('.category-count'), count);
@@ -3294,7 +3296,7 @@ function renderTabCounts() {
     // New (unread) letters: a small accent badge after the total, as on the account tab.
     if (category === 'archive' || category === 'trash') continue;
     const unread = (category === 'marketing' ? marketingVisible()
-      : category === 'all' ? allMessages
+      : category === 'all' ? allWithTaken()
       : custom ? customPool().filter(item => custom.has(item.id))
       : allMessages.filter(item => categoryOf(item) === category)).filter(item => item.isRead !== true && leavingIds.get(item.id) !== 'archive' && leavingIds.get(item.id) !== 'trash').length;
     let badge = tab.querySelector('.category-new');
