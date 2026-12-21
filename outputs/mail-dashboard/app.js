@@ -55,6 +55,10 @@ function createSlidingIndicator(container, selector) {
 }
 let clearCachePending = false;
 let customCategories = [];
+// The model's job rows by the owl (renderModelJobs()); declared early, the category list renders them on load.
+const jobCubes = 14;
+const jobRows = new Map(); // key → { row, bar, stepper }
+let lastPrefetch = null;
 const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
@@ -3052,6 +3056,7 @@ function setCustomCategories(list, { rerender = true } = {}) {
   applyTabOrder();
   if (isCustomCategory(activeCategory) && !customCategoryFor(activeCategory)) activeCategory = 'all';
   scheduleCustomPoll();
+  renderModelJobs();
   if (rerender) render();
 }
 
@@ -5205,28 +5210,64 @@ async function withModelWork(promise) {
   try { return await promise; }
   finally { modelWorkHere--; renderModelBusy(); }
 }
-// The small prefetch bar in «Моно»: 27 cubes of 4 px with 2 px gaps (160 px), stepped like the main bar.
-const prefetchCells = cellStepper((cells, pop) => {
-  const bar = $('#progress-prefetch .prefetch-mini > b');
-  if (!bar) return;
-  bar.style.width = `${Math.max(0, cells * 6 - 2)}px`;
-  bar.classList.remove('is-popping');
-  if (pop && cells) { void bar.offsetWidth; bar.classList.add('is-popping'); }
-});
-// Prefetch by the owl: a quiet line under her words and a small pale bar under it (not on the main bar).
-function renderPrefetch(prefetch) {
-  const panel = $('#progress');
-  if (!panel) return;
+// The model's current jobs by the owl, one quiet row each: a small pale bar (14 cubes of 4 px in «Моно», stepped like the
+// main bar) and a line «Раскладываю «YouTrack» · 15 из 169». Jobs: preparing details and replies ahead (from
+// /api/progress) and sorting each own category (from its decided/total). Not on the main bar, which is the mail check's.
+function jobRow(key) {
+  let entry = jobRows.get(key);
+  if (entry) return entry;
+  const row = document.createElement('span');
+  row.className = 'model-job';
+  row.dataset.job = key;
+  row.innerHTML = '<i class="prefetch-mini" aria-hidden="true"><b></b></i><span class="progress-prefetch-text"></span>';
+  const bar = row.querySelector('.prefetch-mini > b');
+  const stepper = cellStepper((cells, pop) => {
+    bar.style.width = `${Math.max(0, cells * 6 - 2)}px`;
+    bar.classList.remove('is-popping');
+    if (pop && cells) { void bar.offsetWidth; bar.classList.add('is-popping'); }
+  });
+  entry = { row, bar, stepper };
+  jobRows.set(key, entry);
+  return entry;
+}
+function modelJobs() {
+  const jobs = [];
+  const prefetch = lastPrefetch;
   const total = prefetch?.total || 0;
-  const working = Boolean(prefetch?.running) && total > 0 && !mailRefreshActive;
-  panel.classList.toggle('is-prefetching', working);
-  $('#progress-prefetch .progress-prefetch-text').textContent = !working ? ''
-    : prefetch.waiting ? `${prefetch.waitingFor === 'проверку почты' ? 'Жду конца проверки почты' : prefetch.waitingFor === 'другой аккаунт' ? 'Сначала готовлю письма другого аккаунта' : prefetch.waitingFor ? `Жду, пока модель ${prefetch.waitingFor[0].toLocaleLowerCase('ru-RU')}${prefetch.waitingFor.slice(1)}` : 'Жду, пока освободится модель'} · готово ${prefetch.done} из ${total}`
-    : `Готовлю пересказы и ответы · ${prefetch.done} из ${total}`;
-  if (!working) return;
-  const share = (prefetch.done + (prefetch.step || 0)) / total;
-  if (cellMode()) prefetchCells.to(Math.max(1, Math.round(share * 27)), 1_200);
-  else $('#progress-prefetch .prefetch-mini > b').style.width = `${Math.max(3, Math.round(share * 100))}%`;
+  if (prefetch?.running && total > 0) {
+    const text = prefetch.waiting
+      ? `${prefetch.waitingFor === 'проверку почты' ? 'Пересказы и ответы ждут конца проверки' : prefetch.waitingFor === 'другой аккаунт' ? 'Сначала готовлю письма другого аккаунта' : 'Пересказы и ответы ждут своей очереди'} · ${prefetch.done} из ${total}`
+      : `Готовлю пересказы и ответы · ${prefetch.done} из ${total}`;
+    jobs.push({ key: 'prefetch', text, share: (prefetch.done + (prefetch.step || 0)) / total });
+  }
+  for (const category of customCategories) {
+    if (category.status === 'rule') jobs.push({ key: `custom:${category.id}`, text: `Придумываю правило для «${category.name}»`, share: 0 });
+    else if (category.status === 'sorting') {
+      const sortTotal = Math.max(category.total || 0, category.decided || 0);
+      jobs.push({ key: `custom:${category.id}`, text: `Раскладываю письма в «${category.name}»${sortTotal ? ` · ${Math.min(category.decided, sortTotal)} из ${sortTotal}` : ''}`, share: sortTotal ? Math.min(category.decided, sortTotal) / sortTotal : 0 });
+    }
+  }
+  return jobs;
+}
+function renderModelJobs() {
+  const panel = $('#progress');
+  const host = $('#progress-prefetch');
+  if (!panel || !host) return;
+  // During a check the main bar speaks for the model.
+  const jobs = mailRefreshActive ? [] : modelJobs();
+  panel.classList.toggle('is-prefetching', jobs.length > 0);
+  for (const [key, entry] of jobRows) if (!jobs.some(job => job.key === key)) { entry.stepper.set(0); entry.row.remove(); jobRows.delete(key); }
+  for (const job of jobs) {
+    const entry = jobRow(job.key);
+    if (entry.row.parentElement !== host) host.append(entry.row);
+    entry.row.querySelector('.progress-prefetch-text').textContent = job.text;
+    if (cellMode()) entry.stepper.to(Math.max(1, Math.round(job.share * jobCubes)), 1_200);
+    else entry.bar.style.width = `${Math.max(3, Math.round(job.share * 100))}%`;
+  }
+}
+function renderPrefetch(prefetch) {
+  lastPrefetch = prefetch || null;
+  renderModelJobs();
 }
 async function loadProgress() {
   try {
