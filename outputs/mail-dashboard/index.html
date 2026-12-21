@@ -1302,6 +1302,8 @@
     .card .mail-meta .mail-sender { color: var(--text); font-weight: 600; }
     /* The plate carries padding and background; the clamped text inside it, so a cut line never peeks into the padding. */
     .card .summary-plate { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+    /* A letter without a summary yet (a mailing an own category took) shows no empty plate. */
+    .card .summary-plate:has(> .ai-summary:empty) { display: none; }
     .card .ai-summary { color: var(--text-2); }
     :root[data-style="mono"] .card .mail-meta :is(.mail-sender, .mail-date, time, .event-chip) { font-size: 12.5px; }
     .ai-summary mark.fact { padding: 0; background: none; color: var(--text); font-weight: 600; }

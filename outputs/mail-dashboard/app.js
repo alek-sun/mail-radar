@@ -2091,7 +2091,10 @@ function renderMarketingCard(item, archived = false) {
 }
 
 function renderMailCard(item, archived = false) {
-  if (item.marketing) return renderMarketingCard(item, archived);
+  // In an own category a mailing is a letter like any other: the ordinary card, with the headline and summary the model
+  // wrote for it (the subject until then).
+  if (item.marketing && !isCustomCategory(activeCategory)) return renderMarketingCard(item, archived);
+  if (item.marketing && !item.summary) item = { ...item, headline: item.subject };
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
   card.tabIndex = -1;
