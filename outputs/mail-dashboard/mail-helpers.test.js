@@ -179,3 +179,31 @@ test('mailStats counts the mail for the owl', async () => {
   assert.deepEqual(stats.по_категориям, { Финансы: 2 });
   assert.deepEqual(stats.рекламу_шлют, ['Shop']);
 });
+
+test('the language of a foreign letter is recognised, Russian and unclear ones are left to the model', async () => {
+  const { latinLetterLanguage } = await import('./mail-helpers.js');
+  assert.equal(latinLetterLanguage('Hi Anna,\n\nCould you please confirm that the meeting is still on for Monday?'), 'английский');
+  assert.equal(latinLetterLanguage('Beste Anna, wij hebben uw bestelling ontvangen en het pakket wordt morgen bezorgd.'), 'нидерландский');
+  assert.equal(latinLetterLanguage('Guten Tag, Ihre Bestellung ist leider nicht verfügbar. Bitte antworten Sie auf die E-Mail.'), 'немецкий');
+  assert.equal(latinLetterLanguage('Bonjour, nous avons bien reçu votre demande et vous remercions pour les documents.'), 'французский');
+  assert.equal(latinLetterLanguage('Добрый день! Встреча в Zoom, ссылка: https://zoom.us/the/and/you'), '');
+  assert.equal(latinLetterLanguage('OK'), '');
+  assert.equal(latinLetterLanguage(''), '');
+});
+
+test('the language of a reply: a clear mismatch with the letter only', async () => {
+  const { inLanguage, replyTextLanguage, toLanguage } = await import('./mail-helpers.js');
+  assert.equal(replyTextLanguage('Да, приду в понедельник', 'английский'), 'русский');
+  assert.equal(replyTextLanguage('Yes, Monday works for me.', 'английский'), 'английский');
+  assert.equal(replyTextLanguage('Yes, I will be there and the documents are ready for you.', 'нидерландский'), 'английский');
+  assert.equal(replyTextLanguage('Ik kom graag langs.', 'нидерландский'), 'нидерландский');
+  assert.equal(replyTextLanguage('Tack, det passar bra.', 'шведский'), 'шведский');
+  assert.equal(replyTextLanguage('OK, thanks!', 'русский'), 'другой');
+  assert.equal(replyTextLanguage('Так, дякую, усі їдемо', 'украинский'), 'украинский');
+  assert.equal(replyTextLanguage('Да, мы согласны', 'украинский'), 'русский');
+  assert.equal(replyTextLanguage('', 'английский'), 'английский');
+  assert.equal(inLanguage('английский'), 'на английском');
+  assert.equal(inLanguage('другой'), 'на другом языке');
+  assert.equal(inLanguage('иврит'), 'на языке «иврит»');
+  assert.equal(toLanguage('немецкий'), 'на немецкий');
+});

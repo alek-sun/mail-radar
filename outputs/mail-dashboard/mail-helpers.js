@@ -322,3 +322,51 @@ export function mailStats({ messages = [], archived = [], marketing = [], catego
     рекламу_шлют: count(marketing, item => item.senderName).slice(0, 3).map(([name]) => name)
   };
 }
+
+// The language of a letter in Latin script, by its most common short words; '' when unsure or when it is mostly Cyrillic.
+// A check on the model, which sometimes names Russian (the language of its prompt) for a foreign letter.
+const languageWords = {
+  английский: 'the and you your for with is are this that have we our to of please',
+  нидерландский: 'het een niet uw wij voor van met en de je dat zijn wordt bij naar graag',
+  немецкий: 'der die das und ist nicht sie ihre ihr wir für mit ein eine zu bitte auf',
+  французский: 'le les des vous votre nous est pour avec une et dans sur merci pas',
+  испанский: 'el los las su para con una por que es está usted gracias del y',
+  итальянский: 'il gli della per con una che è sono grazie di del non e',
+  португальский: 'os uma para com você não seu sua obrigado do da em é e',
+  польский: 'się nie jest na do w z dla proszę oraz że pan pani dziękujemy'
+};
+export function latinLetterLanguage(text, { sure = false } = {}) {
+  const value = String(text || '').replace(/https?:\/\/\S+|\S+@\S+/g, ' ').toLowerCase();
+  if ((value.match(/[а-яё]/g) || []).length >= (value.match(/[a-z]/g) || []).length) return '';
+  const words = value.match(/\p{L}+/gu) || [];
+  const scores = Object.entries(languageWords).map(([name, list]) => {
+    const common = new Set(list.split(' '));
+    return { name, score: words.filter(word => common.has(word)).length };
+  }).sort((a, b) => b.score - a.score);
+  // «Sure»: enough common words, and twice as many as in any other language.
+  if (sure && (scores[0].score < 3 || scores[0].score < scores[1].score * 2)) return '';
+  return scores[0].score >= 2 && scores[0].score > scores[1].score ? scores[0].name : '';
+}
+
+// The language a reply is written in, next to the letter's: a clear mismatch only. An unclear text counts as written in
+// the letter's language, so there is no false warning; «другой» is Latin text in a reply to a Cyrillic letter.
+const cyrillicLanguages = new Set(['русский', 'украинский', 'белорусский', 'болгарский', 'сербский', 'македонский']);
+export function replyTextLanguage(text, letterLanguage = 'русский') {
+  const value = String(text || '').replace(/https?:\/\/\S+|\S+@\S+/g, ' ').toLowerCase();
+  const cyrillic = (value.match(/[\u0400-\u04ff]/g) || []).length;
+  const latin = (value.match(/[a-z]/g) || []).length;
+  if (cyrillic + latin < 3) return letterLanguage;
+  if (cyrillic >= latin) {
+    if (/ў/.test(value)) return 'белорусский';
+    if (/[іїєґ]/.test(value)) return 'украинский';
+    if (/[ыэё]/.test(value) && letterLanguage !== 'белорусский') return 'русский';
+    return cyrillicLanguages.has(letterLanguage) ? letterLanguage : 'русский';
+  }
+  return latinLetterLanguage(text, { sure: true }) || (cyrillicLanguages.has(letterLanguage) ? 'другой' : letterLanguage);
+}
+// «на английском», «на другом языке»; names that do not decline that way are quoted.
+export function inLanguage(name) {
+  if (name === 'другой') return 'на другом языке';
+  return /ий$/.test(name) ? `на ${name.slice(0, -2)}ом` : `на языке «${name}»`;
+}
+export const toLanguage = name => /ий$/.test(name) ? `на ${name}` : `на язык «${name}»`;
