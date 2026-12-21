@@ -1,6 +1,6 @@
 import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 const cards = $('#cards');
@@ -2139,8 +2139,10 @@ function renderMailCard(item, archived = false) {
 // Replies. ChatGPT: the tab opens at the click (a later window.open is blocked) and gets the prompt with the letter
 // once the server has fetched it from Gmail. Local: the draft from the local model shows under the summary, editable,
 // with «Копировать» and «Открыть ответ в Gmail» (a new Gmail message to the sender with this text; sending stays manual).
-const replyDrafts = new Map(); // id → { status: 'busy' | 'ready' | 'error', text, to, subject, error }
-const replyInline = new Set(); // letters whose full draft is open under the summary
+// id → { status: 'busy' | 'ready' | 'error', text, shown, versions, language, … }. `shown` is the language of the text,
+// `language` the letter's; `versions` keeps the same reply by language, good for as long as versions[shown] is the text.
+const replyDrafts = new Map();
+const replyInline = new Set(); // letters whose full draft is open under the details
 let replyPopover = null; // { element, item, button }
 async function openReplyInChatGpt(item) {
   const tab = window.open('', '_blank');
@@ -2157,13 +2159,27 @@ async function openReplyInChatGpt(item) {
 // One draft per letter, shown in the quick popover and/or in full under the summary.
 async function generateReplyDraft(item, { fresh = false } = {}) {
   if (replyDrafts.get(item.id)?.status === 'busy') return;
+  if (dictation?.item.id === item.id) void stopDictation({ discard: true });
   replyDrafts.set(item.id, { status: 'busy' });
   refreshReplyViews(item);
   try {
     // A draft prepared in the background comes at once; «Написать заново» asks for a new one (?fresh=1).
     const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-draft${fresh ? '?fresh=1' : ''}`, { method: 'POST', signal: AbortSignal.timeout(180_000) }));
-    // The translation (made by the server together with the draft) is kept for the language toggle.
-    replyDrafts.set(item.id, { status: 'ready', text: result.draft, russian: result.draft, translation: result.translation || '', translationOf: result.translation ? result.draft : '', language: result.language || 'русский', translated: false, to: result.to, subject: result.subject, suggestions: result.suggestions || [], suggestionsTr: (result.suggestionsTranslation || []).length === (result.suggestions || []).length ? result.suggestionsTranslation : [] });
+    // The draft shows in the letter's language; the Russian version is kept for the language toggle.
+    const language = result.language || 'русский';
+    let translation = result.translation || '';
+    if (language !== 'русский' && !translation) {
+      // The server's own translation did not work out: one more try, otherwise the Russian text shows with its toggle.
+      try { translation = (await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-translate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: result.draft, language }), signal: AbortSignal.timeout(180_000) }))).text || ''; }
+      catch (error) { setMessage(error.message, 'error'); }
+    }
+    const suggestions = result.suggestions || [];
+    const suggestionsTr = result.suggestionsTranslation || [];
+    replyDrafts.set(item.id, {
+      status: 'ready', language, text: translation || result.draft, shown: translation ? language : 'русский',
+      versions: { русский: result.draft, ...(translation ? { [language]: translation } : {}) },
+      touched: false, to: result.to, subject: result.subject, suggestions, suggestionsTr: suggestionsTr.length === suggestions.length ? suggestionsTr : []
+    });
   } catch (error) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
@@ -2175,6 +2191,7 @@ function refreshReplyViews(item) {
   if (card) renderReplyDraft(card, item);
 }
 function closeReplyPopover() {
+  if (replyPopover && dictation?.item.id === replyPopover.item.id && !replyInline.has(replyPopover.item.id)) void stopDictation();
   replyPopover?.element.remove();
   replyPopover = null;
 }
@@ -2200,9 +2217,14 @@ function placeReplyPopover() {
   const width = Math.min(420, window.innerWidth - 16);
   element.style.width = `${width}px`;
   element.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
-  const below = rect.bottom + 6;
+  // The side is chosen once the draft is there and then kept: the box grows and shrinks (warning, phrases) without
+  // jumping over its button. While the button is on screen, the whole box is too.
   const height = element.offsetHeight;
-  element.style.top = `${below + height > window.innerHeight - 8 && rect.top - height - 6 > 8 ? rect.top - height - 6 : below}px`;
+  const above = replyPopover.above ?? (rect.bottom + 6 + height > window.innerHeight - 8 && rect.top - height - 6 > 8);
+  if (replyDrafts.get(replyPopover.item.id)?.status === 'ready') replyPopover.above = above;
+  let top = above ? rect.top - height - 6 : rect.bottom + 6;
+  if (rect.bottom > 0 && rect.top < window.innerHeight) top = Math.max(8, Math.min(top, window.innerHeight - height - 8));
+  element.style.top = `${top}px`;
 }
 addEventListener('resize', placeReplyPopover);
 addEventListener('scroll', placeReplyPopover, { passive: true });
@@ -2210,7 +2232,7 @@ document.addEventListener('pointerdown', event => {
   if (replyPopover && !replyPopover.element.contains(event.target) && !replyPopover.button.contains(event.target)) closeReplyPopover();
 }, true);
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && replyPopover) { event.stopPropagation(); closeReplyPopover(); } }, true);
-// «Ответить» under the summary: the full draft in the card.
+// «Ответить» in the details: the full draft in the card, below them.
 function openReplyInline(card, item) {
   replyInline.add(item.id);
   if (!replyDrafts.has(item.id) || replyDrafts.get(item.id).status === 'error') void generateReplyDraft(item);
@@ -2222,60 +2244,68 @@ function renderReplyDraft(card, item) {
   if (!box) {
     box = document.createElement('div');
     box.className = 'reply-draft';
-    card.querySelector('.summary-plate')?.after(box);
+    // After the details, so the letter (summary, «Показать оригинал») is read before the reply.
+    card.querySelector('.mail-details')?.after(box);
   }
   fillReplyBox(box, item, { compact: false });
 }
 // Short language marks for the toggle in the box's header.
 const languageCodes = { русский: 'RU', английский: 'EN', нидерландский: 'NL', немецкий: 'DE', французский: 'FR', испанский: 'ES', итальянский: 'IT', португальский: 'PT', польский: 'PL', украинский: 'UK' };
 const languageCode = name => languageCodes[name] || (name || '').slice(0, 2).toUpperCase();
-// The other open view of the same draft (popover ↔ full), kept in step without being rebuilt.
-function otherReplyBox(box, item) {
-  const inline = findCard(item.id)?.querySelector(':scope > .reply-draft');
-  const popover = replyPopover?.item.id === item.id ? replyPopover.element : null;
-  return box === popover ? inline : popover;
-}
 // Puts the draft's state into an already built box: text, language toggle, phrases, main button. Nothing is rebuilt,
 // so nothing blinks; a change of language fades the text out and in.
 function syncReplyBox(box, item, { fade = false } = {}) {
   const draft = replyDrafts.get(item.id);
   if (!draft || !box.querySelector('textarea')) return;
   // Being written (first time or again): the box keeps its size; cubes run over the (faded) text, buttons wait.
-  const busy = draft.status === 'busy';
+  // The same while the text is being translated or improved.
+  const busy = draft.status === 'busy' || Boolean(draft.working);
+  const listening = dictation?.draft === draft;
   box.classList.toggle('is-busy', busy);
-  box.querySelectorAll('textarea, .reply-draft-actions button, .reply-draft-lang').forEach(element => { element.disabled = busy; });
-  if (busy) return;
+  box.querySelectorAll('textarea, .reply-draft-actions button, .reply-draft-lang button, .reply-draft-assist button, .reply-draft-warning button').forEach(element => { element.disabled = busy; });
   if (draft.status !== 'ready') return;
   const foreign = draft.language && draft.language !== 'русский';
   const to = box.querySelector('.reply-draft-to');
   const toHtml = `Кому: ${escapeText(draft.to || item.senderName || '')}${foreign ? ` · <abbr title="Письмо на языке: ${escapeText(draft.language)}">${escapeText(languageCode(draft.language))}</abbr>` : ''}`;
   if (to && to.innerHTML !== toHtml) to.innerHTML = toHtml;
-  // The language toggle comes and goes with the letter's language (the box may have been built before it was known).
-  let toggleButton = box.querySelector('.reply-draft-lang');
-  if (foreign && !toggleButton) {
-    toggleButton = Object.assign(document.createElement('button'), { type: 'button', className: 'reply-draft-icon reply-draft-lang' });
-    toggleButton.addEventListener('click', () => void toggleReplyLanguage(box, item));
-    box.querySelector('.reply-draft-tools')?.prepend(toggleButton);
-  } else if (!foreign && toggleButton) toggleButton.remove();
-  const showingRussian = !draft.translated;
+  // The language switch comes and goes with the letter's language (the box may have been built before it was known).
+  let langSwitch = box.querySelector('.reply-draft-lang');
+  if (foreign && !langSwitch) {
+    langSwitch = document.createElement('span');
+    langSwitch.className = 'reply-draft-lang';
+    langSwitch.setAttribute('role', 'group');
+    langSwitch.setAttribute('aria-label', 'Язык ответа');
+    langSwitch.innerHTML = '<button type="button" data-lang="letter"></button><button type="button" data-lang="russian">RU</button>';
+    langSwitch.addEventListener('click', event => {
+      const choice = event.target.closest('button');
+      if (choice) void showReplyLanguage(item, choice.dataset.lang === 'russian' ? 'русский' : replyDrafts.get(item.id).language);
+    });
+    box.querySelector('.reply-draft-tools')?.prepend(langSwitch);
+  } else if (!foreign && langSwitch) langSwitch.remove();
+  const showingRussian = draft.shown === 'русский';
   const area = box.querySelector('textarea');
   const setText = () => { if (area.value !== draft.text) area.value = draft.text; };
   if (fade && area.value !== draft.text) {
     area.classList.add('is-fading');
     setTimeout(() => { setText(); area.classList.remove('is-fading'); }, 140);
   } else setText();
-  const toggle = box.querySelector('.reply-draft-lang');
-  if (toggle) {
-    toggle.textContent = draft.translating ? '…' : showingRussian ? languageCode(draft.language) : 'RU';
-    toggle.title = draft.translating ? 'Перевожу…' : showingRussian ? `Перевести на ${draft.language}` : 'Вернуть русский';
-    toggle.setAttribute('aria-label', toggle.title);
-    toggle.disabled = Boolean(draft.translating);
+  if (foreign) {
+    // The chosen language is marked at the click, before its translation is ready.
+    const chosen = draft.target || draft.shown;
+    for (const button of langSwitch.querySelectorAll('button')) {
+      const russian = button.dataset.lang === 'russian';
+      if (!russian) button.textContent = languageCode(draft.language);
+      button.title = russian ? 'Показать по-русски' : `Показать на языке письма: ${draft.language}`;
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-pressed', String(chosen === (russian ? 'русский' : draft.language)));
+      button.disabled = busy;
+    }
   }
   // Phrases in the language that shows: translated along with the draft, so the block stays and only its words change.
   const chips = box.querySelector('.reply-suggestions');
   if (chips) {
-    const phrases = !showingRussian && draft.suggestionsTr?.length ? draft.suggestionsTr : draft.suggestions || [];
-    chips.classList.toggle('is-hidden', !phrases.length || (!showingRussian && !draft.suggestionsTr?.length));
+    const phrases = (showingRussian ? draft.suggestions : draft.shown === draft.language ? draft.suggestionsTr : []) || [];
+    chips.classList.toggle('is-hidden', !phrases.length);
     const list = chips.querySelector('.reply-suggestion-list');
     const key = phrases.join('\n');
     if (list.dataset.key !== key) {
@@ -2283,43 +2313,201 @@ function syncReplyBox(box, item, { fade = false } = {}) {
       list.replaceChildren(...phrases.map((text, index) => Object.assign(document.createElement('button'), { type: 'button', className: 'reply-suggestion', title: 'Дописать к ответу', textContent: `+ ${text}`, value: String(index) })));
     }
   }
-  // The label stays «Отправить» (a changing label moved the row); with the Russian text of a foreign letter showing,
-  // the first press translates, as the tooltip says.
+  syncReplyAssist(box, draft, { busy, listening });
+  const mismatch = replyMismatch(draft);
+  const warning = box.querySelector('.reply-draft-warning');
+  // Not while dictating: the text is still on its way.
+  warning.hidden = !mismatch || listening || busy;
+  if (!warning.hidden) {
+    warning.querySelector('span').textContent = `Письмо ${inLanguage(draft.language)}, а ответ ${inLanguage(draft.shown)}.`;
+    warning.querySelector('button').textContent = `Перевести ${toLanguage(draft.language)}`;
+  }
   const send = box.querySelector('.reply-draft-send');
-  if (send) send.title = foreign && showingRussian ? `Сначала переведу на ${draft.language}, потом можно отправить` : 'Отправить ответ (второе нажатие подтверждает)';
+  send.title = mismatch ? `Ответ ${inLanguage(draft.shown)}, письмо ${inLanguage(draft.language)}: отправится как есть, после подтверждения` : 'Отправить ответ (второе нажатие подтверждает)';
+  if (box === replyPopover?.element) placeReplyPopover();
 }
-function syncReplyViews(box, item, options) {
-  syncReplyBox(box, item, options);
-  const other = otherReplyBox(box, item);
-  if (other) syncReplyBox(other, item, options);
+const replyMismatch = draft => draft.status === 'ready' && Boolean(draft.text.trim()) && draft.shown !== draft.language;
+// The row under the text: dictation, its language, «Улучшить», «Вернуть».
+function syncReplyAssist(box, draft, { busy, listening }) {
+  const mic = box.querySelector('.reply-draft-mic');
+  if (mic) {
+    mic.classList.toggle('is-listening', listening);
+    mic.setAttribute('aria-pressed', String(listening));
+    mic.querySelector('span').textContent = listening ? 'Стоп' : 'Надиктовать';
+    const spoken = dictationLanguage(draft);
+    mic.title = listening ? 'Закончить диктовку' : `Надиктовать ответ ${inLanguage(spoken)}`;
+    const choice = box.querySelector('.reply-draft-spoken');
+    choice.hidden = draft.language === 'русский' || !speechCodes[draft.language];
+    choice.textContent = languageCode(spoken);
+    choice.title = `Язык диктовки: ${spoken}. Нажмите, чтобы сменить`;
+    choice.setAttribute('aria-label', choice.title);
+    choice.disabled = busy || listening;
+  }
+  box.querySelector('textarea').readOnly = listening;
+  box.querySelector('.reply-draft-enhance').disabled = busy || !draft.text.trim();
+  box.querySelector('.reply-draft-undo').hidden = !draft.undo || listening;
+  const ask = box.querySelector('.reply-draft-voice-ask');
+  ask.hidden = !draft.voiceAsk;
+  if (draft.voiceAsk) ask.querySelector('[data-voice="install"]').hidden = draft.voiceAsk !== 'downloadable';
 }
-// Russian ↔ the letter's language; the translation is kept, so switching back and forth is instant.
-async function toggleReplyLanguage(box, item) {
-  const draft = replyDrafts.get(item.id);
-  if (!draft || draft.translating) return;
-  if (draft.translated) {
-    draft.translation = draft.text;
-    draft.text = draft.russian;
-    draft.translated = false;
-    return syncReplyViews(box, item, { fade: true });
-  }
-  draft.russian = draft.text;
-  if (draft.translation && draft.translationOf === draft.russian) {
-    draft.text = draft.translation;
-    draft.translated = true;
-    return syncReplyViews(box, item, { fade: true });
-  }
-  draft.translating = true;
-  syncReplyViews(box, item);
+// Every open view of the draft is looked up anew: the list may have been rebuilt while the model was translating, and the
+// box that was clicked is then no longer on the page.
+function syncReplyViews(item, options) {
+  const inline = findCard(item.id)?.querySelector(':scope > .reply-draft');
+  const popover = replyPopover?.item.id === item.id ? replyPopover.element : null;
+  for (const box of [inline, popover]) if (box) syncReplyBox(box, item, options);
+}
+// Every change of the text by hand, by voice or by a phrase: its language is looked at anew.
+function setReplyText(draft, text) {
+  draft.text = text;
+  draft.touched = true;
+  if (text.trim()) draft.shown = replyTextLanguage(text, draft.language);
+}
+const keepForUndo = draft => { draft.undo = { text: draft.text, shown: draft.shown, versions: draft.versions, touched: draft.touched }; };
+// A model's work on the text of the draft: the box shows it at once and the buttons wait.
+let replyWorkError = '';
+async function workOnReply(item, draft, path, body, apply) {
+  draft.working = true;
+  syncReplyViews(item);
   try {
-    const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/reply-translate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: draft.russian, language: draft.language }), signal: AbortSignal.timeout(180_000) }));
-    draft.translation = result.text;
-    draft.translationOf = draft.russian;
-    draft.text = result.text;
-    draft.translated = true;
-  } catch (error) { setMessage(error.message, 'error'); }
-  draft.translating = false;
-  syncReplyViews(box, item, { fade: true });
+    const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(180_000) }));
+    apply(result.text);
+    // An error of an earlier try is out of date now.
+    if (replyWorkError && message.textContent === replyWorkError) setMessage('');
+    replyWorkError = '';
+  } catch (error) { replyWorkError = error.message; setMessage(error.message, 'error'); }
+  draft.working = false;
+  draft.target = '';
+  syncReplyViews(item, { fade: true });
+}
+// Shows the reply in Russian or in the letter's language. Both versions are kept, so switching back and forth is
+// instant; after any change of the text the other one is translated anew.
+async function showReplyLanguage(item, target) {
+  if (dictation?.item.id === item.id) await stopDictation();
+  const draft = replyDrafts.get(item.id);
+  if (draft?.status !== 'ready' || draft.working || target === draft.shown || !draft.text.trim()) return;
+  if (draft.versions[draft.shown] === draft.text && draft.versions[target]) {
+    draft.text = draft.versions[target];
+    draft.shown = target;
+    return syncReplyViews(item, { fade: true });
+  }
+  draft.target = target;
+  const { text, shown } = draft;
+  await workOnReply(item, draft, 'reply-translate', { text, language: target }, translated => {
+    draft.versions = { [shown]: text, [target]: translated };
+    draft.text = translated;
+    draft.shown = target;
+  });
+}
+// «Улучшить»: the text in the style of this correspondence, in the language it is written in. «Вернуть» brings the old one back.
+async function enhanceReply(item) {
+  if (dictation?.item.id === item.id) await stopDictation();
+  const draft = replyDrafts.get(item.id);
+  if (draft?.status !== 'ready' || draft.working || !draft.text.trim()) return;
+  await workOnReply(item, draft, 'reply-enhance', { text: draft.text, language: draft.shown }, improved => {
+    keepForUndo(draft);
+    draft.text = improved;
+    draft.touched = true;
+    draft.versions = { [draft.shown]: improved };
+  });
+}
+
+// Dictation by the browser's speech recognition. On the device where the browser can do it; otherwise the sound goes to
+// the browser maker's servers, and that is asked about once, before the first word.
+const SpeechRecognizer = window.SpeechRecognition || window.webkitSpeechRecognition;
+const speechCodes = { русский: 'ru-RU', английский: 'en-US', нидерландский: 'nl-NL', немецкий: 'de-DE', французский: 'fr-FR', испанский: 'es-ES', итальянский: 'it-IT', португальский: 'pt-PT', польский: 'pl-PL', украинский: 'uk-UA' };
+const voiceOnlineKey = 'mailRadar.voiceOnline';
+const dictationLanguageKey = 'mailRadar.dictationLanguage';
+let dictation = null; // { item, draft, recognition, finished }
+const dictationLanguage = draft => storage.get('localStorage', dictationLanguageKey) === 'letter' && speechCodes[draft.language] ? draft.language : 'русский';
+async function deviceSpeech(lang) {
+  try { return await SpeechRecognizer.available?.({ langs: [lang], processLocally: true }) || 'unavailable'; }
+  catch { return 'unavailable'; }
+}
+async function startDictation(box, item, { online = storage.get('localStorage', voiceOnlineKey) === '1' } = {}) {
+  const draft = replyDrafts.get(item.id);
+  if (draft?.status !== 'ready' || draft.working || draft.voiceStarting) return;
+  draft.voiceStarting = true;
+  const lang = speechCodes[dictationLanguage(draft)];
+  const device = await deviceSpeech(lang);
+  draft.voiceStarting = false;
+  if (replyDrafts.get(item.id) !== draft || draft.working || !box.isConnected) return;
+  if (device !== 'available' && !online) {
+    draft.voiceAsk = device === 'downloadable' ? 'downloadable' : 'online';
+    return syncReplyViews(item);
+  }
+  draft.voiceAsk = '';
+  if (dictation) await stopDictation();
+  // The model's untouched draft gives way to the user's own words («Вернуть» brings it back); in a text the user has
+  // worked on, the words go where the cursor is.
+  const area = box.querySelector('textarea');
+  const own = draft.touched;
+  const before = own ? draft.text.slice(0, area.selectionStart) : '';
+  const after = own ? draft.text.slice(area.selectionEnd) : '';
+  let kept = false;
+  const recognition = new SpeechRecognizer();
+  recognition.lang = lang;
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  if (device === 'available') recognition.processLocally = true;
+  let finish;
+  const session = { item, draft, recognition, finished: new Promise(resolve => { finish = resolve; }) };
+  const end = () => {
+    finish();
+    if (dictation === session) dictation = null;
+    syncReplyViews(item);
+  };
+  recognition.onresult = event => {
+    if (session.discarded || replyDrafts.get(item.id) !== draft) return;
+    const spoken = [...event.results].map(result => result[0].transcript.trim()).filter(Boolean).join(' ');
+    if (!spoken) return;
+    if (!kept) { keepForUndo(draft); kept = true; }
+    setReplyText(draft, `${before}${before && !/\s$/.test(before) ? ' ' : ''}${spoken}${after && !/^[\s.,!?;:]/.test(after) ? ' ' : ''}${after}`);
+    syncReplyViews(item);
+  };
+  recognition.onerror = event => {
+    if (event.error === 'aborted') return;
+    const texts = {
+      'not-allowed': 'Нет доступа к микрофону. Разрешите его для этой страницы в браузере и в настройках macOS («Конфиденциальность и безопасность» → «Микрофон»).',
+      'service-not-allowed': 'Браузер не разрешает распознавание речи. На Mac включите диктовку в настройках клавиатуры или откройте страницу в Chrome.',
+      'audio-capture': 'Микрофон не найден.',
+      'no-speech': 'Ничего не слышно. Попробуйте ещё раз.',
+      network: 'Распознавание речи недоступно: нет связи с сервером браузера.',
+      'language-not-supported': 'Браузер не распознаёт речь на этом языке.'
+    };
+    setMessage(texts[event.error] || 'Не удалось распознать речь. Попробуйте ещё раз.', 'error');
+  };
+  recognition.onend = end;
+  dictation = session;
+  try { recognition.start(); }
+  catch { end(); setMessage('Не удалось включить микрофон. Попробуйте ещё раз.', 'error'); }
+  syncReplyViews(item);
+}
+// Waits for the last words; a browser that never says it has finished is not waited for longer than two seconds.
+async function stopDictation({ discard = false } = {}) {
+  const session = dictation;
+  if (!session) return;
+  if (discard) session.discarded = true;
+  try { if (discard) session.recognition.abort(); else session.recognition.stop(); } catch { }
+  if (!discard) await Promise.race([session.finished, new Promise(resolve => setTimeout(resolve, 2_000))]);
+  session.discarded = true;
+  if (dictation === session) dictation = null;
+  syncReplyViews(session.item);
+}
+async function answerVoiceAsk(box, item, choice) {
+  const draft = replyDrafts.get(item.id);
+  if (!draft) return;
+  draft.voiceAsk = '';
+  syncReplyViews(item);
+  if (choice === 'online') {
+    storage.set('localStorage', voiceOnlineKey, '1');
+    return startDictation(box, item, { online: true });
+  }
+  if (choice !== 'install') return;
+  showToast('Скачиваю распознавание речи на компьютер…');
+  const done = await Promise.resolve(SpeechRecognizer.install({ langs: [speechCodes[dictationLanguage(draft)]], processLocally: true })).catch(() => false);
+  if (done) return startDictation(box, item);
+  setMessage('Не удалось скачать распознавание речи. Попробуйте ещё раз или диктуйте через интернет.', 'error');
 }
 function fillReplyBox(box, item, { compact }) {
   const draft = replyDrafts.get(item.id);
@@ -2331,14 +2519,15 @@ function fillReplyBox(box, item, { compact }) {
   const foreign = draft.status === 'ready' && draft.language && draft.language !== 'русский';
   const icon = (cls, label, path) => `<button type="button" class="reply-draft-icon ${cls}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
   const tools = [
-    foreign ? '<button type="button" class="reply-draft-icon reply-draft-lang"></button>' : '',
     icon('reply-draft-retry', 'Написать заново', '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/>'),
     icon('reply-draft-close', 'Закрыть', '<path d="m7 7 10 10M17 7 7 17"/>')
   ].join('');
   const head = `<div class="reply-draft-head"><span class="reply-draft-title">${compact ? 'Быстрый ответ' : 'Черновик ответа'}<svg class="model-cubes" viewBox="0 0 10 7" shape-rendering="crispEdges" aria-hidden="true"><rect class="px-cube" style="--c:0" x="0" y="4" width="3" height="3"/><rect class="px-cube" style="--c:1" x="0" y="4" width="3" height="3"/><rect class="px-cube" style="--c:2" x="0" y="4" width="3" height="3"/></svg></span><span class="reply-draft-tools">${tools}</span></div>`;
   if (draft.status === 'error') box.innerHTML = `${head}<p class="reply-draft-note is-error">${escapeText(draft.error)}</p>`;
   else {
-    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || item.senderName || '')}${foreign ? ` · <abbr title="Письмо на языке: ${escapeText(draft.language)}">${escapeText(languageCode(draft.language))}</abbr>` : ''}</p><span class="reply-draft-field"><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа" placeholder=" "></textarea><span class="reply-draft-busy" role="status"><span class="visually-hidden">Локальная модель пишет ответ…</span><i class="reply-skeleton" style="--w: 62%"></i><i class="reply-skeleton" style="--w: 88%"></i><i class="reply-skeleton" style="--w: 46%"></i></span></span><div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span><span class="reply-suggestion-list"></span></div><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><span class="reply-draft-more">${icon('reply-draft-copy', 'Копировать ответ', '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/>')}${compact
+    const labelled = (cls, label, title, path) => `<button type="button" class="reply-draft-tool ${cls}" title="${title}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><span>${label}</span></button>`;
+    const assist = `<div class="reply-draft-assist">${SpeechRecognizer ? `${labelled('reply-draft-mic', 'Надиктовать', 'Надиктовать ответ', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>')}<button type="button" class="reply-draft-tool reply-draft-spoken" hidden></button>` : ''}${labelled('reply-draft-enhance', 'Улучшить', 'Исправить и привести к стилю этой переписки, не меняя язык и смысл', '<path d="M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z"/><path d="M19 3v4M17 5h4M19 17v4M17 19h4"/>')}<button type="button" class="reply-draft-tool reply-draft-undo" title="Вернуть текст, который был до этого" hidden>Вернуть</button></div><div class="reply-draft-voice-ask" role="group" aria-label="Распознавание речи" hidden><p>Речь распознаёт браузер, и звук с микрофона уйдёт на серверы его разработчика (Google или Apple). Письма туда не отправляются.</p><button type="button" class="reply-draft-tool" data-voice="install">Скачать и распознавать на компьютере</button><button type="button" class="reply-draft-tool" data-voice="online">Диктовать через интернет</button><button type="button" class="reply-draft-tool" data-voice="cancel">Отмена</button></div><div class="reply-draft-warning" role="status" hidden><span></span><button type="button" class="reply-draft-tool"></button></div>`;
+    box.innerHTML = `${head}<p class="reply-draft-to">Кому: ${escapeText(draft.to || item.senderName || '')}${foreign ? ` · <abbr title="Письмо на языке: ${escapeText(draft.language)}">${escapeText(languageCode(draft.language))}</abbr>` : ''}</p><span class="reply-draft-field"><textarea class="reply-draft-text" rows="${compact ? 6 : 8}" aria-label="Текст ответа" placeholder=" "></textarea><span class="reply-draft-busy" role="status"><span class="visually-hidden">Локальная модель пишет ответ…</span><i class="reply-skeleton" style="--w: 62%"></i><i class="reply-skeleton" style="--w: 88%"></i><i class="reply-skeleton" style="--w: 46%"></i></span></span>${assist}<div class="reply-suggestions" role="group" aria-label="Можно дописать"><span class="reply-suggestions-label">Можно дописать</span><span class="reply-suggestion-list"></span></div><div class="reply-draft-actions"><button type="button" class="bulk-archive-button reply-draft-send">Отправить</button><span class="reply-draft-more">${icon('reply-draft-copy', 'Копировать ответ', '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/>')}${compact
       ? icon('reply-draft-expand', 'Развернуть под письмом', '<path d="M14 5h5v5M10 19H5v-5M19 5l-6 6M5 19l6-6"/>')
       : icon('reply-draft-gmail', 'Открыть ответ в Gmail', '<path d="M14 5h5v5M19 5l-8 8"/><path d="M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/>')}</span></div>`;
     const area = box.querySelector('textarea');
@@ -2346,40 +2535,57 @@ function fillReplyBox(box, item, { compact }) {
     const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(current().to || '')}&su=${encodeURIComponent(current().subject || '')}&body=${encodeURIComponent(area.value)}`;
     box.querySelector('.reply-draft-gmail')?.addEventListener('click', () => window.open(gmailLink(), '_blank', 'noopener'));
     area.addEventListener('input', () => {
-      current().text = area.value;
-      if (!current().translated) current().russian = area.value;
-      const other = otherReplyBox(box, item);
-      if (other) syncReplyBox(other, item);
+      setReplyText(current(), area.value);
+      current().undo = null;
+      syncReplyViews(item);
     });
-    box.querySelector('.reply-draft-lang')?.addEventListener('click', () => void toggleReplyLanguage(box, item));
+    box.querySelector('.reply-draft-mic')?.addEventListener('click', () => {
+      if (dictation?.item.id === item.id) void stopDictation();
+      else void startDictation(box, item);
+    });
+    box.querySelector('.reply-draft-spoken')?.addEventListener('click', () => {
+      storage.set('localStorage', dictationLanguageKey, dictationLanguage(current()) === 'русский' ? 'letter' : 'russian');
+      current().voiceAsk = '';
+      syncReplyViews(item);
+    });
+    box.querySelector('.reply-draft-voice-ask').addEventListener('click', event => {
+      const choice = event.target.closest('[data-voice]')?.dataset.voice;
+      if (choice) void answerVoiceAsk(box, item, choice);
+    });
+    box.querySelector('.reply-draft-enhance').addEventListener('click', () => void enhanceReply(item));
+    box.querySelector('.reply-draft-undo').addEventListener('click', () => {
+      Object.assign(current(), current().undo, { undo: null });
+      syncReplyViews(item, { fade: true });
+    });
+    box.querySelector('.reply-draft-warning button').addEventListener('click', () => void showReplyLanguage(item, current().language));
     // A chosen phrase goes to the end of the reply as its own paragraph (or line, if the reply has no blank lines).
     box.querySelector('.reply-suggestion-list').addEventListener('click', event => {
       const chip = event.target.closest('.reply-suggestion');
       if (!chip) return;
-      // Added to both versions of the reply (Russian and the translation), so the toggle stays instant.
+      // Added to both versions of the reply (Russian and the letter's language), so the switch stays instant.
       const draft = current();
       const index = Number(chip.value);
-      const ru = draft.suggestions?.[index] || '';
-      const tr = draft.suggestionsTr?.[index] || '';
-      const join = (base, text) => text ? `${String(base || '').trimEnd()}${/\n\s*\n/.test(base || '') ? '\n\n' : '\n'}${text}` : base;
-      const hadTranslation = draft.translation && draft.translationOf === draft.russian;
-      draft.russian = join(draft.translated ? draft.russian : area.value, ru);
-      if (hadTranslation && tr) { draft.translation = join(draft.translated ? area.value : draft.translation, tr); draft.translationOf = draft.russian; }
-      draft.text = draft.translated ? draft.translation : draft.russian;
+      const phrases = { [draft.language]: draft.suggestionsTr?.[index] || '', русский: draft.suggestions?.[index] || '' };
+      const join = (base, text) => `${base.trimEnd()}${/\n\s*\n/.test(base) ? '\n\n' : base.trim() ? '\n' : ''}${text}`;
+      const paired = draft.versions[draft.shown] === draft.text;
+      draft.text = join(draft.text, phrases[draft.shown] || chip.textContent.slice(2));
+      draft.versions = paired ? Object.fromEntries(Object.entries(draft.versions).filter(([name]) => phrases[name]).map(([name, text]) => [name, join(text, phrases[name])])) : {};
+      draft.touched = true;
+      draft.undo = null;
       draft.suggestions = draft.suggestions.filter((_, position) => position !== index);
       if (draft.suggestionsTr?.length) draft.suggestionsTr = draft.suggestionsTr.filter((_, position) => position !== index);
-      syncReplyViews(box, item);
+      syncReplyViews(item);
     });
-    // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s). A letter
-    // in another language with the Russian text showing is translated first («Перевести и отправить»).
+    // Sending cannot be undone: the first press asks, the second one sends (the question goes away after 4 s). A
+    // reply in another language than the letter's can be sent too, but the question names its language.
     const send = box.querySelector('.reply-draft-send');
     let armed = 0;
     const disarm = () => { clearTimeout(armed); armed = 0; send.classList.remove('is-armed'); send.textContent = 'Отправить'; syncReplyBox(box, item); };
     send.addEventListener('click', async () => {
-      if (current().language && current().language !== 'русский' && !current().translated) return void toggleReplyLanguage(box, item);
+      if (dictation?.item.id === item.id) { await stopDictation(); disarm(); return; }
       if (!armed) {
         send.classList.add('is-armed');
-        send.textContent = 'Точно отправить?';
+        send.textContent = replyMismatch(current()) ? `Отправить ${inLanguage(current().shown)}?` : 'Точно отправить?';
         armed = setTimeout(disarm, 4_000);
         return;
       }
@@ -2407,12 +2613,14 @@ function fillReplyBox(box, item, { compact }) {
     box.querySelector('.reply-draft-expand')?.addEventListener('click', () => {
       closeReplyPopover();
       const card = findCard(item.id);
-      if (card) { openReplyInline(card, item); card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true }); }
+      // The details open too: the full draft stands below the letter.
+      if (card) { if (!expandedIds.has(item.id)) toggleCardDetails(card); openReplyInline(card, item); card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true }); }
     });
     syncReplyBox(box, item);
   }
   box.querySelector('.reply-draft-close').addEventListener('click', () => {
     if (compact) return closeReplyPopover();
+    if (dictation?.item.id === item.id) void stopDictation();
     replyInline.delete(item.id);
     box.remove();
   });
@@ -2511,6 +2719,7 @@ function openMailCard(id) {
 
 const expandedIds = new Set();
 const detailsById = new Map();
+const originalsById = new Map(); // id → { open, status: 'loading' | 'ready' | 'error', text, truncated, error }
 
 function setCardExpanded(card, expanded) {
   card.classList.toggle('is-expanded', expanded);
@@ -2521,18 +2730,55 @@ function setCardExpanded(card, expanded) {
   if (expanded) fillDetails(card);
 }
 
+// «Показать оригинал» in the details: the letter's own text, fetched from Gmail at the first click. It does not wait for
+// the model, so it works while the summary is being written or has failed.
+const originalSlot = '<section class="details-original"></section>';
+function renderOriginal(inner, id) {
+  const section = inner.querySelector('.details-original');
+  if (!section) return;
+  const state = originalsById.get(id);
+  const open = Boolean(state?.open);
+  const body = !open ? ''
+    : state.status === 'loading' ? '<p class="details-note" role="status">Загружаю письмо из Gmail…</p>'
+    : state.status === 'error' ? `<p class="details-original-error">${escapeText(state.error)}</p>`
+    : state.text ? `<div class="details-original-text" tabindex="0" role="region" aria-label="Оригинал письма">${linkifyText(state.text)}</div>${state.truncated ? '<p class="details-note">Письмо очень длинное: показано только начало.</p>' : ''}`
+    : '<p class="details-note">В письме нет текста.</p>';
+  section.innerHTML = `<button type="button" class="details-original-toggle" aria-expanded="${open}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>${open ? 'Скрыть оригинал' : 'Показать оригинал'}</button>${body}`;
+  section.querySelector('.details-original-toggle').addEventListener('click', () => {
+    void toggleOriginal(id);
+    // The button was rebuilt: keyboard focus stays on it.
+    section.querySelector('.details-original-toggle').focus({ preventScroll: true });
+  });
+}
+async function toggleOriginal(id) {
+  const refill = () => { const inner = findCard(id)?.querySelector('.mail-details-inner'); if (inner) renderOriginal(inner, id); };
+  const current = originalsById.get(id);
+  if (current && (current.open || current.status !== 'error')) {
+    current.open = !current.open;
+    return refill();
+  }
+  const state = { open: true, status: 'loading' };
+  originalsById.set(id, state);
+  refill();
+  try { Object.assign(state, await api(`/api/messages/${encodeURIComponent(id)}/original`, { method: 'POST', signal: AbortSignal.timeout(30_000) }), { status: 'ready' }); }
+  catch (error) { Object.assign(state, { status: 'error', error: error.message }); }
+  refill();
+}
+
 function fillDetails(card) {
   const id = card.dataset.messageId;
   const state = detailsById.get(id);
   const inner = card.querySelector('.mail-details-inner');
   const navigation = renderDetailsNavigation(getMailById(id));
   if (!state || state.status === 'loading') {
-    inner.innerHTML = `<div class="details-box"><div class="details-loading" role="status"><span class="skeleton-line"></span><span class="skeleton-line is-short"></span><span class="skeleton-line is-meta"></span><span class="details-note">Читаю письмо целиком…</span></div>${navigation}</div>`;
+    inner.innerHTML = `<div class="details-box"><div class="details-loading" role="status"><span class="skeleton-line"></span><span class="skeleton-line is-short"></span><span class="skeleton-line is-meta"></span><span class="details-note">Читаю письмо целиком…</span></div>${originalSlot}${navigation}</div>`;
+    renderOriginal(inner, id);
     fillCalendarSlots(inner, getMailById(id));
     return;
   }
   if (state.status === 'error') {
-    inner.innerHTML = `<div class="details-box"><div class="details-error"><span>${escapeText(state.error)}</span><button type="button" class="details-retry">Повторить</button></div>${navigation}</div>`;
+    inner.innerHTML = `<div class="details-box"><div class="details-error"><span>${escapeText(state.error)}</span><button type="button" class="details-retry">Повторить</button></div>${originalSlot}${navigation}</div>`;
+    renderOriginal(inner, id);
     inner.querySelector('.details-retry').addEventListener('click', () => loadDetails(id, { retry: true }));
     fillCalendarSlots(inner, getMailById(id));
     return;
@@ -2544,7 +2790,8 @@ function fillDetails(card) {
   const attachmentList = attachments.length ? `<section class="details-attachments"><h4>Вложения</h4><ul>${attachments.map(file => `<li><a class="details-attachment" href="/api/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.id)}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type)}" target="_blank" rel="noopener" title="Открыть «${escapeText(file.name)}»">${attachmentIcon}<span class="details-attachment-name">${escapeText(file.name)}</span><span class="details-attachment-size">${sizeText(file.size)}</span></a></li>`).join('')}</ul></section>` : '';
   const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${linkifyText(text.trim())}</p>`).join('');
   const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${linkifyText(text)}</li>`).join('')}</ul></section>` : '';
-  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${attachmentList}${navigation}</div>`;
+  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${attachmentList}${originalSlot}${navigation}</div>`;
+  renderOriginal(inner, id);
   fillCalendarSlots(inner, getMailById(id));
 }
 
@@ -2568,8 +2815,12 @@ async function loadDetails(id, { retry = false } = {}) {
 async function runDetailsAction(card, button) {
   const item = getMailById(card.dataset.messageId);
   if (!item) return;
-  // «Ответить» opens the full draft under the summary.
-  if (button.dataset.detailsAction === 'reply') return openReplyInline(card, item);
+  // «Ответить» opens the full draft right below the details.
+  if (button.dataset.detailsAction === 'reply') {
+    openReplyInline(card, item);
+    card.querySelector(':scope > .reply-draft')?.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    return;
+  }
   button.disabled = true;
   try {
     const action = button.dataset.detailsAction;
@@ -2603,7 +2854,8 @@ cards.addEventListener('click', event => {
   // A click on an event row in the details opens its day in the page calendar; its own links and buttons keep working.
   const calendarRow = event.target.closest('[data-calendar-date]');
   if (calendarRow && !event.target.closest('a, button, input, form')) return showInCalendar(calendarRow.dataset.calendarDate);
-  if (event.target.closest('a, button, input, .mail-details')) return;
+  // The reply draft stands in the card outside the details: a click in it must not fold them (the page would jump).
+  if (event.target.closest('a, button, input, .mail-details, .reply-draft')) return;
   if (String(getSelection?.() || '').trim()) return;
   // A marketing card opens the offer itself (its headline link: the site, or the mail when no link was found).
   if (card.classList.contains('is-marketing')) return void card.querySelector('.mkt-headline')?.click();
