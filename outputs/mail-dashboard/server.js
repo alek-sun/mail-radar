@@ -2622,6 +2622,8 @@ async function accountRoute(req, res, url) {
       replyable = await Promise.race([lookup, new Promise(resolve => setTimeout(() => resolve(replyable), 4_000))]);
     }
     for (const item of [...messages, ...hiddenMessages, ...trashedMessages]) item.canReply = replyable[item.id] === true;
+    // «Отписаться» on a letter only when it carries List-Unsubscribe (known from the check, kept in the summary cache).
+    for (const item of [...messages, ...hiddenMessages]) item.canUnsubscribe = cache[item.id]?.bulk === true;
     return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
@@ -3133,14 +3135,14 @@ async function accountRoute(req, res, url) {
       acct().updatingMailState = false;
     }
   }
-  // «Отписаться» in «Маркетинг»: reads the mail's List-Unsubscribe headers and leaves the mailing on the user's click.
+  // «Отписаться» on any listed letter: reads its List-Unsubscribe headers and leaves the mailing on the user's click.
   const unsubscribeMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/unsubscribe$/);
   if (unsubscribeMatch) {
     const origin = req.headers.origin;
     if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Отписка разрешена только с этой локальной страницы.' });
     const id = decodeURIComponent(unsubscribeMatch[1]);
     const saved = await loadImportantMail();
-    if (!(saved.marketingMessages || []).some(item => item.id === id)) return json(res, 404, { error: 'Отписаться можно только от рассылок из «Маркетинга».' });
+    if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
     const access = await accessToken();
     const params = new URLSearchParams({ format: 'metadata' });
     for (const name of ['List-Unsubscribe', 'List-Unsubscribe-Post']) params.append('metadataHeaders', name);
@@ -3166,8 +3168,9 @@ async function accountRoute(req, res, url) {
     // Remember it on the item, so the card shows «Отписано».
     const marketingMessages = await withMailFileLock(async () => {
       const current = await loadImportantMail();
-      const next = (current.marketingMessages || []).map(item => item.id === id ? { ...item, unsubscribed: plan.method } : item);
-      await saveImportantMail({ ...current, marketingMessages: next });
+      const mark = list => (list || []).map(item => item.id === id ? { ...item, unsubscribed: plan.method } : item);
+      const next = mark(current.marketingMessages);
+      await saveImportantMail({ ...current, messages: mark(current.messages), hiddenMessages: mark(current.hiddenMessages), marketingMessages: next });
       return next;
     });
     return json(res, 200, { method: plan.method, marketingMessages });

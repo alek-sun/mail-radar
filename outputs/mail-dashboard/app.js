@@ -2023,6 +2023,9 @@ document.addEventListener('visibilitychange', () => {
   } else observeUnreadCards();
 });
 
+// Any mailing can be left: «Маркетинг» always, other letters when they carry List-Unsubscribe (`canUnsubscribe` from the server).
+const canUnsubscribe = item => !item.unsubscribed && activeCategory !== 'trash' && (item.marketing || marketingMessages.some(mail => mail.id === item.id) || item.canUnsubscribe === true);
+
 // Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like clearing the cache.
 function unsubscribeMarketing(item) {
   const sender = item.senderName || 'рассылки';
@@ -2047,7 +2050,7 @@ function unsubscribeMarketing(item) {
   showToast(`Отписываюсь от ${sender}…`, { actionLabel: 'Отменить', onAction: () => { cancelled = true; clearTimeout(timer); showToast('Отписка отменена.'); } });
 }
 
-// One short line per offer: sender, the gain, last day and promo code; nothing else.
+// One short line per offer: sender, the gain, last day and promo code; a click opens the same details as on a letter.
 function renderMarketingCard(item, archived = false) {
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
@@ -2062,11 +2065,13 @@ function renderMarketingCard(item, archived = false) {
       ${untilText ? `<span class="mkt-until${until?.soon ? ' is-soon' : ''}" title="Последний день предложения">${escapeText(untilText)}</span>` : ''}
       ${item.code ? `<button type="button" class="mkt-code" title="Скопировать промокод">${escapeText(item.code)}</button>` : ''}
       ${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}
-      <div class="mail-title-actions"><button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button></div>
+      <div class="mail-title-actions"><button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
     </div>
-    ${item.details ? `<p class="mkt-details">${escapeText(item.details)}</p>` : ''}`;
+    ${item.details ? `<p class="mkt-details">${escapeText(item.details)}</p>` : ''}
+    <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
+  if (expandedIds.has(item.id)) setCardExpanded(card, true);
   const unsub = card.querySelector('.mkt-unsub');
-  if (item.unsubscribed) unsub.remove();
+  if (!canUnsubscribe(item)) unsub.remove();
   else unsub.addEventListener('click', () => unsubscribeMarketing(item));
   card.querySelector('.mkt-code')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(item.code); showToast(`Промокод ${item.code} скопирован.`); }
@@ -2117,11 +2122,12 @@ function renderMailCard(item, archived = false) {
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions"><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
+    <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
     <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
+  card.querySelector('.mkt-unsub')?.addEventListener('click', () => unsubscribeMarketing(item));
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
     trashButton.disabled = true;
@@ -2681,6 +2687,7 @@ function renderDetailsNavigation(item) {
     ${item ? `<div class="details-footer">
       ${item.canReply ? '<button type="button" class="details-link is-reply" data-details-action="reply">Ответить</button>' : ''}
       ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
+      ${canUnsubscribe(item) ? '<button type="button" class="details-link" data-details-action="unsubscribe">Отписаться</button>' : ''}
       ${hiddenMessages.some(mail => mail.id === item.id)
         ? '<button type="button" class="details-link" data-details-action="restore">Вернуть из архива</button>'
         : '<button type="button" class="details-link" data-details-action="archive">В архив</button>'}
@@ -2844,6 +2851,7 @@ async function runDetailsAction(card, button) {
     card.querySelector(':scope > .reply-draft')?.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
     return;
   }
+  if (button.dataset.detailsAction === 'unsubscribe') return unsubscribeMarketing(item);
   button.disabled = true;
   try {
     const action = button.dataset.detailsAction;
@@ -2857,8 +2865,6 @@ async function runDetailsAction(card, button) {
 }
 
 function toggleCardDetails(card) {
-  // Enter on a marketing card opens the offer, as a click does.
-  if (card.classList.contains('is-marketing')) return void card.querySelector('.mkt-headline')?.click();
   const id = card.dataset.messageId;
   const expanded = !expandedIds.has(id);
   if (expanded) expandedIds.add(id);
@@ -2880,8 +2886,6 @@ cards.addEventListener('click', event => {
   // The reply draft stands in the card outside the details: a click in it must not fold them (the page would jump).
   if (event.target.closest('a, button, input, .mail-details, .reply-draft')) return;
   if (String(getSelection?.() || '').trim()) return;
-  // A marketing card opens the offer itself (its headline link: the site, or the mail when no link was found).
-  if (card.classList.contains('is-marketing')) return void card.querySelector('.mkt-headline')?.click();
   toggleCardDetails(card);
 });
 
