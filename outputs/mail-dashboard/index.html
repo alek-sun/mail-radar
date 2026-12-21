@@ -1327,6 +1327,13 @@
     .category-tab.is-dragging { z-index: 3; cursor: grabbing; transition: none; }
     .category-tab.is-dragging:not([aria-selected="true"]) { background: var(--surface); box-shadow: 0 6px 16px #17203329; }
     .custom-tab.is-sorting::after { content: ""; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin .8s linear infinite; }
+    /* In «Моно» there are no round corners, so the spinner would turn as a broken square: three pixel cubes light up in turn. */
+    :root[data-style="mono"] .custom-tab.is-sorting::after { width: 3px; height: 3px; margin-right: 10px; border: 0; border-radius: 0; background: currentColor; box-shadow: 5px 0 0 currentColor, 10px 0 0 currentColor; animation: sort-cubes .9s steps(1) infinite; }
+    @keyframes sort-cubes {
+      0% { background: currentColor; box-shadow: 5px 0 0 var(--border-strong), 10px 0 0 var(--border-strong); }
+      33% { background: var(--border-strong); box-shadow: 5px 0 0 currentColor, 10px 0 0 var(--border-strong); }
+      66% { background: var(--border-strong); box-shadow: 5px 0 0 var(--border-strong), 10px 0 0 currentColor; }
+    }
     .category-add { position: relative; z-index: 1; display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; margin: auto 2px auto 4px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); opacity: .55; }
     .category-add:hover, .category-add[aria-expanded="true"] { background: var(--surface); color: var(--accent); opacity: 1; }
     .category-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
