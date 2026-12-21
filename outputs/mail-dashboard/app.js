@@ -23,7 +23,10 @@ const marketingLevelOptions = [
 const marketingLevelKey = 'mailRadar.marketingLevel';
 let marketingLevel = (() => { try { const value = Number(localStorage.getItem(marketingLevelKey)); return Number.isInteger(value) && value >= 0 && value <= 3 && localStorage.getItem(marketingLevelKey) !== null ? value : 2; } catch { return 2; } })();
 let marketingEnabled = true;
-const marketingVisible = () => marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel);
+// A mailing that one of the user's categories took is shown in that tab, not in «Маркетинг».
+const marketingVisible = () => { const taken = new Set(customCategories.flatMap(category => category.ids || [])); return marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel && !taken.has(item.id)); };
+// The letters a user's category can hold: important mail and «Маркетинг».
+const customPool = () => [...allMessages, ...marketingMessages];
 let newMessageIds = new Set();
 let gmailModifyEnabled = false;
 let readVisibilityObserver;
@@ -2872,7 +2875,7 @@ function categoryMessages() {
     : activeCategory === 'archive' ? hiddenMessages
     : activeCategory === 'marketing' ? marketingVisible()
     : activeCategory === 'all' ? allMessages
-    : custom ? allMessages.filter(item => custom.has(item.id))
+    : custom ? customPool().filter(item => custom.has(item.id))
     : allMessages.filter(item => categoryOf(item) === activeCategory);
   // Letters on their way out of this list are not drawn again (a tab switch before the batch folded showed them as
   // ordinary cards, and a second trash of the same letter followed).
@@ -3043,7 +3046,7 @@ function setCustomCategories(list, { rerender = true } = {}) {
     const iconSlot = tab.querySelector('.custom-tab-icon');
     if (iconSlot.dataset.icon !== iconName) { iconSlot.dataset.icon = iconName; iconSlot.innerHTML = iconSvg(iconName); }
     tab.classList.toggle('is-sorting', category.status === 'rule' || category.status === 'sorting');
-    tab.title = category.status === 'error' ? `Не удалось: ${category.error}` : category.description ? `Модель отбирает: ${category.description}` : 'Модель придумывает правило…';
+    tab.title = category.status === 'error' ? `Не удалось: ${category.error}` : categoryRuleText(category) || 'Модель придумывает правило…';
   }
   for (const tab of existing.values()) tab.remove();
   applyTabOrder();
@@ -3066,6 +3069,15 @@ function renderPixelBar(category) {
   setRollingText($('#sorting-count'), known ? `${Math.min(category.decided, category.total)} из ${category.total}` : '');
 }
 
+// The rule in words: exact rules first, then what the model sorts by.
+function categoryRuleText(category) {
+  const parts = [];
+  if (category.subjectRules?.length) parts.push(`тема содержит: ${category.subjectRules.join(', ')}`);
+  if (category.senderRules?.length) parts.push(`отправитель содержит: ${category.senderRules.join(', ')}`);
+  if (category.description) parts.push(`модель отбирает: ${category.description}`);
+  const text = parts.join(' · ');
+  return text ? text[0].toLocaleUpperCase('ru-RU') + text.slice(1) : '';
+}
 // While the model works, a banner sits where the sorted mail appears; afterwards a quiet rule line stays.
 function renderCustomRule() {
   const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
@@ -3079,7 +3091,7 @@ function renderCustomRule() {
     $('#sorting-rule').textContent = category.description ? `Отбирает: ${category.description}` : `По слову «${category.keyword}»`;
     return;
   }
-  $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}` : `Модель отбирает: ${category.description}`;
+  $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}` : categoryRuleText(category);
 }
 
 let customPollTimer = 0;
@@ -3267,7 +3279,7 @@ function renderTabCounts() {
       : category === 'archive' ? hiddenMessages.length
       : category === 'marketing' ? marketingVisible().length
       : category === 'all' ? allMessages.length
-      : custom ? allMessages.filter(item => custom.has(item.id)).length
+      : custom ? customPool().filter(item => custom.has(item.id)).length
       : allMessages.filter(item => categoryOf(item) === category).length;
     setOdometer(tab.querySelector('.category-count'), count);
     tab.querySelector('.category-count')?.classList.toggle('is-zero', count === 0);
@@ -3275,7 +3287,7 @@ function renderTabCounts() {
     if (category === 'archive' || category === 'trash') continue;
     const unread = (category === 'marketing' ? marketingVisible()
       : category === 'all' ? allMessages
-      : custom ? allMessages.filter(item => custom.has(item.id))
+      : custom ? customPool().filter(item => custom.has(item.id))
       : allMessages.filter(item => categoryOf(item) === category)).filter(item => item.isRead !== true && leavingIds.get(item.id) !== 'archive' && leavingIds.get(item.id) !== 'trash').length;
     let badge = tab.querySelector('.category-new');
     if (!badge) { badge = document.createElement('span'); badge.className = 'category-new'; tab.querySelector('.category-count')?.after(badge); }
@@ -3319,6 +3331,7 @@ function render() {
   $('#list-toolbar').classList.toggle('is-marketing', activeCategory === 'marketing');
   if (activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
   else if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
+  if (isCustomCategory(activeCategory) && customCategoryFor(activeCategory)) listActions.append(createEditCategoryButton());
   if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
   const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);
   if (!visible.length && sortingNow && !searching) {
@@ -3390,6 +3403,67 @@ function createDeleteCategoryButton() {
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/></svg><span>Удалить категорию</span>';
   button.addEventListener('click', () => void deleteCategory(activeCategory));
   return button;
+}
+
+// «Изменить правило» for a user's category: name, the description the model sorts by, and exact rules by subject and
+// sender (letters that match a rule go to the category without the model). Saving sorts all mail again.
+function createEditCategoryButton() {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'bulk-archive-button category-edit';
+  button.title = 'Изменить название, описание и точные правила этой категории';
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg><span>Изменить правило</span>';
+  button.addEventListener('click', () => openCategoryEditor(activeCategory));
+  return button;
+}
+function openCategoryEditor(key) {
+  const category = customCategoryFor(key);
+  if (!category) return;
+  document.querySelector('.category-editor')?.remove();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'dialog category-editor';
+  dialog.setAttribute('aria-labelledby', 'category-editor-title');
+  dialog.innerHTML = `<form method="dialog" class="category-editor-form">
+    <h2 id="category-editor-title">Правило категории</h2>
+    <label>Название<input name="name" maxlength="24" required></label>
+    <label>Описание для модели<textarea name="description" rows="3" maxlength="200" placeholder="Какие письма сюда относятся, по смыслу"></textarea><small>Модель решает по нему для писем, которые не подошли под точные правила.</small></label>
+    <fieldset><legend>Точные правила — без модели</legend>
+      <label>Тема содержит<input name="subjectRules" placeholder="например: Заказ №, Invoice"></label>
+      <label>Отправитель содержит<input name="senderRules" placeholder="например: @shop.example, Служба доставки"></label>
+      <small>Слова или части адреса через запятую, регистр не важен. Письмо, где тема или отправитель содержит одно из них, попадает сюда сразу — в том числе из «Маркетинга».</small>
+    </fieldset>
+    <p class="category-editor-error" role="alert" hidden></p>
+    <div class="category-editor-actions"><button type="button" class="bulk-archive-button" value="cancel">Отмена</button><button type="submit" class="bulk-archive-button is-primary">Сохранить и разложить заново</button></div>
+  </form>`;
+  const form = dialog.querySelector('form');
+  form.elements.name.value = category.name || '';
+  form.elements.description.value = category.description || '';
+  form.elements.subjectRules.value = (category.subjectRules || []).join(', ');
+  form.elements.senderRules.value = (category.senderRules || []).join(', ');
+  dialog.querySelector('[value="cancel"]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  // A click on the backdrop (outside the form) closes it too.
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const error = dialog.querySelector('.category-editor-error');
+    const save = form.querySelector('[type="submit"]');
+    save.disabled = true;
+    error.hidden = true;
+    try {
+      const updated = await api(`/api/custom-categories/${encodeURIComponent(category.id)}/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.elements.name.value, description: form.elements.description.value, subjectRules: form.elements.subjectRules.value, senderRules: form.elements.senderRules.value }) });
+      setCustomCategories(customCategories.map(item => item.id === updated.id ? updated : item));
+      dialog.close();
+      showToast(`Правило «${updated.name}» сохранено: письма раскладываются заново.`);
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  form.elements.name.focus();
 }
 
 // «Показывать» slider and «Удалить все» for the «Маркетинг» tab.
