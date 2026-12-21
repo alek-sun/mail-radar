@@ -10,16 +10,16 @@ Your mail is read by an AI model that runs on your computer too, so it never lea
 
 ## What it looks like
 
-- **One short card per letter.** The model reads each new letter and writes a one-line headline and a two-sentence summary, so you rarely need to open Gmail. Bold marks the dates, times and amounts.
+- **One short card per letter.** The model reads each new letter and writes a one-line headline and a two-sentence summary, so you rarely need to open Gmail. Bold marks the dates, times and amounts. The details show the main points, what to do and the attachments, and **Показать оригинал** shows the full letter.
 - **Categories.** Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs ("Home and bills", "Trips") with a short description, and the model sorts letters into them. Newsletters go to a separate tab, and the archive and recently deleted letters have their own tabs.
 - **Calendar.** Dates from letters (meetings, appointments, deadlines, tickets) appear in the calendar on the right and in "Upcoming events". **Добавить в календарь** opens a short form, and the event goes to Google Calendar after you confirm.
-- **Replies.** Letters that wait for an answer are marked, and the **Ждут ответа** filter shows only them. The pencil writes a short draft with the local model and offers a few phrases to add. The draft is in the language of the letter; for a letter that is not in Russian, a switch (e.g. **EN | RU**) shows the Russian version. You can send the reply from Mail Radar or open it in Gmail or ChatGPT.
+- **Replies.** Letters that wait for an answer are marked, and the **Ждут ответа** filter shows only them. The pencil writes a short draft with the local model and offers a few phrases to add. The draft is in the language of the letter; for a letter that is not in Russian, a switch (e.g. **DE | RU**) shows the Russian version. You can also dictate your own answer (**Надиктовать**) and let the model polish it in the style of your earlier letters to that person (**Улучшить**). You can send the reply from Mail Radar or open it in Gmail or ChatGPT.
 - **The owl.** A pixel owl sorts the letters while mail is checked, and a mouse carries the progress bar to the cheese. Between checks the owl dozes and, when clicked, tells facts about your mail statistics and about owls.
 - **Light and dark themes**, a pixel style («Моно») and a plain one («Классический»), and a phone-sized layout.
 
-| Quick reply with a translation | Mail check in the dark theme | On a phone |
+| Quick reply in the letter's language | Mail check in the dark theme | On a phone |
 | --- | --- | --- |
-| ![Quick reply popover with a Russian draft, phrases to add and a DE language button](docs/screenshots/quick-reply.png) | ![Dark theme during a mail check: the owl reads letters with a magnifier, the mouse runs along the progress bar](docs/screenshots/overview-dark.png) | ![Phone layout](docs/screenshots/phone.png) |
+| ![Quick reply popover with a German draft, a DE | RU switch, dictation, «Улучшить» and phrases to add](docs/screenshots/quick-reply.png) | ![Dark theme during a mail check: the owl reads letters with a magnifier, the mouse runs along the progress bar](docs/screenshots/overview-dark.png) | ![Phone layout](docs/screenshots/phone.png) |
 
 The screenshots show made-up letters ([`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) draws them on demo data).
 
