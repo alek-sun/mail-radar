@@ -1,32 +1,87 @@
-# Mail Radar
+<h1 align="center">Mail Radar</h1>
 
-Mail Radar is a mail dashboard that runs **on your own computer**. It reads your Gmail and shows only the letters that matter, such as appointments, bills, deadlines and security alerts. Each letter gets a short summary, and its dates go into a calendar.
+<p align="center"><b>Your Gmail, read by an AI that lives on your own computer.</b><br>
+Only the letters that matter, each in two sentences, with the dates in a calendar.</p>
 
-- **Private.** An AI model on your own computer reads your mail. Letters are not sent to an online AI.
-- **Free.** You need no account and no subscription.
-- **Friendly.** A pixel owl sorts your mail while it is checked.
+<p align="center">
+  <a href="#setup-about-30-minutes">Setup</a> ·
+  <a href="#everyday-use">Everyday use</a> ·
+  <a href="#your-privacy">Privacy</a> ·
+  <a href="#if-something-doesnt-work">Problems</a>
+</p>
+
+<p align="center"><img src="docs/screenshots/overview-light.png" alt="Mail Radar: the owl's strip, letters with short summaries, and a calendar with dates from the letters" width="900"></p>
+
+<table align="center">
+  <tr>
+    <td align="center">🔒 <b>Private</b><br>The AI model runs on your computer.<br>Letters are not sent to an online AI.</td>
+    <td align="center">🆓 <b>Free</b><br>No account,<br>no subscription.</td>
+    <td align="center">🦉 <b>Friendly</b><br>A pixel owl sorts your mail<br>while it is checked.</td>
+  </tr>
+</table>
 
 > The app's buttons are in Russian. This guide is in English and gives each Russian button name with its meaning.
 
-![Mail Radar: the owl's strip, letters with short summaries, and a calendar with dates from the letters](docs/screenshots/overview-light.png)
-
-**Contents:** [What it does](#what-it-does) · [Setup](#setup-about-30-minutes) · [Everyday use](#everyday-use) · [Your privacy](#your-privacy) · [Problems](#if-something-doesnt-work) · [Removing](#removing-mail-radar)
-
 ## What it does
 
-| | |
-| --- | --- |
-| **Short cards** | Each important letter gets a one-line headline and a two-sentence summary. Dates, times and amounts are in bold. Click a card to see the main points, what to do, and the attachments. |
-| **Tabs** | Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips". Newsletters, the archive and deleted letters have their own tabs. |
-| **Calendar** | Dates from letters appear in the calendar on the right. One button adds an event to Google Calendar after you check it. |
-| **Replies** | Letters that wait for your answer are marked. The app writes a short draft in the letter's language, and you can see it in Russian too. You can also dictate your own answer and let the app tidy it up. |
-| **Looks** | Light and dark themes, a pixel style and a plain one, and a layout for phones. |
+### Two sentences instead of a long letter
 
-| A quick reply | Checking mail, dark theme | On a phone |
-| --- | --- | --- |
-| ![Quick reply window with a German draft, a DE / RU switch and phrases to add](docs/screenshots/quick-reply.png) | ![Dark theme during a mail check: the owl reads letters, a mouse runs along the progress bar](docs/screenshots/overview-dark.png) | ![Phone layout](docs/screenshots/phone.png) |
+<table>
+  <tr>
+    <td width="45%" valign="top">
+      Mail Radar picks out the letters that matter: appointments, bills, deadlines, tickets, security alerts. Each one gets a headline and a two-sentence summary, with dates, times and amounts in bold.<br><br>
+      Click a card to see the main points, what to do and the attachments. <b>Показать оригинал</b> (Show original) shows the whole letter.<br><br>
+      Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips".
+    </td>
+    <td><img src="docs/screenshots/details.png" alt="An open letter: summary, main points, what to do, an attachment and the original text"></td>
+  </tr>
+</table>
 
-*The screenshots show made-up letters.*
+### Replies in the sender's language
+
+<table>
+  <tr>
+    <td align="center"><img width="440" src="docs/screenshots/quick-reply.png" alt="Quick reply window: a German draft, a DE / RU switch, dictation, Improve and phrases to add"></td>
+    <td width="50%" valign="top">
+      Letters that wait for your answer are marked. The pencil writes a short draft in the letter's language, and <b>RU</b> shows it in Russian.<br><br>
+      Add a ready question with one click, dictate your own answer, or let the app tidy up your text in the style of your earlier letters to this person.<br><br>
+      <b>Отправить</b> (Send) puts the reply into the same Gmail thread.
+    </td>
+  </tr>
+</table>
+
+### Dates go to your calendar
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      Meetings, appointments, deadlines and tickets from your letters appear in the calendar and in the list of upcoming events.<br><br>
+      <b>Добавить в календарь</b> (Add to calendar) opens a short form. If the letter offers several times, they are ready to pick. The event goes to Google Calendar only after you confirm.
+    </td>
+    <td align="center"><img width="380" src="docs/screenshots/calendar.png" alt="Upcoming events with the form that adds an event to Google Calendar, with the times from the letter"></td>
+  </tr>
+</table>
+
+### An owl keeps you company
+
+<p><img src="docs/screenshots/owl.png" alt="The owl dozes between checks and tells a fact about the mail"></p>
+
+While mail is checked, the owl sorts letters and a mouse carries the progress bar to the cheese. Between checks the owl dozes. Click her and she tells you something about your mail or about owls. She hoots when new letters arrive.
+
+### Your look
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/overview-dark.png" alt="Dark theme during a mail check"><br>Dark theme</td>
+    <td align="center"><img src="docs/screenshots/classic.png" alt="The plain «Классический» style"><br>Plain style</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings menu with the owl section open: owl kinds, sounds, volume" width="320"><br>Settings: pick your owl, sounds and more</td>
+    <td align="center"><img src="docs/screenshots/phone.png" alt="Phone layout" width="260"><br>On a phone</td>
+  </tr>
+</table>
+
+<p align="center"><sub>All screenshots show made-up letters.</sub></p>
 
 ## Setup (about 30 minutes)
 
