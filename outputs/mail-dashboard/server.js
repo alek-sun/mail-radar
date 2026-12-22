@@ -2625,7 +2625,9 @@ async function accountRoute(req, res, url) {
     }
     for (const item of [...messages, ...hiddenMessages, ...trashedMessages]) item.canReply = replyable[item.id] === true;
     // «Отписаться» on a letter only when it carries List-Unsubscribe (known from the check, kept in the summary cache).
-    for (const item of [...messages, ...hiddenMessages]) item.canUnsubscribe = cache[item.id]?.bulk === true;
+    // Archive entries rebuilt from `hiddenById` are not in the saved lists, so the unsubscribe route would not find them.
+    const savedIds = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
+    for (const item of [...messages, ...hiddenMessages]) item.canUnsubscribe = savedIds.has(item.id) && cache[item.id]?.bulk === true;
     return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
