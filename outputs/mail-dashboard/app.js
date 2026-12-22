@@ -380,6 +380,7 @@ function showCurrentEmail(emailAddress) {
   element.classList.toggle('hidden', !visible);
 }
 
+let dismissedError = ''; // a closed check error is not shown again by the progress poll until that check is over
 function setMessage(text, kind = '') {
   if (kind === 'success') {
     if (text) showToast(text);
@@ -389,6 +390,17 @@ function setMessage(text, kind = '') {
   message.textContent = text;
   message.classList.remove('error', 'success', 'loading');
   if (kind) message.classList.add(kind);
+  // An error can be dismissed; the cross has no text, so message.textContent stays the error itself.
+  if (kind === 'error' && text) {
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'message-close';
+    close.setAttribute('aria-label', 'Закрыть');
+    close.title = 'Закрыть';
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    close.addEventListener('click', () => { dismissedError = text; setMessage(''); });
+    message.append(close);
+  }
 }
 
 function clearConnectionNotice() {
@@ -5319,7 +5331,8 @@ async function loadProgress() {
     renderProgress(progress);
     renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
-    if (error && message.textContent !== error) setMessage(error, 'error');
+    if (!error) dismissedError = '';
+    if (error && message.textContent !== error && error !== dismissedError) setMessage(error, 'error');
     // The server's own scheduled check went through: its earlier error goes away.
     else if (!error && shownCheckError && message.textContent === shownCheckError) setMessage('');
     shownCheckError = error;

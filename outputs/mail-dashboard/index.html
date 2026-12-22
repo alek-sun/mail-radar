@@ -797,7 +797,11 @@
     .frequency-option[aria-pressed="true"] { border-color: var(--border); background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #17203312; }
     .message { margin: 0 0 14px; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text-2); font-size: 14px; line-height: 1.5; }
     .message:empty { display: none; }
-    .message.error { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+    .message.error { position: relative; padding-right: 44px; color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+    .message-close { position: absolute; top: 50%; right: 6px; display: inline-grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; transform: translateY(-50%); }
+    .message-close:hover { background: var(--danger-line); }
+    .message-close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    .message-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .message.loading { color: var(--accent); border-color: var(--info-line); background: var(--accent-soft); }
     .message a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
     .setup-panel:not(:has(> :not(.hidden))) { display: none; }
