@@ -3638,7 +3638,8 @@ async function runRefresh(manual = false) {
     } while (progress.active);
     const data = await api('/api/messages');
     applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
-    if (message.classList.contains('loading')) setMessage('');
+    // A check that went through clears an error left over from an earlier one (no network after sleep, etc.).
+    if (message.classList.contains('loading') || message.classList.contains('error')) setMessage('');
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
@@ -5289,6 +5290,7 @@ function renderPrefetch(prefetch) {
   lastPrefetch = prefetch || null;
   renderModelJobs();
 }
+let shownCheckError = ''; // the failed-check text loadProgress() put in the message bar
 async function loadProgress() {
   try {
     const progress = await api('/api/progress');
@@ -5300,6 +5302,9 @@ async function loadProgress() {
     renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (error && message.textContent !== error) setMessage(error, 'error');
+    // The server's own scheduled check went through: its earlier error goes away.
+    else if (!error && shownCheckError && message.textContent === shownCheckError) setMessage('');
+    shownCheckError = error;
     clearConnectionNotice();
   }
   catch { }

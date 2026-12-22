@@ -1138,6 +1138,8 @@ async function refreshImportantMail() {
       updateRefreshProgress({ active: false, phase: 'cancelled', status: 'Проверка остановлена', error: '' });
       return null;
     }
+    // Node's «fetch failed» means no network (often right after sleep): said plainly, the next check retries by itself.
+    if (error.message === 'fetch failed') error.message = 'Нет связи с Google: проверьте интернет. Следующая проверка пройдёт сама.';
     updateRefreshProgress({ active: false, phase: 'error', status: error.message, error: error.message });
     throw error;
   }
