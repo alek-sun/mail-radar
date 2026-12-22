@@ -171,8 +171,10 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 
 ### Working with letters
 
-- **Read a letter:** click its card to see details. **Показать оригинал** (Show original) shows the full text.
+- **Read a letter:** click its card to see details. **Показать оригинал** (Show original) shows the full text with its links.
+- **Deals:** the **Маркетинг** (Marketing) tab shows each offer in one line. Click the offer to open it on the shop's site, or anywhere else on the line to see the details.
 - **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
+- **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Отписаться** (Unsubscribe) in its details. It waits 6 seconds so you can undo. A mailing from **Маркетинг** (Marketing) then goes to the bin; any other letter stays and is marked **Отписано** (Unsubscribed).
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
 - **Undo:** the notice at the bottom has **Отменить** (Undo). It brings back all the letters you have just moved.
 - **All shortcuts:** the keyboard button at the top.
