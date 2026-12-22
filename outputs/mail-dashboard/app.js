@@ -2035,7 +2035,11 @@ function markUnsubscribed(id, method) {
 }
 
 // Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like clearing the cache.
+// One at a time per letter: the card and the details both have the button, and a second click must not send twice.
+const unsubscribing = new Set();
 function unsubscribeMarketing(item) {
+  if (unsubscribing.has(item.id)) return;
+  unsubscribing.add(item.id);
   const sender = item.senderName || 'рассылки';
   let cancelled = false;
   const timer = setTimeout(async () => {
@@ -2057,9 +2061,9 @@ function unsubscribeMarketing(item) {
       // The message bar may be scrolled away; the toast is always in view.
       setMessage(error.message, 'error');
       showToast(error.message);
-    }
+    } finally { unsubscribing.delete(item.id); }
   }, 6_000);
-  showToast(`Отписываюсь от ${sender}…`, { actionLabel: 'Отменить', onAction: () => { cancelled = true; clearTimeout(timer); showToast('Отписка отменена.'); } });
+  showToast(`Отписываюсь от ${sender}…`, { actionLabel: 'Отменить', onAction: () => { cancelled = true; clearTimeout(timer); unsubscribing.delete(item.id); showToast('Отписка отменена.'); } });
 }
 
 // One short line per offer: sender, the gain, last day and promo code; a click opens the same details as on a letter.
