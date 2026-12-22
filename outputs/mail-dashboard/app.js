@@ -2026,6 +2026,14 @@ document.addEventListener('visibilitychange', () => {
 // Any mailing can be left: «Маркетинг» always, other letters when they carry List-Unsubscribe (`canUnsubscribe` from the server).
 const canUnsubscribe = item => !item.unsubscribed && activeCategory !== 'trash' && (item.marketing || marketingMessages.some(mail => mail.id === item.id) || item.canUnsubscribe === true);
 
+// The server keeps `unsubscribed` on the letter; the page marks its copies the same way, so the button goes.
+function markUnsubscribed(id, method) {
+  const mark = list => list.map(mail => mail.id === id ? { ...mail, unsubscribed: method } : mail);
+  allMessages = mark(allMessages);
+  hiddenMessages = mark(hiddenMessages);
+  marketingMessages = mark(marketingMessages);
+}
+
 // Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like clearing the cache.
 function unsubscribeMarketing(item) {
   const sender = item.senderName || 'рассылки';
@@ -2036,9 +2044,14 @@ function unsubscribeMarketing(item) {
       const result = await api(`/api/messages/${encodeURIComponent(item.id)}/unsubscribe`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
       if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
       if (result.method === 'link') window.open(result.url, '_blank', 'noopener');
-      // After unsubscribing the mail itself goes to the Gmail Trash too; the toast can still bring it back.
       const lead = result.method === 'link' ? `Открыта страница отписки от ${sender}: подтвердите отписку там. `
         : result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено. ` : `Вы отписались от ${sender}. `;
+      // Only a «Маркетинг» mailing goes to the Gmail Trash after it; another letter (a bank, an event) stays where it is.
+      if (!marketingMessages.some(mail => mail.id === item.id)) {
+        if (result.method !== 'link') markUnsubscribed(item.id, result.method);
+        render();
+        return void showToast(lead.trim());
+      }
       try { await trashMail(item, { lead }); }
       catch (error) { render(); showToast(`${lead}Удалить письмо не получилось: ${error.message}`); }
     } catch (error) {
