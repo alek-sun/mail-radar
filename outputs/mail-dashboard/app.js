@@ -3641,6 +3641,7 @@ async function stopRefresh() {
   await refreshRun?.catch(() => {});
 }
 
+let shownCheckError = ''; // the failed-check text put in the message bar, cleared by the next good check
 async function runRefresh(manual = false) {
   $('#refresh').disabled = true;
   try {
@@ -3654,10 +3655,12 @@ async function runRefresh(manual = false) {
     } while (progress.active);
     const data = await api('/api/messages');
     applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
-    // A check that went through clears an error left over from an earlier one (no network after sleep, etc.).
-    if (message.classList.contains('loading') || message.classList.contains('error')) setMessage('');
+    // A check that went through clears an error left over from an earlier check (no network after sleep, etc.), not others.
+    if (message.classList.contains('loading') || (shownCheckError && message.textContent === shownCheckError)) setMessage('');
+    shownCheckError = '';
   } catch (error) {
     setMessage(error.message, 'error');
+    shownCheckError = error.message;
   } finally {
     $('#refresh').disabled = false;
   }
@@ -5306,7 +5309,6 @@ function renderPrefetch(prefetch) {
   lastPrefetch = prefetch || null;
   renderModelJobs();
 }
-let shownCheckError = ''; // the failed-check text loadProgress() put in the message bar
 async function loadProgress() {
   try {
     const progress = await api('/api/progress');
