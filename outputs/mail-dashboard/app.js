@@ -2042,13 +2042,12 @@ function unsubscribeMarketing(item) {
     if (cancelled) return;
     try {
       const result = await api(`/api/messages/${encodeURIComponent(item.id)}/unsubscribe`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
-      if (result.marketingMessages) marketingMessages = withKnownReadStatus(result.marketingMessages);
+      if (result.method !== 'link') markUnsubscribed(item.id, result.method);
       if (result.method === 'link') window.open(result.url, '_blank', 'noopener');
       const lead = result.method === 'link' ? `Открыта страница отписки от ${sender}: подтвердите отписку там. `
         : result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено. ` : `Вы отписались от ${sender}. `;
       // Only a «Маркетинг» mailing goes to the Gmail Trash after it; another letter (a bank, an event) stays where it is.
       if (!marketingMessages.some(mail => mail.id === item.id)) {
-        if (result.method !== 'link') markUnsubscribed(item.id, result.method);
         render();
         return void showToast(lead.trim());
       }

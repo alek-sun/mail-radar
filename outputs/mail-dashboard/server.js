@@ -3167,15 +3167,13 @@ async function accountRoute(req, res, url) {
     } catch (error) {
       return json(res, 502, { error: `Не удалось отписаться: ${error.message}` });
     }
-    // Remember it on the item, so the card shows «Отписано».
-    const marketingMessages = await withMailFileLock(async () => {
+    // Remember it on the item, so the card shows «Отписано»; the page marks its own copy (the saved lists are unfiltered).
+    await withMailFileLock(async () => {
       const current = await loadImportantMail();
       const mark = list => (list || []).map(item => item.id === id ? { ...item, unsubscribed: plan.method } : item);
-      const next = mark(current.marketingMessages);
-      await saveImportantMail({ ...current, messages: mark(current.messages), hiddenMessages: mark(current.hiddenMessages), marketingMessages: next });
-      return next;
+      await saveImportantMail({ ...current, messages: mark(current.messages), hiddenMessages: mark(current.hiddenMessages), marketingMessages: mark(current.marketingMessages) });
     });
-    return json(res, 200, { method: plan.method, marketingMessages });
+    return json(res, 200, { method: plan.method });
   }
   // «Удалить все» in «Маркетинг»: the listed mailings go to the Gmail Trash; «Отменить» untrashes them one by one.
   if (req.method === 'POST' && url.pathname === '/api/messages/trash-many') {
