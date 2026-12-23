@@ -4530,8 +4530,8 @@ function hideOwlBubble() {
 }
 window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null; owlMakesRoom(); });
 
-// The owl's bubble goes into free space in her plaque, right of her head: first right of the shelf above the status line,
-// then above the shelf. Where nothing is free (a phone), the shelf and then the status line step aside while she talks
+// The owl's bubble goes into free space in her plaque: first right of her head above the low shelf, then right of the
+// shelf above the status line. Where nothing is free (a phone), the shelf and then the status line step aside while she talks
 // (`.owl-talk-shelf`, `.owl-talk-phase` on #progress). The tail points left at her head.
 function owlMakesRoom(...names) {
   const progress = $('#progress');
@@ -4573,8 +4573,8 @@ function placeOwlBubble(bubble, scene) {
   };
   const headRight = rect.left + rect.width * 0.66;
   const tries = [
-    [[], shelf ? shelf.right + 10 : headRight],
     [[], headRight],
+    [[], shelf ? shelf.right + 10 : headRight],
     [['owl-talk-shelf'], headRight],
     [['owl-talk-shelf', 'owl-talk-phase'], headRight]
   ];
