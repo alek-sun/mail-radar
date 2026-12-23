@@ -4,7 +4,7 @@
 //
 // Playwright is not a dependency of the app. Run from a folder where it is installed:
 //   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115]
+//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115] [--lang en]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +17,7 @@ const out = arg('out', '/tmp/mail-radar-shots');
 const state = arg('state', 'idle');
 const only = arg('only', '');
 const textSize = arg('text', '');
+const lang = arg('lang', 'ru');
 fs.mkdirSync(out, { recursive: true });
 
 const widths = [1440, 1024, 880, 390].filter(width => !only || String(width) === only);
@@ -32,11 +33,12 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.addInitScript(([choice, text]) => {
+  await page.addInitScript(([choice, text, code]) => {
     localStorage.setItem('mailRadar.styleVariant', choice);
+    localStorage.setItem('mailRadar.lang', code);
     if (text) localStorage.setItem('mailRadar.textSize', text);
     HTMLMediaElement.prototype.play = () => Promise.resolve();
-  }, [style, textSize]);
+  }, [style, textSize, lang]);
   // Order matters: Playwright asks the last registered route first. The catch-all goes first, the specific ones after it.
   await page.route('**/api/**', route => route.request().method() === 'GET' ? route.continue() : route.fulfill({ json: { ok: true } }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: [] } }));

@@ -1035,7 +1035,7 @@
     /* Stand-in phrases while the first draft is written. */
     .reply-draft.is-busy .reply-suggestion-list:empty::before, .reply-draft.is-busy .reply-suggestion-list:empty::after { content: ""; display: block; width: 46%; height: 22px; background: var(--surface-3); }
     .reply-draft.is-busy .reply-suggestion-list:empty::after { width: 34%; }
-    .reply-draft.is-busy .reply-draft-to:empty::before, .reply-draft-to:empty::before { content: "Кому: …"; }
+    .reply-draft.is-busy .reply-draft-to:empty::before, .reply-draft-to:empty::before { content: var(--to-empty, "Кому: …"); }
     /* While the model writes: small leapfrogging cubes right after the box's title. */
     .reply-draft-title { display: inline-flex; align-items: center; gap: 8px; }
     .model-cubes { display: none; width: 15px; height: 11px; overflow: visible; }
@@ -1952,6 +1952,7 @@
             <details class="menu-section" data-section="look">
               <summary class="menu-section-title">Вид</summary>
             <div class="menu-theme" role="group" aria-label="Тема"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg><span>Тема</span><span class="menu-theme-options"><button type="button" data-theme-choice="system" aria-pressed="true">Авто</button><button type="button" data-theme-choice="light" aria-pressed="false">Светлая</button><button type="button" data-theme-choice="dark" aria-pressed="false">Тёмная</button></span></div>
+            <div class="menu-theme menu-language" role="group" aria-label="Язык"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.6 5.7 3.6 9s-1.1 6.3-3.6 9c-2.5-2.7-3.6-5.7-3.6-9S9.5 5.7 12 3Z"/></svg><span>Язык</span><span class="menu-theme-options" id="language-options"></span></div>
             <div class="menu-theme" role="group" aria-label="Стиль"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 11 4h2l6 16M8 14h8"/></svg><span>Стиль</span><span class="menu-theme-options"><button type="button" data-style-choice="classic" aria-pressed="false">Классический</button><button type="button" data-style-choice="mono" aria-pressed="true">Моно</button></span></div>
             <div class="menu-theme menu-font" role="group" aria-label="Шрифт"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></svg><span>Шрифт</span><span class="menu-theme-options menu-font-options"><button type="button" data-font-choice="jetbrains" style="font-family: 'JetBrains Mono'" title="JetBrains Mono">JetBrains</button><button type="button" data-font-choice="fira" style="font-family: 'Fira Code'" title="Fira Code">Fira Code</button></span></div>
             <div class="menu-theme menu-text-size"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 8 6l5 12M5 14h6M15 18l3-8 3 8M16 16h4"/></svg><span>Размер текста</span><span class="menu-text-size-control"><button type="button" id="text-smaller" aria-label="Мельче">−</button><output id="text-size-value" aria-live="polite">100 %</output><button type="button" id="text-bigger" aria-label="Крупнее">+</button></span></div>

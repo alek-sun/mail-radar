@@ -1,14 +1,9 @@
+import { language, plural, uiLocale } from './i18n.js';
 // Чистые функции интерфейса без DOM: их использует app.js и проверяет mail-helpers.test.js.
 
 const dayMs = 86_400_000;
 
-export function plural(count, one, few, many) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-  return many;
-}
+export { plural } from './i18n.js';
 
 function startOfLocalDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -131,11 +126,11 @@ export function matchesSearch(item, query) {
 export function formatNextRefresh(timestamp, now = new Date()) {
   if (!timestamp || timestamp <= now.getTime()) return '';
   const date = new Date(timestamp);
-  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
+  const time = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit' }).format(date);
   const days = Math.round((startOfLocalDay(date) - startOfLocalDay(now)) / dayMs);
   if (days === 0) return `в ${time}`;
   if (days === 1) return `завтра в ${time}`;
-  return `${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(date)} в ${time}`;
+  return `${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(date)} в ${time}`;
 }
 
 // Splits text into plain parts and links (http/https, www., e-mail); trailing punctuation stays outside the link.
@@ -214,6 +209,11 @@ export function parseListUnsubscribe(header, postHeader = '') {
 
 // Fun facts about the mail for the owl's speech bubble, in the owl's calm, slightly grumpy and ironic voice (she grumbles about the mail and the world, never at the user; gender-neutral): counted on the page from the loaded lists, nothing leaves the computer.
 const factWeekdays = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
+// «в мае»: the Russian month name takes its case ending; other languages keep the name as Intl gives it.
+const monthIn = date => {
+  const name = new Intl.DateTimeFormat(uiLocale(), { month: 'long' }).format(date);
+  return language() === 'ru' ? name.replace(/ь$/, 'е').replace(/й$/, 'е').replace(/т$/, 'те') : name;
+};
 export function mailFacts({ messages = [], archived = [], marketing = [], categoryLabels = {} } = {}, now = new Date()) {
   const facts = [];
   const all = [...messages, ...archived];
@@ -256,7 +256,7 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
     const perDay = new Map();
     for (const entry of dated) perDay.set(dayKey(entry.date), { date: entry.date, count: (perDay.get(dayKey(entry.date))?.count || 0) + 1 });
     const record = [...perDay.values()].sort((a, b) => b.count - a.count)[0];
-    if (record.count >= 3) facts.push(`${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(record.date)} пришло ${letters(record.count)} за день. Я тогда глаз не сомкнула!`);
+    if (record.count >= 3) facts.push(`${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(record.date)} пришло ${letters(record.count)} за день. Я тогда глаз не сомкнула!`);
     const weekend = dated.filter(entry => entry.date.getDay() === 0 || entry.date.getDay() === 6).length;
     if (weekend >= 2) facts.push(`В выходные пришло ${letters(weekend)}. И отдохнуть-то людям некогда…`);
     const first = Math.min(...dated.map(entry => entry.date.getTime()));
@@ -281,7 +281,7 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   const eventMonths = new Map();
   for (const entry of upcoming) { const date = new Date(`${entry.event.date}T12:00:00`); const key = `${date.getFullYear()}-${date.getMonth()}`; eventMonths.set(key, { date, count: (eventMonths.get(key)?.count || 0) + 1 }); }
   const busyMonth = [...eventMonths.values()].sort((a, b) => b.count - a.count)[0];
-  if (busyMonth?.count >= 2) facts.push(`Больше всего событий ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(busyMonth.date).replace(/ь$/, 'е').replace(/й$/, 'е').replace(/т$/, 'те')}: ${busyMonth.count}. Ничего, всё успеем.`);
+  if (busyMonth?.count >= 2) facts.push(`Больше всего событий ${monthIn(busyMonth.date)}: ${busyMonth.count}. Ничего, всё успеем.`);
   if (marketing.length) {
     // Ads only by count and by who sends them: the owl does not read them.
     const brands = [...new Set(marketing.map(item => item.senderName).filter(Boolean))].slice(0, 3);
@@ -365,11 +365,11 @@ export function replyTextLanguage(text, letterLanguage = 'русский') {
   return latinLetterLanguage(text, { sure: true }) || (cyrillicLanguages.has(letterLanguage) ? 'другой' : letterLanguage);
 }
 // «на английском», «на другом языке»; names that do not decline that way are quoted.
-export function inLanguage(name) {
-  if (name === 'другой') return 'на другом языке';
-  return /ий$/.test(name) ? `на ${name.slice(0, -2)}ом` : `на языке «${name}»`;
-}
-export const toLanguage = name => /ий$/.test(name) ? `на ${name}` : `на язык «${name}»`;
+// Whole phrases, so each is one interface text the page can translate.
+const inLanguages = { русский: 'на русском', английский: 'на английском', нидерландский: 'на нидерландском', немецкий: 'на немецком', французский: 'на французском', испанский: 'на испанском', итальянский: 'на итальянском', португальский: 'на португальском', польский: 'на польском', украинский: 'на украинском', другой: 'на другом языке' };
+const toLanguages = { русский: 'на русский', английский: 'на английский', нидерландский: 'на нидерландский', немецкий: 'на немецкий', французский: 'на французский', испанский: 'на испанский', итальянский: 'на итальянский', португальский: 'на португальский', польский: 'на польский', украинский: 'на украинский' };
+export const inLanguage = name => inLanguages[name] || `на языке «${name}»`;
+export const toLanguage = name => toLanguages[name] || `на язык «${name}»`;
 
 // The model likes to end an owl fact with a stiff conclusion («…, что свидетельствует о …») and «составляет»:
 // the tail is cut and «составляет» becomes a dash, so the fact reads like speech.

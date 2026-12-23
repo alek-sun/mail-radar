@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
+import { createTranslator, isLanguage, languageInfo } from './i18n.js';
 import { latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
@@ -29,6 +30,8 @@ let categoryOrder = [];
 let notifyEnabled = true;
 // «Маркетинг» can be paused to make checks lighter; the offers already picked stay.
 let marketingEnabled = true;
+// Interface language (i18n.js): the model writes headlines, summaries and the owl's lines in it.
+let uiLanguage = 'ru';
 let notifyDisabledAccounts = [];
 const macAppPath = path.join(process.env.HOME || '', 'Applications', 'Mail Radar.app');
 const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
@@ -205,15 +208,16 @@ async function loadRefreshSettings() {
     if (typeof settings.marketingEnabled === 'boolean') marketingEnabled = settings.marketingEnabled;
     if (Array.isArray(settings.notifyDisabledAccounts)) notifyDisabledAccounts = settings.notifyDisabledAccounts.filter(id => typeof id === 'string');
   } catch (error) {
+    if (isLanguage(settings.uiLanguage)) uiLanguage = settings.uiLanguage;
     if (error.code !== 'ENOENT') throw error;
   }
 }
 
-const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, notificationsAvailable: macNotificationsAvailable() });
+const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage, notificationsAvailable: macNotificationsAvailable() });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -532,11 +536,22 @@ async function sendMacNotification(title, subtitle, body) {
 
 async function notifyNewImportantMail(items) {
   if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
+// macOS notifications speak the interface language (the server's own texts stay Russian elsewhere: the page translates them).
+let serverTranslator = createTranslator('ru');
+async function serverTr(text) {
+  if (serverTranslator.lang !== uiLanguage) {
+    const dictionary = await fs.readFile(path.join(root, 'i18n', `${uiLanguage}.json`), 'utf8').then(JSON.parse).catch(() => ({}));
+    serverTranslator = createTranslator(uiLanguage, dictionary);
+  }
+  return serverTranslator.tr(text);
+}
+
   // Only who wrote and a short summary: the sender as the title («и ещё N» for several letters), the first sentence of
   // the summary as the text. No account address and no «Новое важное письмо» — the notice itself says it.
   const [first, ...rest] = items;
   const firstSentence = text => (String(text || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
-  const title = `${first.senderName || 'Mail Radar'}${rest.length ? ` и ещё ${rest.length}` : ''}`;
+  const sender = first.senderName || 'Mail Radar';
+  const title = rest.length ? await serverTr(`${sender} и ещё ${rest.length}`) : sender;
   await sendMacNotification(title, '', firstSentence(first.summary) || first.headline || first.subject || '');
 }
 
@@ -1194,7 +1209,7 @@ async function afterPreparation() {
 const prefetchContext = new AsyncLocalStorage();
 const taskJson = async (label, ...args) => {
   if (owlTasks.has(label)) await afterPreparation();
-  const shown = prefetchContext.getStore() ? `Заранее: ${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}` : label;
+  const shown = prefetchContext.getStore() ? `Заранее: ${label[0].toLocaleLowerCase('ru-RU') + label.slice(1)}` : label;
   return modelTaskContext.run(shown, () => ollamaJson(...args));
 };
 async function ollamaCall(messages, schema, numPredict, temperature = 0, model = modelName) {
@@ -2421,6 +2436,14 @@ async function route(req, res) {
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
   // Installable app: Chrome then shows notifications from «Mail Radar» instead of the page address.
+  if (req.method === 'GET' && url.pathname === '/i18n.js') {
+    return send(res, 200, await fs.readFile(path.join(root, 'i18n.js')), { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
+  const dictionaryMatch = req.method === 'GET' && url.pathname.match(/^\/i18n\/([a-z]{2})\.json$/);
+  if (dictionaryMatch && isLanguage(dictionaryMatch[1])) {
+    try { return send(res, 200, await fs.readFile(path.join(root, 'i18n', `${dictionaryMatch[1]}.json`)), { 'Content-Type': 'application/json; charset=utf-8' }); }
+    catch { return json(res, 404, { error: 'Нет перевода.' }); }
+  }
   if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
     return send(res, 200, await fs.readFile(path.join(root, 'manifest.webmanifest')), { 'Content-Type': 'application/manifest+json; charset=utf-8' });
   }
@@ -3321,7 +3344,7 @@ async function globalRoute(req, res, url) {
     return json(res, 200, settingsResponse());
   }
   if (req.method === 'POST' && url.pathname === '/api/notifications/test') {
-    const sent = await sendMacNotification('Mail Radar', 'Уведомления включены', 'Так будут приходить новые важные письма.');
+    const sent = await sendMacNotification('Mail Radar', await serverTr('Уведомления включены'), await serverTr('Так будут приходить новые важные письма.'));
     return json(res, sent ? 200 : 503, sent ? { sent: true } : { error: 'Приложение Mail Radar для macOS не найдено: соберите его командой mac/build-app.sh.' });
   }
   if (req.method === 'POST' && url.pathname === '/api/shutdown') {
@@ -3407,7 +3430,8 @@ async function globalRoute(req, res, url) {
     const nextNotifyEnabled = typeof values?.notifyEnabled === 'boolean' ? values.notifyEnabled : notifyEnabled;
     const nextNotifyDisabled = Array.isArray(values?.notifyDisabledAccounts) ? values.notifyDisabledAccounts.filter(id => typeof id === 'string').slice(0, 32) : notifyDisabledAccounts;
     const nextMarketingEnabled = typeof values?.marketingEnabled === 'boolean' ? values.marketingEnabled : marketingEnabled;
-    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled };
+    if (values?.uiLanguage !== undefined && !isLanguage(values.uiLanguage)) return json(res, 400, { error: 'Неизвестный язык.' });
+    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage };
     marketingEnabled = nextMarketingEnabled;
     hiddenCategories = nextHidden;
     categoryOrder = nextOrder;
@@ -3418,7 +3442,7 @@ async function globalRoute(req, res, url) {
     mailPeriodDays = nextPeriodDays;
     modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled } = previous); throw error; }
+    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());

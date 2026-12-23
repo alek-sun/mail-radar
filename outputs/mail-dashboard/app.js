@@ -1,8 +1,97 @@
 import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
+import { languages, isLanguage, language, setLanguage, tr, uiLocale } from './i18n.js';
+
+// Interface language: the choice in «⋯ → Вид → Язык» (kept in the browser and told to the server for the model), else
+// Russian for an existing install, else the browser's language when it is one of ours.
+const languageKey = 'mailRadar.lang';
+const savedLanguage = (() => { try { return localStorage.getItem(languageKey); } catch { return null; } })();
+const firstVisit = (() => { try { return !Object.keys(localStorage).some(key => key.startsWith('mailRadar.') && key !== languageKey); } catch { return true; } })();
+const browserLanguage = (navigator.languages || [navigator.language]).map(code => String(code || '').slice(0, 2).toLowerCase()).find(isLanguage);
+const pageLanguage = isLanguage(savedLanguage) ? savedLanguage : firstVisit && browserLanguage ? browserLanguage : 'ru';
+if (pageLanguage !== 'ru') {
+  try { setLanguage(pageLanguage, await (await fetch(`/i18n/${pageLanguage}.json`)).json()); }
+  catch { setLanguage('ru'); }
+}
+document.documentElement.lang = language();
+// The one interface text that lives in CSS (an empty «Кому» line in a reply draft).
+if (language() !== 'ru') document.documentElement.style.setProperty('--to-empty', JSON.stringify(tr('Кому: …')));
+
+// «⋯ → Вид → Язык»: the choice is kept here and sent to the server (the model writes in it), then the page reloads.
+function renderLanguageOptions() {
+  const box = document.getElementById('language-options');
+  if (!box) return;
+  box.replaceChildren(...languages.map(item => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = item.short;
+    button.title = item.name;
+    button.lang = item.code;
+    button.setAttribute('aria-label', item.name);
+    button.setAttribute('aria-pressed', String(item.code === language()));
+    button.addEventListener('click', async () => {
+      if (item.code === language()) return;
+      try { localStorage.setItem(languageKey, item.code); } catch { }
+      try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: item.code }) }); } catch { }
+      location.reload();
+    });
+    return button;
+  }));
+}
+renderLanguageOptions();
+// The server learns a language picked here without a click (the browser's), so the model writes in it too.
+fetch('/api/settings').then(response => response.json()).then(settings => {
+  if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
+}).catch(() => {});
 import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
+
+// The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
+// appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender, .details-body, .details-points, .details-actions, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
+const hasCyrillic = /[А-Яа-яЁё]/;
+function translateText(node) {
+  const text = node.data;
+  if (!hasCyrillic.test(text) || node.parentElement?.closest(untranslated)) return;
+  const core = text.replace(/\s+/g, ' ').trim();
+  const done = tr(core);
+  if (done !== core) node.data = `${/^\s/.test(text) ? ' ' : ''}${done}${/\s$/.test(text) ? ' ' : ''}`;
+}
+function translateAttributes(element) {
+  if (element.closest(untranslated)) return;
+  for (const name of translatedAttributes) {
+    const value = element.getAttribute(name);
+    if (value && hasCyrillic.test(value)) {
+      const done = value.split('\n').map(line => tr(line.replace(/\s+/g, ' ').trim())).join('\n');
+      if (done !== value) element.setAttribute(name, done);
+    }
+  }
+}
+function translateTree(root) {
+  if (root.nodeType === Node.TEXT_NODE) return translateText(root);
+  if (root.nodeType !== Node.ELEMENT_NODE) return;
+  translateAttributes(root);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: node => node.nodeType === Node.ELEMENT_NODE && node.matches(untranslated) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) translateText(node);
+    else translateAttributes(node);
+  }
+}
+if (language() !== 'ru') {
+  translateTree(document.body);
+  document.title = tr(document.title);
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'characterData') translateText(record.target);
+      else if (record.type === 'attributes') translateAttributes(record.target);
+      else record.addedNodes.forEach(translateTree);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: translatedAttributes });
+}
 const cards = $('#cards');
 const message = $('#message');
 const categoryTabs = $('#category-tabs');
@@ -177,12 +266,12 @@ function showPeriod(days) {
 function showPeriodStart(days) {
   const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const sameYear = start.getFullYear() === new Date().getFullYear();
-  const month = new Intl.DateTimeFormat('ru-RU', sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })
+  const month = new Intl.DateTimeFormat(uiLocale(), sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })
     .format(start).replace(/^\d+\s*/, '');
   setOdometer($('#mail-period-since-day'), start.getDate());
   const monthElement = $('#mail-period-since-month');
-  $('#mail-period-since').title = `Письма с ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(start)}`;
-  if (monthElement.textContent === month) return;
+  $('#mail-period-since').title = `Письма с ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(start)}`;
+  if (monthElement.textContent === tr(month)) return;
   const previous = Number(monthElement.dataset.days || days);
   monthElement.dataset.days = String(days);
   monthElement.textContent = month;
@@ -231,7 +320,7 @@ function categoryOf(item) {
 }
 
 function formatDate(value) {
-  return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  return new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
 function startOfDay(date) {
@@ -241,29 +330,29 @@ function startOfDay(date) {
 function formatRelativeDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
+  const time = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit' }).format(date);
   const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
   // No comma between the day and the time: «Сегодня 21:30», «Чт 11:49», «1 дек. 21:30».
   if (days === 0) return `Сегодня ${time}`;
   if (days === 1) return `Вчера ${time}`;
   if (days > 1 && days < 7) {
-    const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date);
-    return `${weekday[0].toLocaleUpperCase('ru-RU')}${weekday.slice(1)} ${time}`;
+    const weekday = new Intl.DateTimeFormat(uiLocale(), { weekday: 'short' }).format(date);
+    return `${weekday[0].toLocaleUpperCase(uiLocale())}${weekday.slice(1)} ${time}`;
   }
-  return `${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(date)} ${time}`;
+  return `${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(date)} ${time}`;
 }
 
 // Day and time for the two chips on a mail card: «Сегодня», «Вчера», a weekday in full, or «30 ноября» (with the year if it is not this one).
 function cardDateParts(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return { day: '', time: '' };
-  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
+  const time = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit' }).format(date);
   const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
   if (days === 0) return { day: 'Сегодня', time };
   if (days === 1) return { day: 'Вчера', time };
-  if (days > 1 && days < 7) return { day: capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(date)), time };
+  if (days > 1 && days < 7) return { day: capitalize(new Intl.DateTimeFormat(uiLocale(), { weekday: 'long' }).format(date)), time };
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return { day: new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) }).format(date).replace(/\s?г\.$/, ''), time };
+  return { day: new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) }).format(date).replace(/\s?г\.$/, ''), time };
 }
 
 // Icon set for user categories: the model picks a name (categoryIconNames in server.js), the page draws it.
@@ -302,11 +391,11 @@ function categoryIcon(category) {
 
 function updateCurrentDateTime() {
   const now = new Date();
-  const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(now);
+  const time = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit' }).format(now);
   setRollingText($('#today-time'), time);
   $('#today-time').dateTime = now.toISOString();
-  $('#today-weekday').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
-  setRollingText($('#today-date'), new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, ''));
+  $('#today-weekday').textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { weekday: 'long' }).format(now));
+  setRollingText($('#today-date'), new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(now).replace(/\s?г\.$/, ''));
   $('#today-block').title = `Что было в этот день · часовой пояс: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 }
 
@@ -328,7 +417,7 @@ function showLastUpdated(value = lastRefreshAtValue) {
   const next = formatNextRefresh(nextRefreshAt);
   // Always shown: when mail was last checked («в 16:22» today); the next check shows on hover (see the CSS).
   const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
-  const last = label ? `Обновлено ${label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}`}` : '';
+  const last = label ? `Обновлено ${label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU') + label.slice(1)}`}` : '';
   setRollingText(element, last || (next ? `Следующая автопроверка ${next}` : ''));
   setRollingText($('#next-refresh'), last && next ? `· следующая ${next}` : '');
   renderIdlePhase();
@@ -388,6 +477,7 @@ function setMessage(text, kind = '') {
     kind = '';
   }
   message.textContent = text;
+  message.dataset.raw = text; // the text as set: the page may show it translated
   message.classList.remove('error', 'success', 'loading');
   if (kind) message.classList.add(kind);
   // An error can be dismissed; the cross has no text, so message.textContent stays the error itself.
@@ -403,8 +493,9 @@ function setMessage(text, kind = '') {
   }
 }
 
+const messageText = () => message.dataset.raw ?? message.textContent;
 function clearConnectionNotice() {
-  const text = message.textContent;
+  const text = messageText();
   if (text === 'Failed to fetch' || text.startsWith('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
 }
 
@@ -658,9 +749,9 @@ function renderIdlePhase() {
   const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
   const last = minutes < 0 ? '' : minutes < 1 ? 'только что' : minutes < 60 ? `${minutes} мин назад`
     : minutes < 1_440 ? `${Math.floor(minutes / 60)} ч${minutes % 60 ? ` ${minutes % 60} мин` : ''} назад`
-    : label ? `${label[0].toLocaleLowerCase('ru-RU')}${label.slice(1)}` : '';
+    : label ? `${label[0].toLocaleLowerCase('ru-RU') + label.slice(1)}` : '';
   const text = `${next ? `Дремлю до ${next.replace(/^в /, '')}` : 'Дремлю до следующей проверки'}${last ? ` · последняя проверка ${last}` : ''}`;
-  if ($('#progress-phase-text').textContent !== text) $('#progress-phase-text').textContent = text;
+  if ($('#progress-phase-text').textContent !== tr(text)) $('#progress-phase-text').textContent = text;
   $('#progress-phase-text').title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 function showIdleOwl() {
@@ -728,7 +819,7 @@ function setRollingText(element, text) {
   parts.forEach((part, index) => {
     const span = element.children[index];
     if (/^\d+$/.test(part)) setOdometer(span, part);
-    else if (span.textContent !== part) span.textContent = part;
+    else if (span.textContent !== tr(part)) span.textContent = part;
   });
 }
 
@@ -763,7 +854,7 @@ function isoDate(date) {
 }
 
 function capitalize(text) {
-  return text ? text[0].toLocaleUpperCase('ru-RU') + text.slice(1) : text;
+  return text ? text[0].toLocaleUpperCase(uiLocale()) + text.slice(1) : text;
 }
 
 // A new event is marked only briefly: from the moment this page first sees it as new.
@@ -795,7 +886,7 @@ function renderCalendarEvent(event) {
   const dayNumber = document.createElement('strong');
   dayNumber.textContent = String(date.getDate());
   const weekday = document.createElement('span');
-  weekday.textContent = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date);
+  weekday.textContent = new Intl.DateTimeFormat(uiLocale(), { weekday: 'short' }).format(date);
   dateBlock.append(dayNumber, weekday);
   const body = document.createElement('div');
   body.className = 'calendar-event-body';
@@ -816,7 +907,7 @@ function renderCalendarEvent(event) {
     badge.textContent = capitalize(countdown.label);
     meta.append(badge);
   }
-  meta.append([eventKinds[event.kind] || 'Событие', event.mail.senderName].filter(Boolean).join(' · '));
+  meta.append([tr(eventKinds[event.kind] || 'Событие'), event.mail.senderName].filter(Boolean).join(' · '));
   const age = newEventAge(event);
   if (age < newEventMarkMs) {
     const badge = document.createElement('span');
@@ -1439,7 +1530,7 @@ function renderDayPopover() {
   const date = dayPopover.dataset.date;
   const items = dayEvents(date);
   if (!items.length) return closeDayPopover();
-  const heading = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
+  const heading = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
   dayPopover.replaceChildren();
   const title = document.createElement('p');
   title.className = 'day-popover-title';
@@ -1710,7 +1801,7 @@ function renderCalendar() {
   const monthKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-`;
   if (selectedCalendarDate && !months.some(date => selectedCalendarDate.startsWith(monthKey(date)))) selectedCalendarDate = '';
 
-  const monthName = (date, withYear) => new Intl.DateTimeFormat('ru-RU', withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }).format(date);
+  const monthName = (date, withYear) => new Intl.DateTimeFormat(uiLocale(), withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }).format(date);
   const first = months[0];
   const last = months.at(-1);
   const calendarTitle = monthCount === 1 ? capitalize(monthName(first, true))
@@ -1730,7 +1821,7 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
   block.className = 'calendar-month';
   const title = document.createElement('h3');
   title.className = 'calendar-month-title';
-  title.textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(monthStart));
+  title.textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { month: 'long', year: 'numeric' }).format(monthStart));
   const weekdays = document.createElement('div');
   weekdays.className = 'calendar-grid calendar-weekdays';
   weekdays.setAttribute('aria-hidden', 'true');
@@ -1761,9 +1852,9 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
     button.className = `calendar-day${allInCalendar ? ' in-calendar' : ''}${events.length ? ' has-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
     markBriefly(button, 'is-new-flash', newAge, 1_500);
-    button.setAttribute('aria-label', `${day}${date === todayDate ? ', сегодня' : ''}${events.length ? `, событий: ${events.map(event => event.title).join(', ')}` : ''}`);
+    button.setAttribute('aria-label', `${day}${date === todayDate ? tr(', сегодня') : ''}${events.length ? tr(`, событий: ${events.map(event => event.title).join(', ')}`) : ''}`);
     button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
-    button.title = events.map(event => `${eventKinds[event.kind] || 'Событие'}: ${event.title}`).join('\n');
+    button.title = events.map(event => `${tr(eventKinds[event.kind] || 'Событие')}: ${event.title}`).join('\n');
     button.addEventListener('click', clickEvent => {
       clickEvent.stopPropagation();
       selectedCalendarDate = selectedCalendarDate === date ? '' : date;
@@ -1789,7 +1880,7 @@ function renderCalendarEvents(eventsByDate, todayDate) {
   if (hint) detail.append(hint);
   let list;
   if (selectedCalendarDate) {
-    heading.textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(`${selectedCalendarDate}T12:00:00`)));
+    heading.textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(`${selectedCalendarDate}T12:00:00`)));
     const showAll = document.createElement('button');
     showAll.type = 'button';
     showAll.className = 'link-button';
@@ -1878,7 +1969,7 @@ async function updateStatus() {
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
   // No browser tooltip here (it covered the activity note); screen readers get the state, a problem shows on hover.
   $('#model-status').removeAttribute('title');
-  $('#model-status').setAttribute('aria-label', `${modelState}: ${status.modelName || 'модель'}`);
+  $('#model-status').setAttribute('aria-label', `${tr(modelState)}: ${status.modelName || tr('модель')}`);
   modelProblem = status.modelReady ? '' : `${modelState}: ${status.modelName || 'модель'}`;
   renderModelBusy();
   currentModelName = status.modelName || currentModelName;
@@ -2085,7 +2176,7 @@ function renderMarketingCard(item, archived = false) {
   card.tabIndex = -1;
   card.className = `card is-marketing${archived ? ' archived-mail' : ''}${item.isRead !== true ? ' unread-mail' : ''}`;
   const until = item.until ? eventCountdown(item.until) : null;
-  const untilText = item.until ? `до ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(`${item.until}T12:00:00`)).replace('.', '')}` : '';
+  const untilText = item.until ? `до ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${item.until}T12:00:00`)).replace('.', '')}` : '';
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   card.innerHTML = `<div class="mkt-row">
       <a class="mkt-sender" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="Открыть письмо в Gmail">${escapeText(item.senderName || '')}</a>
@@ -2147,7 +2238,7 @@ function renderMailCard(item, archived = false) {
   const nearestCountdown = nearestEvent && eventCountdown(nearestEvent.date);
   const countdown = nearestCountdown && nearestCountdown.days <= 7 ? nearestCountdown : null;
   const eventChip = countdown
-    ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${eventKinds[nearestEvent.kind] || 'Событие'}: ${nearestEvent.title}, ${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
+    ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${tr(eventKinds[nearestEvent.kind] || 'Событие')}: ${nearestEvent.title}, ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
@@ -2419,7 +2510,7 @@ async function workOnReply(item, draft, path, body, apply) {
     const result = await withModelWork(api(`/api/messages/${encodeURIComponent(item.id)}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(180_000) }));
     apply(result.text);
     // An error of an earlier try is out of date now.
-    if (replyWorkError && message.textContent === replyWorkError) setMessage('');
+    if (replyWorkError && messageText() === replyWorkError) setMessage('');
     replyWorkError = '';
   } catch (error) { replyWorkError = error.message; setMessage(error.message, 'error'); }
   draft.working = false;
@@ -2699,9 +2790,9 @@ function renderDetailsNavigation(item) {
   const eventRows = events.map((event, index) => {
     const date = new Date(`${event.date}T12:00:00`);
     const countdown = eventCountdown(event.date);
-    const meta = [countdown ? capitalize(countdown.label) : '', new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(date), event.location].filter(Boolean).join(' · ');
+    const meta = [countdown ? capitalize(countdown.label) : '', new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(date), event.location].filter(Boolean).join(' · ');
     return `<div class="details-event${countdown?.soon ? ' is-soon' : ''}" data-calendar-date="${escapeText(event.date)}" title="Показать этот день в календаре">
-      <span class="details-event-date"><strong>${date.getDate()}</strong><span>${escapeText(new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(date).replace('.', ''))}</span></span>
+      <span class="details-event-date"><strong>${date.getDate()}</strong><span>${escapeText(new Intl.DateTimeFormat(uiLocale(), { month: 'short' }).format(date).replace('.', ''))}</span></span>
       <div class="details-event-body"><p class="details-event-title">${escapeText(event.title)}</p><p class="details-event-meta">${escapeText(meta)}</p>
         <div class="details-links">
           <span class="calendar-action-slot" data-event-index="${index}"></span>
@@ -3125,11 +3216,11 @@ function renderPixelBar(category) {
 // The rule in words: exact rules first, then what the model sorts by.
 function categoryRuleText(category) {
   const parts = [];
-  if (category.subjectRules?.length) parts.push(`тема содержит: ${category.subjectRules.join(', ')}`);
-  if (category.senderRules?.length) parts.push(`отправитель содержит: ${category.senderRules.join(', ')}`);
-  if (category.description) parts.push(`модель отбирает: ${category.description}`);
+  if (category.subjectRules?.length) parts.push(tr(`тема содержит: ${category.subjectRules.join(', ')}`));
+  if (category.senderRules?.length) parts.push(tr(`отправитель содержит: ${category.senderRules.join(', ')}`));
+  if (category.description) parts.push(tr(`модель отбирает: ${category.description}`));
   const text = parts.join(' · ');
-  return text ? text[0].toLocaleUpperCase('ru-RU') + text.slice(1) : '';
+  return text ? text[0].toLocaleUpperCase(uiLocale()) + text.slice(1) : '';
 }
 // While the model works, a banner sits where the sorted mail appears; afterwards a quiet rule line stays.
 function renderCustomRule() {
@@ -3668,7 +3759,7 @@ async function runRefresh(manual = false) {
     const data = await api('/api/messages');
     applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
     // A check that went through clears an error left over from an earlier check (no network after sleep, etc.), not others.
-    if (message.classList.contains('loading') || (shownCheckError && message.textContent === shownCheckError)) setMessage('');
+    if (message.classList.contains('loading') || (shownCheckError && messageText() === shownCheckError)) setMessage('');
     shownCheckError = '';
   } catch (error) {
     setMessage(error.message, 'error');
@@ -3783,7 +3874,7 @@ $('#progress-stop').addEventListener('click', async () => {
 // Model picker: lists chat models installed in Ollama; the choice applies to new analysis right away.
 let currentModelName = '';
 const modelMenu = $('#model-menu');
-const formatSize = bytes => bytes ? `${(bytes / 1024 ** 3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ГБ` : '';
+const formatSize = bytes => bytes ? `${(bytes / 1024 ** 3).toLocaleString(uiLocale(), { maximumFractionDigits: 1 })} ГБ` : '';
 async function renderModelList() {
   const list = $('#model-list');
   list.innerHTML = '<p class="model-note">Загружаю список моделей…</p>';
@@ -4772,8 +4863,8 @@ function openTodaySheet() {
   const label = document.createElement('span');
   label.className = 'today-sheet-label';
   label.innerHTML = '<b></b><span></span>';
-  label.querySelector('b').textContent = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(now).replace(/^\d+\s*/, '');
-  label.querySelector('span').textContent = capitalize(new Intl.DateTimeFormat('ru-RU', { weekday: 'long' }).format(now));
+  label.querySelector('b').textContent = new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(now).replace(/^\d+\s*/, '');
+  label.querySelector('span').textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { weekday: 'long' }).format(now));
   const title = document.createElement('span');
   title.className = 'today-sheet-title';
   title.textContent = 'Этот день';
@@ -5312,7 +5403,7 @@ function renderModelBusy() {
   // Hover over the model: what it is doing right now, one line per task (or why it cannot work).
   const lines = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
   const activity = $('#model-activity');
-  if (activity && activity.textContent !== lines.join('')) activity.replaceChildren(...lines.map(text => Object.assign(document.createElement('span'), { textContent: text })));
+  if (activity && activity.textContent !== lines.map(tr).join('')) activity.replaceChildren(...lines.map(text => Object.assign(document.createElement('span'), { textContent: text })));
 }
 async function withModelWork(promise) {
   modelWorkHere++;
@@ -5390,9 +5481,9 @@ async function loadProgress() {
     renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (!error) dismissedError = '';
-    if (error && message.textContent !== error && error !== dismissedError) setMessage(error, 'error');
+    if (error && messageText() !== error && error !== dismissedError) setMessage(error, 'error');
     // The server's own scheduled check went through: its earlier error goes away.
-    else if (!error && shownCheckError && message.textContent === shownCheckError) setMessage('');
+    else if (!error && shownCheckError && messageText() === shownCheckError) setMessage('');
     shownCheckError = error;
     clearConnectionNotice();
   }
@@ -5581,7 +5672,7 @@ function owlChartsHtml() {
     <h4>Когда ты на сайте (действия по часам, 30 дней)</h4>${bars(hoursSum(activity.days || {}, dayKeys, day => day?.hours), { labelsUnder: hourLabels })}
     <h4>Действия за 30 дней</h4>${actionRows.length ? `<div class="owl-chart-rows">${actionRows.map(([type, value]) => `<div class="owl-chart-row"><span>${escapeText(labels[type] || type)}</span><span class="owl-chart-track"><span style="width: ${value / actionMax * 100}%"></span></span><b>${value}</b></div>`).join('')}</div>` : '<p class="owl-debug-empty">Действий ещё не было.</p>'}
     <h4>Вкладки</h4>${rows(sumMaps(activity.days || {}, day => day?.tabs))}
-    <h4>Скорость</h4><p>До первого действия после захода: <b>${average('firstAction', 'с')}</b> · до разбора новых писем: <b>${average('toZero', 'мин', 60)}</b> · горячих клавиш: <b>${counts.shortcut || 0}</b> · проверок вручную / всего: <b>${counts['check-manual'] || 0} / ${counts.check || 0}</b></p>
+    <h4>Скорость</h4><p>До первого действия после захода: <b>${average('firstAction', 'сек')}</b> · до разбора новых писем: <b>${average('toZero', 'мин', 60)}</b> · горячих клавиш: <b>${counts.shortcut || 0}</b> · проверок вручную / всего: <b>${counts['check-manual'] || 0} / ${counts.check || 0}</b></p>
     <p>От прихода письма до архива: <b>${avg('archive')}</b>, до корзины: <b>${avg('trash')}</b>, до открытия подробностей: <b>${avg('details')}</b>. Проверка почты в среднем: <b>${reaction['check-ms']?.count ? `${Math.round(reaction['check-ms'].sum / reaction['check-ms'].count / 1000)} с` : '—'}</b>.</p>`;
   return `${head}<div class="owl-charts">${body.split(/(?=<h4>)/).filter(part => part.trim()).map(part => `<div class="owl-chart-block">${part}</div>`).join('')}</div>`;
 }
@@ -5665,7 +5756,7 @@ function renderOwlLog() {
   const readyLines = Object.values(owlLineQueue).reduce((sum, list) => sum + list.length, 0);
   // A one-line summary in the head, so the collapsed row still tells what is ready.
   owlDebug.querySelector('.owl-debug-summary').textContent = `${owlMailFactsList.length} фактов дня · ${owlFactsQueue.length} о совах в запасе · реплик готово ${readyLines}`;
-  const time = date => date ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+  const time = date => date ? date.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
   // Each tab: a status dot and a count.
   const tabState = {
     mail: [owlMailFactsFetching ? 'busy' : owlMailFactsList.length ? 'ok' : 'empty', owlMailFactsList.length],
