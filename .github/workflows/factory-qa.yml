@@ -107,7 +107,7 @@ jobs:
             --max-turns 80
             --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
-            --json-schema '{"type":"object","required":["verdict","findings_en","findings_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"findings_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["verdict","findings_en","headline_ru","problems_ru","not_verified_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"headline_ru":{"type":"string"},"problems_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"not_verified_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
 
       - name: Publish QA screenshots
         id: shots
