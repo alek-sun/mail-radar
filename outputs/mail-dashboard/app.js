@@ -809,6 +809,8 @@ function setOdometer(element, value, { from } = {}) {
 // Any text with numbers: digit groups roll, words change in place. The layout is rebuilt only when the
 // sequence of words and numbers changes.
 function setRollingText(element, text) {
+  // Translated whole before it is split into rolling numbers: the pieces alone («Найдено », « из ») are not in the dictionary.
+  text = tr(text);
   if (element.dataset.rolling === text) return;
   element.dataset.rolling = text;
   const parts = text.split(/(\d+)/).filter(Boolean);
