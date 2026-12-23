@@ -348,6 +348,24 @@ export function latinLetterLanguage(text, { sure = false } = {}) {
   return scores[0].score >= 2 && scores[0].score > scores[1].score ? scores[0].name : '';
 }
 
+// Whether the user has already answered a letter, by the messages of its Gmail thread (`format=metadata`): a sent message
+// newer than the letter, addressed to its sender. Drafts, automatic answers and forwards to somebody else do not count.
+export function answeredInThread(messages, letterId) {
+  const value = (message, name) => message.payload?.headers?.find(item => item.name.toLowerCase() === name)?.value || '';
+  const addresses = text => text.toLowerCase().match(/[^\s<>,;:"()]+@[^\s<>,;:"()]+/g) || [];
+  const has = (message, label) => (message.labelIds || []).includes(label);
+  const letter = (messages || []).find(message => message.id === letterId);
+  if (!letter) return false;
+  const senders = new Set(addresses(`${value(letter, 'from')}, ${value(letter, 'reply-to')}`));
+  return messages.some(message => message.id !== letterId
+    && has(message, 'SENT') && !has(message, 'DRAFT')
+    && Number(message.internalDate) > Number(letter.internalDate)
+    && (value(message, 'auto-submitted') || 'no').toLowerCase() === 'no' && !/bulk|junk|auto/i.test(value(message, 'precedence'))
+    // A test letter to oneself is «sent» too: the next one in the same thread is an answer only if it says so.
+    && (!has(letter, 'SENT') || Boolean(value(message, 'in-reply-to')))
+    && addresses(`${value(message, 'to')}, ${value(message, 'cc')}`).some(address => senders.has(address)));
+}
+
 // The language a reply is written in, next to the letter's: a clear mismatch only. An unclear text counts as written in
 // the letter's language, so there is no false warning; «другой» is Latin text in a reply to a Cyrillic letter.
 const cyrillicLanguages = new Set(['русский', 'украинский', 'белорусский', 'болгарский', 'сербский', 'македонский']);

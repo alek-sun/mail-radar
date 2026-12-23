@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { answeredInThread, latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
@@ -99,6 +99,7 @@ function accountState(id) {
       importantMailPath: path.join(dir, 'important-mail.json'),
       trashedMailPath: path.join(dir, 'trashed-mail.json'),
       replyablePath: path.join(dir, 'replyable.json'),
+      repliedPath: path.join(dir, 'replied.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
       mailFactsPending: null,
       statsLock: Promise.resolve(),
@@ -449,10 +450,11 @@ async function runPrefetch(state) {
         await messageDetails(id).catch(() => {});
         state.prefetchStep = .5;
         state.replyCache ??= new Map();
-        if ((await loadReplyable())[id] === true && !state.replyCache.has(id)) {
+        if ((await loadReplyable())[id] === true && !(await loadReplied())[id] && !state.replyCache.has(id)) {
           const letter = await replyLetter(id).catch(error => { console.error(`Предзагрузка: письмо ${id}: ${error.message}`); return null; });
           const draft = letter && await replyDraft(letter).catch(error => { console.error(`Предзагрузка: черновик ${id}: ${error.message}`); return null; });
-          if (draft) state.replyCache.set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
+          // Answered while the draft was being written: it is not kept.
+          if (draft && !(await loadReplied())[id]) state.replyCache.set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
         }
         state.prefetchCurrent = null;
       }
@@ -517,6 +519,67 @@ async function decideReplyable(items) {
   const keep = new Set(ids);
   await fs.writeFile(acct().replyablePath, JSON.stringify(Object.fromEntries(Object.entries(known).filter(([id]) => keep.has(id)))), { mode: 0o600 });
   return known;
+}
+
+// Letters the user has already answered, kept in replied.json as { id: true }. Apart from replyable.json: such a letter
+// keeps its reply buttons, it only leaves «Ждут ответа» and gets no draft ahead of time.
+async function loadReplied() {
+  try { return JSON.parse(await fs.readFile(acct().repliedPath, 'utf8')) || {}; } catch { return {}; }
+}
+// Adds the marks and drops those of letters Mail Radar no longer lists; a draft made ahead is out of date by now.
+async function markReplied(ids) {
+  for (const id of ids) acct().replyCache?.delete(id);
+  await withMailFileLock(async () => {
+    const saved = await loadImportantMail();
+    const listed = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)];
+    const keep = new Set([...listed.map(item => item.id), ...Object.keys(saved.hiddenById || {})]);
+    const known = await loadReplied();
+    const marks = Object.fromEntries([...new Set([...Object.keys(known), ...ids])].filter(id => keep.has(id)).map(id => [id, true]));
+    if (JSON.stringify(marks) !== JSON.stringify(known)) await fs.writeFile(acct().repliedPath, JSON.stringify(marks), { mode: 0o600 });
+  });
+}
+// Answers sent from Gmail itself (a phone, the web): among the letters awaiting a reply, all or only `ids`, finds those
+// whose thread has a newer sent message to the sender. One list of sent mail, then only the threads found in it; `fields`
+// leaves the snippets out, so no text of a sent message is received.
+async function findReplied(ids) {
+  const replyable = await loadReplyable();
+  const known = await loadReplied();
+  const pending = (ids || Object.keys(replyable)).filter(id => replyable[id] === true && !known[id]);
+  if (!pending.length) return ids ? undefined : markReplied([]);
+  const access = await accessToken();
+  const saved = await loadImportantMail();
+  const cache = await loadSummaryCache();
+  const letters = new Map([...(await loadTrashedMail()).map(entry => entry.item), ...(saved.hiddenMessages || []), ...(saved.messages || [])].map(item => [item.id, item]));
+  const threads = new Map(); // thread → its letters awaiting a reply
+  let oldest = Date.now();
+  await mapWithLimit(pending, 5, async id => {
+    const date = Date.parse(letters.get(id)?.date || cache[id]?.date || saved.hiddenById?.[id]);
+    if (!date) return;
+    // Old archive entries may lack the thread.
+    const threadId = letters.get(id)?.threadId || cache[id]?.threadId || (await gmail(`messages/${encodeURIComponent(id)}?format=minimal&fields=threadId`, access).catch(() => null))?.threadId;
+    if (!threadId) return;
+    oldest = Math.min(oldest, date);
+    threads.set(threadId, [...(threads.get(threadId) || []), id]);
+  });
+  const sent = new Set();
+  let pageToken = '';
+  do {
+    const params = new URLSearchParams({ q: `in:sent after:${Math.floor(oldest / 1000)}`, maxResults: '500', fields: 'messages(threadId),nextPageToken' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const page = await gmail(`messages?${params}`, access);
+    for (const item of page.messages || []) sent.add(item.threadId);
+    pageToken = page.nextPageToken || '';
+  } while (pageToken);
+  const params = new URLSearchParams({ format: 'metadata', fields: 'messages(id,labelIds,internalDate,payload(headers))' });
+  for (const name of ['From', 'Reply-To', 'To', 'Cc', 'In-Reply-To', 'Auto-Submitted', 'Precedence']) params.append('metadataHeaders', name);
+  const answered = [];
+  await mapWithLimit([...threads].filter(([threadId]) => sent.has(threadId)), 3, async ([threadId, letterIds]) => {
+    try {
+      const { messages } = await gmail(`threads/${encodeURIComponent(threadId)}?${params}`, access);
+      answered.push(...letterIds.filter(id => answeredInThread(messages, id)));
+    } catch (error) { console.error(`Проверка ответов: ${error.message}`); }
+  });
+  await markReplied(answered);
 }
 
 function macNotificationsAvailable() {
@@ -1142,6 +1205,8 @@ async function refreshImportantMail() {
         } catch (error) { console.error(`Уведомление не отправлено: ${error.message}`); }
       }
     }
+    // Before the check ends: the page then reads the lists with the marks, and no draft is prepared for an answered letter.
+    await findReplied().catch(error => console.error(`Проверка ответов: ${error.message}`));
     const savedCount = messages.length + hiddenMessages.length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
     refreshContext.exit(() => queueCustomCategoryJobs());
@@ -2762,10 +2827,17 @@ async function accountRoute(req, res, url) {
     const replyItems = [...messages, ...hiddenMessages, ...trashedMessages];
     let replyable = await loadReplyable();
     if (replyItems.some(item => typeof replyable[item.id] !== 'boolean') && unreadIds && !acct().replyableJob) {
-      const lookup = acct().replyableJob = decideReplyable(replyItems).catch(() => replyable).finally(() => { acct().replyableJob = null; });
+      const before = replyable;
+      const lookup = acct().replyableJob = decideReplyable(replyItems).then(async decided => {
+        // A new letter may have been answered from Gmail already.
+        await findReplied(Object.keys(decided).filter(id => decided[id] === true && before[id] !== true)).catch(error => console.error(`Проверка ответов: ${error.message}`));
+        return decided;
+      }).catch(() => before).finally(() => { acct().replyableJob = null; });
       replyable = await Promise.race([lookup, new Promise(resolve => setTimeout(() => resolve(replyable), 4_000))]);
     }
-    for (const item of [...messages, ...hiddenMessages, ...trashedMessages]) item.canReply = replyable[item.id] === true;
+    // An answered letter keeps its buttons (one can add to the answer) but no longer counts as awaiting a reply.
+    const replied = await loadReplied();
+    for (const item of replyItems) Object.assign(item, { canReply: replyable[item.id] === true, replied: replied[item.id] === true });
     // «Отписаться» on a letter only when it carries List-Unsubscribe (known from the check, kept in the summary cache).
     // Archive entries rebuilt from `hiddenById` are not in the saved lists, so the unsubscribe route would not find them.
     const savedIds = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
@@ -3193,6 +3265,8 @@ async function accountRoute(req, res, url) {
       ].join('\r\n');
       try { await gmail('messages/send', await accessToken(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url'), threadId: letter.threadId }) }); }
       catch (error) { return json(res, 502, { error: `Gmail не отправил ответ: ${error.message}` }); }
+      // The reply is gone whatever happens to the mark: a failure here must not look like a failed sending.
+      await markReplied([id]).catch(error => console.error(`Проверка ответов: ${error.message}`));
       return json(res, 200, { sent: true, to });
     }
     const model = await ollamaStatus();

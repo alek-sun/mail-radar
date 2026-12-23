@@ -181,7 +181,7 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 
 ### Replying
 
-Letters that wait for an answer have two blue icons. **Awaiting reply** above the list shows only these letters.
+Letters that wait for an answer have two blue icons. **Awaiting reply** above the list shows only these letters. Once you have answered, the letter leaves this list and gets a **Replied** label. If you answered in Gmail itself, for example on your phone, this happens at the next mail check. The reply icons stay, in grey, in case you want to add something.
 
 1. Press the **pencil**. The app writes a short draft in the letter's language.
 2. To read the draft in Russian, press **RU** in the switch at the top (for example **DE | RU**). Press the letter's language to switch back. For now the second language of the switch is always Russian: drafts are written for a Russian-speaking reader and translated into the letter's language.
