@@ -54,8 +54,9 @@ const mailCategoryVersion = 2;
 const mailTriageVersion = 2;
 const mailPromoVersion = 1;
 const mailMarketingVersion = 4;
-// Offer lines are written in the interface language: another language reads them again.
-const marketingVersionNow = () => uiLanguage === 'ru' ? mailMarketingVersion : `${mailMarketingVersion}-${uiLanguage}`;
+// Offer lines in another language are translated (translateStoredMail()), not read again; «4-en» was briefly in use.
+const marketingVersionNow = () => mailMarketingVersion;
+const sameMarketingVersion = version => String(version ?? '').split('-')[0] === String(mailMarketingVersion);
 let restartScheduled = false;
 let refreshIntervalMinutes = 60;
 let backgroundRefreshTimer;
@@ -764,8 +765,7 @@ function chunks(items, size) {
 function hasCachedDecision(item) {
   if (typeof item?.important !== 'boolean') return false;
   if (item.stage === 'triage') return item.candidate === false && item.triageVersion === mailTriageVersion;
-  // A summary written in another interface language is written again.
-  return typeof item.headline === 'string' && typeof item.summary === 'string' && Array.isArray(item.events) && (!item.important || (item.summaryLang || 'ru') === uiLanguage);
+  return typeof item.headline === 'string' && typeof item.summary === 'string' && Array.isArray(item.events);
 }
 
 async function refreshImportantMail() {
@@ -1080,7 +1080,7 @@ async function refreshImportantMail() {
       return Boolean(decision) && !decision.important && Boolean(decision.promotional || decision.promoLabel || decision.bulk) && Date.parse(item.date) >= start && !nextHiddenById[item.id] && !trashedIds.has(item.id);
     };
     // Paused: nothing is read or rated, and the list keeps the offers picked before.
-    const marketingHeaders = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion !== marketingVersionNow());
+    const marketingHeaders = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && !sameMarketingVersion(cache[item.id].marketingVersion));
     // Bodies are read only from «Выгодные» (level 2) up; lower levels keep the line written from the subject.
     let marketingDone = 0;
     for (const batch of chunks(marketingHeaders, 15)) {
@@ -1089,12 +1089,12 @@ async function refreshImportantMail() {
       const levels = await classifyMarketingHeadersWithOllama(batch.map(item => ({ ...item, ...cache[item.id] })));
       for (const item of batch) {
         const rated = levels.get(item.id) || { level: 0, headline: '' };
-        cache[item.id] = { ...cache[item.id], marketingVersion: marketingVersionNow(), marketingStage: rated.level >= 2 ? 'candidate' : 'header', marketingLevel: rated.level, marketingHeadline: rated.headline, marketing: null };
+        cache[item.id] = { ...cache[item.id], marketingVersion: marketingVersionNow(), marketingLang: uiLanguage, marketingStage: rated.level >= 2 ? 'candidate' : 'header', marketingLevel: rated.level, marketingHeadline: rated.headline, marketing: null };
       }
       marketingDone += batch.length;
       await saveSummaryCache(cache);
     }
-    const marketingBodies = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion === marketingVersionNow() && cache[item.id].marketingStage === 'candidate');
+    const marketingBodies = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && sameMarketingVersion(cache[item.id].marketingVersion) && cache[item.id].marketingStage === 'candidate');
     marketingDone = 0;
     for (const batch of chunks(marketingBodies, 3)) {
       check();
@@ -1107,7 +1107,7 @@ async function refreshImportantMail() {
       for (const item of batch) {
         const offer = offers.get(item.id);
         // A body that shows no real gain drops the mailing to «Все акции» at most.
-        cache[item.id] = { ...cache[item.id], marketingStage: 'final', marketing: offer || null, marketingLevel: offer ? offer.level : Math.min(1, cache[item.id].marketingLevel ?? 1) };
+        cache[item.id] = { ...cache[item.id], marketingStage: 'final', marketingLang: uiLanguage, marketing: offer || null, marketingLevel: offer ? offer.level : Math.min(1, cache[item.id].marketingLevel ?? 1) };
       }
       marketingDone += batch.length;
       await saveSummaryCache(cache);
@@ -1115,7 +1115,7 @@ async function refreshImportantMail() {
     if (marketingEnabled) marketingById.clear();
     for (const item of marketingEnabled ? selected : []) {
       const decision = cache[item.id];
-      if (!inMarketingPool(item) || decision.marketingVersion !== marketingVersionNow()) continue;
+      if (!inMarketingPool(item) || !sameMarketingVersion(decision.marketingVersion)) continue;
       const offer = decision.marketing || {};
       // An offer past its last day is no longer worth showing.
       if (offer.until && offer.until < new Date().toISOString().slice(0, 10)) continue;
@@ -1936,6 +1936,102 @@ const customSummariesPath = () => path.join(path.dirname(acct().customCategories
 async function loadCustomSummaries() {
   try { return JSON.parse(await fs.readFile(customSummariesPath(), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+}
+// After the interface language changes, what the model already wrote — headlines, summaries, event titles, offer lines,
+// summaries of mailings in own categories — is translated in batches, account by account, without reading the letters
+// again. New letters are written in the new language anyway. A check in progress goes first; a newer language change
+// stops this pass and starts its own.
+const translateTask = 'Переводит письма на язык интерфейса';
+let translateRun = null;
+function translateStoredMailEverywhere() {
+  const run = (translateRun || Promise.resolve()).then(async () => {
+    for (const account of accountList) await withAccount(account.id, () => translateStoredMail().catch(error => console.error(`Перевод писем (${account.id}): ${error.message}`)));
+  });
+  translateRun = run.finally(() => { if (translateRun === run) translateRun = null; });
+  return translateRun;
+}
+async function translateStoredMail() {
+  const lang = uiLanguage;
+  const languageName = languageInfo(lang).prep;
+  const wait = async () => { while (acct().refreshInProgress) await new Promise(resolve => setTimeout(resolve, 3_000)); };
+  const schema = { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, headline: { type: 'string' }, text: { type: 'string' }, events: { type: 'array', items: { type: 'string' } } }, required: ['id', 'headline', 'text', 'events'], additionalProperties: false } } }, required: ['items'], additionalProperties: false };
+  const translate = async batch => {
+    const data = await taskJson(translateTask, [
+      { role: 'system', content: `Переведи ${languageName} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже ${languageName} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.` },
+      { role: 'user', content: JSON.stringify(batch) }
+    ], schema, 220 * batch.length);
+    return new Map((data.items || []).filter(item => typeof item?.id === 'string').map(item => [item.id, item]));
+  };
+  // Letters and offers kept in the summary cache.
+  for (;;) {
+    if (lang !== uiLanguage) return;
+    await wait();
+    const cache = await loadSummaryCache();
+    const letters = Object.entries(cache).filter(([, item]) => item.stage === 'final' && item.important && (item.summaryLang || 'ru') !== lang).slice(0, 6);
+    const offers = Object.entries(cache).filter(([, item]) => (item.marketing?.headline || item.marketingHeadline) && (item.marketingLang || 'ru') !== lang).slice(0, letters.length ? 0 : 8);
+    if (!letters.length && !offers.length) break;
+    const batch = [
+      ...letters.map(([id, item]) => ({ id, headline: item.headline || '', text: item.summary || '', events: (item.events || []).map(event => event.title || '') })),
+      ...offers.map(([id, item]) => ({ id, headline: item.marketing?.headline || item.marketingHeadline || '', text: item.marketing?.details || '', events: [] }))
+    ];
+    let done;
+    try { done = await translate(batch); } catch (error) { console.error(`Перевод писем: ${error.message}`); return; }
+    if (lang !== uiLanguage) return;
+    await wait();
+    // Written onto a fresh read, so a check that ran meanwhile keeps its own changes.
+    const fresh = await loadSummaryCache();
+    const titleMaps = new Map();
+    for (const [id] of letters) {
+      const item = fresh[id];
+      const result = done.get(id);
+      if (!item) continue;
+      if (result?.headline?.trim()) {
+        const events = Array.isArray(result.events) && result.events.length === (item.events || []).length ? result.events : null;
+        titleMaps.set(id, new Map((item.events || []).map((event, index) => [event.title, events?.[index]?.trim() || event.title])));
+        fresh[id] = { ...item, headline: result.headline.trim().slice(0, 100), summary: (result.text || item.summary).trim(), events: (item.events || []).map((event, index) => ({ ...event, title: events?.[index]?.trim() || event.title })), summaryLang: lang };
+      } else fresh[id] = { ...item, summaryLang: lang }; // the model skipped it: kept as it is, not asked again
+    }
+    const offerTexts = new Map();
+    for (const [id] of offers) {
+      const item = fresh[id];
+      const result = done.get(id);
+      if (!item) continue;
+      const headline = result?.headline?.trim();
+      const details = result ? (result.text || '').trim() : item.marketing?.details || '';
+      if (headline) offerTexts.set(id, { headline, details });
+      fresh[id] = { ...item, ...(headline ? { marketingHeadline: headline, marketing: item.marketing ? { ...item.marketing, headline, details } : item.marketing } : {}), marketingLang: lang };
+    }
+    await saveSummaryCache(fresh);
+    // The lists the page reads.
+    await withMailFileLock(async () => {
+      const saved = await loadImportantMail();
+      const letter = item => {
+        const result = done.get(item.id);
+        if (!titleMaps.has(item.id) || !result?.headline?.trim()) return item;
+        const titles = titleMaps.get(item.id);
+        return { ...item, headline: fresh[item.id].headline, summary: fresh[item.id].summary, events: (item.events || []).map(event => ({ ...event, title: titles.get(event.title) || event.title })) };
+      };
+      const offer = item => offerTexts.has(item.id) ? { ...item, ...offerTexts.get(item.id) } : item;
+      await saveImportantMail({ ...saved, messages: (saved.messages || []).map(letter), hiddenMessages: (saved.hiddenMessages || []).map(letter), marketingMessages: (saved.marketingMessages || []).map(offer) });
+    });
+  }
+  // Mailings that own categories took.
+  for (;;) {
+    if (lang !== uiLanguage) return;
+    const summaries = await loadCustomSummaries().catch(() => ({}));
+    const pending = Object.entries(summaries).filter(([, item]) => (item.lang || 'ru') !== lang).slice(0, 8);
+    if (!pending.length) return;
+    let done;
+    try { done = await translate(pending.map(([id, item]) => ({ id, headline: item.headline || '', text: item.summary || '', events: [] }))); } catch (error) { console.error(`Перевод писем: ${error.message}`); return; }
+    if (lang !== uiLanguage) return;
+    const current = await loadCustomSummaries().catch(() => ({}));
+    for (const [id] of pending) {
+      if (!current[id]) continue;
+      const result = done.get(id);
+      current[id] = { ...current[id], ...(result?.headline?.trim() ? { headline: result.headline.trim().slice(0, 90), summary: withoutNoAction(result.text) } : {}), lang };
+    }
+    await fs.writeFile(customSummariesPath(), JSON.stringify(current), { mode: 0o600 });
+  }
 }
 // The model ends almost every summary with «Действий не требуется» whatever it is told: the phrase goes.
 const withoutNoAction = text => String(text || '').replace(/\s*(?:Никаких\s+)?(?:[Дд]ействи[йя]|[Дд]елать ничего)\s+(?:от\s+\S+\s+)?не\s+(?:требуется|нужно|требуются)\.?/gu, '').trim();
@@ -3454,6 +3550,7 @@ async function globalRoute(req, res, url) {
     if (languageChanged) {
       owlLineStock.clear();
       for (const state of accountStates.values()) state.detailsCache.clear();
+      void translateStoredMailEverywhere();
     }
     hiddenCategories = nextHidden;
     categoryOrder = nextOrder;
@@ -3515,6 +3612,8 @@ catch (error) { console.error(`Локальные данные не обновл
 function onListening() {
   console.log(`Mail Radar: http://localhost:${port}`);
   scheduleBackgroundRefresh();
+  // Texts left in another language (the server stopped mid-way) are translated in the background.
+  setTimeout(() => void translateStoredMailEverywhere(), 15_000);
   // Finish category jobs interrupted by a restart.
   for (const account of accountList) withAccount(account.id, () => queueCustomCategoryJobs());
   runBackgroundRefresh();
