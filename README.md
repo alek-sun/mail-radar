@@ -20,7 +20,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
   </tr>
 </table>
 
-> The app's buttons are in Russian. This guide is in English and gives each Russian button name with its meaning.
+> The app speaks English, German, Spanish, French, Dutch and Russian. It starts in your browser's language and can be switched in **⋯** → **View** → **Language**; summaries and the owl's lines follow the chosen language. This guide gives each button's Russian name with its meaning, for the Russian interface.
 
 ## What it does
 
@@ -195,7 +195,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 
 ### Settings and the model
 
-- **Settings:** press **⋯**. The menu has the look (theme, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
+- **Settings:** press **⋯**. The menu has the look (theme, language, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
 - **Another Gmail account:** press **+** next to your address at the top.
 - **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
 

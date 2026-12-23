@@ -54,6 +54,8 @@ const mailCategoryVersion = 2;
 const mailTriageVersion = 2;
 const mailPromoVersion = 1;
 const mailMarketingVersion = 4;
+// Offer lines are written in the interface language: another language reads them again.
+const marketingVersionNow = () => uiLanguage === 'ru' ? mailMarketingVersion : `${mailMarketingVersion}-${uiLanguage}`;
 let restartScheduled = false;
 let refreshIntervalMinutes = 60;
 let backgroundRefreshTimer;
@@ -206,9 +208,9 @@ async function loadRefreshSettings() {
     if (Array.isArray(settings.categoryOrder)) categoryOrder = settings.categoryOrder.filter(isTabKey);
     if (typeof settings.notifyEnabled === 'boolean') notifyEnabled = settings.notifyEnabled;
     if (typeof settings.marketingEnabled === 'boolean') marketingEnabled = settings.marketingEnabled;
+    if (isLanguage(settings.uiLanguage)) uiLanguage = settings.uiLanguage;
     if (Array.isArray(settings.notifyDisabledAccounts)) notifyDisabledAccounts = settings.notifyDisabledAccounts.filter(id => typeof id === 'string');
   } catch (error) {
-    if (isLanguage(settings.uiLanguage)) uiLanguage = settings.uiLanguage;
     if (error.code !== 'ENOENT') throw error;
   }
 }
@@ -534,8 +536,6 @@ async function sendMacNotification(title, subtitle, body) {
   return true;
 }
 
-async function notifyNewImportantMail(items) {
-  if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
 // macOS notifications speak the interface language (the server's own texts stay Russian elsewhere: the page translates them).
 let serverTranslator = createTranslator('ru');
 async function serverTr(text) {
@@ -546,6 +546,8 @@ async function serverTr(text) {
   return serverTranslator.tr(text);
 }
 
+async function notifyNewImportantMail(items) {
+  if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
   // Only who wrote and a short summary: the sender as the title («и ещё N» for several letters), the first sentence of
   // the summary as the text. No account address and no «Новое важное письмо» — the notice itself says it.
   const [first, ...rest] = items;
@@ -762,7 +764,8 @@ function chunks(items, size) {
 function hasCachedDecision(item) {
   if (typeof item?.important !== 'boolean') return false;
   if (item.stage === 'triage') return item.candidate === false && item.triageVersion === mailTriageVersion;
-  return typeof item.headline === 'string' && typeof item.summary === 'string' && Array.isArray(item.events);
+  // A summary written in another interface language is written again.
+  return typeof item.headline === 'string' && typeof item.summary === 'string' && Array.isArray(item.events) && (!item.important || (item.summaryLang || 'ru') === uiLanguage);
 }
 
 async function refreshImportantMail() {
@@ -929,7 +932,7 @@ async function refreshImportantMail() {
       ));
       const important = decision.important || events.length > 0;
       const category = categoryFromSignals({ ...item, ...decision }, decision.category);
-      cache[item.id] = { ...cacheMetadata(item), stage: 'final', headline: decision.headline.trim().slice(0, 100), important, category, categoryVersion: mailCategoryVersion, summary: summary.trim().slice(0, 1_500), events };
+      cache[item.id] = { ...cacheMetadata(item), stage: 'final', summaryLang: uiLanguage, headline: decision.headline.trim().slice(0, 100), important, category, categoryVersion: mailCategoryVersion, summary: summary.trim().slice(0, 1_500), events };
       if (!important || Date.parse(item.date) < start) return;
       const savedMessage = { id: item.id, threadId: item.threadId, senderName: item.senderName, subject: item.subject, date: item.date, headline: cache[item.id].headline, summary: cache[item.id].summary, category, categoryVersion: mailCategoryVersion, events, viewUrl: item.viewUrl };
       if (nextHiddenById[item.id]) {
@@ -1077,7 +1080,7 @@ async function refreshImportantMail() {
       return Boolean(decision) && !decision.important && Boolean(decision.promotional || decision.promoLabel || decision.bulk) && Date.parse(item.date) >= start && !nextHiddenById[item.id] && !trashedIds.has(item.id);
     };
     // Paused: nothing is read or rated, and the list keeps the offers picked before.
-    const marketingHeaders = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion !== mailMarketingVersion);
+    const marketingHeaders = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion !== marketingVersionNow());
     // Bodies are read only from «Выгодные» (level 2) up; lower levels keep the line written from the subject.
     let marketingDone = 0;
     for (const batch of chunks(marketingHeaders, 15)) {
@@ -1086,12 +1089,12 @@ async function refreshImportantMail() {
       const levels = await classifyMarketingHeadersWithOllama(batch.map(item => ({ ...item, ...cache[item.id] })));
       for (const item of batch) {
         const rated = levels.get(item.id) || { level: 0, headline: '' };
-        cache[item.id] = { ...cache[item.id], marketingVersion: mailMarketingVersion, marketingStage: rated.level >= 2 ? 'candidate' : 'header', marketingLevel: rated.level, marketingHeadline: rated.headline, marketing: null };
+        cache[item.id] = { ...cache[item.id], marketingVersion: marketingVersionNow(), marketingStage: rated.level >= 2 ? 'candidate' : 'header', marketingLevel: rated.level, marketingHeadline: rated.headline, marketing: null };
       }
       marketingDone += batch.length;
       await saveSummaryCache(cache);
     }
-    const marketingBodies = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion === mailMarketingVersion && cache[item.id].marketingStage === 'candidate');
+    const marketingBodies = !marketingEnabled ? [] : selected.filter(item => inMarketingPool(item) && cache[item.id].marketingVersion === marketingVersionNow() && cache[item.id].marketingStage === 'candidate');
     marketingDone = 0;
     for (const batch of chunks(marketingBodies, 3)) {
       check();
@@ -1112,7 +1115,7 @@ async function refreshImportantMail() {
     if (marketingEnabled) marketingById.clear();
     for (const item of marketingEnabled ? selected : []) {
       const decision = cache[item.id];
-      if (!inMarketingPool(item) || decision.marketingVersion !== mailMarketingVersion) continue;
+      if (!inMarketingPool(item) || decision.marketingVersion !== marketingVersionNow()) continue;
       const offer = decision.marketing || {};
       // An offer past its last day is no longer worth showing.
       if (offer.until && offer.until < new Date().toISOString().slice(0, 10)) continue;
@@ -1212,7 +1215,19 @@ const taskJson = async (label, ...args) => {
   const shown = prefetchContext.getStore() ? `Заранее: ${label[0].toLocaleLowerCase('ru-RU') + label.slice(1)}` : label;
   return modelTaskContext.run(shown, () => ollamaJson(...args));
 };
+// Everything the model writes for a person comes in the interface language; the prompts themselves stay Russian.
+// Replies have their own languages (the letter's and the reader's), so they are left out.
+const replyTasks = new Set(['Пишет черновик ответа', 'Улучшает ответ', 'Переводит ответ']);
+function inInterfaceLanguage(messages) {
+  const task = String(modelTaskContext.getStore() || '').replace(/^Заранее: /, '');
+  if (uiLanguage === 'ru' || [...replyTasks].some(name => name.toLowerCase() === task.toLowerCase())) return messages;
+  const rule = `Важно: все тексты для человека (заголовки, пересказы, пункты, действия, факты, названия, реплики, подписи) пиши ${languageInfo(uiLanguage).prep} языке — это язык интерфейса, даже если выше сказано писать по-русски. Имена людей, названия компаний и точные цитаты из писем не переводи.`;
+  const index = messages.findIndex(message => message.role === 'system');
+  if (index < 0) return [{ role: 'system', content: rule }, ...messages];
+  return messages.map((message, at) => at === index ? { ...message, content: `${message.content}\n\n${rule}` } : message);
+}
 async function ollamaCall(messages, schema, numPredict, temperature = 0, model = modelName) {
+  messages = inInterfaceLanguage(messages);
   const response = await fetch(`${ollamaUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1441,7 +1456,7 @@ const owlFactsPrompt = 'Ты помогаешь сове из почтового
 async function owlMailFacts({ force = false } = {}) {
   const stats = await updateMailStats();
   const today = localDay(new Date());
-  if (!force && stats.factsDay === today && stats.facts?.length) return { facts: stats.facts.map(plainFact), debug: stats.factsDebug, day: stats.factsDay };
+  if (!force && stats.factsDay === today && (stats.factsLang || 'ru') === uiLanguage && stats.facts?.length) return { facts: stats.facts.map(plainFact), debug: stats.factsDebug, day: stats.factsDay };
   const summary = prune(statsForModel(stats)) || {};
   const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
   const started = Date.now();
@@ -1452,7 +1467,7 @@ async function owlMailFacts({ force = false } = {}) {
   const facts = (data.facts || []).map(plainFact).filter(fact => fact && fact.length <= 160 && !gendered.test(fact)).slice(0, 20);
   const debug = { model: modelName, ms: Date.now() - started, system: owlFactsPrompt, user: JSON.stringify(summary, null, 1), raw: JSON.stringify(data.facts, null, 1), bytes: JSON.stringify(summary).length };
   // Saved under the lock on a fresh read, so activity recorded meanwhile is kept.
-  if (facts.length) await withStatsLock(async () => { const current = await loadMailStats(); delete current.factsKey; delete current.factsAt; Object.assign(current, { facts, factsDay: today, factsDebug: debug }); await saveMailStats(current); });
+  if (facts.length) await withStatsLock(async () => { const current = await loadMailStats(); delete current.factsKey; delete current.factsAt; Object.assign(current, { facts, factsDay: today, factsLang: uiLanguage, factsDebug: debug }); await saveMailStats(current); });
   return { facts, debug, day: today };
 }
 
@@ -1581,7 +1596,7 @@ async function buildDayFacts(date, avoid = []) {
   ]);
   const dutchHolidays = [...nlDays.filter(item => item.date === date).map(item => item.name), ...dutchObservances(date)];
   const russianHolidays = [...new Set([...ruDays.filter(item => item.date === date).map(item => item.name), ...russianObservances(date)])];
-  const base = { date, version: dayFactsVersion, dutchHolidays, russianHolidays, holidays: [], facts: [], complete: Boolean(wiki) };
+  const base = { date, version: dayFactsVersion, lang: uiLanguage, dutchHolidays, russianHolidays, holidays: [], facts: [], complete: Boolean(wiki) };
   if (!wiki) return base;
   const schema = {
     type: 'object',
@@ -1621,7 +1636,7 @@ async function dayFacts(date, { regenerate = false } = {}) {
   let avoid = [];
   try {
     const saved = JSON.parse(await fs.readFile(file, 'utf8'));
-    if (saved.version === dayFactsVersion && !regenerate) return saved;
+    if (saved.version === dayFactsVersion && (saved.lang || 'ru') === uiLanguage && !regenerate) return saved;
     avoid = (saved.facts || []).map(fact => fact.text);
   } catch { }
   if (!dayFactsPending.has(date)) {
@@ -1932,7 +1947,7 @@ async function summarizeCustomMailings() {
   // Only mailings still in «Маркетинг» and in a category keep a summary.
   for (const id of Object.keys(summaries)) if (!marketing.has(id) || !taken.has(id)) delete summaries[id];
   const cache = await loadSummaryCache().catch(() => ({}));
-  const pending = [...taken].filter(id => marketing.has(id) && !summaries[id]).map(id => ({ ...marketing.get(id), snippet: cache[id]?.snippet || '' }));
+  const pending = [...taken].filter(id => marketing.has(id) && (!summaries[id] || (summaries[id].lang || 'ru') !== uiLanguage)).map(id => ({ ...marketing.get(id), snippet: cache[id]?.snippet || '' }));
   const schema = { type: 'object', properties: { results: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, headline: { type: 'string' }, summary: { type: 'string' } }, required: ['id', 'headline', 'summary'], additionalProperties: false } } }, required: ['results'], additionalProperties: false };
   for (const batch of chunks(pending, 8)) {
     try {
@@ -1942,7 +1957,7 @@ async function summarizeCustomMailings() {
       ], schema, 160 * batch.length);
       for (const result of Array.isArray(data.results) ? data.results : []) {
         if (!marketing.has(result?.id) || typeof result.headline !== 'string' || !result.headline.trim()) continue;
-        summaries[result.id] = { headline: result.headline.trim().slice(0, 90), summary: withoutNoAction(result.summary).slice(0, 400) };
+        summaries[result.id] = { headline: result.headline.trim().slice(0, 90), summary: withoutNoAction(result.summary).slice(0, 400), lang: uiLanguage };
       }
     } catch (error) { console.error(`Пересказ писем своей категории: ${error.message}`); }
     // Saved after every batch: the cards fill in as the model goes.
@@ -2421,6 +2436,14 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  if (req.method === 'GET' && url.pathname === '/i18n.js') {
+    return send(res, 200, await fs.readFile(path.join(root, 'i18n.js')), { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
+  const dictionaryMatch = req.method === 'GET' && url.pathname.match(/^\/i18n\/([a-z]{2})\.json$/);
+  if (dictionaryMatch && isLanguage(dictionaryMatch[1])) {
+    try { return send(res, 200, await fs.readFile(path.join(root, 'i18n', `${dictionaryMatch[1]}.json`)), { 'Content-Type': 'application/json; charset=utf-8' }); }
+    catch { return json(res, 404, { error: 'Нет перевода.' }); }
+  }
   if (req.method === 'GET' && url.pathname === '/owl-species.js') {
     const script = await fs.readFile(path.join(root, 'owl-species.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
@@ -2436,14 +2459,6 @@ async function route(req, res) {
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
   // Installable app: Chrome then shows notifications from «Mail Radar» instead of the page address.
-  if (req.method === 'GET' && url.pathname === '/i18n.js') {
-    return send(res, 200, await fs.readFile(path.join(root, 'i18n.js')), { 'Content-Type': 'text/javascript; charset=utf-8' });
-  }
-  const dictionaryMatch = req.method === 'GET' && url.pathname.match(/^\/i18n\/([a-z]{2})\.json$/);
-  if (dictionaryMatch && isLanguage(dictionaryMatch[1])) {
-    try { return send(res, 200, await fs.readFile(path.join(root, 'i18n', `${dictionaryMatch[1]}.json`)), { 'Content-Type': 'application/json; charset=utf-8' }); }
-    catch { return json(res, 404, { error: 'Нет перевода.' }); }
-  }
   if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
     return send(res, 200, await fs.readFile(path.join(root, 'manifest.webmanifest')), { 'Content-Type': 'application/manifest+json; charset=utf-8' });
   }
@@ -3433,6 +3448,13 @@ async function globalRoute(req, res, url) {
     if (values?.uiLanguage !== undefined && !isLanguage(values.uiLanguage)) return json(res, 400, { error: 'Неизвестный язык.' });
     const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage };
     marketingEnabled = nextMarketingEnabled;
+    const languageChanged = values?.uiLanguage !== undefined && values.uiLanguage !== uiLanguage;
+    if (values?.uiLanguage !== undefined) uiLanguage = values.uiLanguage;
+    // Texts the model wrote in the old language: the owl's ready lines and the letter details are made again.
+    if (languageChanged) {
+      owlLineStock.clear();
+      for (const state of accountStates.values()) state.detailsCache.clear();
+    }
     hiddenCategories = nextHidden;
     categoryOrder = nextOrder;
     notifyEnabled = nextNotifyEnabled;
