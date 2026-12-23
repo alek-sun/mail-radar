@@ -44,7 +44,7 @@ renderLanguageOptions();
 fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 
@@ -3020,20 +3020,20 @@ const isCustomCategory = category => category.startsWith('custom:');
 const customCategoryFor = category => customCategories.find(item => `custom:${item.id}` === category);
 const customIds = category => new Set(customCategoryFor(category)?.ids || []);
 
-function categoryMessages() {
-  const custom = isCustomCategory(activeCategory) ? customIds(activeCategory) : null;
-  const list = activeCategory === 'trash' ? trashedMessages
-    : activeCategory === 'archive' ? hiddenMessages
-    : activeCategory === 'marketing' ? marketingVisible()
-    : activeCategory === 'all' ? allWithTaken()
+function categoryMessages(category = activeCategory) {
+  const custom = isCustomCategory(category) ? customIds(category) : null;
+  const list = category === 'trash' ? trashedMessages
+    : category === 'archive' ? hiddenMessages
+    : category === 'marketing' ? marketingVisible()
+    : category === 'all' ? allWithTaken()
     : custom ? customPool().filter(item => custom.has(item.id))
-    : allMessages.filter(item => categoryOf(item) === activeCategory);
+    : allMessages.filter(item => categoryOf(item) === category);
   // Letters on their way out of this list are not drawn again (a tab switch before the batch folded showed them as
   // ordinary cards, and a second trash of the same letter followed).
   const away = item => {
     const kind = leavingIds.get(item.id);
-    if (activeCategory === 'trash') return kind === 'restore';
-    if (activeCategory === 'archive') return kind === 'trash' || (kind === 'restore' && restoringItems.get(item.id)?.target !== 'hidden');
+    if (category === 'trash') return kind === 'restore';
+    if (category === 'archive') return kind === 'trash' || (kind === 'restore' && restoringItems.get(item.id)?.target !== 'hidden');
     return kind === 'archive' || kind === 'trash';
   };
   return list.filter(item => !away(item)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -3056,6 +3056,40 @@ $('#reply-filter').addEventListener('click', () => {
   replyFilter = !replyFilter;
   quietRender();
 });
+
+// «Ещё найдено:» under the list: the other tabs where the query finds letters. These four share no letters, and «Все»
+// holds every category, so categories get no button of their own: a letter would be counted twice.
+const searchTabs = ['all', 'marketing', 'archive', 'trash'];
+let shownElsewhere = '[]';
+function renderSearchElsewhere() {
+  const tabs = searchQuery.trim() && messagesLoaded ? searchTabs.filter(key => key !== activeCategory).map(key => ({ key, items: categoryMessages(key) })) : [];
+  const found = tabs.length ? searchElsewhere(searchQuery, categoryMessages(), tabs, { replyOnly: replyFilter }) : [];
+  // Unchanged buttons stay: a rebuild would take the keyboard focus from them.
+  const next = JSON.stringify(found);
+  if (next === shownElsewhere) return;
+  shownElsewhere = next;
+  const row = $('#search-elsewhere');
+  row.classList.toggle('hidden', !found.length);
+  row.replaceChildren(row.firstElementChild, ...found.map(({ key, count }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const name = document.createElement('span');
+    name.textContent = categoryLabels[key];
+    const number = document.createElement('span');
+    number.className = 'search-elsewhere-count';
+    number.textContent = String(count);
+    button.append(name, ' ', number);
+    button.addEventListener('click', () => openSearchElsewhere(key));
+    return button;
+  }));
+}
+// The row is below the list: the page goes back up to the tabs, and the keyboard continues from there.
+function openSearchElsewhere(category) {
+  const above = document.querySelector('main > header').getBoundingClientRect().bottom + 8 - categoryTabs.getBoundingClientRect().top;
+  if (above > 0) window.scrollBy({ top: -above, behavior: 'instant' });
+  $(`#category-tab-${category}`).focus({ preventScroll: true });
+  switchCategory(category);
+}
 
 function updateListSummary() {
   updateDocumentTitle();
@@ -3414,6 +3448,7 @@ function syncList() {
   renderedCounts = countsSignature();
   renderTabCounts();
   updateListSummary();
+  renderSearchElsewhere();
 }
 // A rebuild that should look like nothing happened: the new cards come without transitions, so the focused card
 // does not lose its highlight and fade it in again (that blinked after every batch).
@@ -3471,6 +3506,7 @@ function render() {
   let switchIndex = 0;
   renderCalendar();
   updateDocumentTitle();
+  renderSearchElsewhere();
   cards.replaceChildren();
   listActions.replaceChildren();
   cards.setAttribute('aria-busy', String(!messagesLoaded));
