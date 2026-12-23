@@ -44,7 +44,7 @@ renderLanguageOptions();
 fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { awaitsReply, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 
@@ -978,11 +978,11 @@ function renderCalendarEvent(event) {
 }
 
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
-// Answers to archive, trash and the like carry the saved letters without the read state and «can reply»: both are
-// taken from what the page already knows.
+// Answers to archive, trash and the like carry the saved letters without the read state, «can reply» and «replied»: all
+// are taken from what the page already knows. «Replied» never goes back, so a late answer cannot undo it.
 function withKnownReadStatus(list) {
   const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages, ...trashedMessages].map(item => [item.id, item]));
-  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply }));
+  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, replied: item.replied === true || known.get(item.id)?.replied === true }));
 }
 
 function findCard(id) {
@@ -2250,9 +2250,12 @@ function renderMailCard(item, archived = false) {
   const eventChip = countdown
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${tr(eventKinds[nearestEvent.kind] || 'Событие')}: ${nearestEvent.title}, ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
+  // Answered: the reply buttons stay, but quiet like the other actions (index.html, `.is-replied`).
+  card.classList.toggle('is-replied', Boolean(item.replied));
+  const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}</p>
+    <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
@@ -2331,6 +2334,15 @@ async function generateReplyDraft(item, { fresh = false } = {}) {
     replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
   refreshReplyViews(item);
+}
+// Answered: the letter leaves «Ждут ответа» at once, without waiting for the server's lists.
+function markReplied(id) {
+  const mark = list => list.map(mail => mail.id === id ? { ...mail, replied: true } : mail);
+  allMessages = mark(allMessages);
+  hiddenMessages = mark(hiddenMessages);
+  marketingMessages = mark(marketingMessages);
+  trashedMessages = mark(trashedMessages);
+  syncRender();
 }
 function refreshReplyViews(item) {
   if (replyPopover?.item.id === item.id) fillReplyBox(replyPopover.element, item, { compact: true });
@@ -2745,6 +2757,7 @@ function fillReplyBox(box, item, { compact }) {
         replyInline.delete(item.id);
         if (replyPopover?.item.id === item.id) closeReplyPopover();
         refreshReplyViews(item);
+        markReplied(item.id);
         showToast(`Ответ отправлен: ${result.to}.`);
       } catch (error) {
         send.disabled = false;
@@ -3041,14 +3054,14 @@ function categoryMessages(category = activeCategory) {
   return list.filter(item => !away(item)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-// «Ждут ответа» above the list: only the letters that await a reply (`canReply`), within the open category.
+// «Ждут ответа» above the list: only the letters that await a reply (`awaitsReply()`), within the open category.
 let replyFilter = false;
 function visibleMessages() {
-  return categoryMessages().filter(item => matchesSearch(item, searchQuery) && (!replyFilter || item.canReply));
+  return categoryMessages().filter(item => matchesSearch(item, searchQuery) && (!replyFilter || awaitsReply(item)));
 }
 function renderReplyFilter() {
   const button = $('#reply-filter');
-  const count = categoryMessages().filter(item => item.canReply).length;
+  const count = categoryMessages().filter(awaitsReply).length;
   if (!count && replyFilter) replyFilter = false;
   button.classList.toggle('hidden', !count);
   button.setAttribute('aria-pressed', String(replyFilter));
@@ -3426,7 +3439,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
-const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}`);
+const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}`);
 function listSignature() {
   return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }

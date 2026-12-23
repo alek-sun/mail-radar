@@ -1141,6 +1141,8 @@
     @keyframes skeleton-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
     .event-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 12px; font-weight: 600; white-space: nowrap; }
     .event-chip.is-soon { background: var(--soon-soft); color: var(--soon); }
+    /* «Отвечено»: done, so it is quieter than an event. */
+    .event-chip.replied-chip { background: var(--surface-3); color: var(--text-2); }
     .event-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-reduced-motion: reduce) {
       .pixel-bar > i, .reply-popover, .pixel-sorter .px-mail, .pixel-sorter .px-pile, .pull-indicator.is-loading .pull-arc, .pull-indicator.is-loading .pull-pixels .px-cube, .pull-indicator.is-ready .pull-ring, .calendar-day.is-located, .card.is-located, .toolbar-progress, .toolbar-progress.is-leaving, .toolbar-progress.is-active .progress-phase::before, main, .card.is-entering, .card.is-switching, #calendar-days.is-sliding, .menu[open] .menu-list, .skeleton-line, #refresh.is-busy, #refresh.is-busy svg, #power-button.is-busy svg, .day-popover, .owlet, .cheese-1, .cheese-2, .cheese-3, .mouse-crumbs i, .feet-a, .feet-b, .tail-up, .owl-back, .owl-feather, .px-flyer, .owl-p, .owl-lid, .owl-wings, .lens-mid, .owl-lens-back, .px-pile-env, .spark, .book-a, .book-b, .book-c, .book-d, .owl-shelf, .owl-lens, .owl, .owl-head, .lens-eye, .owl-check, .px-sorted, .owl-z, .calendar-day.is-new-flash, .event-new-badge.is-fading, .period-since-month.is-changing, .owlet.is-dizzy svg, .cheese.is-tumbling svg, .owl-scene.is-scatter .px-pile-env, .owl-scene.is-quake .owl-shelf, .owl-scene.is-ruffled .owl, .hole-z, .mouse-hole.is-knocked > svg, .mouse-peek.is-peeking, .cheese.is-hopping svg { animation: none; }
@@ -1292,7 +1294,7 @@
     .mail-title-actions button { display: inline-grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
     .mail-title-actions button:hover { background: var(--surface-3); color: var(--accent); }
     .mail-title-actions .mail-trash:hover { background: var(--danger-soft); color: var(--danger); }
-    :root .mail-title-actions :is(.mail-reply-gpt.mail-reply-gpt, .mail-reply-local.mail-reply-local) { color: var(--accent); }
+    :root .card:not(.is-replied) .mail-title-actions :is(.mail-reply-gpt.mail-reply-gpt, .mail-reply-local.mail-reply-local) { color: var(--accent); }
     /* The reply pair sits apart from archive and trash, just before the details arrow at the right edge. */
     .mail-title-actions .mail-reply-gpt { margin-left: 6px; }
     .mail-title-actions .mkt-unsub:hover { background: var(--danger-soft); color: var(--danger); }
@@ -1476,7 +1478,7 @@
       .mail-title-actions > * { opacity: 0; transform: translateX(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
       .card:hover .mail-title-actions > *, .card:focus-within .mail-title-actions > *, .card.is-expanded .mail-title-actions > * { opacity: 1; transform: none; }
       /* The reply buttons stay: they mark the letters that wait for an answer. */
-      .mail-title-actions > :is(.mail-reply-gpt, .mail-reply-local) { opacity: 1; transform: none; }
+      .card:not(.is-replied) .mail-title-actions > :is(.mail-reply-gpt, .mail-reply-local) { opacity: 1; transform: none; }
 
       /* Period: the slider stays in place but quiet, and comes up on hover, so the buttons in the row do not move. */
       .period-control input[type="range"] { width: 96px; opacity: .35; filter: grayscale(1); transition: filter var(--dur) var(--ease), opacity var(--dur) var(--ease); }

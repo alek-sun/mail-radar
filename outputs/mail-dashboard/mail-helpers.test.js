@@ -87,6 +87,9 @@ test('search elsewhere: tabs with matches the open one does not show', () => {
   assert.deepEqual(searchElsewhere('билет', marketing, [tabs[0], tabs[2]]), [{ key: 'all', count: 2 }, { key: 'archive', count: 2 }]);
   // «Ждут ответа» stays on after the switch, so only such letters count.
   assert.deepEqual(searchElsewhere('билет', finance, tabs, { replyOnly: true }), [{ key: 'archive', count: 1 }]);
+  // An answered letter keeps `canReply` but no longer awaits a reply.
+  const answered = [{ key: 'archive', items: archive.map(item => ({ ...item, replied: true })) }];
+  assert.deepEqual(searchElsewhere('билет', finance, answered, { replyOnly: true }), []);
 });
 
 test('next refresh time is relative to today', () => {
@@ -226,6 +229,37 @@ test('the language of a reply: a clear mismatch with the letter only', async () 
   assert.equal(inLanguage('другой'), 'на другом языке');
   assert.equal(inLanguage('иврит'), 'на языке «иврит»');
   assert.equal(toLanguage('немецкий'), 'на немецкий');
+});
+
+test('a letter counts as answered by a newer sent message to its sender', async () => {
+  const { answeredInThread } = await import('./mail-helpers.js');
+  const message = (id, minute, labelIds, headers) => ({ id, labelIds, internalDate: String(1_800_000_000_000 + minute * 60_000), payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })) } });
+  const letter = message('in1', 10, ['INBOX'], { From: 'Mary Collins <Mary@example.com>', To: 'me@example.com' });
+  const reply = (minute, extra = {}, labels = ['SENT']) => message(`out${minute}`, minute, labels, { From: 'me@example.com', To: 'mary@example.com', 'In-Reply-To': '<in1>', ...extra });
+  assert.equal(answeredInThread([letter, reply(20)], 'in1'), true);
+  assert.equal(answeredInThread([reply(5), letter], 'in1'), false);
+  assert.equal(answeredInThread([letter], 'in1'), false);
+  // The sender wrote again: the new letter waits for its own answer.
+  const again = message('in2', 30, ['INBOX'], { From: 'mary@example.com', To: 'me@example.com' });
+  assert.equal(answeredInThread([letter, reply(20), again], 'in1'), true);
+  assert.equal(answeredInThread([letter, reply(20), again], 'in2'), false);
+  // Drafts, automatic answers and a forward to somebody else are not answers.
+  assert.equal(answeredInThread([letter, reply(20, {}, ['DRAFT'])], 'in1'), false);
+  assert.equal(answeredInThread([letter, reply(20, { 'Auto-Submitted': 'auto-replied' })], 'in1'), false);
+  assert.equal(answeredInThread([letter, reply(20, { Precedence: 'bulk' })], 'in1'), false);
+  assert.equal(answeredInThread([letter, reply(20, { 'Auto-Submitted': 'no' })], 'in1'), true);
+  assert.equal(answeredInThread([letter, reply(20, { To: 'Alex <alex@example.com>' })], 'in1'), false);
+  assert.equal(answeredInThread([letter, reply(20, { To: 'Alex <alex@example.com>', Cc: 'Mary <mary@example.com>' })], 'in1'), true);
+  // The answer goes to Reply-To when the letter has one.
+  const list = message('in3', 10, ['INBOX'], { From: 'forms@example.com', 'Reply-To': 'anna@example.com' });
+  assert.equal(answeredInThread([list, reply(20, { To: 'anna@example.com' })], 'in3'), true);
+  // A test letter to oneself is «sent» itself: only a real answer to it counts, not the next test letter.
+  const own = (id, minute, headers = {}) => message(id, minute, ['SENT', 'INBOX'], { From: 'me@example.com', To: 'me@example.com', ...headers });
+  assert.equal(answeredInThread([own('t1', 10)], 't1'), false);
+  assert.equal(answeredInThread([own('t1', 10), own('t2', 20)], 't1'), false);
+  assert.equal(answeredInThread([own('t1', 10), own('t2', 20, { 'In-Reply-To': '<t1>' })], 't1'), true);
+  assert.equal(answeredInThread([letter, reply(20)], 'missing'), false);
+  assert.equal(answeredInThread(undefined, 'in1'), false);
 });
 
 test('plainFact drops stiff conclusions', () => {
