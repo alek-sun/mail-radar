@@ -153,6 +153,7 @@ jobs:
     needs: implement
     if: needs.implement.outputs.changed == 'true'
     permissions:
+      actions: write
       contents: write
       issues: read
       pull-requests: write

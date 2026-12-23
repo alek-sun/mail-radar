@@ -1,0 +1,167 @@
+name: Factory rework
+
+# The Developer fixes a factory PR by the last browser QA report and the failing checks, then QA runs again.
+# Started by factory-qa.yml after the first «issues» verdict or failed checks, then by «Доработать» in Telegram; two rounds at most.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'Factory PR number'
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: factory-rework-${{ inputs.pr }}
+
+jobs:
+  rework:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: read
+    outputs:
+      status: ${{ steps.push.outputs.status || steps.prepare.outputs.status }}
+      round: ${{ steps.prepare.outputs.round }}
+      dev: ${{ steps.dev.outputs.structured_output }}
+    env:
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+
+      - name: Collect the QA report and the checks
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TZ: Europe/Amsterdam
+        run: |
+          gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,comments > /tmp/pr.json
+          # Only the factory's own PRs, and only the bot's QA comments: anyone can comment on a public PR.
+          node -e '
+            const fs = require("fs");
+            const p = JSON.parse(fs.readFileSync("/tmp/pr.json", "utf8"));
+            if (p.state !== "OPEN" || p.author.login !== "app/github-actions" || !/^factory\/issue-\d+$/.test(p.headRefName)) process.exit(1);
+            const qa = p.comments.filter((c) => c.author?.login === "github-actions" && c.body.startsWith("## Browser QA")).at(-1);
+            fs.writeFileSync("/tmp/qa.md", qa ? qa.body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, "") : "No browser QA report.\n");
+            fs.writeFileSync("/tmp/branch", p.headRefName);
+          ' || { echo "Not an open factory PR"; exit 1; }
+          branch=$(cat /tmp/branch)
+          echo branch=$branch >> "$GITHUB_OUTPUT"
+          git switch "$branch"
+          done=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true)
+          round=$((done + 1))
+          echo round=$round >> "$GITHUB_OUTPUT"
+          if [ "$round" -gt 2 ]; then echo status=limit >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo status=run >> "$GITHUB_OUTPUT"
+          issue=${branch##*-}
+          mkdir -p .factory
+          gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
+            --jq 'if .author.login == "app/github-actions" then "# #'"$issue"' \(.title)\n\n\(.body)" else "Issue text unavailable." end' > .factory/issue.md
+          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) && tests=passed || tests=failed
+          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) && i18n=passed || i18n=failed
+          {
+            echo "# Rework round $round of 2"; echo
+            cat /tmp/qa.md; echo
+            echo "## node --test: $tests"; echo '```'; tail -60 /tmp/tests.txt; echo '```'; echo
+            echo "## i18n-check: $i18n"; echo '```'; tail -20 /tmp/i18n.txt; echo '```'
+          } > .factory/rework.md
+          mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
+          echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
+
+      - name: Developer reworks
+        id: dev
+        if: steps.prepare.outputs.status == 'run'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/developer.md`, раздел «В облаке», и `docs/factory/RULES.md`.
+            Ты дорабатываешь PR фабрики в ветке `${{ steps.prepare.outputs.branch }}`: правки по задаче уже сделаны.
+            Задача — `.factory/issue.md`, замечания — `.factory/rework.md` (последний отчёт QA в браузере и вывод проверок).
+            Что уже сделано — `git log origin/master..HEAD` и `git diff origin/master...HEAD`.
+            - Исправь то, что нашли QA и проверки, в рамках задачи. Неверное или лишнее замечание не исполняй — объясни в `summary_ru`.
+            - Существующие тесты под код не подгоняй: меняй тест, только если задача намеренно меняет проверяемое поведение, и скажи об этом в `summary_ru`.
+            - `node --test` и `node tools/i18n-check.mjs` в `outputs/mail-dashboard` должны проходить. Коммит и push делает workflow — ты только правишь файлы.
+            Ответ — только структурированный результат: `commit_message` — одна строка `fix Mail Radar: …` по-английски;
+            `summary_ru` — что исправлено и что нет, 2–3 предложения.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 120
+            --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git checkout:*),Bash(git reset:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["commit_message","summary_ru"],"properties":{"commit_message":{"type":"string"},"summary_ru":{"type":"string"}}}'
+
+      - name: Commit and push
+        id: push
+        if: steps.prepare.outputs.status == 'run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+          ROUND: ${{ steps.prepare.outputs.round }}
+        run: |
+          rm -rf .factory
+          git add -A
+          if git diff --cached --quiet; then echo status=unchanged >> "$GITHUB_OUTPUT"; exit 0; fi
+          title=$(node -e 'console.log(JSON.parse(process.env.DEV_JSON).commit_message.split("\n")[0])')
+          # The trailer counts the rounds: the third one is refused.
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "$title" -m "Factory-rework: $ROUND"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          echo status=pushed >> "$GITHUB_OUTPUT"
+
+  qa:
+    needs: rework
+    if: needs.rework.outputs.status == 'pushed'
+    permissions:
+      actions: write
+      contents: write
+      issues: read
+      pull-requests: write
+    uses: ./.github/workflows/factory-qa.yml
+    with:
+      pr: ${{ inputs.pr }}
+      summary_ru: ${{ fromJSON(needs.rework.outputs.dev).summary_ru }}
+    secrets: inherit
+
+  # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
+  report:
+    needs: rework
+    if: always() && needs.rework.outputs.status != 'pushed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Report to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PR: ${{ inputs.pr }}
+          ROUND: ${{ needs.rework.outputs.round }}
+          STATUS: ${{ needs.rework.result == 'success' && needs.rework.outputs.status || 'failed' }}
+          DEV_JSON: ${{ needs.rework.outputs.dev }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/factory-publish.mjs rework-result

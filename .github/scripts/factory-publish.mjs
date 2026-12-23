@@ -1,6 +1,7 @@
 // Publishes factory results: `proposals` creates feature-proposal issues and Telegram notes with buttons,
 // `resend <issue>…` repeats the notes for existing proposals, `audit` creates one qa-report issue when the weekly
-// audit found problems, `implemented` reports a finished implementation run.
+// audit found problems, `implemented` reports a finished implementation or QA run (and starts the first rework round),
+// `rework-result` reports a rework run that produced nothing to check.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,6 +66,7 @@ if (mode === 'proposals') {
   const dev = parse('DEV_JSON');
   // Existing tests the branch changed or deleted: a sign the code was bent to pass them.
   const testsChanged = String(process.env.TESTS_CHANGED || '').split(/\s+/).filter(Boolean);
+  const rounds = Number(process.env.ROUNDS || 0);
   if (changed !== 'true') {
     await send(`#${issue}: агент ничего не изменил.\n${dev.summary_ru || ''}\n${runUrl}`);
   } else {
@@ -75,7 +77,7 @@ if (mode === 'proposals') {
     if (qa.verdict) {
       const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
       const warning = testsChanged.length ? `⚠️ **Existing tests changed:** ${testsChanged.map((f) => `\`${f}\``).join(', ')}\n\n` : '';
-      const comment = `## Browser QA: ${qa.verdict}\n\n${warning}${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
+      const comment = `## Browser QA: ${qa.verdict}${rounds ? ` (after rework round ${rounds})` : ''}\n\n${warning}${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
       try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
     }
     await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })));
@@ -88,8 +90,15 @@ if (mode === 'proposals') {
       : '❓ Тесты прошли, в браузере проверить не удалось';
     const problems = (qa.problems_ru || []).slice(0, 3).map((p) => `• ${plain(p)}`);
     const more = (qa.problems_ru || []).length > 3 ? [`• и ещё ${(qa.problems_ru.length - 3)} — в PR`] : [];
+    // One automatic rework round, a second one by the button, then the owner decides.
+    const needsWork = !checksPassed || qa.verdict === 'issues';
+    let autoRework = false;
+    if (needsWork && rounds === 0) {
+      try { gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`); autoRework = true; }
+      catch (error) { console.log(`::warning::Rework: ${error.message}`); }
+    }
     const lines = [
-      `${head} · PR #${pr} (задача #${issue})`,
+      `${head} · PR #${pr} (задача #${issue})${rounds ? ` · после доработки ${rounds}` : ''}`,
       '',
       plain(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
       ...(testsChanged.length ? ['', `⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
@@ -101,8 +110,14 @@ if (mode === 'proposals') {
       '',
       `Проверь сам на почте: ${plain(qa.not_verified_ru) || 'поведение на настоящих письмах'}.`,
       `Подробно и скриншоты — в PR: ${prUrl}`,
+      ...(autoRework ? ['', '🔁 Developer дорабатывает по замечаниям (круг 1 из 2), пришлю новый итог.']
+        : needsWork && rounds >= 2 ? ['', 'Два круга доработки прошли — дальше решаешь ты.'] : []),
     ];
-    const buttons = checksPassed ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
+    const buttons = [
+      ...(checksPassed && !autoRework ? [['Влить в master', `merge:${pr}`]] : []),
+      ...(needsWork && !autoRework && rounds < 2 ? [['Доработать', `rework:${pr}`]] : []),
+      ['Отклонить', `close:${pr}`],
+    ];
     await send(lines.join('\n'), buttons);
   }
 } else if (mode === 'merge-result') {
@@ -135,6 +150,14 @@ if (mode === 'proposals') {
     '',
     `https://github.com/${repo}/commit/${sha}`,
   ].join('\n'));
+} else if (mode === 'rework-result') {
+  const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;
+  const notes = {
+    limit: 'два круга доработки уже были — дальше решаешь ты.',
+    unchanged: `Developer ничего не изменил (круг ${round}).\n${parse('DEV_JSON').summary_ru || ''}`,
+    failed: `доработка сорвалась.\n${runUrl}`,
+  };
+  await send(`PR #${pr}: ${notes[status] || notes.failed}`, [['Отклонить', `close:${pr}`]]);
 } else if (mode === 'failed') {
   await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {

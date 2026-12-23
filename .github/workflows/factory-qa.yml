@@ -1,7 +1,8 @@
 name: Factory PR check
 
 # Browser QA of a factory PR on demo mail: findings and screenshots go to a PR comment and to Telegram with the merge buttons.
-# Called by factory-implement.yml after it opens a PR; can be run by hand for any open factory PR.
+# Called by factory-implement.yml after it opens a PR and by factory-rework.yml after each rework round; can be run by hand for any open factory PR.
+# After the first «issues» verdict or failed checks it starts factory-rework.yml once; the second round is the «Доработать» button.
 on:
   workflow_call:
     inputs:
@@ -38,6 +39,7 @@ jobs:
       title: ${{ steps.pr.outputs.title }}
       checks: ${{ steps.checks.outputs.ok }}
       tests_changed: ${{ steps.checks.outputs.tests_changed }}
+      rounds: ${{ steps.checks.outputs.rounds }}
       qa: ${{ steps.qa.outputs.structured_output }}
       shots_url: ${{ steps.shots.outputs.url }}
     env:
@@ -86,6 +88,8 @@ jobs:
           echo ok=$ok >> "$GITHUB_OUTPUT"
           # Changed or deleted existing tests (new ones are fine): a sign the code was bent to pass them.
           echo tests_changed=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | tr '\n' ' ') >> "$GITHUB_OUTPUT"
+          # Rework rounds already made on the branch (factory-rework.yml): the first failure starts one automatically.
+          echo rounds=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true) >> "$GITHUB_OUTPUT"
 
       - name: Start the branch server and Playwright
         id: env
@@ -150,6 +154,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: read
       pull-requests: write
     steps:
@@ -179,6 +184,7 @@ jobs:
           CHANGED: 'true'
           CHECKS_OK: ${{ needs.qa.outputs.checks }}
           TESTS_CHANGED: ${{ needs.qa.outputs.tests_changed }}
+          ROUNDS: ${{ needs.qa.outputs.rounds }}
           SUMMARY_RU: ${{ inputs.summary_ru }}
           PR_TITLE: ${{ needs.qa.outputs.title }}
           QA_JSON: ${{ needs.qa.outputs.qa }}
