@@ -1690,17 +1690,19 @@ function dayFactsBlock(date) {
   const animate = !dayFactsShown;
   dayFactsShown = true;
   if (animate) section.classList.add('is-playing');
-  const flags = { nl: '🇳🇱', ru: '🇷🇺' };
-  const holidays = [...data.dutchHolidays.map(name => ({ name, country: 'nl' })), ...(data.russianHolidays || []).map(name => ({ name, country: 'ru' })), ...data.holidays.map(name => ({ name, country: '' }))];
+  // The country of the interface language (i18n.js): its flag on its holidays and facts.
+  const flags = Object.fromEntries(languages.map(item => [item.country.toLowerCase(), item.flag]));
+  const holidayTitles = Object.fromEntries(languages.map(item => [item.country.toLowerCase(), `Праздник ${item.inCountry}`]));
+  const holidays = [...(data.localHolidays || []).map(name => ({ name, country: data.country || '' })), ...data.holidays.map(name => ({ name, country: '' }))];
   if (holidays.length) {
     const list = document.createElement('div');
     list.className = 'day-holidays';
     for (const holiday of holidays) {
       const chip = document.createElement('span');
-      chip.className = `day-holiday${holiday.country ? ` is-${holiday.country}` : ''}`;
+      chip.className = `day-holiday${holiday.country ? ' is-local' : ''}`;
       chip.textContent = `${flags[holiday.country] ? `${flags[holiday.country]} ` : '🎉 '}${holiday.name}`;
       chip.style.setProperty('--i', String(list.children.length));
-      chip.title = { nl: 'Праздник в Нидерландах', ru: 'Праздник в России' }[holiday.country] || 'Праздник в мире';
+      chip.title = holidayTitles[holiday.country] || 'Праздник в мире';
       list.append(chip);
     }
     section.append(list);
@@ -1710,8 +1712,8 @@ function dayFactsBlock(date) {
     list.className = 'day-facts-list';
     for (const fact of data.facts) {
       const item = document.createElement('li');
-      const country = fact.country || (fact.dutch ? 'nl' : '');
-      item.className = `day-fact${country ? ` is-${country}` : ''}`;
+      const country = fact.country || '';
+      item.className = `day-fact${country ? ' is-local' : ''}`;
       const year = document.createElement('span');
       year.className = 'day-fact-year';
       if (fact.year && animate) setTimeout(() => spinYear(year, fact.year), 120 * (list.children.length + holidays.length));
@@ -5476,8 +5478,6 @@ function renderPrefetch(prefetch) {
   lastPrefetch = prefetch || null;
   renderModelJobs();
 }
-async function loadProgress() {
-  try {
 // After a language switch: what happens now, and a word when the model has translated the cards.
 let translationWatch = (() => { try { const code = sessionStorage.getItem(languageSwitchedKey); sessionStorage.removeItem(languageSwitchedKey); return code ? 'waiting' : ''; } catch { return ''; } })();
 if (translationWatch) setTimeout(() => showToast(tr(`Язык: ${languageInfo().name}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.`), { actionLabel: 'Понятно', onAction: () => {}, ms: 15_000 }), 600);
@@ -5487,13 +5487,15 @@ function noticeTranslationDone() {
   if (translating) translationWatch = 'running';
   else if (translationWatch === 'running') { translationWatch = ''; showToast('Карточки писем переведены.'); }
 }
+async function loadProgress() {
+  try {
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
     modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
     modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
+    noticeTranslationDone();
     renderModelBusy();
     renderProgress(progress);
-    noticeTranslationDone();
     renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (!error) dismissedError = '';

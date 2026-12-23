@@ -3,12 +3,12 @@
 // (`tools/i18n-extract.mjs` collects the keys). A value may be a plural object { one, few, many, other } chosen by the
 // first number in the text; plural() word triples are keyed «one|few|many». Shared by the page and the server.
 export const languages = [
-  { code: 'ru', name: 'Русский', short: 'RU', locale: 'ru-RU', model: 'русский', prep: 'на русском' },
-  { code: 'en', name: 'English', short: 'EN', locale: 'en-GB', model: 'английский', prep: 'на английском' },
-  { code: 'de', name: 'Deutsch', short: 'DE', locale: 'de-DE', model: 'немецкий', prep: 'на немецком' },
-  { code: 'es', name: 'Español', short: 'ES', locale: 'es-ES', model: 'испанский', prep: 'на испанском' },
-  { code: 'fr', name: 'Français', short: 'FR', locale: 'fr-FR', model: 'французский', prep: 'на французском' },
-  { code: 'nl', name: 'Nederlands', short: 'NL', locale: 'nl-NL', model: 'нидерландский', prep: 'на нидерландском' }
+  { code: 'ru', name: 'Русский', short: 'RU', locale: 'ru-RU', model: 'русский', prep: 'на русском', country: 'RU', flag: '🇷🇺', countryName: 'Россия', inCountry: 'в России' },
+  { code: 'en', name: 'English', short: 'EN', locale: 'en-GB', model: 'английский', prep: 'на английском', country: 'GB', flag: '🇬🇧', countryName: 'Великобритания', inCountry: 'в Великобритании' },
+  { code: 'de', name: 'Deutsch', short: 'DE', locale: 'de-DE', model: 'немецкий', prep: 'на немецком', country: 'DE', flag: '🇩🇪', countryName: 'Германия', inCountry: 'в Германии' },
+  { code: 'es', name: 'Español', short: 'ES', locale: 'es-ES', model: 'испанский', prep: 'на испанском', country: 'ES', flag: '🇪🇸', countryName: 'Испания', inCountry: 'в Испании' },
+  { code: 'fr', name: 'Français', short: 'FR', locale: 'fr-FR', model: 'французский', prep: 'на французском', country: 'FR', flag: '🇫🇷', countryName: 'Франция', inCountry: 'во Франции' },
+  { code: 'nl', name: 'Nederlands', short: 'NL', locale: 'nl-NL', model: 'нидерландский', prep: 'на нидерландском', country: 'NL', flag: '🇳🇱', countryName: 'Нидерланды', inCountry: 'в Нидерландах' }
 ];
 export const isLanguage = code => languages.some(item => item.code === code);
 const cyrillic = /[А-Яа-яЁё]/;

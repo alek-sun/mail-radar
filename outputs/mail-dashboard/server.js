@@ -1244,7 +1244,7 @@ async function ollamaCall(messages, schema, numPredict, temperature = 0, model =
 // picked and put into short Russian lines by the local model. Only the date leaves the computer.
 const dayFactsDir = path.join(dataDir, 'day-facts');
 const appIconDir = path.join(dataDir, 'app-icon');
-const dayFactsVersion = 8;
+const dayFactsVersion = 9;
 const publicHolidayYears = new Map();
 const dayFactsPending = new Map();
 // Wars, disasters, crimes and other heavy topics are left out before the model sees the list.
@@ -1252,6 +1252,15 @@ const heavyPattern = /\b(?:war|wars|battle|siege|invasion|invade[sd]?|bomb\w*|at
 // The user's interests: culture, art, photography, IT, history and languages.
 const interestPattern = /\b(?:art|artist|paint\w*|museum|gallery|exhibition|sculpt\w*|architect\w*|film|cinema|movie|photograph\w*|camera|Kodak|daguerreotype|music\w*|opera|ballet|theat(?:re|er)|novel\w*|poet\w*|poem|writer|literature|book|publish\w*|library|language|dictionary|alphabet|linguist\w*|grammar|script|writing|translat\w*|Esperanto|computer|software|internet|web|program\w*|programming|algorithm|Apple|Microsoft|Google|IBM|Intel|Wikipedia|e-mail|email|video game|transistor|archaeolog\w*|ancient|manuscript|discover\w*|inven\w*|patent|UNESCO)\b/i;
 const russianPattern = /Russia|Russian|Soviet|USSR|Moscow|Saint Petersburg|St\. Petersburg|Leningrad|Petrograd|Tsar|Romanov|Siberia|Kremlin|Bolshoi|Hermitage|Tolstoy|Dostoevsky|Pushkin|Chekhov|Tchaikovsky|Gagarin|Sputnik|Vostok|Mendeleev/i;
+// Lines about the country of the interface language (i18n.js `country`) go first on «Этот день».
+const countryPatterns = () => ({
+  RU: russianPattern,
+  NL: dutchPattern,
+  GB: /United Kingdom|British|Britain|England|English|Scotland|Scottish|Wales|Welsh|London|Oxford|Cambridge|Shakespeare|Dickens|Beatles|BBC|Newton|Darwin|Turing/i,
+  DE: /Germany|German|Berlin|Munich|Hamburg|Cologne|Prussia|Bavaria|Goethe|Beethoven|Bach|Einstein|Bauhaus|Gutenberg/i,
+  ES: /Spain|Spanish|Madrid|Barcelona|Seville|Valencia|Catalonia|Andalusia|Cervantes|Picasso|Dalí|Gaudí|Prado/i,
+  FR: /France|French|Paris|Lyon|Marseille|Versailles|Louvre|Napoleon|Eiffel|Bastille|Victor Hugo|Monet|Curie|Lumière/i
+});
 const dutchPattern = /Netherlands|Dutch|Holland|Amsterdam|Rotterdam|The Hague|Utrecht|Eindhoven|Leiden|Delft|Groningen|Maastricht|Haarlem|Zeeland|Friesland|Frisian|Rembrandt|Vermeer|Van Gogh|Orange-Nassau|William of Orange/i;
 
 function nthWeekday(year, month, weekday, n) {
@@ -1310,15 +1319,15 @@ async function wikipediaOnThisDay(date) {
   const births = (data.births || []).map(line).filter(light);
   const holidays = (data.holidays || []).map(line).filter(light).map(item => item.text);
   // Events first; a few births only, and no deaths.
-  const dutch = [...events.filter(item => dutchPattern.test(item.text)).slice(0, 12), ...births.filter(item => dutchPattern.test(item.text)).slice(0, 3)];
-  const russian = [...events.filter(item => russianPattern.test(item.text) && !dutchPattern.test(item.text)).slice(0, 12), ...births.filter(item => russianPattern.test(item.text)).slice(0, 3)];
+  const pattern = countryPatterns()[languageInfo(uiLanguage).country] || russianPattern;
+  const local = [...events.filter(item => pattern.test(item.text)).slice(0, 12), ...births.filter(item => pattern.test(item.text)).slice(0, 3)];
   // A spread of other events across the centuries, newest first, so the model has a choice.
-  const others = events.filter(item => !dutchPattern.test(item.text) && !russianPattern.test(item.text));
+  const others = events.filter(item => !pattern.test(item.text));
   // Matching the interests first, then a spread of the rest.
   const interesting = others.filter(item => interestPattern.test(item.text)).slice(0, 18);
   const rest = others.filter(item => !interestPattern.test(item.text));
   const step = Math.max(1, Math.floor(rest.length / 10));
-  return { dutch, russian, events: [...interesting, ...rest.filter((_, index) => index % step === 0).slice(0, 10)], births: births.filter(item => !dutchPattern.test(item.text) && !russianPattern.test(item.text)).slice(0, 4), holidays: holidays.slice(0, 14) };
+  return { local, events: [...interesting, ...rest.filter((_, index) => index % step === 0).slice(0, 10)], births: births.filter(item => !pattern.test(item.text)).slice(0, 4), holidays: holidays.slice(0, 14) };
 }
 
 // The owl's lines, written by the local model from the user's prompt in owl-prompt.txt; no mail content goes to it
@@ -1587,47 +1596,46 @@ setInterval(() => void refillOwlLines(), 20_000).unref();
 
 const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
 
+// «Этот день» for the country of the interface language: its public holidays (date.nager.at, plus Dutch and Russian
+// observances kept here), up to two world days and three facts of the date, local ones first.
 async function buildDayFacts(date, avoid = []) {
   const year = Number(date.slice(0, 4));
-  const [nlDays, ruDays, wiki] = await Promise.all([
-    publicHolidays('NL', year),
-    publicHolidays('RU', year),
-    wikipediaOnThisDay(date).catch(() => null)
-  ]);
-  const dutchHolidays = [...nlDays.filter(item => item.date === date).map(item => item.name), ...dutchObservances(date)];
-  const russianHolidays = [...new Set([...ruDays.filter(item => item.date === date).map(item => item.name), ...russianObservances(date)])];
-  const base = { date, version: dayFactsVersion, lang: uiLanguage, dutchHolidays, russianHolidays, holidays: [], facts: [], complete: Boolean(wiki) };
+  const place = languageInfo(uiLanguage);
+  const [days, wiki] = await Promise.all([publicHolidays(place.country, year), wikipediaOnThisDay(date).catch(() => null)]);
+  const observances = place.country === 'NL' ? dutchObservances(date) : place.country === 'RU' ? russianObservances(date) : [];
+  const localHolidays = [...new Set([...days.filter(item => item.date === date).map(item => item.name), ...observances])];
+  const country = place.country.toLowerCase();
+  const base = { date, version: dayFactsVersion, lang: uiLanguage, country, localHolidays, holidays: [], facts: [], complete: Boolean(wiki) };
   if (!wiki) return base;
   const schema = {
     type: 'object',
     properties: {
-      dutchHolidays: { type: 'array', items: { type: 'string' } },
-      russianHolidays: { type: 'array', items: { type: 'string' } },
+      localHolidays: { type: 'array', items: { type: 'string' } },
       holidays: { type: 'array', items: { type: 'string' } },
       facts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'], additionalProperties: false } }
     },
-    required: ['dutchHolidays', 'russianHolidays', 'holidays', 'facts'],
+    required: ['localHolidays', 'holidays', 'facts'],
     additionalProperties: false
   };
   try {
     const data = await taskJson('Пишет заметки о дне в календаре', [
-      { role: 'system', content: 'Ты готовишь листок отрывного календаря «Этот день» для человека из России, который живёт в Нидерландах. Используй только переданные данные, ничего не добавляй от себя. dutchHolidays: переведи названия голландских праздников на русский, в скобках оставь голландское название, например «День короля (Koningsdag)». russianHolidays: российские праздники по-русски, без скобок (из входных данных; если названия уже русские — оставь как есть, убери повторы). holidays: до 2 широко известных праздников или памятных дней из списка holidays, только по-русски, без названия на других языках и без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: ровно 3 факта этого числа, самых интересных для девушки, которая любит культуру, искусство, фотографию, IT, историю и лингвистику (языки, письменность, словари). Бери прежде всего события на эти темы — выставки, фильмы, книги, изобретения, компьютеры и интернет, фотография, археология, языки; спорт и политику — только если ничего другого нет; рождения — не больше одного и только очень известных людей из этих областей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы. Голландский или российский факт ставь первым, если он по этим темам. Для каждого факта верни id строки из данных и text — одно короткое предложение по-русски до 80 знаков, без года, без оценок, преувеличений и восклицаний.' },
+      { role: 'system', content: `Ты готовишь листок отрывного календаря «Этот день». Страна читателя — ${place.countryName}, все тексты пиши ${place.prep} языке. Используй только переданные данные, ничего не добавляй от себя. localHolidays: праздники этой страны из входных данных ${place.prep} языке; если оригинальное название на другом языке, оставь его в скобках, например «День короля (Koningsdag)»; убери повторы. holidays: до 2 широко известных праздников или памятных дней из списка holidays, без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: ровно 3 факта этого числа, самых интересных для человека, который любит культуру, искусство, фотографию, IT, историю и лингвистику (языки, письменность, словари). Бери прежде всего события на эти темы — выставки, фильмы, книги, изобретения, компьютеры и интернет, фотография, археология, языки; спорт и политику — только если ничего другого нет; рождения — не больше одного и только очень известных людей из этих областей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы. Факт из списка local (о стране читателя) ставь первым, если он по этим темам. Для каждого факта верни id строки из данных и text — одно короткое предложение до 80 знаков, без года, без оценок, преувеличений и восклицаний.` },
       // On «Перегенерировать» the facts shown before are passed as already_shown, so the model picks others.
-      { role: 'user', content: JSON.stringify({ date, dutchHolidays, russianHolidays, holidays: wiki.holidays, dutch: withIds(wiki.dutch, 'n'), russian: withIds(wiki.russian, 'r'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b'), ...(avoid.length ? { already_shown: avoid, note: 'Эти факты уже показаны: выбери другие строки.' } : {}) }) }
+      { role: 'user', content: JSON.stringify({ date, country: place.countryName, localHolidays, holidays: wiki.holidays, local: withIds(wiki.local, 'l'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b'), ...(avoid.length ? { already_shown: avoid, note: 'Эти факты уже показаны: выбери другие строки.' } : {}) }) }
     ], schema, 900, avoid.length ? 0.7 : 0);
-    // Year and the Dutch mark come from the source line, not from the model.
-    const sources = new Map([...withIds(wiki.dutch, 'n'), ...withIds(wiki.russian, 'r'), ...withIds(wiki.events, 'e'), ...withIds(wiki.births, 'b')].map(item => [item.id, item]));
+    // Year and the country mark come from the source line, not from the model.
+    const sources = new Map([...withIds(wiki.local, 'l'), ...withIds(wiki.events, 'e'), ...withIds(wiki.births, 'b')].map(item => [item.id, item]));
+    const local = (data.localHolidays || []).map(String).filter(Boolean).slice(0, 3);
     return {
       ...base,
-      dutchHolidays: (data.dutchHolidays || []).map(String).filter(Boolean).slice(0, 3),
-      russianHolidays: (data.russianHolidays || []).map(String).filter(Boolean).slice(0, 3),
-      // A world holiday that is already among the Dutch or Russian ones is not repeated.
-      holidays: (data.holidays || []).map(String).filter(Boolean).filter(name => ![...(data.dutchHolidays || []), ...(data.russianHolidays || []), ...russianHolidays].some(other => String(other).toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(String(other).toLowerCase()))).slice(0, 2),
-      facts: (data.facts || []).filter(item => item.text && sources.has(item.id)).slice(0, 3).map(item => ({ year: sources.get(item.id).year, text: String(item.text).slice(0, 160), country: item.id.startsWith('n') ? 'nl' : item.id.startsWith('r') ? 'ru' : '' }))
+      localHolidays: local,
+      // A world holiday that is already among the country's ones is not repeated.
+      holidays: (data.holidays || []).map(String).filter(Boolean).filter(name => ![...local, ...localHolidays].some(other => String(other).toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(String(other).toLowerCase()))).slice(0, 2),
+      facts: (data.facts || []).filter(item => item.text && sources.has(item.id)).slice(0, 3).map(item => ({ year: sources.get(item.id).year, text: String(item.text).slice(0, 160), country: item.id.startsWith('l') ? country : '' }))
     };
   } catch {
-    // No model: the Dutch-related lines in English are still better than nothing.
-    return { ...base, facts: [...wiki.dutch.slice(0, 2).map(item => ({ ...item, country: 'nl' })), ...wiki.russian.slice(0, 2).map(item => ({ ...item, country: 'ru' }))], complete: false };
+    // No model: the country's lines in English are still better than nothing.
+    return { ...base, facts: wiki.local.slice(0, 3).map(item => ({ ...item, country })), complete: false };
   }
 }
 
