@@ -27,19 +27,20 @@ jobs:
       issues: write
       pull-requests: write
       actions: write
+    outputs:
+      url: ${{ steps.update.outputs.url }}
+      status: ${{ steps.update.outputs.conflict == 'true' && inputs.action == 'merge' && 'conflict' || steps.result.outputs.status || 'failed' }}
+      dev: ${{ steps.dev.outputs.structured_output }}
     env:
       PR: ${{ inputs.pr }}
       ACTION: ${{ inputs.action }}
     steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-          persist-credentials: false
-      # Report scripts come from master, not from the branch being merged.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          path: .factory-scripts
-          sparse-checkout: .github/scripts
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -50,7 +51,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo .factory-scripts >> .git/info/exclude
           gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,url > /tmp/pr.json
           branch=$(node -e '
             const p = JSON.parse(require("fs").readFileSync("/tmp/pr.json", "utf8"));
@@ -126,13 +126,29 @@ jobs:
           done
           echo status=merge-failed >> "$GITHUB_OUTPUT"
 
+  # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
+  report:
+    needs: merge
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
       - name: Report to Telegram
-        if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          PR_URL: ${{ steps.update.outputs.url }}
-          STATUS: ${{ steps.update.outputs.conflict == 'true' && inputs.action == 'merge' && 'conflict' || steps.result.outputs.status || 'failed' }}
-          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
+          PR_URL: ${{ needs.merge.outputs.url }}
+          STATUS: ${{ needs.merge.outputs.status || 'failed' }}
+          DEV_JSON: ${{ needs.merge.outputs.dev }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .factory-scripts/.github/scripts/factory-publish.mjs merge-result
+        run: node .github/scripts/factory-publish.mjs merge-result

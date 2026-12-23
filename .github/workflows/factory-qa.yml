@@ -32,18 +32,22 @@ jobs:
       contents: write
       issues: read
       pull-requests: write
+    outputs:
+      issue: ${{ steps.pr.outputs.issue }}
+      url: ${{ steps.pr.outputs.url }}
+      title: ${{ steps.pr.outputs.title }}
+      checks: ${{ steps.checks.outputs.ok }}
+      qa: ${{ steps.qa.outputs.structured_output }}
+      shots_url: ${{ steps.shots.outputs.url }}
     env:
       PR: ${{ inputs.pr }}
     steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-          persist-credentials: false
-      # Report scripts come from master, not from the branch under test.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          path: .factory-scripts
-          sparse-checkout: .github/scripts
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -54,7 +58,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo .factory-scripts >> .git/info/exclude
           echo .factory-qa >> .git/info/exclude
           gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,url,title > /tmp/pr.json
           # Only the factory's own PRs: their code runs here with the Claude token.
@@ -128,28 +131,63 @@ jobs:
           git push -q origin HEAD:refs/heads/factory-shots
           echo url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/factory-shots/$folder >> "$GITHUB_OUTPUT"
 
+      - name: Keep the screenshots for the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qa-shots
+          path: .factory-qa/shots/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
+  report:
+    needs: qa
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Report scripts come from master, not from the branch under test.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: qa-shots
+          path: /tmp/qa-shots
+
       - name: Report to Telegram
+        if: needs.qa.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          ISSUE: ${{ steps.pr.outputs.issue }}
-          PR_URL: ${{ steps.pr.outputs.url }}
+          ISSUE: ${{ needs.qa.outputs.issue }}
+          PR_URL: ${{ needs.qa.outputs.url }}
           CHANGED: 'true'
-          CHECKS_OK: ${{ steps.checks.outputs.ok }}
+          CHECKS_OK: ${{ needs.qa.outputs.checks }}
           SUMMARY_RU: ${{ inputs.summary_ru }}
-          PR_TITLE: ${{ steps.pr.outputs.title }}
-          QA_JSON: ${{ steps.qa.outputs.structured_output }}
-          SHOTS_DIR: ${{ github.workspace }}/.factory-qa/shots
-          SHOTS_URL: ${{ steps.shots.outputs.url }}
+          PR_TITLE: ${{ needs.qa.outputs.title }}
+          QA_JSON: ${{ needs.qa.outputs.qa }}
+          SHOTS_DIR: /tmp/qa-shots
+          SHOTS_URL: ${{ needs.qa.outputs.shots_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .factory-scripts/.github/scripts/factory-publish.mjs implemented
+        run: node .github/scripts/factory-publish.mjs implemented
 
       - name: Report a failure to Telegram
-        if: failure()
+        if: needs.qa.result != 'success'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          ISSUE: ${{ steps.pr.outputs.issue }}
+          ISSUE: ${{ needs.qa.outputs.issue }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .factory-scripts/.github/scripts/factory-publish.mjs failed
+        run: node .github/scripts/factory-publish.mjs failed

@@ -23,19 +23,22 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      changed: ${{ steps.commit.outputs.changed }}
+      privacy: ${{ steps.commit.outputs.privacy }}
+      sha: ${{ steps.commit.outputs.sha }}
+      writer: ${{ steps.writer.outputs.structured_output }}
     env:
       MARK: 'Mail Radar: docs brought up to date (factory)'
       REASON: ${{ inputs.reason || 'schedule' }}
     steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-          persist-credentials: false
-      # Report scripts come from master as it was at the start, not from the edited tree.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          path: .factory-scripts
-          sparse-checkout: .github/scripts
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -44,7 +47,7 @@ jobs:
       - name: What changed since the last docs pass
         id: gate
         run: |
-          printf '.factory-scripts\n.factory-docs\n' >> .git/info/exclude
+          echo .factory-docs >> .git/info/exclude
           base=$(git log --format=%H -1 --fixed-strings --grep="$MARK" HEAD)
           [ -n "$base" ] || base=$(git rev-list -1 --before='3 days ago' HEAD)
           code=$(git diff --name-only "$base" HEAD -- . ':(exclude)*.md' ':(exclude)docs/**' ':(exclude).claude/**' | wc -l)
@@ -117,15 +120,32 @@ jobs:
           done
           exit 1
 
+  # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
+  report:
+    needs: docs
+    if: always() && needs.docs.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
       - name: Report to Telegram
-        if: always() && steps.gate.outputs.run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          STATUS: ${{ job.status }}
-          CHANGED: ${{ steps.commit.outputs.changed }}
-          PRIVACY: ${{ steps.commit.outputs.privacy }}
-          SHA: ${{ steps.commit.outputs.sha }}
-          WRITER_JSON: ${{ steps.writer.outputs.structured_output }}
+          STATUS: ${{ needs.docs.result }}
+          CHANGED: ${{ needs.docs.outputs.changed }}
+          PRIVACY: ${{ needs.docs.outputs.privacy }}
+          SHA: ${{ needs.docs.outputs.sha }}
+          REASON: ${{ inputs.reason || 'schedule' }}
+          WRITER_JSON: ${{ needs.docs.outputs.writer }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .factory-scripts/.github/scripts/factory-publish.mjs docs
+        run: node .github/scripts/factory-publish.mjs docs

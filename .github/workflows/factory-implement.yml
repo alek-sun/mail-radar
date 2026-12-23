@@ -25,10 +25,14 @@ jobs:
       changed: ${{ steps.pr.outputs.changed }}
       pr: ${{ steps.pr.outputs.number }}
       summary_ru: ${{ steps.pr.outputs.summary_ru }}
+      dev: ${{ steps.dev.outputs.structured_output }}
     env:
       ISSUE: ${{ inputs.issue }}
       BRANCH: factory/issue-${{ inputs.issue }}
     steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
@@ -115,34 +119,32 @@ jobs:
           echo number=${url##*/} >> "$GITHUB_OUTPUT"
           { echo 'summary_ru<<SUMMARY_EOF'; field summary_ru; echo SUMMARY_EOF; } >> "$GITHUB_OUTPUT"
 
+  # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
+  report:
+    needs: implement
+    if: always() && (needs.implement.result == 'failure' || needs.implement.outputs.changed == 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        if: always()
         with:
-          path: .factory-scripts
           sparse-checkout: .github/scripts
           persist-credentials: false
-
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
       # With a PR, factory-qa.yml reports instead: browser QA, screenshots and the merge buttons.
       - name: Report to Telegram
-        if: success() && steps.pr.outputs.changed != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
-          CHANGED: ${{ steps.pr.outputs.changed }}
-          CHECKS_OK: ${{ steps.checks.outputs.ok }}
-          PR_URL: ${{ steps.pr.outputs.url }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .factory-scripts/.github/scripts/factory-publish.mjs implemented
-
-      - name: Report a failure to Telegram
-        if: failure()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ISSUE: ${{ inputs.issue }}
+          DEV_JSON: ${{ needs.implement.outputs.dev }}
+          CHANGED: 'false'
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .factory-scripts/.github/scripts/factory-publish.mjs failed
+        run: node .github/scripts/factory-publish.mjs ${{ needs.implement.result == 'failure' && 'failed' || 'implemented' }}
 
   qa:
     needs: implement
