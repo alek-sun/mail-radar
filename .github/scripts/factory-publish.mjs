@@ -22,6 +22,8 @@ async function telegram(text) {
   if (!res.ok) throw new Error(`Telegram answered ${res.status}`);
 }
 
+const feasibleRu = { yes: 'реализуемо', partly: 'реализуемо частично', no: 'не реализуемо' };
+const effortRu = { S: 'до дня', M: '2–3 дня', L: 'больше 3 дней' };
 const list = (items) => (items || []).map((item) => `- ${item}`).join('\n') || '—';
 
 if (mode === 'proposals') {
@@ -31,17 +33,17 @@ if (mode === 'proposals') {
   const links = proposals.map((p, i) => {
     const qa = reviews.find((r) => r.index === i + 1);
     const body = [
-      `## Проблема\n${p.problem}`,
-      `## Предложение\n${p.proposal}`,
-      `## Польза\n${p.value}`,
-      `## Объём и файлы\n${p.scope}\n\n${list(p.files.map((f) => `\`${f}\``))}`,
-      `## Приватность\n${p.privacy}`,
-      qa ? `## Оценка QA\nРеализуемость: **${qa.feasible}** · объём: **${qa.effort}**\n\nРиски: ${qa.risks}\n\nПроверка: ${qa.tests}`
-        : '## Оценка QA\nНет оценки.',
-      '---\nРешение: метка `accepted` — в работу; закрыть с меткой `rejected` — больше не предлагать. Предложение составил агент PM.',
+      `## Problem\n${p.problem}`,
+      `## Proposal\n${p.proposal}`,
+      `## Value\n${p.value}`,
+      `## Scope and files\n${p.scope}\n\n${list(p.files.map((f) => `\`${f}\``))}`,
+      `## Privacy\n${p.privacy}`,
+      qa ? `## QA review\nFeasible: **${qa.feasible}** · effort: **${qa.effort}** (S — up to a day, M — 2–3 days, L — more)\n\nRisks: ${qa.risks}\n\nHow to verify: ${qa.tests}`
+        : '## QA review\nNo review.',
+      '---\nDecision: label `accepted` to take it into work; close with `rejected` so it is never proposed again. Written by the PM agent.',
     ].join('\n\n');
     const url = createIssue(p.title, body, 'feature-proposal');
-    return `${i + 1}. ${p.title}${qa ? ` (${qa.feasible}, ${qa.effort})` : ''}\n${url}`;
+    return `${i + 1}. ${p.title_ru || p.title}${qa ? `\n${feasibleRu[qa.feasible]}, ${effortRu[qa.effort]}` : ''}\n${url}`;
   });
   await telegram(`Mail Radar — предложения на сегодня\n\n${links.join('\n\n')}`);
 } else if (mode === 'audit') {
@@ -52,11 +54,11 @@ if (mode === 'proposals') {
   } else {
     const body = [
       audit.summary,
-      ...problems.map((p, i) => `## ${i + 1}. ${p.title} (${p.severity})\n${p.where}\n\n${p.details}\n\n**Что сделать:** ${p.suggestion}`),
-      '---\nОтчёт составил агент QA. Закрой issue, когда проблемы исправлены или не подтвердились.',
+      ...problems.map((p, i) => `## ${i + 1}. ${p.title} (${p.severity})\n${p.where}\n\n${p.details}\n\n**Suggested fix:** ${p.suggestion}`),
+      '---\nWritten by the QA agent. Close the issue once the problems are fixed or turn out to be false.',
     ].join('\n\n');
-    const date = new Date().toLocaleDateString('ru-RU', { timeZone: 'Europe/Amsterdam' });
-    console.log(createIssue(`QA-аудит ${date}: ${problems.length} проблем(ы)`, body, 'qa-report'));
+    const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' });
+    console.log(createIssue(`QA audit ${date}: ${problems.length} problem(s)`, body, 'qa-report'));
   }
 } else {
   throw new Error(`Unknown mode: ${mode}`);
