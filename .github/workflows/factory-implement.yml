@@ -16,7 +16,7 @@ concurrency:
 jobs:
   implement:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: write
       issues: read
@@ -45,7 +45,9 @@ jobs:
             if (i.author.login !== "app/github-actions" || i.state !== "OPEN" || !labels.includes("feature-proposal") || !labels.includes("accepted"))
               { console.error("Not an open accepted factory proposal"); process.exit(1); }
             require("fs").mkdirSync(".factory", { recursive: true });
-            require("fs").writeFileSync(".factory/issue.md", `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`);
+            const text = `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`;
+            require("fs").writeFileSync(".factory/issue.md", text);
+            require("fs").writeFileSync("/tmp/issue.md", text);
           '
           git switch -c "$BRANCH"
           mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
@@ -107,6 +109,56 @@ jobs:
           url=$(gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$BRANCH" --title "$title" --body-file /tmp/pr.md)
           echo url=$url >> "$GITHUB_OUTPUT"
 
+      - name: Start the branch server and Playwright
+        id: qaenv
+        if: steps.pr.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p .factory-qa/shots && cp /tmp/issue.md .factory-qa/issue.md
+          (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)
+          (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8765/ > /dev/null || { tail -30 /tmp/server.log; exit 1; }
+
+      - name: QA checks the PR in a browser
+        id: qa
+        if: steps.qaenv.outcome == 'success'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/qa.md`, раздел «Смоук в браузере», и проверь PR в браузере. Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 80
+            --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(ls:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["verdict","findings_en","findings_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"findings_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
+
+      - name: Publish QA screenshots
+        id: shots
+        if: steps.qa.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          ls .factory-qa/shots/*.png > /dev/null 2>&1 || exit 0
+          pr=${PR_URL##*/}
+          # Screenshots live on a separate branch so the PR comment can show them; they hold only made-up mail.
+          dir=$(mktemp -d) && cd "$dir" && git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin factory-shots; then git checkout -q -b factory-shots FETCH_HEAD; else git checkout -q --orphan factory-shots; fi
+          rm -rf "pr-$pr-run-$GITHUB_RUN_ID" && mkdir -p "pr-$pr-run-$GITHUB_RUN_ID"
+          cp "$GITHUB_WORKSPACE"/.factory-qa/shots/*.png "pr-$pr-run-$GITHUB_RUN_ID/"
+          git add . && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "QA screenshots for PR #$pr"
+          git push -q origin HEAD:refs/heads/factory-shots
+          echo url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/factory-shots/pr-$pr-run-$GITHUB_RUN_ID >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v5
         if: always()
         with:
@@ -124,6 +176,9 @@ jobs:
           CHANGED: ${{ steps.pr.outputs.changed }}
           CHECKS_OK: ${{ steps.checks.outputs.ok }}
           PR_URL: ${{ steps.pr.outputs.url }}
+          QA_JSON: ${{ steps.qa.outputs.structured_output }}
+          SHOTS_DIR: ${{ github.workspace }}/.factory-qa/shots
+          SHOTS_URL: ${{ steps.shots.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .factory-scripts/.github/scripts/factory-publish.mjs implemented
 

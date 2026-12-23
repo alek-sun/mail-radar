@@ -2,7 +2,9 @@
 // `resend <issue>…` repeats the notes for existing proposals, `audit` creates one qa-report issue when the weekly
 // audit found problems, `implemented` reports a finished implementation run.
 import { execFileSync } from 'node:child_process';
-import { repo, send, ghJson, proposalButtons } from './telegram.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons } from './telegram.mjs';
 
 const mode = process.argv[2];
 const parse = (name) => JSON.parse(process.env[name] || '{}');
@@ -58,15 +60,26 @@ if (mode === 'proposals') {
     console.log(createIssue(`QA audit ${date}: ${problems.length} problem(s)`, body, 'qa-report'));
   }
 } else if (mode === 'implemented') {
-  const { ISSUE: issue, PR_URL: prUrl, CHANGED: changed, CHECKS_OK: checksOk, RUN_URL: runUrl } = process.env;
+  const { ISSUE: issue, PR_URL: prUrl, CHANGED: changed, CHECKS_OK: checksOk, RUN_URL: runUrl, SHOTS_DIR: shotsDir, SHOTS_URL: shotsUrl } = process.env;
   const dev = parse('DEV_JSON');
   if (changed !== 'true') {
     await send(`#${issue}: агент ничего не изменил.\n${dev.summary_ru || ''}\n${runUrl}`);
   } else {
     const pr = issueNumber(prUrl);
+    const qa = parse('QA_JSON');
+    const shots = (qa.shots || []).filter((s) => shotsDir && fs.existsSync(path.join(shotsDir, path.basename(s.file))))
+      .map((s) => ({ ...s, file: path.join(shotsDir, path.basename(s.file)) }));
+    const verdictRu = { pass: 'QA в браузере: работает.', issues: 'QA в браузере: есть проблемы.', blocked: 'QA в браузере: проверить не удалось.' };
+    if (qa.verdict) {
+      const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
+      const comment = `## Browser QA: ${qa.verdict}\n\n${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
+      try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
+    }
+    await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })));
     const checks = checksOk === 'true' ? 'Тесты и переводы: прошли.' : 'Тесты или переводы НЕ прошли — смотри PR.';
+    const qaText = qa.verdict ? `${verdictRu[qa.verdict] || qa.verdict}\n${qa.findings_ru || ''}` : 'QA в браузере не запускался — смотри журнал.';
     const buttons = checksOk === 'true' ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
-    await send(`#${issue}: готов PR\n\n${dev.summary_ru || ''}\n\n${checks}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
+    await send(`#${issue}: готов PR\n\n${dev.summary_ru || ''}\n\n${checks}\n${qaText}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;

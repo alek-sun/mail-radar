@@ -27,6 +27,27 @@ export function send(text, buttons) {
   });
 }
 
+// Sends up to 10 local pictures as one album; each item is { file, caption }.
+export async function sendPhotos(items) {
+  if (!hasTelegram() || !items.length) return;
+  const { readFile } = await import('node:fs/promises');
+  const form = new FormData();
+  form.append('chat_id', owner);
+  form.append('media', JSON.stringify(items.slice(0, 10).map((item, i) => ({ type: 'photo', media: `attach://p${i}`, caption: item.caption.slice(0, 1000) }))));
+  for (const [i, item] of items.slice(0, 10).entries()) form.append(`p${i}`, new Blob([await readFile(item.file)], { type: 'image/png' }), `p${i}.png`);
+  // An album needs at least two pictures; a single one goes as a plain photo.
+  if (items.length === 1) {
+    form.delete('media');
+    form.set('photo', form.get('p0'));
+    form.delete('p0');
+    form.append('caption', items[0].caption.slice(0, 1000));
+  }
+  const method = items.length === 1 ? 'sendPhoto' : 'sendMediaGroup';
+  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', body: form });
+  const data = await res.json();
+  if (!data.ok) console.log(`::warning::Telegram ${method}: ${data.description}`);
+}
+
 export const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
 export const ghJson = (...args) => JSON.parse(gh(...args));
 
