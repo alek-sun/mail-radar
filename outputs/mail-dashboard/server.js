@@ -7,7 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
-import { latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, replyTextLanguage } from './mail-helpers.js';
+import { latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
@@ -1422,11 +1422,11 @@ async function recordMailMeta(items) {
   });
 }
 // Once a day the model reads a short summary of the year's statistics and writes a new set of facts for the owl.
-const owlFactsPrompt = 'Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте и привычках человека, с которым она говорит. Тебе дана готовая сводка: почта за неделю, прошлую неделю, месяц, прошлый месяц, квартал и год (сколько писем, важные, реклама, события, категории, отправители, домены, языки, длина писем, вложения, новые отправители, частые слова, часы пик); изменения за неделю в процентах; то, как человек пользуется сайтом (заходы, минуты на странице, время до первого действия и до разбора новых писем, действия с письмами, горячие клавиши, вкладки, часы активности, скорость реакции); и заметное (рекорды, серия заходов, новые слова недели). Напиши 20 разных фактов. Бери сравнения периодов, перемены, рекорды, закономерности, необычные слова и привычки; не пиши простые подсчёты вроде «пришло 20 писем». Используй только числа и слова из сводки, ничего не выдумывай и не пересчитывай; сравнивай периоды, только если в обоих не меньше 5 дней с данными (поле «дней_с_данными»), и помни, с какого дня ведётся статистика. Каждый факт — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном, без ласковых обращений и без форм, по которым видно пол собеседника. Обращайся к человеку на «ты» («твоя почта», «ты чаще заходишь по вечерам») и никогда не называй его пользователем. Не ставь глаголы с «ты» в прошедшее время (не «ты получил», не «ты архивировала») — пиши «тебе пришло», «в архив ушло», «ты архивируешь».';
+const owlFactsPrompt = 'Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте и привычках человека, с которым она говорит. Тебе дана готовая сводка: почта за неделю, прошлую неделю, месяц, прошлый месяц, квартал и год (сколько писем, важные, реклама, события, категории, отправители, домены, языки, длина писем, вложения, новые отправители, частые слова, часы пик); изменения за неделю в процентах; то, как человек пользуется сайтом (заходы, минуты на странице, время до первого действия и до разбора новых писем, действия с письмами, горячие клавиши, вкладки, часы активности, скорость реакции); и заметное (рекорды, серия заходов, новые слова недели). Напиши 20 разных фактов. Бери сравнения периодов, перемены, рекорды, закономерности, необычные слова и привычки; не пиши простые подсчёты вроде «пришло 20 писем». Используй только числа и слова из сводки, ничего не выдумывай и не пересчитывай; сравнивай периоды, только если в обоих не меньше 5 дней с данными (поле «дней_с_данными»), и помни, с какого дня ведётся статистика. Каждый факт — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном. Пиши живым разговорным языком, как сказала бы вслух подруга, а не как отчёт: без канцелярита и без вывода через запятую — никаких «что свидетельствует о», «что говорит о», «что указывает на», «что показывает», «что отражает», «составляет», «совершено», «осуществляется», «является». Хорошо: «Важных писем на этой неделе вдвое больше, чем на прошлой.», «По сове ты кликаешь чаще, чем архивируешь письма: 407 раз против 354.», «Чаще всего ты заглядываешь сюда в час дня.» Плохо: «Клики по сове совершены 407 раз, что говорит о твоём любопытстве к интерфейсу.» Пиши без ласковых обращений и без форм, по которым видно пол собеседника. Обращайся к человеку на «ты» («твоя почта», «ты чаще заходишь по вечерам») и никогда не называй его пользователем. Не ставь глаголы с «ты» в прошедшее время (не «ты получил», не «ты архивировала») — пиши «тебе пришло», «в архив ушло», «ты архивируешь».';
 async function owlMailFacts({ force = false } = {}) {
   const stats = await updateMailStats();
   const today = localDay(new Date());
-  if (!force && stats.factsDay === today && stats.facts?.length) return { facts: stats.facts, debug: stats.factsDebug, day: stats.factsDay };
+  if (!force && stats.factsDay === today && stats.facts?.length) return { facts: stats.facts.map(plainFact), debug: stats.factsDebug, day: stats.factsDay };
   const summary = prune(statsForModel(stats)) || {};
   const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
   const started = Date.now();
@@ -1434,7 +1434,7 @@ async function owlMailFacts({ force = false } = {}) {
   const data = await taskJson('Пишет факты дня для совы', messages, schema, 1_800, 0.3);
   // Past tense after «ты» shows a gender («ты получил»): such facts are dropped.
   const gendered = /(^|[\s,])ты\s+(\S+\s+)?[а-яё]+(л|ла|ло)([\s,.!?]|$)/i;
-  const facts = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160 && !gendered.test(fact)).slice(0, 20);
+  const facts = (data.facts || []).map(plainFact).filter(fact => fact && fact.length <= 160 && !gendered.test(fact)).slice(0, 20);
   const debug = { model: modelName, ms: Date.now() - started, system: owlFactsPrompt, user: JSON.stringify(summary, null, 1), raw: JSON.stringify(data.facts, null, 1), bytes: JSON.stringify(summary).length };
   // Saved under the lock on a fresh read, so activity recorded meanwhile is kept.
   if (facts.length) await withStatsLock(async () => { const current = await loadMailStats(); delete current.factsKey; delete current.factsAt; Object.assign(current, { facts, factsDay: today, factsDebug: debug }); await saveMailStats(current); });

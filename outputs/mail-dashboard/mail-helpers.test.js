@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent } from './mail-helpers.js';
+import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
 import { mailFacts, parseListUnsubscribe } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
@@ -206,4 +206,13 @@ test('the language of a reply: a clear mismatch with the letter only', async () 
   assert.equal(inLanguage('другой'), 'на другом языке');
   assert.equal(inLanguage('иврит'), 'на языке «иврит»');
   assert.equal(toLanguage('немецкий'), 'на немецкий');
+});
+
+test('plainFact drops stiff conclusions', () => {
+  assert.equal(plainFact('Волны по полосе совершены 814 раз, что свидетельствует об активном сканировании ленты.'), 'Волны по полосе совершены 814 раз.');
+  assert.equal(plainFact('Доля горячих клавиш составляет всего 6%, что говорит о редком использовании шорткатов.'), 'Доля горячих клавиш — всего 6%.');
+  assert.equal(plainFact('За неделю важных писем стало на 110% больше, чем в предыдущую, что заметно увеличило нагрузку на твою почту.'), 'За неделю важных писем стало на 110% больше, чем в предыдущую.');
+  assert.equal(plainFact('Самый почтовый день за месяц — 20 декабря, когда пришло 14 важных писем.'), 'Самый почтовый день за месяц — 20 декабря, когда пришло 14 важных писем.');
+  assert.equal(plainFact('Ты заходишь чаще по вечерам'), 'Ты заходишь чаще по вечерам.');
+  assert.equal(plainFact('Среднее время до первого действия составляет 88 секунд, показывая твою медлительность при старте.'), 'Среднее время до первого действия — 88 секунд.');
 });

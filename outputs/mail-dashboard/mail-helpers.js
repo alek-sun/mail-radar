@@ -370,3 +370,13 @@ export function inLanguage(name) {
   return /ий$/.test(name) ? `на ${name.slice(0, -2)}ом` : `на языке «${name}»`;
 }
 export const toLanguage = name => /ий$/.test(name) ? `на ${name}` : `на язык «${name}»`;
+
+// The model likes to end an owl fact with a stiff conclusion («…, что свидетельствует о …») and «составляет»:
+// the tail is cut and «составляет» becomes a dash, so the fact reads like speech.
+const stiffTail = /,?\s+(?:что|и это|это)\s+(?:[а-яё]+\s+){0,2}(?:свидетельств|говор|указыва|показыва|отража|дела|помога|подч[её]ркива|означа|превращ|демонстрир|намека|выда|приводит|увеличи|позволя)[^.!?]*/i;
+const stiffClause = /,\s+(?:показывая|превратив|превращая|указывая|отражая|демонстрируя|делая|подч[её]ркивая|свидетельствуя)\s[^.!?]*/i;
+export function plainFact(text) {
+  let fact = String(text).trim().replace(stiffTail, '').replace(stiffClause, '').replace(/\s+составля(?:ет|ют)\s+/gi, ' — ').trim();
+  if (fact && !/[.!?…]$/.test(fact)) fact += '.';
+  return fact;
+}
