@@ -1,0 +1,29 @@
+name: QA tests
+
+on:
+  push:
+    branches: [master]
+    paths: ['outputs/mail-dashboard/**', '.github/workflows/qa-push.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-push
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: node --test
+        working-directory: outputs/mail-dashboard
+        env:
+          TZ: Europe/Amsterdam
+        run: node --test

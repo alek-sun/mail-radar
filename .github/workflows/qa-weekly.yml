@@ -1,0 +1,93 @@
+name: QA weekly audit
+
+on:
+  schedule:
+    # Sunday 10:00 Amsterdam: 08:00 UTC in summer, 09:00 UTC in winter.
+    - cron: '0 8 * * 0'
+    - cron: '0 9 * * 0'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: qa-weekly
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      audit: ${{ steps.qa.outputs.structured_output }}
+    steps:
+      - name: Gate on Amsterdam time
+        id: gate
+        run: |
+          hour=$(TZ=Europe/Amsterdam date +%-H)
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$hour" = 10 ]; then run=true; else run=false; fi
+          echo "Amsterdam hour $hour, run=$run"
+          echo run=$run >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 24
+
+      - name: Run tests and collect the week's changes
+        if: steps.gate.outputs.run == 'true'
+        env:
+          TZ: Europe/Amsterdam
+        run: |
+          mkdir -p .factory
+          (cd outputs/mail-dashboard && node --test > ../../.factory/tests.txt 2>&1) || echo "TESTS FAILED" >> .factory/tests.txt
+          base=$(git rev-list -1 --before='7 days ago' HEAD)
+          echo "${base:-$(git rev-list --max-parents=0 HEAD)}" > .factory/base.txt
+          git log --since='7 days ago' --format='%h %ad %s' --date=short > .factory/week-commits.txt
+          git diff --stat "$(cat .factory/base.txt)" HEAD > .factory/week-diffstat.txt
+
+      - name: QA audits
+        id: qa
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Прочитай `.claude/agents/qa.md` и проведи «Аудит изменений» за неделю.
+            Тесты — `.factory/tests.txt`, коммиты — `.factory/week-commits.txt`, сводка изменений — `.factory/week-diffstat.txt`,
+            базовый коммит — `.factory/base.txt` (смотри `git diff <base> HEAD -- <файл>`).
+            Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 80
+            --allowedTools Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*)
+            --disallowedTools Edit,Write,WebFetch,WebSearch
+            --json-schema '{"type":"object","required":["summary","problems"],"properties":{"summary":{"type":"string"},"problems":{"type":"array","items":{"type":"object","required":["title","severity","where","details","suggestion"],"properties":{"title":{"type":"string"},"severity":{"type":"string","enum":["high","medium","low"]},"where":{"type":"string"},"details":{"type":"string"},"suggestion":{"type":"string"}}}}}}'
+
+  report:
+    needs: audit
+    if: needs.audit.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Create a qa-report issue when problems were found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_JSON: ${{ needs.audit.outputs.audit }}
+        run: node .github/scripts/factory-publish.mjs audit
