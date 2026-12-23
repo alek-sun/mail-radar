@@ -63,6 +63,8 @@ if (mode === 'proposals') {
 } else if (mode === 'implemented') {
   const { ISSUE: issue, PR_URL: prUrl, CHANGED: changed, CHECKS_OK: checksOk, RUN_URL: runUrl, SHOTS_DIR: shotsDir, SHOTS_URL: shotsUrl } = process.env;
   const dev = parse('DEV_JSON');
+  // Existing tests the branch changed or deleted: a sign the code was bent to pass them.
+  const testsChanged = String(process.env.TESTS_CHANGED || '').split(/\s+/).filter(Boolean);
   if (changed !== 'true') {
     await send(`#${issue}: агент ничего не изменил.\n${dev.summary_ru || ''}\n${runUrl}`);
   } else {
@@ -72,7 +74,8 @@ if (mode === 'proposals') {
       .map((s) => ({ ...s, file: path.join(shotsDir, path.basename(s.file)) }));
     if (qa.verdict) {
       const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
-      const comment = `## Browser QA: ${qa.verdict}\n\n${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
+      const warning = testsChanged.length ? `⚠️ **Existing tests changed:** ${testsChanged.map((f) => `\`${f}\``).join(', ')}\n\n` : '';
+      const comment = `## Browser QA: ${qa.verdict}\n\n${warning}${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
       try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
     }
     await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })));
@@ -89,6 +92,7 @@ if (mode === 'proposals') {
       `${head} · PR #${pr} (задача #${issue})`,
       '',
       plain(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
+      ...(testsChanged.length ? ['', `⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
       '',
       `Тесты и переводы: ${checksPassed ? '✅' : '❌'}`,
       `Браузер: ${{ pass: '✅ работает', issues: '⚠️ есть проблемы', blocked: '❓ не проверено' }[qa.verdict] || '❓ не запускался'}`,

@@ -107,10 +107,13 @@ jobs:
             commit -q -m "$title" -m "Closes #$ISSUE"
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
           if [ "$CHECKS_OK" = true ]; then checks='node --test and i18n-check passed.'; else checks='**Checks failed** — see the run log.'; fi
+          # Changed or deleted existing tests (new ones are fine): a sign the code was bent to pass them.
+          tests=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | tr '\n' ' ')
           {
             echo "Closes #$ISSUE"; echo
             echo '## Summary'; field summary_en; echo
             echo '## Checks'; echo "$checks"; echo
+            if [ -n "$tests" ]; then echo "⚠️ **Existing tests changed:** $tests"; echo; fi
             echo '## Not verified'; field not_verified; echo
             echo "Implemented by the factory Developer agent: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > /tmp/pr.md

@@ -37,6 +37,7 @@ jobs:
       url: ${{ steps.pr.outputs.url }}
       title: ${{ steps.pr.outputs.title }}
       checks: ${{ steps.checks.outputs.ok }}
+      tests_changed: ${{ steps.checks.outputs.tests_changed }}
       qa: ${{ steps.qa.outputs.structured_output }}
       shots_url: ${{ steps.shots.outputs.url }}
     env:
@@ -83,6 +84,8 @@ jobs:
           (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo ok=$ok >> "$GITHUB_OUTPUT"
+          # Changed or deleted existing tests (new ones are fine): a sign the code was bent to pass them.
+          echo tests_changed=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | tr '\n' ' ') >> "$GITHUB_OUTPUT"
 
       - name: Start the branch server and Playwright
         id: env
@@ -175,6 +178,7 @@ jobs:
           PR_URL: ${{ needs.qa.outputs.url }}
           CHANGED: 'true'
           CHECKS_OK: ${{ needs.qa.outputs.checks }}
+          TESTS_CHANGED: ${{ needs.qa.outputs.tests_changed }}
           SUMMARY_RU: ${{ inputs.summary_ru }}
           PR_TITLE: ${{ needs.qa.outputs.title }}
           QA_JSON: ${{ needs.qa.outputs.qa }}
