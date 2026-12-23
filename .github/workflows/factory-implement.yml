@@ -21,6 +21,10 @@ jobs:
       contents: write
       issues: read
       pull-requests: write
+    outputs:
+      changed: ${{ steps.pr.outputs.changed }}
+      pr: ${{ steps.pr.outputs.number }}
+      summary_ru: ${{ steps.pr.outputs.summary_ru }}
     env:
       ISSUE: ${{ inputs.issue }}
       BRANCH: factory/issue-${{ inputs.issue }}
@@ -45,7 +49,9 @@ jobs:
             if (i.author.login !== "app/github-actions" || i.state !== "OPEN" || !labels.includes("feature-proposal") || !labels.includes("accepted"))
               { console.error("Not an open accepted factory proposal"); process.exit(1); }
             require("fs").mkdirSync(".factory", { recursive: true });
-            require("fs").writeFileSync(".factory/issue.md", `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`);
+            const text = `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`;
+            require("fs").writeFileSync(".factory/issue.md", text);
+            require("fs").writeFileSync("/tmp/issue.md", text);
           '
           git switch -c "$BRANCH"
           mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
@@ -106,6 +112,8 @@ jobs:
           } > /tmp/pr.md
           url=$(gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$BRANCH" --title "$title" --body-file /tmp/pr.md)
           echo url=$url >> "$GITHUB_OUTPUT"
+          echo number=${url##*/} >> "$GITHUB_OUTPUT"
+          { echo 'summary_ru<<SUMMARY_EOF'; field summary_ru; echo SUMMARY_EOF; } >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v5
         if: always()
@@ -114,8 +122,9 @@ jobs:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
+      # With a PR, factory-qa.yml reports instead: browser QA, screenshots and the merge buttons.
       - name: Report to Telegram
-        if: success()
+        if: success() && steps.pr.outputs.changed != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -134,3 +143,16 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .factory-scripts/.github/scripts/factory-publish.mjs failed
+
+  qa:
+    needs: implement
+    if: needs.implement.outputs.changed == 'true'
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    uses: ./.github/workflows/factory-qa.yml
+    with:
+      pr: ${{ fromJSON(needs.implement.outputs.pr) }}
+      summary_ru: ${{ needs.implement.outputs.summary_ru }}
+    secrets: inherit

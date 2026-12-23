@@ -1,0 +1,155 @@
+name: Factory QA
+
+# Browser QA of a factory PR on demo mail: findings and screenshots go to a PR comment and to Telegram with the merge buttons.
+# Called by factory-implement.yml after it opens a PR; can be run by hand for any open factory PR.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: number
+        required: true
+      summary_ru:
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'Factory PR number'
+        type: number
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: factory-qa-${{ inputs.pr }}
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    env:
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Report scripts come from master, not from the branch under test.
+      - uses: actions/checkout@v5
+        with:
+          path: .factory-scripts
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Check out the PR branch
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo .factory-scripts >> .git/info/exclude
+          echo .factory-qa >> .git/info/exclude
+          gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,url,title > /tmp/pr.json
+          # Only the factory's own PRs: their code runs here with the Claude token.
+          node -e '
+            const p = JSON.parse(require("fs").readFileSync("/tmp/pr.json", "utf8"));
+            if (p.state !== "OPEN" || p.author.login !== "app/github-actions" || !/^factory\/issue-\d+$/.test(p.headRefName)) process.exit(1);
+            const out = require("fs").createWriteStream(process.env.GITHUB_OUTPUT, { flags: "a" });
+            out.write(`branch=${p.headRefName}\nurl=${p.url}\nissue=${p.headRefName.split("-").pop()}\ntitle=${p.title.replace(/\n/g, " ")}\n`);
+          ' || { echo "Not an open factory PR"; exit 1; }
+          git switch "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).headRefName')"
+          issue=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).headRefName.split("-").pop()')
+          mkdir -p .factory-qa/shots
+          gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
+            --jq 'if .author.login == "app/github-actions" then "# #'"$issue"' \(.title)\n\n\(.body)" else "Issue text unavailable." end' > .factory-qa/issue.md
+
+      - name: Run checks
+        id: checks
+        env:
+          TZ: Europe/Amsterdam
+        run: |
+          ok=true
+          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
+          echo ok=$ok >> "$GITHUB_OUTPUT"
+
+      - name: Start the branch server and Playwright
+        id: env
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)
+          echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
+          (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8765/ > /dev/null || { tail -30 /tmp/server.log; exit 1; }
+
+      - name: QA checks the PR in a browser
+        id: qa
+        if: steps.env.outcome == 'success'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/qa.md`, раздел «Смоук в браузере», и проверь PR в браузере. Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 80
+            --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(ls:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["verdict","findings_en","headline_ru","problems_ru","not_verified_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"headline_ru":{"type":"string"},"problems_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"not_verified_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
+
+      - name: Publish QA screenshots
+        id: shots
+        if: steps.qa.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls .factory-qa/shots/*.png > /dev/null 2>&1 || exit 0
+          folder="pr-$PR-run-$GITHUB_RUN_ID"
+          # Screenshots live on a separate branch so the PR comment can show them; they hold only made-up mail.
+          dir=$(mktemp -d) && cd "$dir" && git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin factory-shots; then git checkout -q -b factory-shots FETCH_HEAD; else git checkout -q --orphan factory-shots; fi
+          mkdir -p "$folder" && cp "$GITHUB_WORKSPACE"/.factory-qa/shots/*.png "$folder/"
+          git add . && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "QA screenshots for PR #$PR"
+          git push -q origin HEAD:refs/heads/factory-shots
+          echo url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/factory-shots/$folder >> "$GITHUB_OUTPUT"
+
+      - name: Report to Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ISSUE: ${{ steps.pr.outputs.issue }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          CHANGED: 'true'
+          CHECKS_OK: ${{ steps.checks.outputs.ok }}
+          SUMMARY_RU: ${{ inputs.summary_ru }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+          QA_JSON: ${{ steps.qa.outputs.structured_output }}
+          SHOTS_DIR: ${{ github.workspace }}/.factory-qa/shots
+          SHOTS_URL: ${{ steps.shots.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .factory-scripts/.github/scripts/factory-publish.mjs implemented
+
+      - name: Report a failure to Telegram
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ISSUE: ${{ steps.pr.outputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .factory-scripts/.github/scripts/factory-publish.mjs failed

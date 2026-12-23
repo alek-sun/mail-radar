@@ -2,7 +2,9 @@
 // `resend <issue>…` repeats the notes for existing proposals, `audit` creates one qa-report issue when the weekly
 // audit found problems, `implemented` reports a finished implementation run.
 import { execFileSync } from 'node:child_process';
-import { repo, send, ghJson, proposalButtons } from './telegram.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons } from './telegram.mjs';
 
 const mode = process.argv[2];
 const parse = (name) => JSON.parse(process.env[name] || '{}');
@@ -38,6 +40,7 @@ if (mode === 'proposals') {
   });
   await send('Mail Radar — предложения на сегодня');
   for (const note of notes) await send(note.text, proposalButtons(note.issue));
+  await send('Нужно больше идей?', [['Ещё предложения', 'pm:0']]);
 } else if (mode === 'resend') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
     const { title, url, state } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state');
@@ -58,16 +61,62 @@ if (mode === 'proposals') {
     console.log(createIssue(`QA audit ${date}: ${problems.length} problem(s)`, body, 'qa-report'));
   }
 } else if (mode === 'implemented') {
-  const { ISSUE: issue, PR_URL: prUrl, CHANGED: changed, CHECKS_OK: checksOk, RUN_URL: runUrl } = process.env;
+  const { ISSUE: issue, PR_URL: prUrl, CHANGED: changed, CHECKS_OK: checksOk, RUN_URL: runUrl, SHOTS_DIR: shotsDir, SHOTS_URL: shotsUrl } = process.env;
   const dev = parse('DEV_JSON');
   if (changed !== 'true') {
     await send(`#${issue}: агент ничего не изменил.\n${dev.summary_ru || ''}\n${runUrl}`);
   } else {
     const pr = issueNumber(prUrl);
-    const checks = checksOk === 'true' ? 'Тесты и переводы: прошли.' : 'Тесты или переводы НЕ прошли — смотри PR.';
-    const buttons = checksOk === 'true' ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
-    await send(`#${issue}: готов PR\n\n${dev.summary_ru || ''}\n\n${checks}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
+    const qa = parse('QA_JSON');
+    const shots = (qa.shots || []).filter((s) => shotsDir && fs.existsSync(path.join(shotsDir, path.basename(s.file))))
+      .map((s) => ({ ...s, file: path.join(shotsDir, path.basename(s.file)) }));
+    if (qa.verdict) {
+      const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
+      const comment = `## Browser QA: ${qa.verdict}\n\n${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
+      try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
+    }
+    await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })));
+    const checksPassed = checksOk === 'true';
+    const plain = (text) => String(text || '').replace(/\*\*|__|`/g, '').trim();
+    // The first line answers «did it pass?»; details stay in the PR comment.
+    const head = !checksPassed ? '❌ Тесты не прошли'
+      : qa.verdict === 'pass' ? '✅ Проверки пройдены'
+      : qa.verdict === 'issues' ? '⚠️ QA нашёл проблемы'
+      : '❓ Тесты прошли, в браузере проверить не удалось';
+    const problems = (qa.problems_ru || []).slice(0, 3).map((p) => `• ${plain(p)}`);
+    const more = (qa.problems_ru || []).length > 3 ? [`• и ещё ${(qa.problems_ru.length - 3)} — в PR`] : [];
+    const lines = [
+      `${head} · PR #${pr} (задача #${issue})`,
+      '',
+      plain(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
+      '',
+      `Тесты и переводы: ${checksPassed ? '✅' : '❌'}`,
+      `Браузер: ${{ pass: '✅ работает', issues: '⚠️ есть проблемы', blocked: '❓ не проверено' }[qa.verdict] || '❓ не запускался'}`,
+      ...(qa.headline_ru ? [plain(qa.headline_ru)] : []),
+      ...(problems.length ? ['', 'Проблемы:', ...problems, ...more] : []),
+      '',
+      `Проверь сам на почте: ${plain(qa.not_verified_ru) || 'поведение на настоящих письмах'}.`,
+      `Подробно и скриншоты — в PR: ${prUrl}`,
+    ];
+    const buttons = checksPassed ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
+    await send(lines.join('\n'), buttons);
   }
+} else if (mode === 'merge-result') {
+  const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
+  const pr = issueNumber(prUrl);
+  const summary = parse('DEV_JSON').summary_ru;
+  const fixButtons = [['Разрешить', `resolve:${pr}`], ['Отклонить', `close:${pr}`]];
+  const notes = {
+    merged: ['✔ Влито в master.'],
+    conflict: ['Конфликт с master: эти же места уже изменились. «Разрешить» — агент сольёт ветку с master и разберёт конфликт.', fixButtons],
+    'checks-failed': ['После обновления с master тесты или переводы не прошли. «Разрешить» — агент починит.', fixButtons],
+    unresolved: ['Агент не разрешил конфликт до конца.', fixButtons],
+    resolved: [`Конфликт разрешён, проверки прошли.${summary ? `\n\n${summary}` : ''}\nПосмотри PR перед слиянием.`, [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]],
+    'merge-failed': ['Проверки прошли, но GitHub не дал влить PR.', [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]],
+    failed: [`Не получилось.\n${runUrl}`],
+  };
+  const [text, buttons] = notes[status] || notes.failed;
+  await send(`PR #${pr || '?'}: ${text}\n${prUrl}`, buttons);
 } else if (mode === 'failed') {
   await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {

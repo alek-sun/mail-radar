@@ -943,7 +943,8 @@
     .shortcut-close { display: inline-grid; flex: 0 0 auto; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); }
     .shortcut-close:hover { background: var(--surface-3); color: var(--text); }
     .shortcut-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-    .period-control { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; font-weight: 600; }
+    .period-control { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; color: var(--text-2); font-size: 13px; font-weight: 600; }
+    /* Long languages (de, es) at phone width: «since 23 de noviembre» moves to its own line instead of widening the page. */
     .period-control input[type="range"] { width: 96px; height: 20px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
     .period-control input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--accent-bg) var(--fill, 33%), var(--border-strong) var(--fill, 33%)); }
     .period-control input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-strong); }
@@ -1406,6 +1407,12 @@
     @container (max-width: 690px) { .category-tab:not(.archive-tab, .marketing-tab) > svg, .custom-tab-icon { display: none; } }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .empty { color: var(--text-muted); padding: 30px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px; }
+    /* «Ещё найдено:»: the other tabs with letters for the search, under the list. */
+    .search-elsewhere { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 2px 0; color: var(--text-2); font-size: 13px; }
+    .search-elsewhere > span { margin-right: 4px; }
+    .search-elsewhere button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 13px; }
+    .search-elsewhere button:hover { border-color: var(--accent); color: var(--accent); }
+    .search-elsewhere-count { color: var(--accent); font-variant-numeric: tabular-nums; }
     .hidden { display: none !important; }
     @media (max-width: 1100px) { .dashboard-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
     @media (max-width: 860px) { .dashboard-layout { grid-template-columns: 1fr; } }
@@ -1451,6 +1458,7 @@
       .toast { bottom: 16px; }
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }
+      .search-elsewhere button { min-height: 40px; }
     }
     /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus. */
     .shortcut-menu { position: relative; display: none; }
@@ -2071,6 +2079,7 @@
           <p class="sorting-rule" id="sorting-rule"></p>
         </div>
         <section class="cards" id="cards" role="tabpanel" aria-live="polite"></section>
+        <div class="search-elsewhere hidden" id="search-elsewhere" role="group" aria-labelledby="search-elsewhere-label" aria-live="polite"><span id="search-elsewhere-label">Ещё найдено:</span></div>
       </div>
       <aside class="calendar-column" aria-label="Календарь событий из писем">
         <section class="calendar">

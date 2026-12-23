@@ -122,6 +122,20 @@ export function matchesSearch(item, query) {
   return words.every(word => haystack.includes(word));
 }
 
+// «Ждут ответа»: the letter can be answered (`canReply`) and is not answered yet.
+export const awaitsReply = item => Boolean(item.canReply && !item.replied);
+
+// Where else the query finds letters: [{ key, count }] for the other tabs ([{ key, items }]). The count is what the tab
+// shows after the switch; a tab whose matches are all in the open one already (`open`) is left out.
+export function searchElsewhere(query, open, tabs, { replyOnly = false } = {}) {
+  if (!normalizeSearch(query)) return [];
+  const find = items => items.filter(item => matchesSearch(item, query) && (!replyOnly || awaitsReply(item)));
+  const shown = new Set(find(open).map(item => item.id));
+  return tabs.map(({ key, items }) => ({ key, found: find(items) }))
+    .filter(({ found }) => found.some(item => !shown.has(item.id)))
+    .map(({ key, found }) => ({ key, count: found.length }));
+}
+
 // «в 16:35», «завтра в 09:00» или «20 дек. в 09:00».
 export function formatNextRefresh(timestamp, now = new Date()) {
   if (!timestamp || timestamp <= now.getTime()) return '';
