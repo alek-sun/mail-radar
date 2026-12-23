@@ -943,7 +943,8 @@
     .shortcut-close { display: inline-grid; flex: 0 0 auto; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); }
     .shortcut-close:hover { background: var(--surface-3); color: var(--text); }
     .shortcut-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-    .period-control { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; font-weight: 600; }
+    .period-control { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; color: var(--text-2); font-size: 13px; font-weight: 600; }
+    /* Long languages (de, es) at phone width: «since 23 de noviembre» moves to its own line instead of widening the page. */
     .period-control input[type="range"] { width: 96px; height: 20px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
     .period-control input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--accent-bg) var(--fill, 33%), var(--border-strong) var(--fill, 33%)); }
     .period-control input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-strong); }
