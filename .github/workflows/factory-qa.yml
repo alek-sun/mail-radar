@@ -1,4 +1,4 @@
-name: Factory QA
+name: Factory PR check
 
 # Browser QA of a factory PR on demo mail: findings and screenshots go to a PR comment and to Telegram with the merge buttons.
 # Called by factory-implement.yml after it opens a PR; can be run by hand for any open factory PR.

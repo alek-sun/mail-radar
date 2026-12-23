@@ -53,7 +53,7 @@ Cron в GitHub задаётся в UTC, поэтому запусков два �
 
 1. `gh workflow run pm-daily.yml -R alek-sun/mail-radar` — через несколько минут две issues `feature-proposal` и сообщение в Telegram.
 2. `gh workflow run qa-weekly.yml -R alek-sun/mail-radar` — отчёт в журнале запуска; issue `qa-report`, только если найдены проблемы.
-3. Любой push в `outputs/mail-dashboard` — зелёный запуск «QA tests».
+3. Любой push в `outputs/mail-dashboard` — зелёный запуск «Tests on push».
 
 Обновить документы вне расписания: команда `/docs` боту. Если изменился `PRIVACY.md`, бот напомнит обновить Gist — это делается локально (`gh gist edit …`, команда в локальном `CLAUDE.md`).
 
