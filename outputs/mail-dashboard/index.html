@@ -1620,7 +1620,9 @@
     .owl-bubble::before { bottom: -6px; }
     .owl-bubble::after { bottom: -10px; left: calc(var(--tail, 30px) - 2px); width: 4px; }
     .owl-bubble.is-leaving { animation: bubble-out .3s steps(3) both; }
-    .owl-bubble.is-side { transform-origin: 0 var(--tail-y, 20px); }
+    .owl-bubble.is-side { padding: 6px 9px; font-size: 12px; line-height: 1.35; transform-origin: 0 var(--tail-y, 20px); }
+    /* Where the plaque has no free space (a phone), the shelf and the status line step aside while the owl talks. */
+    #progress.owl-talk-shelf .owl-scene .owl-shelf, #progress.owl-talk-phase .progress-phase { visibility: hidden; }
     .owl-bubble.is-side::before { top: calc(var(--tail-y, 20px) - 4px); bottom: auto; left: -6px; width: 4px; height: 8px; }
     .owl-bubble.is-side::after { top: calc(var(--tail-y, 20px) - 2px); bottom: auto; left: -10px; width: 4px; height: 4px; }
     /* The mouse's own small bubble. */

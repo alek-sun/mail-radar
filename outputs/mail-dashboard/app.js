@@ -4391,18 +4391,9 @@ function showOwlFact(text) {
   owlBubble.title = 'Скрыть';
   // A click on the bubble puts it out.
   owlBubble.addEventListener('click', event => { event.stopPropagation(); hideOwlBubble(); });
-  // To the right of her head, over the low shelf, inside the plaque she sits in (like the mouse's); the tail points left at her.
   owlBubble.classList.add('is-side');
   document.body.append(owlBubble);
-  const rect = scene.getBoundingClientRect();
-  const plaque = (scene.closest('#progress') || document.body).getBoundingClientRect();
-  const left = rect.left + rect.width * 0.66;
-  owlBubble.style.maxWidth = `${Math.max(140, Math.min(460, Math.min(window.innerWidth, plaque.right) - 8 - left))}px`;
-  const headY = rect.top + rect.height * 0.34;
-  const top = Math.max(plaque.top + 6, Math.min(rect.top - 4, plaque.bottom - 6 - owlBubble.offsetHeight));
-  owlBubble.style.left = `${left + window.scrollX}px`;
-  owlBubble.style.top = `${top + window.scrollY}px`;
-  owlBubble.style.setProperty('--tail-y', `${Math.round(Math.max(8, Math.min(owlBubble.offsetHeight - 8, headY - top)))}px`);
+  placeOwlBubble(owlBubble, scene);
   clearTimeout(owlBubbleTimer);
   owlBubbleTimer = setTimeout(hideOwlBubble, owlBubbleMs(lastOwlFact));
   if (toMouse) setTimeout(mouseAnswers, 900);
@@ -4535,9 +4526,73 @@ function hideOwlBubble() {
   const bubble = owlBubble;
   if (!bubble) return;
   bubble.classList.add('is-leaving');
-  setTimeout(() => { bubble.remove(); if (owlBubble === bubble) owlBubble = null; }, 300);
+  setTimeout(() => { bubble.remove(); if (owlBubble === bubble) { owlBubble = null; owlMakesRoom(); } }, 300);
 }
-window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null; });
+window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null; owlMakesRoom(); });
+
+// The owl's bubble goes into free space in her plaque, right of her head: first right of the shelf above the status line,
+// then above the shelf. Where nothing is free (a phone), the shelf and then the status line step aside while she talks
+// (`.owl-talk-shelf`, `.owl-talk-phase` on #progress). The tail points left at her head.
+function owlMakesRoom(...names) {
+  const progress = $('#progress');
+  for (const name of ['owl-talk-shelf', 'owl-talk-phase']) progress?.classList.toggle(name, names.includes(name));
+}
+function placeOwlBubble(bubble, scene) {
+  const progress = scene.closest('#progress');
+  const plaque = (progress || document.body).getBoundingClientRect();
+  const rect = scene.getBoundingClientRect();
+  const headY = rect.top + rect.height * 0.34;
+  const shelf = scene.querySelector('.owl-shelf')?.getBoundingClientRect();
+  const boxOf = element => {
+    // Text blocks count by their text, not by the full row they stretch over.
+    if (element.firstElementChild || !element.textContent.trim()) return element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect();
+  };
+  const obstacles = hidden => [...(progress?.querySelectorAll('*') || [])]
+    .filter(element => !element.closest('.owl-scene, .owl-bubble') && !hidden.some(name => element.closest(`.${name === 'owl-talk-phase' ? 'progress-phase' : 'x'}`)))
+    .filter(element => element.getClientRects().length && (!element.firstElementChild || element.matches('svg')) && getComputedStyle(element).visibility !== 'hidden')
+    .map(boxOf).filter(box => box.width > 1 && box.height > 1)
+    .concat(shelf && !hidden.includes('owl-talk-shelf') ? [shelf] : []);
+  const fits = (left, top, blocked) => {
+    const right = Math.min(window.innerWidth, plaque.right) - 8;
+    // The widest box that clears what stands to its right in its rows.
+    let width = Math.min(460, right - left);
+    for (let pass = 0; pass < 3; pass++) {
+      if (width < 150) return null;
+      bubble.style.maxWidth = `${width}px`;
+      const box = { left, top, right: left + bubble.offsetWidth, bottom: top + bubble.offsetHeight };
+      if (box.bottom > plaque.bottom - 6) return null;
+      const hit = blocked.filter(item => item.left < box.right + 6 && item.right > box.left - 6 && item.top < box.bottom + 4 && item.bottom > box.top - 4);
+      if (!hit.length) return box;
+      if (hit.some(item => item.left <= left + 6)) return null;
+      width = Math.min(...hit.map(item => item.left)) - 10 - left;
+    }
+    return null;
+  };
+  const headRight = rect.left + rect.width * 0.66;
+  const tries = [
+    [[], shelf ? shelf.right + 10 : headRight],
+    [[], headRight],
+    [['owl-talk-shelf'], headRight],
+    [['owl-talk-shelf', 'owl-talk-phase'], headRight]
+  ];
+  let place = null;
+  for (const [hidden, left] of tries) {
+    for (const top of [plaque.top + 6, ...obstacles(hidden).filter(item => item.right > left && item.left < plaque.right && item.bottom > plaque.top + 6).map(item => item.bottom + 6)]) {
+      const box = fits(left, top, obstacles(hidden));
+      if (box) { place = { box, hidden }; break; }
+    }
+    if (place) break;
+  }
+  // Nothing clears even then: the old spot to the right of her head.
+  place ??= { box: { left: headRight, top: plaque.top + 6 }, hidden: ['owl-talk-shelf', 'owl-talk-phase'] };
+  owlMakesRoom(...place.hidden);
+  bubble.style.left = `${place.box.left + window.scrollX}px`;
+  bubble.style.top = `${place.box.top + window.scrollY}px`;
+  bubble.style.setProperty('--tail-y', `${Math.round(Math.max(8, Math.min(bubble.offsetHeight - 8, headY - place.box.top)))}px`);
+}
 
 // Pokes a prop: replays a short CSS effect class on the element.
 function replayPoke(element, name, ms) {
