@@ -1,10 +1,11 @@
 import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
-import { languages, isLanguage, language, setLanguage, tr, uiLocale } from './i18n.js';
+import { languages, isLanguage, language, languageInfo, setLanguage, tr, uiLocale } from './i18n.js';
 
 // Interface language: the choice in «⋯ → Вид → Язык» (kept in the browser and told to the server for the model), else
 // Russian for an existing install, else the browser's language when it is one of ours.
 const languageKey = 'mailRadar.lang';
+const languageSwitchedKey = 'mailRadar.langSwitched'; // set before the reload, so the page says what happens next
 const savedLanguage = (() => { try { return localStorage.getItem(languageKey); } catch { return null; } })();
 const firstVisit = (() => { try { return !Object.keys(localStorage).some(key => key.startsWith('mailRadar.') && key !== languageKey); } catch { return true; } })();
 const browserLanguage = (navigator.languages || [navigator.language]).map(code => String(code || '').slice(0, 2).toLowerCase()).find(isLanguage);
@@ -31,7 +32,7 @@ function renderLanguageOptions() {
     button.setAttribute('aria-pressed', String(item.code === language()));
     button.addEventListener('click', async () => {
       if (item.code === language()) return;
-      try { localStorage.setItem(languageKey, item.code); } catch { }
+      try { localStorage.setItem(languageKey, item.code); sessionStorage.setItem(languageSwitchedKey, item.code); } catch { }
       try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: item.code }) }); } catch { }
       location.reload();
     });
@@ -426,7 +427,7 @@ function showLastUpdated(value = lastRefreshAtValue) {
 
 let toastTimer;
 let toastSeq = 0;
-function showToast(text, { actionLabel = '', onAction } = {}) {
+function showToast(text, { actionLabel = '', onAction, ms = 0 } = {}) {
   toastSeq++;
   const toast = $('#toast');
   const textElement = document.createElement('span');
@@ -447,7 +448,7 @@ function showToast(text, { actionLabel = '', onAction } = {}) {
   }
   toast.classList.add('is-visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('is-visible', 'has-action'), actionLabel ? 6_000 : 4_500);
+  toastTimer = setTimeout(() => toast.classList.remove('is-visible', 'has-action'), ms || (actionLabel ? 6_000 : 4_500));
 }
 
 // The open account carries a caret: clicking it opens the account menu.
@@ -5477,12 +5478,22 @@ function renderPrefetch(prefetch) {
 }
 async function loadProgress() {
   try {
+// After a language switch: what happens now, and a word when the model has translated the cards.
+let translationWatch = (() => { try { const code = sessionStorage.getItem(languageSwitchedKey); sessionStorage.removeItem(languageSwitchedKey); return code ? 'waiting' : ''; } catch { return ''; } })();
+if (translationWatch) setTimeout(() => showToast(tr(`Язык: ${languageInfo().name}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.`), { actionLabel: 'Понятно', onAction: () => {}, ms: 15_000 }), 600);
+function noticeTranslationDone() {
+  if (!translationWatch) return;
+  const translating = modelTasksNow.some(task => /Переводит письма на язык интерфейса/.test(task));
+  if (translating) translationWatch = 'running';
+  else if (translationWatch === 'running') { translationWatch = ''; showToast('Карточки писем переведены.'); }
+}
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
     modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
     modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
     renderModelBusy();
     renderProgress(progress);
+    noticeTranslationDone();
     renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
     if (!error) dismissedError = '';

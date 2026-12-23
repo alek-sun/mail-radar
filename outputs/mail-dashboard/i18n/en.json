@@ -1091,7 +1091,7 @@
  "Это не барабан. Хотя ритм неплохой.": "That's not a drum. Nice rhythm, though.",
  "Это полоса, а не батут!": "It's a bar, not a trampoline!",
  "этот аккаунт": "this account",
- "Этот день": "This day",
+ "Этот день": "On this day",
  "Эх, мышь бы поймать… а тут ещё {0} {1}.": "Oh, to catch a mouse… but there are {0} {1} to go.",
  "Я голову на 270 градусов поворачиваю. Удобно: и письма видно, и мышь.": "I can turn my head 270 degrees. Handy: I can see the mail and the mouse.",
  "Я не кнопка!": "I'm not a button!",
@@ -1144,5 +1144,17 @@
  "сек": "s",
  "Кому: …": "To: …",
  "{0} и ещё {1}": "{0} and {1} more",
- "Важно: все тексты для человека (заголовки, пересказы, пункты, действия, факты, названия, реплики, подписи) пиши {0} языке — это язык интерфейса, даже если выше сказано писать по-русски. Имена людей, названия компаний и точные цитаты из писем не переводи.": "Important: write every text meant for a person {0} — the interface language. Do not translate names, company names or exact quotes."
+ "Важно: все тексты для человека (заголовки, пересказы, пункты, действия, факты, названия, реплики, подписи) пиши {0} языке — это язык интерфейса, даже если выше сказано писать по-русски. Имена людей, названия компаний и точные цитаты из писем не переводи.": "Important: write every text meant for a person {0} — the interface language. Do not translate names, company names or exact quotes.",
+ "Понятно": "Got it",
+ "Праздник в Испании": "Holiday in Spain",
+ "Праздник в Германии": "Holiday in Germany",
+ "Праздник во Франции": "Holiday in France",
+ "Праздник в Великобритании": "Holiday in the UK",
+ "Переводит письма на язык интерфейса": "Translating emails into the interface language",
+ "Карточки писем переведены.": "Email cards are translated.",
+ "Перевод писем ({0}): {1}": "Translating emails ({0}): {1}",
+ "Перевод писем: {0}": "Translating emails: {0}",
+ "Праздник {0}": "Holiday {0}",
+ "Язык: {0}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.": "Language: {0}. The model is translating the existing email cards in all accounts; this takes a few minutes, and you can follow it by the owl. New emails, the owl’s lines and “On this day” come in the new language right away.",
+ "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged."
 }
