@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
-import { mailFacts, parseListUnsubscribe } from './mail-helpers.js';
+import { mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -67,6 +67,26 @@ test('search matches every word in sender, subject, headline and summary', () =>
   assert.equal(matchesSearch(item, 'ВЫПИСКА карте'), true);
   assert.equal(matchesSearch(item, 'елка счет'), true);
   assert.equal(matchesSearch(item, 'выписка отпуск'), false);
+});
+
+test('search elsewhere: tabs with matches the open one does not show', () => {
+  const mail = (id, subject, extra = {}) => ({ id, subject, ...extra });
+  const finance = [mail('f1', 'Билет: счёт', { canReply: true })];
+  const all = [...finance, mail('e1', 'Билет на поезд'), mail('o1', 'Отпуск')];
+  const marketing = [mail('m1', 'Билеты со скидкой')];
+  const archive = [mail('a1', 'Билет в музей', { canReply: true }), mail('a2', 'Старый билет'), mail('a3', 'Чек')];
+  const tabs = [{ key: 'all', items: all }, { key: 'marketing', items: marketing }, { key: 'archive', items: archive }, { key: 'trash', items: [mail('t1', 'Чек')] }];
+  const elsewhere = [{ key: 'marketing', count: 1 }, { key: 'archive', count: 2 }];
+
+  assert.deepEqual(searchElsewhere('  ', [], tabs), []);
+  assert.deepEqual(searchElsewhere('нет такого', [], tabs), []);
+  // «Все» holds the open category too: offered with its full count, but only when it has more than the category.
+  assert.deepEqual(searchElsewhere('билет', finance, tabs), [{ key: 'all', count: 2 }, ...elsewhere]);
+  assert.deepEqual(searchElsewhere('билет счет', finance, tabs), []);
+  assert.deepEqual(searchElsewhere('билет', all, tabs.slice(1)), elsewhere);
+  assert.deepEqual(searchElsewhere('билет', marketing, [tabs[0], tabs[2]]), [{ key: 'all', count: 2 }, { key: 'archive', count: 2 }]);
+  // «Ждут ответа» stays on after the switch, so only such letters count.
+  assert.deepEqual(searchElsewhere('билет', finance, tabs, { replyOnly: true }), [{ key: 'archive', count: 1 }]);
 });
 
 test('next refresh time is relative to today', () => {

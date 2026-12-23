@@ -172,6 +172,7 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 ### Working with letters
 
 - **Read a letter:** click its card to see details. **Show original** shows the full text with its links.
+- **Find a letter:** type in the search field above the list. It looks through the open tab. If other tabs, the archive or the bin have matches too, **Also found in** below the list shows how many; click one to open it with the same search.
 - **Deals:** the **Marketing** tab shows each offer in one line. Click the offer to open it on the shop's site, or anywhere else on the line to see the details.
 - **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
 - **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
