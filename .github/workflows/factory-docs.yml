@@ -90,7 +90,7 @@ jobs:
           WRITER_JSON: ${{ steps.writer.outputs.structured_output }}
         run: |
           # Agent guides: Claude Code does not let the agent write to .claude/, so it leaves them in .factory-docs/agents/.
-          for guide in .factory-docs/agents/*.md; do [ -f "$guide" ] && cp "$guide" ".claude/agents/$(basename "$guide")"; done
+          for guide in .factory-docs/agents/*.md; do if [ -f "$guide" ]; then cp "$guide" ".claude/agents/$(basename "$guide")"; fi; done
           # Docs only: anything else the agent touched is put back.
           git status --porcelain | cut -c4- | while read -r file; do
             case "$file" in
