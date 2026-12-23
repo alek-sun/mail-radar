@@ -69,10 +69,13 @@ for x,w,h,c in [(106,4,8,'book-d'),(110,3,9,'book-a'),(113,2,7,'book-b'),(115,4,
 for x in range(122,131): books['book-c'].append((x,40)); books['book-c'].append((x,41))
 band=[c for c in band if any(c in v for v in books.values())]
 shelf=f'<g class="owl-shelf"><g {S}>'+P('shelf-wood',wood)+P('shelf-shade',wood_d)+''.join(P(k,v) for k,v in books.items())+P('book-band',band)+'</g></g>'
-def heart(x0,y0):
-    m=['.xx...xx.','xxxx.xxxx','xxxxxxxxx','.xxxxxxx.','..xxxxx..','...xxx...','....x....']
-    return [(x0+i,y0+j) for j,row in enumerate(m) for i,c in enumerate(row) if c=='x']
-hearts=f'<g class="owl-hearts"><g {S}>'+P('owl-heart',heart(90,3))+P('owl-heart',heart(38,0))+'</g></g>'
+# The trick: three feathers fly off the owl and sway down, away from her speech bubble (it is to the right, above the shelf).
+def feather(x0,y0):
+    m=['...ll','..lll','.llld','llld.','lld..','d....']
+    light=[(x0+i,y0+j) for j,row in enumerate(m) for i,c in enumerate(row) if c=='l']
+    dark=[(x0+i,y0+j) for j,row in enumerate(m) for i,c in enumerate(row) if c=='d']
+    return P('owl-feather-light',light)+P('owl-feather-dark',dark)
+feathers='<g class="owl-feathers">'+''.join(f'<g class="owl-feather feather-{n}"><g {S}>{feather(x,y)}</g></g>' for n,(x,y) in enumerate([(42,15),(61,-3),(86,21)]))+'</g>'
 check=[]
 for i in range(3):
     for t in range(2): check.append((97+i,5+i+t))
@@ -96,6 +99,6 @@ pile_book=[(x,y) for y in (44,45) for x in range(1,19)]
 band=[(x,44) for x in range(54,87) if x%9==0]+[(x,y) for y in (44,45) for x in (1,18)]
 ground=f'<g class="px-ground"><g {S}>'+P('ground-floor',floor)+P('ground-shade',floor_shade)+P('ground-b',book_low)+P('ground-a',book_top)+P('ground-c',pile_book)+P('ground-band',band)+'</g></g>'
 parts=json.load(open('/tmp/owlgen/parts.json'))
-svg=f'<svg viewBox="0 -3 71 27" shape-rendering="crispEdges">{ground}{pile}{shelf}{sorted_}<g class="owl-size">{parts["lensback"]}</g><g class="owl-size"><g class="owl">{parts["body"]}{parts["head"]}</g></g>{flyer}<g class="owl-size">{parts["lens"]}</g>{hearts}{tail}{spark_pile}{spark_shelf}</svg>'
+svg=f'<svg viewBox="0 -3 71 27" shape-rendering="crispEdges">{ground}{pile}{shelf}{sorted_}<g class="owl-size">{parts["lensback"]}</g><g class="owl-size"><g class="owl">{parts["body"]}{parts["head"]}</g></g>{flyer}<g class="owl-size">{parts["lens"]}</g>{feathers}{tail}{spark_pile}{spark_shelf}</svg>'
 open('/tmp/owlgen/scene_svg.txt','w').write(svg)
 print(len(svg))
