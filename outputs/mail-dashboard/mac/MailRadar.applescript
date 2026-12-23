@@ -36,27 +36,38 @@ on run
 	openPage()
 end run
 
--- A click on a notification also lands here: bring the open Mail Radar tab in Chrome to the front instead of opening another one.
+-- A click on a notification or on the Dock icon lands here: bring the open Mail Radar tab in Chrome to the front instead of
+-- opening another one. Chrome raises its last window on `activate`, so the window is raised after it (and by id: a
+-- reference into `windows` points at another window once the order changes).
 on openPage()
 	try
 		if application id "com.google.Chrome" is running then
 			tell application id "com.google.Chrome"
+				set found to missing value
 				repeat with w in windows
 					set tabIndex to 0
 					repeat with t in tabs of w
 						set tabIndex to tabIndex + 1
 						set tabURL to URL of t
 						if tabURL starts with "http://localhost:8765" or tabURL starts with "http://127.0.0.1:8765" then
-							set active tab index of w to tabIndex
-							set index of w to 1
-							activate
-							return
+							set found to {id of w, tabIndex}
+							exit repeat
 						end if
 					end repeat
+					if found is not missing value then exit repeat
 				end repeat
+				if found is not missing value then
+					set theWindow to window id (item 1 of found)
+					if minimized of theWindow then set minimized of theWindow to false
+					set active tab index of theWindow to item 2 of found
+					activate
+					set index of theWindow to 1
+					return
+				end if
 				if (count of windows) is 0 then make new window
 				tell front window to make new tab with properties {URL:"http://localhost:8765"}
 				activate
+				set index of front window to 1
 				return
 			end tell
 		end if
