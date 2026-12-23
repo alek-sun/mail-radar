@@ -95,7 +95,7 @@ for (const shot of shots.filter(item => !only || item.name.startsWith(only))) {
   await page.route('**/api/calendar/match', route => route.fulfill({ json: { status: 'ok', matches: {} } }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: owlFacts, day: day(0) } }));
   await page.route('**/api/progress', route => route.fulfill({ json: shot.busy
-    ? { active: true, phase: 'analyzing', status: 'Разбираю письма…', percent: 45, total: 100, loaded: 45, analyzed: 45, newMailTotal: 3 }
+    ? { active: true, phase: 'analyzing', status: 'Анализирую полные тексты писем…', percent: 45, total: 100, loaded: 45, analyzed: 45, newMailTotal: 3 }
     : { active: false, phase: 'complete', percent: 100, lastUpdated: mail.lastRefreshAt, prefetch: { running: false } } }));
   await page.route(/\/api\/messages\/[^/]+\/reply-draft/, route => route.fulfill({ json: draft }));
   await page.route(/\/api\/messages\/[^/]+\/details/, route => route.fulfill({ json: details }));

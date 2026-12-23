@@ -22,7 +22,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const widths = [1440, 1024, 880, 390].filter(width => !only || String(width) === only);
 const progress = state === 'busy'
-  ? { active: true, phase: 'analyzing', status: 'Разбираю письма…', percent: 40, total: 100, loaded: 40, analyzed: 40, newMailTotal: 3 }
+  ? { active: true, phase: 'analyzing', status: 'Анализирую полные тексты писем…', percent: 40, total: 100, loaded: 40, analyzed: 40, newMailTotal: 3 }
   : { active: false, phase: 'complete', percent: 100, lastUpdated: 5 };
 const browser = await chromium.launch();
 const problems = [];
