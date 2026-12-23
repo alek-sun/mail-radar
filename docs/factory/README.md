@@ -54,6 +54,8 @@ Cron в GitHub задаётся в UTC, поэтому запусков два �
 2. `gh workflow run qa-weekly.yml -R alek-sun/mail-radar` — отчёт в журнале запуска; issue `qa-report`, только если найдены проблемы.
 3. Любой push в `outputs/mail-dashboard` — зелёный запуск «QA tests».
 
+Запустить PM вне расписания: команда `/pm` боту (она есть в меню бота) или кнопка «Ещё предложения» под ежедневным сообщением; срабатывает только у владельца, за 5–30 минут.
+
 Проверить открытый PR фабрики в браузере ещё раз (QA пришлёт итог и кнопки заново): `gh workflow run factory-qa.yml -R alek-sun/mail-radar -f pr=<N>`.
 
 Разослать кнопки для уже созданных предложений: `gh workflow run telegram-poll.yml -R alek-sun/mail-radar -f resend="2 3"`.

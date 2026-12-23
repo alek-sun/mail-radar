@@ -40,6 +40,7 @@ if (mode === 'proposals') {
   });
   await send('Mail Radar — предложения на сегодня');
   for (const note of notes) await send(note.text, proposalButtons(note.issue));
+  await send('Нужно больше идей?', [['Ещё предложения', 'pm:0']]);
 } else if (mode === 'resend') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
     const { title, url, state } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state');
