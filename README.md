@@ -20,7 +20,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
   </tr>
 </table>
 
-> The app speaks English, German, Spanish, French, Dutch and Russian. It starts in your browser's language and can be switched in **⋯** → **View** → **Language**; summaries and the owl's lines follow the chosen language. This guide gives each button's Russian name with its meaning, for the Russian interface.
+> The app speaks English, German, Spanish, French, Dutch and Russian. It starts in your browser's language; to switch, press **⋯** → **View** → **Language**. Summaries and the owl's lines follow the chosen language. This guide uses the English interface.
 
 ## What it does
 
@@ -30,8 +30,8 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
   <tr>
     <td width="45%" valign="top">
       Mail Radar picks out the letters that matter: appointments, bills, deadlines, tickets, security alerts. Each one gets a headline and a two-sentence summary, with dates, times and amounts in bold.<br><br>
-      Click a card to see the main points, what to do and the attachments. <b>Показать оригинал</b> (Show original) shows the whole letter.<br><br>
-      Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips". The model sorts letters into them, mailings from the <b>Маркетинг</b> (Marketing) tab too. <b>Изменить правило</b> (Edit rule) lets you rename a tab, change its description, or send every letter whose subject or sender contains a word straight into it.
+      Click a card to see the main points, what to do and the attachments. <b>Show original</b> shows the whole letter.<br><br>
+      Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips". The model sorts letters into them, mailings from the <b>Marketing</b> tab too. <b>Edit rule</b> lets you rename a tab, change its description, or send every letter whose subject or sender contains a word straight into it.
     </td>
     <td><img src="docs/screenshots/details.png" alt="An open letter: summary, main points, what to do, an attachment and the original text"></td>
   </tr>
@@ -45,7 +45,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
     <td width="50%" valign="top">
       Letters that wait for your answer are marked. The pencil writes a short draft in the letter's language, and <b>RU</b> shows it in Russian.<br><br>
       Add a ready question with one click, dictate your own answer, or let the app tidy up your text in the style of your earlier letters to this person.<br><br>
-      <b>Отправить</b> (Send) puts the reply into the same Gmail thread.
+      <b>Send</b> puts the reply into the same Gmail thread.
     </td>
   </tr>
 </table>
@@ -56,7 +56,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
   <tr>
     <td width="50%" valign="top">
       Meetings, appointments, deadlines and tickets from your letters appear in the calendar and in the list of upcoming events.<br><br>
-      <b>Добавить в календарь</b> (Add to calendar) opens a short form. If the letter offers several times, they are ready to pick. The event goes to Google Calendar only after you confirm.
+      <b>Add to calendar</b> opens a short form. If the letter offers several times, they are ready to pick. The event goes to Google Calendar only after you confirm.
     </td>
     <td align="center"><img width="380" src="docs/screenshots/calendar.png" alt="Upcoming events with the form that adds an event to Google Calendar, with the times from the letter"></td>
   </tr>
@@ -73,7 +73,7 @@ While mail is checked, the owl sorts letters and a mouse carries the progress ba
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/overview-dark.png" alt="Dark theme during a mail check"><br>Dark theme</td>
-    <td align="center"><img src="docs/screenshots/classic.png" alt="The plain «Классический» style"><br>Plain style</td>
+    <td align="center"><img src="docs/screenshots/classic.png" alt="The plain Classic style"><br>Plain style</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/settings.png" alt="Settings menu with the owl section open: owl kinds, sounds, volume" width="320"><br>Settings: pick your owl, sounds and more</td>
@@ -141,7 +141,7 @@ Keep the Client secret to yourself. Don't post it or send it to anyone.
    Keep this Terminal window open while you use Mail Radar.
 3. Open [http://localhost:8765](http://localhost:8765) in Chrome or Safari.
 4. Paste the **Client ID** and **Client secret** into the form and press the button below it. They are saved only on your computer.
-5. Press **Подключить Gmail через Google** (Connect Gmail through Google), choose your account and allow access. Google may say the app is not verified. It is your own app, so press **Continue**.
+5. Press **Connect Gmail through Google**, choose your account and allow access. Google may say the app is not verified. It is your own app, so press **Continue**.
 
 Done. The first check reads your recent mail and can take a few minutes. The owl shows the progress.
 
@@ -166,30 +166,30 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 
 - Mail is checked automatically. The line next to the owl says when it was last checked and when the next check is.
 - **Check now:** at the very top of the page, pull it down, or swipe up with two fingers on the trackpad.
-- **How often:** **⋯** → **Почта** (Mail).
+- **How often:** **⋯** → **Mail**.
 - **Notifications:** press the bell at the top. A crossed-out bell means notifications are off.
 
 ### Working with letters
 
-- **Read a letter:** click its card to see details. **Показать оригинал** (Show original) shows the full text with its links.
-- **Deals:** the **Маркетинг** (Marketing) tab shows each offer in one line. Click the offer to open it on the shop's site, or anywhere else on the line to see the details.
+- **Read a letter:** click its card to see details. **Show original** shows the full text with its links.
+- **Deals:** the **Marketing** tab shows each offer in one line. Click the offer to open it on the shop's site, or anywhere else on the line to see the details.
 - **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
-- **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Отписаться** (Unsubscribe) in its details. It waits 6 seconds so you can undo. A mailing from **Маркетинг** (Marketing) then goes to the bin; any other letter stays and is marked **Отписано** (Unsubscribed).
+- **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
-- **Undo:** the notice at the bottom has **Отменить** (Undo). It brings back all the letters you have just moved.
+- **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
 - **All shortcuts:** the keyboard button at the top.
 
 ### Replying
 
-Letters that wait for an answer have two blue icons. **Ждут ответа** (Waiting for a reply) above the list shows only these letters.
+Letters that wait for an answer have two blue icons. **Awaiting reply** above the list shows only these letters.
 
 1. Press the **pencil**. The app writes a short draft in the letter's language.
-2. To read the draft in Russian, press **RU** in the switch at the top (for example **DE | RU**). Press the letter's language to switch back.
-3. To add a question, press one of the phrases under **Можно дописать** (You can add).
-4. To write your own answer, press **Надиктовать** (Dictate) and speak, or just type.
-5. **Улучшить** (Improve) fixes mistakes and matches your earlier letters to this person. **Вернуть** (Undo) brings your text back.
+2. To read the draft in Russian, press **RU** in the switch at the top (for example **DE | RU**). Press the letter's language to switch back. For now the second language of the switch is always Russian: drafts are written for a Russian-speaking reader and translated into the letter's language.
+3. To add a question, press one of the phrases under **You can add more**.
+4. To write your own answer, press **Dictate** and speak, or just type.
+5. **Improve** fixes mistakes and matches your earlier letters to this person. **Restore** brings your text back.
 6. If your answer is not in the letter's language, the app offers to translate it.
-7. Press **Отправить** (Send) twice. The reply goes into the same Gmail thread.
+7. Press **Send** twice. The reply goes into the same Gmail thread.
 
 The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
 

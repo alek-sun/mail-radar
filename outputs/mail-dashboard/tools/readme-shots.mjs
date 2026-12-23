@@ -1,4 +1,4 @@
-// Screenshots for the README on made-up mail: every request with mail data is answered with demo letters, so no real
+// Screenshots for the README on made-up mail, with the interface in English: every request with mail data is answered with demo letters, so no real
 // letter, address or calendar entry gets into a picture. Needs a running server (for the page and its static files).
 //   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/readme-shots.mjs" [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
 import { createRequire } from 'node:module';
@@ -20,28 +20,28 @@ const day = offset => { const date = new Date(now + offset * 864e5); return date
 let n = 0;
 const letter = (fields) => ({ id: `demo${String(++n).padStart(6, '0')}`, threadId: `demo${n}`, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/', isRead: true, isNew: false, canReply: false, ...fields });
 const messages = [
-  letter({ senderName: 'Марина Котова', subject: 'Созвон по слайдам', date: at(0, 9, 12), headline: 'Созвон по доработке слайдов доклада', summary: 'Марина предлагает созвониться завтра в 12:00 или 16:30, чтобы вместе проверить третий раздел слайдов, который она считает слишком длинным.', category: 'appointments', events: [{ date: day(1), time: '12:00', title: 'Созвон с Мариной по слайдам', kind: 'meeting', location: '' }], canReply: true, isRead: false, isNew: true }),
-  letter({ senderName: 'Möbelhaus Eiche', subject: 'Ihre Bestellung', date: at(0, 8, 40), headline: 'Замена мебели или ожидание поставки', summary: 'Дубовый стол будет доступен с 3 февраля. Можно выбрать замену на орех, доступный сразу, или ждать оригинал. Нужен ответ.', category: 'finance', canReply: true, isRead: false, isNew: true }),
-  letter({ senderName: 'Клиника «Здоровье»', subject: 'Напоминание о записи', date: at(0, 7, 55), headline: 'Приём у терапевта в четверг', summary: 'Запись к терапевту в четверг в 10:30, кабинет 214. Взять паспорт и полис, прийти за 10 минут.', category: 'appointments', events: [{ date: day(4), time: '10:30', title: 'Приём у терапевта', kind: 'appointment', location: 'Кабинет 214' }] }),
-  letter({ senderName: 'Google', subject: 'Security alert', date: at(1, 22, 5), headline: 'Новый вход в аккаунт с Mac', summary: 'Вход в аккаунт Google с нового устройства Mac в Берлине. Если это не ты, нужно сменить пароль.', category: 'security' }),
-  letter({ senderName: 'Энергосбыт', subject: 'Счёт за декабрь', date: at(1, 14, 20), headline: 'Счёт за электричество: 48,20 €', summary: 'Счёт за декабрь — 48,20 €, оплатить до 28-го числа. Автоплатёж не подключён.', category: 'finance', events: [{ date: day(7), title: 'Оплатить электричество', kind: 'deadline', location: '' }] }),
-  letter({ senderName: 'Алексей Смирнов', subject: 'Ключи от квартиры', date: at(1, 11, 2), headline: 'Забор ключей от квартиры', summary: 'Алексей оставит ключи у консьержа в пятницу после 18:00 и просит подтвердить, что это удобно.', category: 'appointments', events: [{ date: day(5), time: '18:00', title: 'Забрать ключи у консьержа', kind: 'reminder', location: '' }], canReply: true }),
-  letter({ senderName: 'Deutsche Bahn', subject: 'Ihre Reise', date: at(2, 16, 45), headline: 'Билет Берлин — Мюнхен', summary: 'Поезд ICE 1007 отправляется 29-го в 07:34 с Hauptbahnhof, вагон 8, место 45.', category: 'appointments', events: [{ date: day(9), time: '07:34', title: 'Поезд в Мюнхен', kind: 'travel', location: 'Berlin Hbf' }] }),
-  letter({ senderName: 'Университет', subject: 'Экзамен', date: at(3, 10, 0), headline: 'Перенос экзамена по статистике', summary: 'Экзамен по статистике перенесён на 14 января, 9:00, аудитория 3.12. Регистрация до 5 января.', category: 'appointments', events: [{ date: day(25), time: '09:00', title: 'Экзамен по статистике', kind: 'deadline', location: 'Ауд. 3.12' }] }),
-  letter({ senderName: 'Посылка24', subject: 'Доставка', date: at(3, 9, 15), headline: 'Посылка придёт в среду', summary: 'Заказ №4821 доставят в среду с 10 до 14. Если никого нет, оставят у соседей.', category: 'other' })
+  letter({ senderName: 'Mary Collins', subject: 'Call about the slides', date: at(0, 9, 12), headline: 'Call to polish the talk slides', summary: 'Mary suggests a call tomorrow at 12:00 or 16:30 to go through the third section of the slides together, which she finds too long.', category: 'appointments', events: [{ date: day(1), time: '12:00', title: 'Call with Mary about the slides', kind: 'meeting', location: '' }], canReply: true, isRead: false, isNew: true }),
+  letter({ senderName: 'Möbelhaus Eiche', subject: 'Ihre Bestellung', date: at(0, 8, 40), headline: 'Swap the table or wait for delivery', summary: 'The oak table is available from 3 February. You can switch to walnut, available now, or wait for the original. A reply is needed.', category: 'finance', canReply: true, isRead: false, isNew: true }),
+  letter({ senderName: 'Riverside Clinic', subject: 'Appointment reminder', date: at(0, 7, 55), headline: 'GP appointment on Thursday', summary: 'Appointment with the GP on Thursday at 10:30, room 214. Bring your ID and insurance card and come 10 minutes early.', category: 'appointments', events: [{ date: day(4), time: '10:30', title: 'GP appointment', kind: 'appointment', location: 'Room 214' }] }),
+  letter({ senderName: 'Google', subject: 'Security alert', date: at(1, 22, 5), headline: 'New sign-in from a Mac', summary: 'Your Google account was signed in on a new Mac in Berlin. If it was not you, change your password.', category: 'security' }),
+  letter({ senderName: 'City Energy', subject: 'December bill', date: at(1, 14, 20), headline: 'Electricity bill: €48.20', summary: 'The December bill is €48.20, due by the 28th. Autopay is not set up.', category: 'finance', events: [{ date: day(7), title: 'Pay the electricity bill', kind: 'deadline', location: '' }] }),
+  letter({ senderName: 'Alex Smith', subject: 'Flat keys', date: at(1, 11, 2), headline: 'Picking up the flat keys', summary: 'Alex will leave the keys with the concierge on Friday after 18:00 and asks you to confirm that works.', category: 'appointments', events: [{ date: day(5), time: '18:00', title: 'Pick up the keys from the concierge', kind: 'reminder', location: '' }], canReply: true }),
+  letter({ senderName: 'Deutsche Bahn', subject: 'Ihre Reise', date: at(2, 16, 45), headline: 'Train ticket Berlin — Munich', summary: 'ICE 1007 leaves on the 29th at 07:34 from Hauptbahnhof, coach 8, seat 45.', category: 'appointments', events: [{ date: day(9), time: '07:34', title: 'Train to Munich', kind: 'travel', location: 'Berlin Hbf' }] }),
+  letter({ senderName: 'University', subject: 'Exam', date: at(3, 10, 0), headline: 'Statistics exam moved', summary: 'The statistics exam moved to 14 January, 9:00, room 3.12. Register by 5 January.', category: 'appointments', events: [{ date: day(25), time: '09:00', title: 'Statistics exam', kind: 'deadline', location: 'Room 3.12' }] }),
+  letter({ senderName: 'Parcel24', subject: 'Delivery', date: at(3, 9, 15), headline: 'Parcel arrives on Wednesday', summary: 'Order #4821 will be delivered on Wednesday between 10 and 14. If nobody is home, it goes to a neighbour.', category: 'other' })
 ];
-const hiddenMessages = Array.from({ length: 6 }, (_, i) => letter({ senderName: 'Магазин', subject: 'Чек', date: at(5 + i, 12), headline: `Чек за покупку №${310 + i}`, summary: 'Оплата прошла, чек во вложении.', category: 'finance' }));
+const hiddenMessages = Array.from({ length: 6 }, (_, i) => letter({ senderName: 'Shop', subject: 'Receipt', date: at(5 + i, 12), headline: `Receipt for order #${310 + i}`, summary: 'Payment went through, the receipt is attached.', category: 'finance' }));
 const customCategories = [
-  { id: 'c1', name: 'Дом и счета', keyword: 'дом и счета', description: 'Коммунальные платежи, аренда, управляющая компания.', icon: 'home', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[1].id, messages[4].id, messages[5].id] },
-  { id: 'c2', name: 'Поездки', keyword: 'поездки', description: 'Билеты, отели, бронирования.', icon: 'suitcase', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[6].id] }
+  { id: 'c1', name: 'Home & bills', keyword: 'home and bills', description: 'Utility bills, rent, the building management.', icon: 'home', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[1].id, messages[4].id, messages[5].id] },
+  { id: 'c2', name: 'Trips', keyword: 'trips', description: 'Tickets, hotels, bookings.', icon: 'suitcase', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[6].id] }
 ];
 const mail = { messages, hiddenMessages, marketingMessages: [], trashedMessages: [], newMessageIds: messages.filter(m => m.isNew).map(m => m.id), customCategories, lastRefreshAt: now - 7 * 60_000, truncated: false };
 const status = { configured: true, connected: true, canModifyGmail: true, canUseCalendar: true, needsReauth: false, emailAddress: 'anna@example.com', available: true, modelReady: true, modelName: 'qwen3.5:4b', lastRefreshAt: mail.lastRefreshAt, accounts: [{ id: 'main', email: 'anna@example.com', needsReauth: false, newCount: 2 }, { id: 'work', email: 'work@anna.example', needsReauth: false, newCount: 0 }], accountId: 'main' };
 const draft = { draft: 'Здравствуйте!\n\nЛучше подожду дубовый стол, замена на орех не нужна.', translation: 'Guten Tag,\n\nich warte lieber auf den Eichentisch, ein Nussbaum-Ersatz ist nicht nötig.', language: 'немецкий', to: 'Möbelhaus Eiche <info@moebel.example>', subject: 'Re: Ihre Bestellung', suggestions: ['Можно ли доставить стол сразу 3 февраля?', 'Нужна ли предоплата за ожидание?'], suggestionsTranslation: ['Kann der Tisch direkt am 3. Februar geliefert werden?', 'Ist für die Wartezeit eine Anzahlung nötig?'] };
 
-const details = { summary: 'Клиника напоминает о записи к терапевту в четверг в 10:30 в кабинете 214. Если планы изменились, запись можно перенести по телефону или ответом на письмо.', points: ['Приём займёт около 20 минут.', 'Результаты анализов врач посмотрит на месте.'], actions: ['Взять паспорт и полис', 'Прийти за 10 минут до приёма'], places: ['Кабинет 214'], attachments: [{ id: 'a1', name: 'Памятка пациента.pdf', type: 'application/pdf', size: 184_000 }] };
-const original = { text: 'Здравствуйте, Анна!\n\nНапоминаем, что вы записаны к терапевту в четверг в 10:30, кабинет 214.\nПожалуйста, возьмите с собой паспорт и полис и приходите за 10 минут до приёма.\n\nЕсли планы изменились, позвоните нам или ответьте на это письмо.\n\nКлиника «Здоровье»', truncated: false };
-const owlFacts = ['Больше всего писем приходит по понедельникам с 9 до 11.', 'За неделю пришло 34 письма, из них 9 важных.', 'Чаще всех пишет Энергосбыт: 6 писем за месяц.'];
+const details = { summary: 'The clinic reminds you of your GP appointment on Thursday at 10:30 in room 214. If plans change, you can move it by phone or by replying to this email.', points: ['The visit takes about 20 minutes.', 'The doctor will go through your test results on the spot.'], actions: ['Bring your ID and insurance card', 'Come 10 minutes before the appointment'], places: ['Room 214'], attachments: [{ id: 'a1', name: 'Patient leaflet.pdf', type: 'application/pdf', size: 184_000 }] };
+const original = { text: 'Dear Anna,\n\nPlease confirm your appointment: \u0001Confirm appointment\u0002https://clinic.example/confirm?id=1\u0003 or \u0001cancel\u0002https://clinic.example/cancel\u0003. Website: www.clinic.example.\n\nThis is a reminder of your GP appointment on Thursday at 10:30, room 214.\nPlease bring your ID and insurance card and arrive 10 minutes early.\n\nIf your plans change, call us or reply to this email.\n\nRiverside Clinic', truncated: false };
+const owlFacts = ['Most mail arrives on Mondays between 9 and 11.', '34 emails this week, 9 of them important.', 'City Energy writes most often: 6 emails this month.'];
 const card = index => `.card[data-message-id="${messages[index].id}"]`;
 
 // Each shot: page size, theme, what to do on the page, and what to cut out (a selector, padded), or the whole viewport.
@@ -52,15 +52,15 @@ const shots = [
   { name: 'phone.png', width: 390, height: 844, scheme: 'light', touch: true },
   { name: 'quick-reply.png', width: 1440, height: 1000, scheme: 'light', clip: '.reply-popover', pad: 1,
     act: async page => { await page.locator(`${card(1)} .mail-reply-local`).click(); await page.waitForTimeout(1_200); } },
-  { name: 'details.png', width: 1440, height: 1300, scheme: 'light', clip: card(2), pad: 6,
+  { name: 'details.png', width: 1440, height: 1800, scheme: 'light', clip: card(2), pad: 6,
     act: async page => {
       await page.locator(card(2)).click({ position: { x: 300, y: 40 } });
       await page.waitForSelector(`${card(2)} .details-original-toggle`);
       await page.locator(`${card(2)} .details-original-toggle`).click();
       await page.waitForTimeout(800);
     } },
-  { name: 'calendar.png', width: 1440, height: 1500, scheme: 'light', clip: ['text=Ближайшие события', '.calendar-form'], pad: 16,
-    act: async page => { await page.getByText('Добавить в календарь').first().click(); await page.waitForTimeout(700); } },
+  { name: 'calendar.png', width: 1440, height: 1500, scheme: 'light', clip: ['text=Upcoming events', '.calendar-form'], pad: 16,
+    act: async page => { await page.getByText('Add to calendar').first().click(); await page.waitForTimeout(700); } },
   { name: 'owl.png', width: 1440, height: 1000, scheme: 'light', clip: ['#progress', '.owl-bubble'], pad: 8, css: 'main > header, body > header, .page > header { visibility: hidden; }',
     act: async page => {
       // A click on the owl: she does a trick and tells a fact; clicked until the fact is one about the mail.
@@ -76,7 +76,7 @@ const shots = [
   { name: 'settings.png', width: 1440, height: 1100, scheme: 'light', clip: '#more-menu > :not(summary)', pad: 1,
     act: async page => {
       await page.locator('#more-menu > summary').click();
-      await page.locator('#more-menu details > summary', { hasText: 'Сова' }).first().click();
+      await page.locator('#more-menu details > summary', { hasText: 'Owl' }).first().click();
       await page.waitForTimeout(900);
     } }
 ];
@@ -86,10 +86,10 @@ for (const shot of shots.filter(item => !only || item.name.startsWith(only))) {
   const context = await browser.newContext({ viewport: { width: shot.width, height: shot.height }, colorScheme: shot.scheme, deviceScaleFactor: 2, hasTouch: Boolean(shot.touch), isMobile: Boolean(shot.touch) });
   const page = await context.newPage();
   page.on('pageerror', error => console.log('page error:', error.message));
-  await page.addInitScript(style => { localStorage.setItem('mailRadar.styleVariant', style); HTMLMediaElement.prototype.play = () => Promise.resolve(); }, shot.style || 'mono');
+  await page.addInitScript(style => { localStorage.setItem('mailRadar.styleVariant', style); localStorage.setItem('mailRadar.lang', 'en'); HTMLMediaElement.prototype.play = () => Promise.resolve(); }, shot.style || 'mono');
   // The catch-all first: Playwright asks the last registered route first. Nothing real is read or changed.
   await page.route('**/api/**', route => route.fulfill({ json: { ok: true } }));
-  await page.route('**/api/settings', async route => { const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
+  await page.route('**/api/settings', async route => { if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } }); const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
   await page.route('**/api/status', route => route.fulfill({ json: status }));
   await page.route('**/api/messages', route => route.fulfill({ json: mail }));
   await page.route('**/api/calendar/match', route => route.fulfill({ json: { status: 'ok', matches: {} } }));
@@ -102,6 +102,9 @@ for (const shot of shots.filter(item => !only || item.name.startsWith(only))) {
   await page.route(/\/api\/messages\/[^/]+\/original/, route => route.fulfill({ json: original }));
   await page.goto(base);
   await page.waitForTimeout(2_500);
+  // Only made-up mail may get into a picture: if any card is not a demo letter, the mocks did not work — stop.
+  const real = await page.$$eval('.card[data-message-id]', cards => cards.filter(card => !card.dataset.messageId.startsWith('demo')).length);
+  if (real) throw new Error(`${real} cards are not demo letters: the request mocks did not apply, nothing was saved`);
   if (shot.css) await page.addStyleTag({ content: shot.css });
   await shot.act?.(page);
   if (!shot.act) await page.mouse.move(1, 1);
