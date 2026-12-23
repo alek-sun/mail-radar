@@ -1,0 +1,129 @@
+name: Factory docs
+
+# The Docs worker: brings the docs, README screenshots and agent guides in line with the code and commits to master.
+# Runs after each merged factory PR (factory-merge.yml), every 12 hours when code changed since its last pass, and on /docs in Telegram.
+on:
+  schedule:
+    - cron: '0 6,18 * * *'
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Why it runs (shown in the Telegram note), e.g. "PR #5"'
+        required: false
+        default: 'manual'
+
+permissions: {}
+
+concurrency:
+  group: factory-docs
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      MARK: 'Mail Radar: docs brought up to date (factory)'
+      REASON: ${{ inputs.reason || 'schedule' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Report scripts come from master as it was at the start, not from the edited tree.
+      - uses: actions/checkout@v5
+        with:
+          path: .factory-scripts
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: What changed since the last docs pass
+        id: gate
+        run: |
+          printf '.factory-scripts\n.factory-docs\n' >> .git/info/exclude
+          base=$(git log --format=%H -1 --fixed-strings --grep="$MARK" HEAD)
+          [ -n "$base" ] || base=$(git rev-list -1 --before='3 days ago' HEAD)
+          code=$(git diff --name-only "$base" HEAD -- . ':(exclude)*.md' ':(exclude)docs/**' ':(exclude).claude/**' | wc -l)
+          echo "Base $base, changed code files: $code"
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$code" = 0 ]; then echo run=false >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo run=true >> "$GITHUB_OUTPUT"
+          mkdir -p .factory-docs
+          echo "$base" > .factory-docs/base.txt
+          git log --format='%h %ad %s' --date=short "$base..HEAD" > .factory-docs/commits.txt
+          git diff --stat "$base" HEAD > .factory-docs/diffstat.txt
+
+      - name: Start the server and Playwright for screenshots
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)
+          echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
+          (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
+
+      - name: Tech Writer updates the docs
+        id: writer
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/tech-writer.md`, раздел «Работник Docs в облаке», и приведи документы в соответствие с кодом.
+            Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 120
+            --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["summary_en","summary_ru"],"properties":{"summary_en":{"type":"string"},"summary_ru":{"type":"string"}}}'
+
+      - name: Commit to master
+        id: commit
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WRITER_JSON: ${{ steps.writer.outputs.structured_output }}
+        run: |
+          # Docs only: anything else the agent touched is put back.
+          git status --porcelain | cut -c4- | while read -r file; do
+            case "$file" in
+              *.md|docs/*|.claude/agents/*) ;;
+              *) echo "::warning::Reverting a non-doc change: $file"; git checkout -- "$file" 2>/dev/null || rm -rf "$file" ;;
+            esac
+          done
+          git add -A
+          if git diff --cached --quiet; then echo changed=false >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo changed=true >> "$GITHUB_OUTPUT"
+          git diff --cached --name-only | grep -qx 'outputs/mail-dashboard/PRIVACY.md' && echo privacy=true >> "$GITHUB_OUTPUT"
+          git diff --cached --stat | tail -1
+          summary=$(node -e 'console.log(JSON.parse(process.env.WRITER_JSON || "{}").summary_en || "")')
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m "$MARK" -m "$summary"
+          # Master may have moved while the agent worked: merge it in (docs rarely conflict) and retry.
+          for i in 1 2 3; do
+            if git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/master; then
+              echo sha=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" master
+            git merge -q --no-edit FETCH_HEAD || { git merge --abort; echo "::error::Docs conflict with master"; exit 1; }
+          done
+          exit 1
+
+      - name: Report to Telegram
+        if: always() && steps.gate.outputs.run == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATUS: ${{ job.status }}
+          CHANGED: ${{ steps.commit.outputs.changed }}
+          PRIVACY: ${{ steps.commit.outputs.privacy }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          WRITER_JSON: ${{ steps.writer.outputs.structured_output }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .factory-scripts/.github/scripts/factory-publish.mjs docs

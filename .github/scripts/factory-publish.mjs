@@ -117,6 +117,20 @@ if (mode === 'proposals') {
   };
   const [text, buttons] = notes[status] || notes.failed;
   await send(`PR #${pr || '?'}: ${text}\n${prUrl}`, buttons);
+} else if (mode === 'docs') {
+  const { STATUS: status, CHANGED: changed, PRIVACY: privacy, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
+  const writer = parse('WRITER_JSON');
+  const why = reason === 'schedule' ? 'по расписанию' : reason === 'manual' || reason === 'telegram' ? 'по запросу' : `после ${reason}`;
+  if (status !== 'success') await send(`📝 Docs (${why}): не получилось.\n${runUrl}`);
+  else if (changed !== 'true') await send(`📝 Docs (${why}): документы и скриншоты уже актуальны.`);
+  else await send([
+    `📝 Документы обновлены (${why})`,
+    '',
+    String(writer.summary_ru || '').replace(/\*\*|`/g, ''),
+    ...(privacy === 'true' ? ['', '⚠️ Изменился PRIVACY.md — обнови Gist (скажи Claude «обнови Gist»).'] : []),
+    '',
+    `https://github.com/${repo}/commit/${sha}`,
+  ].join('\n'));
 } else if (mode === 'failed') {
   await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {

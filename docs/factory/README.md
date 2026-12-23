@@ -11,6 +11,7 @@
 | Тесты | GitHub Actions, `qa-push.yml` | каждый push в `master`, который меняет приложение | `node --test`, без модели |
 | Developer (`.claude/agents/developer.md`) | локальный Claude Code или GitHub Actions, `factory-implement.yml` | «возьми #N» локально или кнопка «Сделать» в Telegram | правит код; в облаке — только файлы, коммит и PR делает workflow |
 | Слияние (`factory-merge.yml`) | GitHub Actions | кнопки «Влить» и «Разрешить» | обновляет ветку с `master`, проверяет, вливает; конфликт разбирает Developer |
+| Docs (`.claude/agents/tech-writer.md`, «Работник Docs в облаке») | GitHub Actions, `factory-docs.yml` | после каждого влитого PR фабрики; в 06:00 и 18:00 UTC, если с прошлого прохода менялся код; `/docs` в Telegram | обновляет документы, скриншоты README и гайды агентов, коммитит прямо в `master`; код не трогает |
 | Кнопки Telegram | GitHub Actions, `telegram-poll.yml` | каждые 5 минут | метки и закрытие issues, запуск реализации, слияние и закрытие PR фабрики |
 | Tech Writer (`.claude/agents/tech-writer.md`) | локальный Claude Code | после Developer | правит документы |
 
@@ -53,6 +54,8 @@ Cron в GitHub задаётся в UTC, поэтому запусков два �
 1. `gh workflow run pm-daily.yml -R alek-sun/mail-radar` — через несколько минут две issues `feature-proposal` и сообщение в Telegram.
 2. `gh workflow run qa-weekly.yml -R alek-sun/mail-radar` — отчёт в журнале запуска; issue `qa-report`, только если найдены проблемы.
 3. Любой push в `outputs/mail-dashboard` — зелёный запуск «QA tests».
+
+Обновить документы вне расписания: команда `/docs` боту. Если изменился `PRIVACY.md`, бот напомнит обновить Gist — это делается локально (`gh gist edit …`, команда в локальном `CLAUDE.md`).
 
 Запустить PM вне расписания: команда `/pm` боту (она есть в меню бота) или кнопка «Ещё предложения» под ежедневным сообщением; срабатывает только у владельца, за 5–30 минут.
 

@@ -4,6 +4,11 @@ import { repo, owner, tg, gh, ghJson } from './telegram.mjs';
 
 const isBot = (author) => author?.is_bot && author.login === 'app/github-actions';
 
+const runDocs = () => {
+  gh('workflow', 'run', 'factory-docs.yml', '--repo', repo, '-f', 'reason=telegram');
+  return '▶ Docs запущен: обновлю документы, скриншоты и гайды агентов и пришлю итог.';
+};
+
 const runPm = () => {
   gh('workflow', 'run', 'pm-daily.yml', '--repo', repo);
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
@@ -43,15 +48,19 @@ async function handle(action, number) {
 }
 
 // The bot's command menu (/pm); repeating it is harmless and keeps it in place.
-await tg('setMyCommands', { commands: [{ command: 'pm', description: 'Запустить PM: два новых предложения' }] }).catch(() => {});
+await tg('setMyCommands', { commands: [
+  { command: 'pm', description: 'Запустить PM: два новых предложения' },
+  { command: 'docs', description: 'Обновить документы, скриншоты и гайды агентов' },
+] }).catch(() => {});
 const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback_query', 'message'] });
-// Commands typed to the bot: /pm runs the PM now; anything else from the owner gets the list of commands.
+// Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
 for (const { message } of updates) {
   if (!message || String(message.from?.id) !== owner) continue;
   const command = String(message.text || '').trim().split(/[\s@]/)[0];
   let note;
   try {
-    note = command === '/pm' ? runPm() : 'Команды: /pm — запустить PM сейчас (два новых предложения).';
+    note = command === '/pm' ? runPm() : command === '/docs' ? runDocs()
+      : 'Команды:\n/pm — запустить PM сейчас (два новых предложения)\n/docs — обновить документы, скриншоты и гайды агентов';
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
