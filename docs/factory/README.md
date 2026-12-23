@@ -9,7 +9,8 @@
 | PM (`.claude/agents/pm.md`) | GitHub Actions, `pm-daily.yml` | каждый день около 10:00 по Амстердаму | только чтение репозитория |
 | QA (`.claude/agents/qa.md`) | GitHub Actions, `pm-daily.yml` и `qa-weekly.yml` | оценка предложений PM; аудит по воскресеньям в 10:00 | чтение и `git diff/log/show` |
 | Тесты | GitHub Actions, `qa-push.yml` | каждый push в `master`, который меняет приложение | `node --test`, без модели |
-| Developer (`.claude/agents/developer.md`) | локальный Claude Code | когда владелец говорит «возьми #N» | правит код по `CLAUDE.md` |
+| Developer (`.claude/agents/developer.md`) | локальный Claude Code или GitHub Actions, `factory-implement.yml` | «возьми #N» локально или кнопка «Сделать» в Telegram | правит код; в облаке — только файлы, коммит и PR делает workflow |
+| Кнопки Telegram | GitHub Actions, `telegram-poll.yml` | каждые 5 минут | метки и закрытие issues, запуск реализации, слияние и закрытие PR фабрики |
 | Tech Writer (`.claude/agents/tech-writer.md`) | локальный Claude Code | после Developer | правит документы |
 
 Общие правила — `docs/factory/RULES.md` (локальный `CLAUDE.md` в Git не хранится и в облаке недоступен).
@@ -20,13 +21,15 @@
 2. QA проверяет их по коду: реализуемость, объём, риски, чем проверить.
 3. Отдельный шаг без модели создаёт две issues с меткой `feature-proposal` и шлёт в Telegram заголовки и ссылки. Issues и отчёты QA — по-английски (репозиторий публичный), сообщение в Telegram — по-русски.
 4. Владелец ставит `accepted` или закрывает issue с меткой `rejected` — это и есть журнал решений: PM не повторяет ни открытое, ни принятое, ни отклонённое.
-5. Локально: «возьми #N» — Developer делает правку в `master`, последний коммит с `Closes #N` закрывает issue; Tech Writer обновляет документы и `ROADMAP.md`.
-6. По воскресеньям QA разбирает изменения за неделю и результат тестов; если нашёл проблемы — одна issue `qa-report`.
+5. Кнопка «Сделать» в Telegram: метка `accepted`, Developer в облаке делает правку и документы, workflow проверяет `node --test` и `i18n-check` и открывает PR из ветки `factory/issue-N`; бот присылает итог с кнопками «Влить в master» (только если проверки прошли) и «Отклонить». Нажатие обрабатывается за 5–30 минут. На реальной почте облачная правка не проверена — это сказано в PR. «Отклонить» под предложением закрывает issue с меткой `rejected`.
+6. Локально: «возьми #N» — Developer делает правку в `master`, последний коммит с `Closes #N` закрывает issue; Tech Writer обновляет документы и `ROADMAP.md`.
+7. По воскресеньям QA разбирает изменения за неделю и результат тестов; если нашёл проблемы — одна issue `qa-report`.
 
 ## Безопасность
 
 - Репозиторий публичный, поэтому агенты не реагируют на `@claude`, чужие issues и комментарии: запуск только по расписанию или вручную. Прошлые предложения читаются только те, что создал сам `github-actions`.
-- Модель в облаке только читает: issues и сообщение в Telegram создаёт отдельный job по готовому JSON.
+- PM и QA в облаке только читают: issues и сообщение в Telegram создаёт отдельный job по готовому JSON. Developer в облаке правит файлы, но без `git push`, `gh` и сети; коммит, push и PR делает workflow, а скрипты отчёта берутся из `master`, а не из правленой ветки.
+- Кнопки выполняются, только если их нажал владелец (`TELEGRAM_CHAT_ID`); реализация берёт только открытые issues фабрики с метками `feature-proposal` и `accepted`, слияние — только PR фабрики из веток `factory/`.
 - В облаке нет почты, токенов Gmail, `.env` и `.data/` — личных данных агенты не видят. Issues публичны.
 
 ## Время
@@ -49,5 +52,9 @@ Cron в GitHub задаётся в UTC, поэтому запусков два �
 1. `gh workflow run pm-daily.yml -R alek-sun/mail-radar` — через несколько минут две issues `feature-proposal` и сообщение в Telegram.
 2. `gh workflow run qa-weekly.yml -R alek-sun/mail-radar` — отчёт в журнале запуска; issue `qa-report`, только если найдены проблемы.
 3. Любой push в `outputs/mail-dashboard` — зелёный запуск «QA tests».
+
+Разослать кнопки для уже созданных предложений: `gh workflow run telegram-poll.yml -R alek-sun/mail-radar -f resend="2 3"`.
+
+GitHub Actions должно быть разрешено создавать PR: Settings → Actions → General → «Allow GitHub Actions to create and approve pull requests».
 
 Без секретов Telegram предложения всё равно создаются, в журнале запуска будет предупреждение.

@@ -1,0 +1,134 @@
+name: Factory implement
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'Accepted feature-proposal issue number'
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: factory-implement-${{ inputs.issue }}
+
+jobs:
+  implement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    env:
+      ISSUE: ${{ inputs.issue }}
+      BRANCH: factory/issue-${{ inputs.issue }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Check the issue and prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,author,labels,state > /tmp/issue.json
+          # Only the factory's own accepted proposals: issue comments and other authors are not read.
+          node -e '
+            const i = JSON.parse(require("fs").readFileSync("/tmp/issue.json", "utf8"));
+            const labels = i.labels.map((l) => l.name);
+            if (i.author.login !== "app/github-actions" || i.state !== "OPEN" || !labels.includes("feature-proposal") || !labels.includes("accepted"))
+              { console.error("Not an open accepted factory proposal"); process.exit(1); }
+            require("fs").mkdirSync(".factory", { recursive: true });
+            require("fs").writeFileSync(".factory/issue.md", `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`);
+          '
+          git switch -c "$BRANCH"
+          mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
+          echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
+
+      - name: Developer implements
+        id: dev
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Прочитай `.claude/agents/developer.md`, раздел «В облаке», и `.claude/agents/tech-writer.md`.
+            Реализуй предложение из `.factory/issue.md`, затем обнови документы. Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 150
+            --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["commit_message","summary_en","summary_ru","not_verified"],"properties":{"commit_message":{"type":"string"},"summary_en":{"type":"string"},"summary_ru":{"type":"string"},"not_verified":{"type":"string"}}}'
+
+      - name: Run checks
+        id: checks
+        env:
+          TZ: Europe/Amsterdam
+        run: |
+          ok=true
+          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
+          echo ok=$ok >> "$GITHUB_OUTPUT"
+
+      - name: Commit and open a PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
+          CHECKS_OK: ${{ steps.checks.outputs.ok }}
+        run: |
+          rm -rf .factory
+          git add -A
+          if git diff --cached --quiet; then echo changed=false >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo changed=true >> "$GITHUB_OUTPUT"
+          field() { node -e 'console.log(JSON.parse(process.env.DEV_JSON)[process.argv[1]])' "$1"; }
+          title=$(field commit_message | head -1)
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "$title" -m "Closes #$ISSUE"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          if [ "$CHECKS_OK" = true ]; then checks='node --test and i18n-check passed.'; else checks='**Checks failed** — see the run log.'; fi
+          {
+            echo "Closes #$ISSUE"; echo
+            echo '## Summary'; field summary_en; echo
+            echo '## Checks'; echo "$checks"; echo
+            echo '## Not verified'; field not_verified; echo
+            echo "Implemented by the factory Developer agent: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > /tmp/pr.md
+          url=$(gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$BRANCH" --title "$title" --body-file /tmp/pr.md)
+          echo url=$url >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        if: always()
+        with:
+          path: .factory-scripts
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Report to Telegram
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
+          CHANGED: ${{ steps.pr.outputs.changed }}
+          CHECKS_OK: ${{ steps.checks.outputs.ok }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .factory-scripts/.github/scripts/factory-publish.mjs implemented
+
+      - name: Report a failure to Telegram
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .factory-scripts/.github/scripts/factory-publish.mjs failed

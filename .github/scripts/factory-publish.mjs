@@ -1,9 +1,10 @@
-// Publishes factory results: `proposals` creates feature-proposal issues and a Telegram note,
-// `audit` creates one qa-report issue when the weekly audit found problems.
+// Publishes factory results: `proposals` creates feature-proposal issues and Telegram notes with buttons,
+// `resend <issue>…` repeats the notes for existing proposals, `audit` creates one qa-report issue when the weekly
+// audit found problems, `implemented` reports a finished implementation run.
 import { execFileSync } from 'node:child_process';
+import { repo, send, ghJson, proposalButtons } from './telegram.mjs';
 
 const mode = process.argv[2];
-const repo = process.env.GITHUB_REPOSITORY;
 const parse = (name) => JSON.parse(process.env[name] || '{}');
 
 function createIssue(title, body, label) {
@@ -11,26 +12,16 @@ function createIssue(title, body, label) {
     { input: body, encoding: 'utf8' }).trim();
 }
 
-async function telegram(text) {
-  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat } = process.env;
-  if (!token || !chat) return console.log('::warning::Telegram secrets are not set, message skipped');
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
-  });
-  if (!res.ok) throw new Error(`Telegram answered ${res.status}`);
-}
-
 const feasibleRu = { yes: 'реализуемо', partly: 'реализуемо частично', no: 'не реализуемо' };
 const effortRu = { S: 'до дня', M: '2–3 дня', L: 'больше 3 дней' };
 const list = (items) => (items || []).map((item) => `- ${item}`).join('\n') || '—';
+const issueNumber = (url) => Number(url.split('/').pop());
 
 if (mode === 'proposals') {
   const proposals = parse('PM_JSON').proposals || [];
   const reviews = parse('QA_JSON').reviews || [];
   if (!proposals.length) throw new Error('PM returned no proposals');
-  const links = proposals.map((p, i) => {
+  const notes = proposals.map((p, i) => {
     const qa = reviews.find((r) => r.index === i + 1);
     const body = [
       `## Problem\n${p.problem}`,
@@ -43,9 +34,15 @@ if (mode === 'proposals') {
       '---\nDecision: label `accepted` to take it into work; close with `rejected` so it is never proposed again. Written by the PM agent.',
     ].join('\n\n');
     const url = createIssue(p.title, body, 'feature-proposal');
-    return `${i + 1}. ${p.title_ru || p.title}${qa ? `\n${feasibleRu[qa.feasible]}, ${effortRu[qa.effort]}` : ''}\n${url}`;
+    return { issue: issueNumber(url), text: `${i + 1}. ${p.title_ru || p.title}${qa ? `\n${feasibleRu[qa.feasible]}, ${effortRu[qa.effort]}` : ''}\n${url}` };
   });
-  await telegram(`Mail Radar — предложения на сегодня\n\n${links.join('\n\n')}`);
+  await send('Mail Radar — предложения на сегодня');
+  for (const note of notes) await send(note.text, proposalButtons(note.issue));
+} else if (mode === 'resend') {
+  for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
+    const { title, url, state } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state');
+    if (state === 'OPEN') await send(`${title}\n${url}`, proposalButtons(issue));
+  }
 } else if (mode === 'audit') {
   const audit = parse('AUDIT_JSON');
   const problems = audit.problems || [];
@@ -60,6 +57,19 @@ if (mode === 'proposals') {
     const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' });
     console.log(createIssue(`QA audit ${date}: ${problems.length} problem(s)`, body, 'qa-report'));
   }
+} else if (mode === 'implemented') {
+  const { ISSUE: issue, PR_URL: prUrl, CHANGED: changed, CHECKS_OK: checksOk, RUN_URL: runUrl } = process.env;
+  const dev = parse('DEV_JSON');
+  if (changed !== 'true') {
+    await send(`#${issue}: агент ничего не изменил.\n${dev.summary_ru || ''}\n${runUrl}`);
+  } else {
+    const pr = issueNumber(prUrl);
+    const checks = checksOk === 'true' ? 'Тесты и переводы: прошли.' : 'Тесты или переводы НЕ прошли — смотри PR.';
+    const buttons = checksOk === 'true' ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
+    await send(`#${issue}: готов PR\n\n${dev.summary_ru || ''}\n\n${checks}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
+  }
+} else if (mode === 'failed') {
+  await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {
   throw new Error(`Unknown mode: ${mode}`);
 }
