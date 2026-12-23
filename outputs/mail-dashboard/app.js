@@ -4391,15 +4391,18 @@ function showOwlFact(text) {
   owlBubble.title = 'Скрыть';
   // A click on the bubble puts it out.
   owlBubble.addEventListener('click', event => { event.stopPropagation(); hideOwlBubble(); });
+  // To the right of her head, over the low shelf, inside the plaque she sits in (like the mouse's); the tail points left at her.
+  owlBubble.classList.add('is-side');
   document.body.append(owlBubble);
-  // Above the owl's head; the tail points down at it.
   const rect = scene.getBoundingClientRect();
-  const headX = rect.left + rect.width * 0.48;
-  const width = owlBubble.offsetWidth;
-  const left = Math.min(Math.max(8, headX - 26), window.innerWidth - width - 8);
+  const plaque = (scene.closest('#progress') || document.body).getBoundingClientRect();
+  const left = rect.left + rect.width * 0.66;
+  owlBubble.style.maxWidth = `${Math.max(140, Math.min(460, Math.min(window.innerWidth, plaque.right) - 8 - left))}px`;
+  const headY = rect.top + rect.height * 0.34;
+  const top = Math.max(plaque.top + 6, Math.min(rect.top - 4, plaque.bottom - 6 - owlBubble.offsetHeight));
   owlBubble.style.left = `${left + window.scrollX}px`;
-  owlBubble.style.top = `${rect.top + window.scrollY + 4 - owlBubble.offsetHeight}px`;
-  owlBubble.style.setProperty('--tail', `${Math.round(headX - left)}px`);
+  owlBubble.style.top = `${top + window.scrollY}px`;
+  owlBubble.style.setProperty('--tail-y', `${Math.round(Math.max(8, Math.min(owlBubble.offsetHeight - 8, headY - top)))}px`);
   clearTimeout(owlBubbleTimer);
   owlBubbleTimer = setTimeout(hideOwlBubble, owlBubbleMs(lastOwlFact));
   if (toMouse) setTimeout(mouseAnswers, 900);

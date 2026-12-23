@@ -39,28 +39,24 @@ def spark(x,y):
 def sparks(cls,points):
     return f'<g class="{cls}"><g {S}>'+''.join(f'<path class="spark" style="--i: {i}" d="{runs(spark(x,y))}"/>' for i,(x,y) in enumerate(points))+'</g></g>'
 spark_pile=sparks('spark-pile',[(4,14),(12,11),(19,16),(8,8)])
-spark_shelf=sparks('spark-shelf',[(106,1),(116,-3),(126,0),(135,-4),(121,-7)])
+spark_shelf=sparks('spark-shelf',[(106,15),(116,11),(126,14),(135,10),(121,7)])
 flyer=f'<g class="px-flyer"><g {S}>{env_svg((0,0,14,10))}</g></g>'
 sorted_=f'<g class="px-sorted"><g {S}>{env_svg((118,25,12,7,False))}</g></g>'
-# bookshelf: frame, three boards, books with spine bands
+# bookshelf, two shelves high (the space above it is for the owl's speech bubble): frame, boards, books with spine bands
 wood=[];wood_d=[];books={'book-a':[],'book-b':[],'book-c':[],'book-d':[]};band=[]
-X0,X1,Y0,Y1=104,137,4,45
+X0,X1,Y0,Y1=104,137,18,45
 for y in range(Y0,Y1+1):
     for x in range(X0,X1+1):
-        if x in (X0,X0+1,X1-1,X1) or y in (Y0,Y0+1,18,19,32,33,Y1-1,Y1): wood.append((x,y))
+        if x in (X0,X0+1,X1-1,X1) or y in (Y0,Y0+1,32,33,Y1-1,Y1): wood.append((x,y))
 for y in (20,34): 
     for x in range(X0+2,X1-1): wood_d.append((x,y))  # shadow under each board
-for x in range(X0+2,X1-1): wood_d.append((x,6))
 def book(x,w,top,bottom,cls,bands=(2,)):
     for y in range(top,bottom+1):
         for xx in range(x,x+w): books[cls].append((xx,y))
     for b in bands:
         for xx in range(x,x+w): band.append((xx,top+b))
         for xx in range(x,x+w): band.append((xx,bottom-b))
-# top row: interior y 7..17
-for x,w,h,c in [(106,3,10,'book-a'),(109,4,11,'book-b'),(113,3,8,'book-c'),(116,2,9,'book-d'),(119,4,11,'book-a'),(123,3,10,'book-c'),(127,3,7,'book-b'),(131,4,9,'book-d')]:
-    book(x,w,18-h,17,c)
-# middle row: books on the left, the rest is for sorted letters
+# top row: books on the left, the rest is for sorted letters
 for x,w,h,c in [(106,3,10,'book-c'),(109,4,9,'book-d'),(113,3,11,'book-a')]:
     book(x,w,32-h,31,c)
 # leaning book
