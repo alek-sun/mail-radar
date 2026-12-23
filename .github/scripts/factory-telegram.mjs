@@ -21,7 +21,7 @@ async function handle(action, number) {
     gh('workflow', 'run', 'factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
     return '▶ Реализация запущена, пришлю PR.';
   }
-  if (action === 'merge' || action === 'close') {
+  if (action === 'merge' || action === 'resolve' || action === 'close') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state,headRefName,author');
     if (!isBot(pr.author) || !pr.headRefName.startsWith('factory/')) return `PR #${n}: не PR фабрики.`;
     if (pr.state !== 'OPEN') return `PR #${n}: уже ${pr.state === 'MERGED' ? 'влит' : 'закрыт'}.`;
@@ -29,8 +29,9 @@ async function handle(action, number) {
       gh('pr', 'close', n, '--repo', repo, '--delete-branch', '--comment', 'Rejected from Telegram.');
       return '✖ PR закрыт.';
     }
-    gh('pr', 'merge', n, '--repo', repo, '--squash', '--delete-branch');
-    return '✔ Влито в master.';
+    // Merging and resolving run in factory-merge.yml: the branch is first updated with master and checked again.
+    gh('workflow', 'run', 'factory-merge.yml', '--repo', repo, '-f', `pr=${n}`, '-f', `action=${action}`);
+    return action === 'merge' ? '⏳ Обновляю с master, проверяю и вливаю.' : '▶ Агент разбирает конфликт, пришлю итог.';
   }
   return 'Неизвестная кнопка.';
 }

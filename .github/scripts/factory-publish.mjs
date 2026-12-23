@@ -68,6 +68,22 @@ if (mode === 'proposals') {
     const buttons = checksOk === 'true' ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
     await send(`#${issue}: готов PR\n\n${dev.summary_ru || ''}\n\n${checks}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
   }
+} else if (mode === 'merge-result') {
+  const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
+  const pr = issueNumber(prUrl);
+  const summary = parse('DEV_JSON').summary_ru;
+  const fixButtons = [['Разрешить', `resolve:${pr}`], ['Отклонить', `close:${pr}`]];
+  const notes = {
+    merged: ['✔ Влито в master.'],
+    conflict: ['Конфликт с master: эти же места уже изменились. «Разрешить» — агент сольёт ветку с master и разберёт конфликт.', fixButtons],
+    'checks-failed': ['После обновления с master тесты или переводы не прошли. «Разрешить» — агент починит.', fixButtons],
+    unresolved: ['Агент не разрешил конфликт до конца.', fixButtons],
+    resolved: [`Конфликт разрешён, проверки прошли.${summary ? `\n\n${summary}` : ''}\nПосмотри PR перед слиянием.`, [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]],
+    'merge-failed': ['Проверки прошли, но GitHub не дал влить PR.', [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]],
+    failed: [`Не получилось.\n${runUrl}`],
+  };
+  const [text, buttons] = notes[status] || notes.failed;
+  await send(`PR #${pr || '?'}: ${text}\n${prUrl}`, buttons);
 } else if (mode === 'failed') {
   await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {

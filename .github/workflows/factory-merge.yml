@@ -1,0 +1,133 @@
+name: Factory merge
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'Factory PR number'
+        required: true
+        type: number
+      action:
+        description: 'merge: update with master, check and merge; resolve: let the Developer fix conflicts or failing checks'
+        required: true
+        type: choice
+        options: [merge, resolve]
+
+permissions: {}
+
+concurrency:
+  group: factory-merge-${{ inputs.pr }}
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR: ${{ inputs.pr }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Report scripts come from master, not from the branch being merged.
+      - uses: actions/checkout@v5
+        with:
+          path: .factory-scripts
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Update the branch with master
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo .factory-scripts >> .git/info/exclude
+          gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,url > /tmp/pr.json
+          branch=$(node -e '
+            const p = JSON.parse(require("fs").readFileSync("/tmp/pr.json", "utf8"));
+            if (p.state !== "OPEN" || p.author.login !== "app/github-actions" || !p.headRefName.startsWith("factory/")) process.exit(1);
+            console.log(p.headRefName);
+          ') || { echo "Not an open factory PR"; exit 1; }
+          echo branch=$branch >> "$GITHUB_OUTPUT"
+          echo url=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).url') >> "$GITHUB_OUTPUT"
+          git switch "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git merge --no-edit origin/master > /tmp/merge.txt 2>&1; then
+            echo conflict=false >> "$GITHUB_OUTPUT"
+          else
+            cat /tmp/merge.txt
+            echo conflict=true >> "$GITHUB_OUTPUT"
+            if [ "$ACTION" = merge ]; then git merge --abort; fi
+          fi
+          if [ "$ACTION" = resolve ]; then
+            mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
+            echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
+          fi
+
+      - name: Developer resolves
+        id: dev
+        if: inputs.action == 'resolve'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/developer.md`, раздел «Конфликт с master».
+            Ветка PR — `${{ steps.update.outputs.branch }}`, конфликт при слиянии с master: ${{ steps.update.outputs.conflict }}.
+            Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 100
+            --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git merge:*),Bash(git reset:*),Bash(git checkout:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["summary_ru"],"properties":{"summary_ru":{"type":"string"}}}'
+
+      - name: Check, push and merge
+        id: result
+        if: steps.update.outputs.conflict == 'false' || inputs.action == 'resolve'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.update.outputs.branch }}
+          TZ: Europe/Amsterdam
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' > /tmp/markers.txt; then
+            cat /tmp/markers.txt; echo status=unresolved >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git add -A
+          if [ -f .git/MERGE_HEAD ]; then git commit -q --no-edit
+          elif ! git diff --cached --quiet; then git commit -q -m 'Mail Radar: fix the factory branch after updating with master'; fi
+          ok=true
+          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          if [ "$ok" != true ]; then echo status=checks-failed >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$ACTION" = resolve ]; then echo status=resolved >> "$GITHUB_OUTPUT"; exit 0; fi
+          # GitHub needs a moment to recompute mergeability after the push.
+          for i in 1 2 3 4 5 6; do
+            if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"; then
+              echo status=merged >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            sleep 10
+          done
+          echo status=merge-failed >> "$GITHUB_OUTPUT"
+
+      - name: Report to Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PR_URL: ${{ steps.update.outputs.url }}
+          STATUS: ${{ steps.update.outputs.conflict == 'true' && inputs.action == 'merge' && 'conflict' || steps.result.outputs.status || 'failed' }}
+          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .factory-scripts/.github/scripts/factory-publish.mjs merge-result
