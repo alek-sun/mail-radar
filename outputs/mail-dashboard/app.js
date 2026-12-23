@@ -49,7 +49,7 @@ const $ = selector => document.querySelector(selector);
 
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender, .details-body, .details-points, .details-actions, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {
@@ -831,8 +831,12 @@ function linkifyText(value) {
 }
 
 // Summary on the card: links as in linkifyText(), and dates, times and amounts marked so the eye finds them.
+// Month names of the interface language as they stand after a day number («14 January», «14. Januar», «14 de enero»).
+const localMonths = [...new Set(Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' })
+  .formatToParts(new Date(2026, month, 14)).find(part => part.type === 'month').value))].join('|');
 const summaryFactPattern = new RegExp([
   String.raw`\b\d{1,2}(?:[–-]\d{1,2})?\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+\d{4}(?:\s+года?)?)?`,
+  String.raw`\b\d{1,2}\.?\s+(?:de\s+)?(?:${localMonths})(?:\s+(?:de\s+)?\d{4})?|\b(?:${localMonths})\s+\d{1,2}(?:,\s+\d{4})?\b`,
   String.raw`\b\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\b`,
   String.raw`\b\d{1,2}:\d{2}\b`,
   String.raw`(?:€|\$|£)\s?\d[\d\s.,]*\d|\b\d[\d\s]*(?:[.,]\d+)?\s?(?:€|евро|EUR|USD|\$|₽|руб(?:\.|лей|ля)?)`
@@ -912,7 +916,8 @@ function renderCalendarEvent(event) {
   if (age < newEventMarkMs) {
     const badge = document.createElement('span');
     badge.className = 'event-new-badge';
-    badge.textContent = 'Новое';
+    // Inside the event title, which the page does not translate: translated here.
+    badge.textContent = tr('Новое');
     title.append(badge);
     markBriefly(badge, 'is-fading', age, newEventMarkMs, () => badge.remove());
   }
