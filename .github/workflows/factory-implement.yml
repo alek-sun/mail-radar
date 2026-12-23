@@ -29,11 +29,11 @@ jobs:
       ISSUE: ${{ inputs.issue }}
       BRANCH: factory/issue-${{ inputs.issue }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
 
@@ -59,7 +59,7 @@ jobs:
 
       - name: Developer implements
         id: dev
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -115,7 +115,7 @@ jobs:
           echo number=${url##*/} >> "$GITHUB_OUTPUT"
           { echo 'summary_ru<<SUMMARY_EOF'; field summary_ru; echo SUMMARY_EOF; } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         if: always()
         with:
           path: .factory-scripts
