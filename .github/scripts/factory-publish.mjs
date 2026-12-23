@@ -79,7 +79,7 @@ if (mode === 'proposals') {
     const checks = checksOk === 'true' ? 'Тесты и переводы: прошли.' : 'Тесты или переводы НЕ прошли — смотри PR.';
     const qaText = qa.verdict ? `${verdictRu[qa.verdict] || qa.verdict}\n${qa.findings_ru || ''}` : 'QA в браузере не запускался — смотри журнал.';
     const buttons = checksOk === 'true' ? [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]] : [['Отклонить', `close:${pr}`]];
-    await send(`#${issue}: готов PR\n\n${dev.summary_ru || ''}\n\n${checks}\n${qaText}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
+    await send(`#${issue}: готов PR\n\n${process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE || ''}\n\n${checks}\n${qaText}\nНа реальной почте не проверено.\n${prUrl}`, buttons);
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
