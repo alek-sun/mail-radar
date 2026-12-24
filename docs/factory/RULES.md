@@ -27,7 +27,7 @@
 ## Код и проверка
 
 - Тесты: `node --test` в `outputs/mail-dashboard` — все должны проходить.
-- Вёрстка: `tools/ui-check.mjs`; синхронизация списка: `tools/sync-fuzz.mjs` (после правок вокруг `leavingIds`, `sendOff()`, `flushOut()`, `applyServerLists()`).
+- Вёрстка: `tools/ui-check.mjs`; синхронизация списка: `tools/sync-fuzz.mjs` (после правок вокруг `leavingIds`, `sendOff()`, `flushOut()`, `applyServerLists()`, `archiveMails()`, `mailRequestsInTurn()`; большие пачки — с `BATCH=36`).
 - Комментарии в коде — по-английски и коротко.
 
 ## Git
