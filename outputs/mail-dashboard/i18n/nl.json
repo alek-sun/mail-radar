@@ -1158,5 +1158,16 @@
  "Перевод писем: {0}": "Mails vertalen: {0}",
  "Праздник {0}": "Feestdag {0}",
  "Язык: {0}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.": "Taal: {0}. Het model vertaalt de bestaande mailkaarten in alle accounts; dat duurt een paar minuten, je ziet de voortgang bij de uil. Nieuwe mails, de zinnetjes van de uil en ‘Deze dag’ komen meteen in de nieuwe taal.",
- "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged."
+ "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged.",
+ "От:": "Van:",
+ "Письма одного отправителя": "E-mails van één afzender",
+ "Показать только письма этого отправителя": "Alleen e-mails van deze afzender tonen",
+ "Показать все письма": "Alle e-mails tonen",
+ "Показать все письма (Esc)": "Alle e-mails tonen (Esc)",
+ "Архивировать эти": "Deze archiveren",
+ "Перенести в архив Gmail письма этого отправителя, которые сейчас видны в списке": "De nu getoonde e-mails van deze afzender naar het Gmail-archief verplaatsen",
+ "Не удалось перенести в архив писем: {0}. {1}": {
+  "one": "{0} e-mail kon niet worden gearchiveerd. {1}",
+  "other": "E-mails die niet gearchiveerd konden worden: {0}. {1}"
+ }
 }

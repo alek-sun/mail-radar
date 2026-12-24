@@ -1,6 +1,6 @@
 import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
-import { languages, isLanguage, language, languageInfo, setLanguage, tr, uiLocale } from './i18n.js';
+import { languages, isLanguage, language, languageInfo, sentences, setLanguage, tr, uiLocale } from './i18n.js';
 
 // Interface language: the choice in «⋯ → Вид → Язык» (kept in the browser and told to the server for the model), else
 // Russian for an existing install, else the browser's language when it is one of ours.
@@ -44,14 +44,14 @@ renderLanguageOptions();
 fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { awaitsReply, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { awaitsReply, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender-name, .sender-chip-name, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {
@@ -1065,10 +1065,13 @@ function nextLiveCard(card) {
   const index = live.indexOf(card);
   return live[index + 1] || live[index - 1] || null;
 }
-function sendOff(item) {
+// A whole batch (`moveSelection: false`) does not walk the selection through its own letters, which would scroll the list.
+function sendOff(item, { moveSelection = true } = {}) {
   const card = findCard(item.id);
   if (card) {
-    if (card === document.activeElement || card.contains(document.activeElement) || card === targetCard()) {
+    if (!moveSelection) {
+      if (card.contains(document.activeElement)) document.activeElement.blur();
+    } else if (card === document.activeElement || card.contains(document.activeElement) || card === targetCard()) {
       const next = nextLiveCard(card);
       // No scrolling while the next letter is on screen: it moves up into the place of the folded ones by itself
       // (a scroll first made it two moves). Past the bottom edge the list scrolls just enough to show it.
@@ -1194,24 +1197,44 @@ function mailRequest(id, run) {
   request.catch(() => {}).finally(() => { if (mailRequests.get(id) === request) mailRequests.delete(id); });
   return request;
 }
+// The same request for many letters: the server takes one at a time, so each waits for the one before it (sent together,
+// they would only meet each other's 409 until the retries run out). Every letter's place in its own queue is taken now.
+// Someone else waiting for the server (a letter trashed meanwhile) is let through between two letters.
+function mailRequestsInTurn(items, endpoint) {
+  let before = Promise.resolve();
+  return items.map(({ id }) => {
+    const turn = before;
+    const request = mailRequest(id, async () => {
+      await turn;
+      if (waitingForIdle) await new Promise(resolve => setTimeout(resolve, idleRetryMs));
+      return apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/${endpoint}`, { method: 'POST' });
+    });
+    before = request.then(() => {}, () => {});
+    return request;
+  });
+}
 // The server answers 409 while a refresh or another mail operation is running; wait and retry.
+const idleRetryMs = 1_500;
+let waitingForIdle = 0;
 async function apiWhenIdle(url, options) {
   for (let attempt = 0; ; attempt++) {
     try { return await api(url, options); }
     catch (error) {
       if (error.status !== 409 || attempt >= 40) throw error;
-      await new Promise(resolve => setTimeout(resolve, 1_500));
+      waitingForIdle++;
+      await new Promise(resolve => setTimeout(resolve, idleRetryMs));
+      waitingForIdle--;
     }
   }
 }
 
-// What happened to the mail's Google Calendar events, appended to the toast; a calendar error goes to the message bar.
+// What happened to the mail's Google Calendar events, a sentence for the toast; a calendar error goes to the message bar.
 function calendarNote(calendar) {
   if (!calendar) return '';
   if (calendar.error) setMessage(calendar.error, 'error');
   if (calendar.removed || calendar.restored) void loadCalendarSync();
-  if (calendar.removed) return calendar.removed === 1 ? ' Событие удалено из Google Календаря.' : ` Событий удалено из Google Календаря: ${calendar.removed}.`;
-  if (calendar.restored) return calendar.restored === 1 ? ' Событие возвращено в Google Календарь.' : ` Событий возвращено в Google Календарь: ${calendar.restored}.`;
+  if (calendar.removed) return calendar.removed === 1 ? 'Событие удалено из Google Календаря.' : `Событий удалено из Google Календаря: ${calendar.removed}.`;
+  if (calendar.restored) return calendar.restored === 1 ? 'Событие возвращено в Google Календарь.' : `Событий возвращено в Google Календарь: ${calendar.restored}.`;
   return '';
 }
 
@@ -1252,6 +1275,47 @@ async function archiveMail(item, text = '') {
   if (ownsLeaving(item.id, token)) announceMove('archive', { item, target: restoreTarget(item) }, { text, note: calendarNote(result.calendar) });
 }
 
+// «Архивировать эти»: every letter is archived as by hand (with its calendar events), but the cards fold away together and
+// one notice with one «Отменить» covers the batch. Letters the server refused come back to the list.
+async function archiveMails(items) {
+  const tokens = new Map();
+  for (const item of items) {
+    forgetMoveNotice(item.id);
+    tokens.set(item.id, setLeaving(item.id, 'archive'));
+  }
+  mailEpoch++;
+  const requests = mailRequestsInTurn(items, 'hide');
+  await Promise.all(items.map(item => sendOff(item, { moveSelection: false })));
+  const entries = [];
+  let removed = 0;
+  let calendarError = '';
+  let failed = 0;
+  let reason = '';
+  for (const [index, item] of items.entries()) {
+    const token = tokens.get(item.id);
+    try {
+      const result = await requests[index];
+      releaseLeaving(item.id, token);
+      applyServerLists(result);
+      removed += result.calendar?.removed || 0;
+      calendarError ||= result.calendar?.error || '';
+      entries.push({ item, target: restoreTarget(item) });
+    } catch (error) {
+      if (ownsLeaving(item.id, token)) leavingIds.delete(item.id);
+      failed++;
+      reason = error.message;
+    }
+  }
+  mailEpoch++;
+  if (failed) await loadSavedMessages();
+  syncRender();
+  const note = calendarNote({ removed, error: calendarError });
+  // A letter moved again meanwhile is not in the notice: «Отменить» would undo the wrong move.
+  const moved = entries.filter(({ item }) => ownsLeaving(item.id, tokens.get(item.id)));
+  if (moved.length) announceMove('archive', moved, { note });
+  if (failed) setMessage(`Не удалось перенести в архив писем: ${failed}. ${reason}`, 'error');
+}
+
 // One letter returned from the «Архив» tab goes the way of archive and trash: it dims at once, the selection moves on,
 // and the returned letters fold away together half a second after the last one.
 async function restoreFromArchive(item, { endpoint = 'restore', target = restoreTarget(item) } = {}) {
@@ -1280,9 +1344,9 @@ async function restoreFromArchive(item, { endpoint = 'restore', target = restore
 // Moves done one after another share one notice: «В архив перемещено писем: 5» with one «Отменить» that brings all
 // five back (each letter used to replace the notice, so only the last one could be undone).
 let moveNotice = null;
-function announceMove(kind, entry, { text = '', lead = '', note = '' } = {}) {
+function announceMove(kind, moved, { text = '', lead = '', note = '' } = {}) {
   if (!moveNotice || moveNotice.kind !== kind || moveNotice.toast !== toastSeq || !$('#toast').classList.contains('is-visible')) moveNotice = { kind, entries: [] };
-  moveNotice.entries.push(entry);
+  moveNotice.entries.push(...[moved].flat());
   const notice = moveNotice;
   const n = notice.entries.length;
   const message = n === 1 && text ? text
@@ -1291,7 +1355,7 @@ function announceMove(kind, entry, { text = '', lead = '', note = '' } = {}) {
     : n === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${n}.`;
   // The letters are read at the click: one moved again since then (say, trashed from «Архив») is no longer undone here.
   const undo = kind === 'archive' ? () => returnMails(notice.entries, 'restore') : kind === 'trash' ? () => returnMails(notice.entries, 'untrash') : null;
-  showToast(`${n === 1 ? lead : ''}${message}${note}`, undo ? { actionLabel: 'Отменить', onAction: () => { moveNotice = null; void undo(); } } : {});
+  showToast(sentences(n === 1 ? lead : '', message, note), undo ? { actionLabel: 'Отменить', onAction: () => { moveNotice = null; void undo(); } } : {});
   moveNotice.toast = toastSeq;
 }
 
@@ -1314,7 +1378,7 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
   let failed = false;
   // Every request takes its place in its letter's queue right now: an archive or trash of the same letter done
   // meanwhile must reach the server after its return, not before.
-  const requests = entries.map(({ item }) => mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/${endpoint}`, { method: 'POST' })));
+  const requests = mailRequestsInTurn(entries.map(({ item }) => item), endpoint);
   for (const [index, { item }] of entries.entries()) {
     try {
       const result = await requests[index];
@@ -1333,7 +1397,7 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
   if (failed) await loadSavedMessages();
   syncRender();
   if (calendarBack) void loadCalendarSync();
-  if (returned && !silent) showToast(`${returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`}${calendarNote({ restored: calendarBack })}`);
+  if (returned && !silent) showToast(sentences(returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`, calendarNote({ restored: calendarBack })));
   return returned;
 }
 
@@ -2258,12 +2322,19 @@ function renderMailCard(item, archived = false) {
   // Answered: the reply buttons stay, but quiet like the other actions (index.html, `.is-replied`).
   card.classList.toggle('is-replied', Boolean(item.replied));
   const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
+  const senderIcon = '<svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
+  const senderName = `<span class="mail-sender-name">${escapeText(item.senderName || '')}</span>`;
+  // A button that leaves only this sender's letters; plain text without a name, or when the list is already theirs.
+  const sender = senderOf(item) && senderOf(item) !== openSender()
+    ? `<button type="button" class="mail-sender" title="Показать только письма этого отправителя">${senderIcon}${senderName}</button>`
+    : `<span class="mail-sender">${senderIcon}${senderName}</span>`;
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
     <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta"><span class="mail-sender"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>${escapeText(item.senderName || '')}</span><span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}</p>
+    <p class="mail-meta">${sender}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
+  card.querySelector('button.mail-sender')?.addEventListener('click', () => showSender(item));
   card.querySelector('.mkt-unsub')?.addEventListener('click', () => unsubscribeMarketing(item));
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
@@ -2933,6 +3004,7 @@ function openMailCard(id) {
   if (!card) {
     activeCategory = 'all';
     searchQuery = '';
+    senderFilter = null;
     $('#mail-search').value = '';
     render();
     card = findCard(id);
@@ -3123,12 +3195,17 @@ function categoryMessages(category = activeCategory) {
 
 // «Ждут ответа» above the list: only the letters that await a reply (`awaitsReply()`), within the open category.
 let replyFilter = false;
+// The sender whose letters alone are shown: { name, category, id } (id — the letter it was opened from). It belongs to the
+// tab it was opened in and goes away on a tab switch, or when the tab has no letter from them left.
+let senderFilter = null;
+const openSender = () => (senderFilter?.category === activeCategory ? senderFilter.name : '');
+const senderMessages = () => filterMail(categoryMessages(), { sender: openSender() });
 function visibleMessages() {
-  return categoryMessages().filter(item => matchesSearch(item, searchQuery) && (!replyFilter || awaitsReply(item)));
+  return filterMail(categoryMessages(), { query: searchQuery, replyOnly: replyFilter, sender: openSender() });
 }
 function renderReplyFilter() {
   const button = $('#reply-filter');
-  const count = categoryMessages().filter(awaitsReply).length;
+  const count = senderMessages().filter(awaitsReply).length;
   if (!count && replyFilter) replyFilter = false;
   button.classList.toggle('hidden', !count);
   button.setAttribute('aria-pressed', String(replyFilter));
@@ -3139,13 +3216,65 @@ $('#reply-filter').addEventListener('click', () => {
   quietRender();
 });
 
+function showSender(item) {
+  senderFilter = { name: senderOf(item), category: activeCategory, id: item.id };
+  quietRender();
+  // From far down the list the page goes back up to the chip, or it would stay out of sight above.
+  const row = $('#sender-filter');
+  const above = document.querySelector('main > header').getBoundingClientRect().bottom + 8 - row.getBoundingClientRect().top;
+  if (above > 0 && !row.classList.contains('hidden')) window.scrollBy({ top: -above, behavior: 'instant' });
+}
+// The full list again, at the letter in focus or the one the filter was opened from.
+function clearSender() {
+  const id = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || senderFilter?.id;
+  senderFilter = null;
+  quietRender();
+  const card = id && findCard(id);
+  if (!card || card.classList.contains('is-out')) return;
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+}
+// «От: <имя> ×» above the list, and «Архивировать эти» for the letters shown right now.
+let senderLetters = [];
+function renderSenderFilter() {
+  const row = $('#sender-filter');
+  // The keyboard must not stay on a button that is going away: the list takes it over.
+  if (!senderFilter && row.contains(document.activeElement)) document.activeElement.blur();
+  row.classList.toggle('hidden', !senderFilter);
+  senderLetters = senderFilter ? visibleMessages() : [];
+  if (!senderFilter) return;
+  const name = row.querySelector('.sender-chip-name');
+  name.textContent = senderFilter.name;
+  name.title = senderFilter.name;
+  row.querySelector('.sender-chip-count').textContent = String(senderLetters.length);
+  const archive = $('#archive-sender');
+  archive.disabled = false;
+  archive.classList.toggle('hidden', senderLetters.length < 2 || activeCategory === 'archive' || activeCategory === 'trash');
+}
+$('#sender-clear').addEventListener('click', clearSender);
+$('#archive-sender').addEventListener('click', event => {
+  // Exactly the letters on screen; one already on its way out stays with its own move.
+  const items = senderLetters.filter(item => !['archive', 'trash'].includes(leavingIds.get(item.id)));
+  if (!items.length) return;
+  event.currentTarget.disabled = true;
+  void archiveMails(items);
+});
+// Escape brings the full list back, unless it has something else to close or a field to leave. Those are looked at before
+// their own handlers run (the capture phase of the window), while they are still open.
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.repeat || !openSender() || isTypingTarget(event.target)) return;
+  if (dayPopover || replyPopover || todaySheet || accountMenuAnchor || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
+  if (!owlDebug.classList.contains('is-collapsed') && owlDebug.contains(event.target)) return;
+  clearSender();
+}, true);
+
 // «Ещё найдено:» under the list: the other tabs where the query finds letters. These four share no letters, and «Все»
 // holds every category, so categories get no button of their own: a letter would be counted twice.
 const searchTabs = ['all', 'marketing', 'archive', 'trash'];
 let shownElsewhere = '[]';
 function renderSearchElsewhere() {
   const tabs = searchQuery.trim() && messagesLoaded ? searchTabs.filter(key => key !== activeCategory).map(key => ({ key, items: categoryMessages(key) })) : [];
-  const found = tabs.length ? searchElsewhere(searchQuery, categoryMessages(), tabs, { replyOnly: replyFilter }) : [];
+  const found = tabs.length ? searchElsewhere(searchQuery, senderMessages(), tabs, { replyOnly: replyFilter }) : [];
   // Unchanged buttons stay: a rebuild would take the keyboard focus from them.
   const next = JSON.stringify(found);
   if (next === shownElsewhere) return;
@@ -3508,7 +3637,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
 const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}`);
 function listSignature() {
-  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
+  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
 // Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
 function countsSignature() {
@@ -3565,8 +3694,11 @@ function renderTabCounts() {
   }
 }
 function render() {
-  // First: the filter drops itself when the category has no letter awaiting a reply, before the list is taken.
+  // First: a filter drops itself when the category has no letter for it, before the list is taken. The sender goes before
+  // «Ждут ответа», which counts within it.
+  if (!openSender() || !senderMessages().length) senderFilter = null;
   renderReplyFilter();
+  renderSenderFilter();
   renderedSignature = listSignature();
   renderedCounts = countsSignature();
   const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
@@ -3600,7 +3732,8 @@ function render() {
   updateListSummary();
   $('#list-toolbar').classList.toggle('is-marketing', activeCategory === 'marketing');
   if (activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
-  else if (!showingArchive && visible.length) listActions.append(createArchiveReadButton());
+  // It archives every read letter of the tab, so it is not offered while one sender's letters are shown.
+  else if (!showingArchive && visible.length && !openSender()) listActions.append(createArchiveReadButton());
   if (isCustomCategory(activeCategory) && customCategoryFor(activeCategory)) listActions.append(createEditCategoryButton());
   if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
   const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);

@@ -125,11 +125,20 @@ export function matchesSearch(item, query) {
 // «Ждут ответа»: the letter can be answered (`canReply`) and is not answered yet.
 export const awaitsReply = item => Boolean(item.canReply && !item.replied);
 
+// The sender's name as the list compares it. Listed letters carry the name only, not the address: two senders with the
+// very same name count as one.
+export const senderOf = item => String(item.senderName || '').replace(/\s+/g, ' ').trim();
+
+// The filters above the list together: the search, «Ждут ответа» and one sender (an empty one filters nothing).
+export function filterMail(items, { query = '', replyOnly = false, sender = '' } = {}) {
+  return items.filter(item => (!sender || senderOf(item) === sender) && matchesSearch(item, query) && (!replyOnly || awaitsReply(item)));
+}
+
 // Where else the query finds letters: [{ key, count }] for the other tabs ([{ key, items }]). The count is what the tab
 // shows after the switch; a tab whose matches are all in the open one already (`open`) is left out.
 export function searchElsewhere(query, open, tabs, { replyOnly = false } = {}) {
   if (!normalizeSearch(query)) return [];
-  const find = items => items.filter(item => matchesSearch(item, query) && (!replyOnly || awaitsReply(item)));
+  const find = items => filterMail(items, { query, replyOnly });
   const shown = new Set(find(open).map(item => item.id));
   return tabs.map(({ key, items }) => ({ key, found: find(items) }))
     .filter(({ found }) => found.some(item => !shown.has(item.id)))

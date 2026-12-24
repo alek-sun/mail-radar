@@ -1,6 +1,7 @@
 name: Factory implement
 
-# The Developer implements an accepted factory proposal in the cloud; the workflow commits, opens a PR from factory/issue-N and calls factory-qa.yml.
+# The Developer implements an accepted factory proposal in a read-only job; the publish job commits, opens a PR from factory/issue-N
+# and calls factory-qa.yml.
 # Started by «Сделать» in Telegram (telegram-poll.yml) or by hand.
 on:
   workflow_dispatch:
@@ -19,14 +20,13 @@ jobs:
   implement:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Read-only: the model never holds a token that can push, open PRs or comment. The publish job does that.
     permissions:
-      contents: write
+      contents: read
       issues: read
-      pull-requests: write
     outputs:
-      changed: ${{ steps.pr.outputs.changed }}
-      pr: ${{ steps.pr.outputs.number }}
-      summary_ru: ${{ steps.pr.outputs.summary_ru }}
+      changed: ${{ steps.bundle.outputs.changed }}
+      checks: ${{ steps.checks.outputs.ok }}
       dev: ${{ steps.dev.outputs.structured_output }}
     env:
       ISSUE: ${{ inputs.issue }}
@@ -34,9 +34,13 @@ jobs:
     steps:
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          # Only what Claude Code, checkout, npm need: no Telegram, no other hosts.
+          # Only what Claude Code, checkout, npm and the change artifact need: no Telegram, no other hosts.
           egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
           allowed-endpoints: >
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
             api.anthropic.com:443
             claude.ai:443
             downloads.claude.ai:443
@@ -101,21 +105,62 @@ jobs:
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo ok=$ok >> "$GITHUB_OUTPUT"
 
-      - name: Commit and open a PR
-        id: pr
+      - name: Bundle the change
+        id: bundle
         env:
-          GH_TOKEN: ${{ github.token }}
           DEV_JSON: ${{ steps.dev.outputs.structured_output }}
-          CHECKS_OK: ${{ steps.checks.outputs.ok }}
         run: |
           rm -rf .factory
           git add -A
           if git diff --cached --quiet; then echo changed=false >> "$GITHUB_OUTPUT"; exit 0; fi
           echo changed=true >> "$GITHUB_OUTPUT"
+          git -c user.name=factory -c user.email=factory@localhost commit -q -m change
+          mkdir -p /tmp/change && git bundle create /tmp/change/change.bundle HEAD "^$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.bundle.outputs.changed == 'true'
+        with:
+          name: change
+          path: /tmp/change/change.bundle
+          retention-days: 3
+
+  # No model here: takes the files from the bundle, commits them on top of master and opens the PR.
+  publish:
+    needs: implement
+    if: needs.implement.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      summary_ru: ${{ steps.pr.outputs.summary_ru }}
+    env:
+      ISSUE: ${{ inputs.issue }}
+      BRANCH: factory/issue-${{ inputs.issue }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: change
+          path: /tmp/change
+      - name: Commit and open a PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DEV_JSON: ${{ needs.implement.outputs.dev }}
+          CHECKS_OK: ${{ needs.implement.outputs.checks }}
+        run: |
           field() { node -e 'console.log(JSON.parse(process.env.DEV_JSON)[process.argv[1]])' "$1"; }
           title=$(field commit_message | head -1)
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "$title" -m "Closes #$ISSUE"
+          printf '%s\n\nCloses #%s\n' "$title" "$ISSUE" > /tmp/message.txt
+          commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$GITHUB_SHA")
+          if ! git diff --quiet "$GITHUB_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is published"; exit 1; fi
+          git switch -q -c "$BRANCH" "$commit"
           # GitHub refuses a new branch whose workflows differ from master's: bring in master if it moved during the run.
           git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" +refs/heads/master:refs/remotes/origin/master
           if ! git merge-base --is-ancestor origin/master HEAD; then
@@ -143,8 +188,8 @@ jobs:
 
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
-    needs: implement
-    if: always() && (needs.implement.result == 'failure' || needs.implement.outputs.changed == 'false')
+    needs: [implement, publish]
+    if: always() && (needs.implement.result == 'failure' || needs.publish.result == 'failure' || needs.implement.outputs.changed == 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -166,11 +211,10 @@ jobs:
           DEV_JSON: ${{ needs.implement.outputs.dev }}
           CHANGED: 'false'
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .github/scripts/factory-publish.mjs ${{ needs.implement.result == 'failure' && 'failed' || 'implemented' }}
+        run: node .github/scripts/factory-publish.mjs ${{ needs.implement.outputs.changed == 'false' && needs.implement.result == 'success' && 'implemented' || 'failed' }}
 
   qa:
-    needs: implement
-    if: needs.implement.outputs.changed == 'true'
+    needs: publish
     permissions:
       actions: write
       contents: write
@@ -178,6 +222,6 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/factory-qa.yml
     with:
-      pr: ${{ fromJSON(needs.implement.outputs.pr) }}
-      summary_ru: ${{ needs.implement.outputs.summary_ru }}
+      pr: ${{ fromJSON(needs.publish.outputs.pr) }}
+      summary_ru: ${{ needs.publish.outputs.summary_ru }}
     secrets: inherit

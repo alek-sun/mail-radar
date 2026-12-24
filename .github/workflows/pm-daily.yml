@@ -28,6 +28,8 @@ jobs:
         with:
           # Only what Claude Code, checkout, npm need: no Telegram, no other hosts.
           egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
           allowed-endpoints: >
             api.anthropic.com:443
             claude.ai:443
