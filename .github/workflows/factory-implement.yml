@@ -116,8 +116,10 @@ jobs:
             commit -q -m "$title" -m "Closes #$ISSUE"
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
           if [ "$CHECKS_OK" = true ]; then checks='node --test and i18n-check passed.'; else checks='**Checks failed** — see the run log.'; fi
-          # Changed or deleted existing tests (new ones are fine): a sign the code was bent to pass them.
-          tests=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | tr '\n' ' ')
+          # Existing tests deleted or with lines removed (added tests and imports are fine): a sign the code was bent to pass them.
+          tests=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | while read -r f; do
+            git cat-file -e "HEAD:$f" 2>/dev/null && ! git diff -U0 origin/master...HEAD -- "$f" | grep '^-' | grep -v '^---' | grep -qv '^-import ' || printf '%s ' "$f"
+          done)
           {
             echo "Closes #$ISSUE"; echo
             echo '## Summary'; field summary_en; echo
