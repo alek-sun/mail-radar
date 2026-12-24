@@ -136,7 +136,7 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/factory-qa.yml
     with:
-      pr: ${{ inputs.pr }}
+      pr: ${{ fromJSON(inputs.pr) }}
       summary_ru: ${{ fromJSON(needs.rework.outputs.dev).summary_ru }}
     secrets: inherit
 
