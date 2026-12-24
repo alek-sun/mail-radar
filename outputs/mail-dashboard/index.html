@@ -877,17 +877,19 @@
     @keyframes new-event-flash { 0%, 35% { background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); } }
     .calendar-sync-hint { margin: 0 0 6px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
     .calendar-sync-hint a { color: var(--accent); }
-    .calendar-form { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); animation: menu-in var(--dur) var(--ease) both; transform-origin: top left; cursor: auto; }
+    /* The form stays inside the card on phones and in the narrow calendar column: date and time go under each other when they do not fit side by side. */
+    .calendar-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); animation: menu-in var(--dur) var(--ease) both; transform-origin: top left; cursor: auto; }
     .calendar-form label { display: grid; gap: 3px; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
-    .calendar-form input { min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 400; }
+    .calendar-form input { width: 100%; min-width: 0; min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 400; }
     .calendar-form input:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
-    .calendar-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .calendar-form-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .calendar-form-row label { flex: 1 1 auto; }
     /* Times found in the letter, offered as choices when there is more than one. */
     .calendar-form-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 0; color: var(--text-muted); font-size: 12px; }
     .calendar-time-choice { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
     .calendar-time-choice:hover, .calendar-time-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-    .calendar-form-note { margin: 0; color: var(--text-muted); font-size: 11.5px; }
-    .calendar-form-actions { display: flex; justify-content: flex-end; gap: 6px; }
+    .calendar-form-note { margin: 0; color: var(--text-muted); font-size: 11.5px; overflow-wrap: anywhere; }
+    .calendar-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     .calendar-form-actions button { padding: 7px 12px; font-size: 12.5px; }
     .calendar-filter { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; vertical-align: 1px; animation: page-in var(--dur) var(--ease) both; }
     .calendar-events-head h3 { margin: 0; color: var(--text); font-size: 15px; font-weight: 700; }
@@ -1459,12 +1461,6 @@
       .calendar-day { width: 40px; height: 40px; }
       .calendar-nav button { min-width: 40px; height: 40px; }
       .calendar-event-remove { width: 36px; height: 36px; opacity: 1; }
-      /* The form stays inside the card: date and time go under each other when they do not fit side by side. */
-      .calendar-form { grid-template-columns: minmax(0, 1fr); }
-      .calendar-form input { width: 100%; min-width: 0; }
-      .calendar-form-row, .calendar-form-actions { display: flex; flex-wrap: wrap; }
-      .calendar-form-row label { flex: 1 1 auto; }
-      .calendar-form-note { overflow-wrap: anywhere; }
       .toast { bottom: 16px; }
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }

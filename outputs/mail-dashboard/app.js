@@ -1541,9 +1541,18 @@ function openCalendarForm(anchor, mail, event) {
   }
   form.elements.location.value = event.location || '';
   form.addEventListener('click', clickEvent => clickEvent.stopPropagation());
-  form.querySelector('[data-cancel]').addEventListener('click', () => {
+  const close = () => {
     form.remove();
     if (!document.querySelector('.calendar-form')) renderCalendar();
+  };
+  form.querySelector('[data-cancel]').addEventListener('click', close);
+  // Esc closes the form only, not whatever else is open on the page.
+  form.addEventListener('keydown', keyEvent => {
+    if (keyEvent.key !== 'Escape') return;
+    keyEvent.stopPropagation();
+    close();
+    // In the letter's details the button is still there; the list of events has just been drawn again.
+    if (anchor.isConnected) anchor.focus();
   });
   form.addEventListener('submit', async submitEvent => {
     submitEvent.preventDefault();
