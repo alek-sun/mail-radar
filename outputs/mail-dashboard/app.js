@@ -44,13 +44,13 @@ renderLanguageOptions();
 fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { awaitsReply, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { awaitsReply, busyTimeText, calendarOverlaps, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {
@@ -925,6 +925,11 @@ function renderCalendarEvent(event) {
     markBriefly(badge, 'is-fading', age, newEventMarkMs, () => badge.remove());
   }
   body.append(title, meta);
+  if (!inGoogle) {
+    const overlap = overlapLine();
+    showOverlap(overlap, event.date, eventTimeText(event.mail, event));
+    body.append(overlap);
+  }
   const links = document.createElement('div');
   links.className = 'calendar-event-links';
   const calendarAction = renderCalendarAction(event.mail, event, 'calendar');
@@ -1345,7 +1350,7 @@ async function restoreMails(ids, { silent = false } = {}) {
 }
 
 // Google Calendar sync: which events from mail are already in the primary calendar, and quick adding.
-let calendarSync = { status: 'unknown', matches: {} };
+let calendarSync = { status: 'unknown', matches: {}, busy: [] };
 const calendarKey = (mail, event) => `${mail.id}|${event.date}|${event.title}`;
 const calendarMatch = (mail, event) => calendarSync.matches[calendarKey(mail, event)];
 
@@ -1353,9 +1358,29 @@ async function loadCalendarSync() {
   try {
     const result = await api('/api/calendar/match', { signal: AbortSignal.timeout(20_000) });
     const changed = JSON.stringify(result) !== JSON.stringify(calendarSync);
-    calendarSync = { status: result.status, matches: result.matches || {}, enableUrl: result.enableUrl };
+    calendarSync = { status: result.status, matches: result.matches || {}, enableUrl: result.enableUrl, busy: result.busy || [], covered: result.covered };
     if (changed) { renderCalendar(); refreshExpandedDetails(); }
   } catch { }
+}
+
+// «Пересекается: Стоматолог, 10:00–11:00» for an event that is not in the calendar yet; hidden when there is no time, no
+// overlap or no calendar access. Calendar titles are other people's text: set as text and never translated.
+function overlapLine() {
+  const line = document.createElement('p');
+  line.className = 'calendar-overlap';
+  line.hidden = true;
+  return line;
+}
+function showOverlap(line, date, time) {
+  const found = calendarSync.status === 'ok' ? calendarOverlaps({ date, time }, calendarSync.busy, calendarSync.covered) : [];
+  line.hidden = !found.length;
+  line.replaceChildren();
+  if (!found.length) return;
+  const list = document.createElement('span');
+  list.className = 'calendar-overlap-list';
+  list.textContent = found.slice(0, 3).map(item => `${item.title || tr('Без названия')}, ${busyTimeText(item)}`).join('; ');
+  line.append('Пересекается: ', list);
+  if (found.length > 3) line.append(` и ещё ${found.length - 3}`);
 }
 
 function refreshExpandedDetails() {
@@ -1450,12 +1475,18 @@ async function createCalendarEvent(mail, event, values) {
   }) });
   const key = calendarKey(mail, event);
   calendarSync.matches[key] = { id: created.id, htmlLink: created.htmlLink };
+  // The new event takes time too: other letters see it before the next calendar read.
+  if (values.time) {
+    const start = new Date(`${values.date}T${values.time}`);
+    calendarSync.busy = [...calendarSync.busy, { id: created.id, title: values.title, start: start.toISOString(), end: new Date(start.getTime() + 3_600_000).toISOString() }];
+  }
   renderCalendar();
   refreshExpandedDetails();
   showToast(`«${values.title}» добавлено в Google Календарь.`, { actionLabel: 'Отменить', onAction: async () => {
     try {
       await api(`/api/calendar/events/${encodeURIComponent(created.id)}/delete`, { method: 'POST' });
       delete calendarSync.matches[key];
+      calendarSync.busy = calendarSync.busy.filter(item => item.id !== created.id);
       renderCalendar();
       refreshExpandedDetails();
       showToast('Событие убрано из календаря.');
@@ -1479,6 +1510,14 @@ function openCalendarForm(anchor, mail, event) {
   form.elements.title.value = event.title;
   form.elements.date.value = event.date;
   if (time) form.elements.time.value = time;
+  // The line follows the fields: a changed date or time is checked at once.
+  const overlap = overlapLine();
+  overlap.setAttribute('role', 'status');
+  form.querySelector('.calendar-form-times').after(overlap);
+  const updateOverlap = () => showOverlap(overlap, form.elements.date.value, form.elements.time.value);
+  form.elements.date.addEventListener('input', updateOverlap);
+  form.elements.time.addEventListener('input', updateOverlap);
+  updateOverlap();
   // Several times in the letter («в 12:00 или 16:30»): none is guessed, each is a one-click choice under the field.
   const times = letterTimes(mail, event);
   if (!time && times.length > 1) {
@@ -1490,6 +1529,7 @@ function openCalendarForm(anchor, mail, event) {
       if (!choice) return;
       form.elements.time.value = choice.textContent;
       choices.querySelectorAll('.calendar-time-choice').forEach(button => button.setAttribute('aria-pressed', String(button === choice)));
+      updateOverlap();
     });
   }
   form.elements.location.value = event.location || '';
@@ -1556,6 +1596,7 @@ function renderDayPopover() {
     controls.className = 'day-popover-controls';
     // Before adding, the time can be corrected right here; empty means an all-day event.
     let timeInput = null;
+    const overlap = overlapLine();
     if (calendarSync.status === 'ok' && !inGoogle) {
       timeInput = document.createElement('input');
       timeInput.type = 'time';
@@ -1574,6 +1615,10 @@ function renderDayPopover() {
         timeInput.hidden = on;
       };
       setAllDay(!timeInput.value);
+      overlap.setAttribute('role', 'status');
+      const updateOverlap = () => showOverlap(overlap, event.date, timeInput.disabled ? '' : timeInput.value);
+      updateOverlap();
+      timeInput.addEventListener('input', () => { updateOverlap(); placeDayPopover(); });
       allDay.addEventListener('click', () => {
         const on = allDay.getAttribute('aria-pressed') !== 'true';
         setAllDay(on);
@@ -1581,6 +1626,8 @@ function renderDayPopover() {
           timeInput.value ||= eventTimeText(mail, event) || '09:00';
           timeInput.focus();
         }
+        updateOverlap();
+        placeDayPopover();
       });
       controls.append(timeInput, allDay);
     } else {
@@ -1623,7 +1670,7 @@ function renderDayPopover() {
         trash.disabled = false;
       }
     });
-    row.append(name, trash, controls);
+    row.append(name, trash, controls, overlap);
     dayPopover.append(row);
   }
   placeDayPopover();

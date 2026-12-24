@@ -205,6 +205,37 @@ export function matchCalendarEvent(event, calendarEvents) {
   return null;
 }
 
+// The calendar entries that take time, cut to what the page needs for the overlap warning. All-day, cancelled and «free»
+// entries and declined invitations are left out.
+export function busyEvents(calendarEvents) {
+  return (calendarEvents || [])
+    .filter(item => item.start?.dateTime && item.end?.dateTime && item.status !== 'cancelled' && item.transparency !== 'transparent'
+      && !(item.attendees || []).some(guest => guest.self && guest.responseStatus === 'declined'))
+    .map(item => ({ id: item.id, title: item.summary || '', start: item.start.dateTime, end: item.end.dateTime }));
+}
+
+// Busy entries that overlap a new one-hour event at this local date and time, earliest first; touching ends are not an
+// overlap. Outside the `covered` range the calendar was not read, so nothing is known and nothing is reported.
+export function calendarOverlaps({ date, time } = {}, busy, covered) {
+  const day = parseIsoDay(date);
+  const clock = /^(\d{2}):(\d{2})$/.exec(String(time || ''));
+  if (!day || !clock || !covered) return [];
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(clock[1]), Number(clock[2])).getTime();
+  const end = start + 60 * 60 * 1000;
+  if (!(start >= Date.parse(covered.from) && end <= Date.parse(covered.to))) return [];
+  return (busy || []).filter(item => Date.parse(item.start) < end && Date.parse(item.end) > start)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
+// «10:00–11:00» in local time; an entry that runs into another day gets its dates: «24 дек., 23:00 – 25 дек., 01:00».
+export function busyTimeText({ start, end }) {
+  const from = new Date(start);
+  const to = new Date(end);
+  const sameDay = startOfLocalDay(from).getTime() === startOfLocalDay(new Date(to.getTime() - 1)).getTime();
+  const format = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit', ...(sameDay ? {} : { day: 'numeric', month: 'short' }) });
+  return `${format.format(from)}${sameDay ? '–' : ' – '}${format.format(to)}`;
+}
+
 // List-Unsubscribe (RFC 2369) with the one-click flag (RFC 8058): the best way to leave a mailing.
 // One-click https first, then a mailto address, then a page the user confirms in the browser.
 export function parseListUnsubscribe(header, postHeader = '') {

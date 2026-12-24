@@ -915,6 +915,10 @@
     .calendar-event-body { display: grid; gap: 2px; min-width: 0; }
     .calendar-event-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
     .calendar-event-meta { margin: 0; color: var(--text-muted); font-size: 12px; }
+    /* A clash with an entry of Google Calendar; an open form shows its own line, for the date and time in its fields. */
+    .calendar-overlap { margin: 0; color: var(--soon); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+    .calendar-event-body:has(.calendar-form) > .calendar-overlap { display: none; }
+    .day-popover-event .calendar-overlap { grid-column: 1 / -1; }
     .calendar-event-links { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; font-size: 12px; }
     .calendar-event-links a { color: var(--text-muted); font-weight: 500; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
     .calendar-event-links a:hover { color: var(--text-2); text-decoration-color: currentColor; }
@@ -1539,7 +1543,7 @@
     /* Interface chrome in the mono font; the body rule below extends it to mail text. */
     :root[data-style="mono"] :is(h1, .calendar-head h2, .calendar-events-head, .day-group-title, .category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, kbd, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .progress-percent, .px-num, .status, .model-status, .shortcut-label, .mkt-sender, .mkt-until, .event-chip, .toast, .message, .details-link, .calendar-add, input) {
       font-family: var(--pixel-font); -webkit-font-smoothing: var(--ui-smooth); -moz-osx-font-smoothing: unset; letter-spacing: 0; }
-    :root[data-style="mono"] :is(.category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mkt-sender, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: var(--ui-size); font-weight: var(--ui-weight); }
+    :root[data-style="mono"] :is(.category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .calendar-overlap, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mkt-sender, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: var(--ui-size); font-weight: var(--ui-weight); }
     :root[data-style="mono"] :is(h1, .calendar-head h2) { font-size: var(--title-size); font-weight: var(--title-weight); }
     :root[data-style="mono"] .today-time { font-family: var(--pixel-font); font-size: var(--clock-size); font-weight: var(--title-weight); -webkit-font-smoothing: var(--ui-smooth); }
     :root[data-style="mono"] .today-date strong { font-size: var(--ui-size); font-weight: var(--title-weight); }

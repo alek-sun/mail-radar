@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { answeredInThread, latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { answeredInThread, busyEvents, latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
@@ -2472,7 +2472,8 @@ const calendarEnableUrl = () => {
   return `https://console.cloud.google.com/apis/library/calendar-json.googleapis.com${projectNumber ? `?project=${projectNumber}` : ''}`;
 };
 
-// Compares events from mail with the primary calendar; the calendar read is cached for 5 minutes.
+// Compares events from mail with the primary calendar; the calendar read is cached for 5 minutes. `busy` and `covered`
+// (the range that was read) let the page warn about overlaps, also when the date or time is changed in its form.
 async function calendarMatches() {
   const token = await loadToken();
   if (!token) return { status: 'no-account' };
@@ -2480,18 +2481,20 @@ async function calendarMatches() {
   const saved = await loadImportantMail();
   const pairs = (saved.messages || []).flatMap(mail => (mail.events || []).map(event => ({ mail, event })));
   const dates = pairs.map(pair => pair.event.date).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
-  if (!dates.length) return { status: 'ok', matches: {} };
+  if (!dates.length) return { status: 'ok', matches: {}, busy: [] };
   const from = dates[0];
   const to = dates.at(-1);
   const state = acct();
   const rangeKey = `${from}|${to}`;
   if (!state.calendarCache || state.calendarCache.rangeKey !== rangeKey || state.calendarCache.expiresAt < Date.now()) {
     const items = [];
+    const timeMin = new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString();
+    const timeMax = new Date(Date.parse(`${to}T23:59:59Z`) + 86_400_000).toISOString();
     let pageToken = '';
     try {
       const access = await accessToken();
       do {
-        const params = new URLSearchParams({ timeMin: new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString(), timeMax: new Date(Date.parse(`${to}T23:59:59Z`) + 86_400_000).toISOString(), singleEvents: 'true', maxResults: '2500', fields: 'items(id,summary,start,end,htmlLink),nextPageToken' });
+        const params = new URLSearchParams({ timeMin, timeMax, singleEvents: 'true', maxResults: '2500', fields: 'items(id,summary,start,end,htmlLink,status,transparency,attendees(self,responseStatus)),nextPageToken' });
         if (pageToken) params.set('pageToken', pageToken);
         const page = await calendarApi(`calendars/primary/events?${params}`, access);
         items.push(...(page.items || []));
@@ -2502,14 +2505,15 @@ async function calendarMatches() {
       if (error.status === 401 || error.status === 403) return { status: 'no-scope' };
       return { status: 'error', error: error.message };
     }
-    state.calendarCache = { rangeKey, expiresAt: Date.now() + 5 * 60_000, items };
+    // A read cut short by the limit covers no range for sure.
+    state.calendarCache = { rangeKey, expiresAt: Date.now() + 5 * 60_000, items, covered: pageToken ? null : { from: timeMin, to: timeMax } };
   }
   const matches = {};
   for (const { mail, event } of pairs) {
     const found = matchCalendarEvent(event, state.calendarCache.items);
     if (found) matches[`${mail.id}|${event.date}|${event.title}`] = { id: found.id, htmlLink: found.htmlLink || '' };
   }
-  return { status: 'ok', matches };
+  return { status: 'ok', matches, busy: busyEvents(state.calendarCache.items), covered: state.calendarCache.covered };
 }
 
 // Archiving or deleting one mail removes its matched events from Google Calendar; restoring the mail brings them back.
