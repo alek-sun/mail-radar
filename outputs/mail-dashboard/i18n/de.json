@@ -1159,5 +1159,16 @@
  "Перевод писем: {0}": "E-Mail-Übersetzung: {0}",
  "Праздник {0}": "Feiertag {0}",
  "Язык: {0}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.": "Sprache: {0}. Das Modell übersetzt die vorhandenen E-Mail-Karten in allen Konten; das dauert ein paar Minuten, den Fortschritt siehst du bei der Eule. Neue E-Mails, die Sprüche der Eule und „Dieser Tag“ kommen sofort in der neuen Sprache.",
- "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged."
+ "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged.",
+ "От:": "Von:",
+ "Письма одного отправителя": "E-Mails eines Absenders",
+ "Показать только письма этого отправителя": "Nur E-Mails dieses Absenders anzeigen",
+ "Показать все письма": "Alle E-Mails anzeigen",
+ "Показать все письма (Esc)": "Alle E-Mails anzeigen (Esc)",
+ "Архивировать эти": "Diese archivieren",
+ "Перенести в архив Gmail письма этого отправителя, которые сейчас видны в списке": "Die gerade angezeigten E-Mails dieses Absenders ins Gmail-Archiv verschieben",
+ "Не удалось перенести в архив писем: {0}. {1}": {
+  "one": "{0} E-Mail konnte nicht archiviert werden. {1}",
+  "other": "Nicht archivierte E-Mails: {0}. {1}"
+ }
 }

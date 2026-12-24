@@ -1162,5 +1162,16 @@
  "Перевод писем: {0}": "Traducción de correos: {0}",
  "Праздник {0}": "Festivo {0}",
  "Язык: {0}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.": "Idioma: {0}. El modelo está traduciendo las tarjetas de correo existentes en todas las cuentas; tardará unos minutos y puedes seguirlo junto a la lechuza. Los correos nuevos, las frases de la lechuza y «Este día» llegan ya en el nuevo idioma.",
- "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged."
+ "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged.",
+ "От:": "De:",
+ "Письма одного отправителя": "Correos de un remitente",
+ "Показать только письма этого отправителя": "Mostrar solo los correos de este remitente",
+ "Показать все письма": "Mostrar todos los correos",
+ "Показать все письма (Esc)": "Mostrar todos los correos (Esc)",
+ "Архивировать эти": "Archivar estos",
+ "Перенести в архив Gmail письма этого отправителя, которые сейчас видны в списке": "Mover al archivo de Gmail los correos de este remitente que se ven ahora en la lista",
+ "Не удалось перенести в архив писем: {0}. {1}": {
+  "one": "No se pudo archivar {0} correo. {1}",
+  "other": "Correos que no se pudieron archivar: {0}. {1}"
+ }
 }

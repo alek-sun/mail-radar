@@ -996,6 +996,16 @@
     .reply-filter[aria-pressed="true"] svg { color: #fff; }
     .reply-filter-count { color: var(--accent); font-variant-numeric: tabular-nums; }
     .reply-filter[aria-pressed="true"] .reply-filter-count { color: #fff; }
+    /* «От: <имя> ×» and «Архивировать эти»: a row of its own, there only while one sender's letters are shown. */
+    .sender-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 2px 10px; }
+    .sender-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; min-height: 30px; padding-left: 11px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 13px; }
+    .sender-chip-label { flex: none; color: var(--text-2); }
+    .sender-chip-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .sender-chip-count { flex: none; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .sender-chip-clear { display: inline-grid; flex: none; place-items: center; width: 30px; height: 28px; padding: 0; border-radius: 999px; background: transparent; color: var(--text-2); }
+    .sender-chip-clear:hover { color: var(--accent); }
+    .sender-chip-clear svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .sender-filter .bulk-archive-button { min-height: 30px; padding: 4px 9px; }
     .list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     /* «Удалить категорию» acts on the tab, not on letters: it stands apart at the end, behind a thin divider, smaller and
        quieter, red only on hover. */
@@ -1315,7 +1325,11 @@
     .card .mail-meta { gap: 6px; margin: 8px 0 10px; font-size: 12.5px; }
     .card .mail-meta :is(.mail-sender, .mail-date, time, .event-chip) { height: 24px; padding: 0 9px 0 7px; line-height: 1; }
     .card .mail-meta :is(.mail-sender, .mail-date, time) { gap: 6px; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-weight: 500; }
-    .card .mail-meta .mail-sender { color: var(--text); font-weight: 600; }
+    .card .mail-meta .mail-sender { max-width: 100%; color: var(--text); font-weight: 600; }
+    .mail-sender-name { overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+    /* The sender as a button: the same chip, it only lights up under the pointer. */
+    .card .mail-meta button.mail-sender { position: relative; font-size: inherit; font-weight: 600; }
+    .card .mail-meta button.mail-sender:hover { border-color: var(--accent); color: var(--accent); }
     /* The plate carries padding and background; the clamped text inside it, so a cut line never peeks into the padding. */
     .card .summary-plate { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
     /* A letter without a summary yet (a mailing an own category took) shows no empty plate. */
@@ -1459,6 +1473,10 @@
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }
       .search-elsewhere button { min-height: 40px; }
+      .sender-chip, .sender-filter .bulk-archive-button { min-height: 40px; }
+      .sender-chip-clear { width: 40px; height: 38px; }
+      /* A taller touch area around the low chip. */
+      .card .mail-meta button.mail-sender::after { content: ""; position: absolute; inset: -8px 0; }
     }
     /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus. */
     .shortcut-menu { position: relative; display: none; }
@@ -2071,6 +2089,10 @@
             <button type="button" class="reply-filter hidden" id="reply-filter" aria-pressed="false" title="Показать только письма, которые ждут ответа"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg><span>Ждут ответа</span><span class="reply-filter-count"></span></button>
           </div>
           <div class="list-actions" id="list-actions"></div>
+        </div>
+        <div class="sender-filter hidden" id="sender-filter" role="group" aria-label="Письма одного отправителя">
+          <span class="sender-chip"><span class="sender-chip-label">От:</span><span class="sender-chip-name"></span><span class="sender-chip-count"></span><button type="button" class="sender-chip-clear" id="sender-clear" aria-label="Показать все письма" title="Показать все письма (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
+          <button type="button" class="bulk-archive-button hidden" id="archive-sender" title="Перенести в архив Gmail письма этого отправителя, которые сейчас видны в списке"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span>Архивировать эти</span></button>
         </div>
         <div class="sorting-banner hidden" id="sorting-banner" role="status">
           <span class="pixel-sorter" aria-hidden="true"><svg viewBox="0 0 48 14" shape-rendering="crispEdges"><path class="px-tray" d="M36 8h1v1h-1zM36 9h1v1h-1zM36 10h1v1h-1zM36 11h1v1h-1zM36 12h1v1h-1zM36 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM40 13h1v1h-1zM41 13h1v1h-1zM42 13h1v1h-1zM43 13h1v1h-1zM44 13h1v1h-1zM45 13h1v1h-1zM46 13h1v1h-1zM47 8h1v1h-1zM47 9h1v1h-1zM47 10h1v1h-1zM47 11h1v1h-1zM47 12h1v1h-1zM47 13h1v1h-1z"/><path class="px-pile" d="M38 11h1v1h-1zM38 12h1v1h-1zM39 11h1v1h-1zM39 12h1v1h-1zM40 11h1v1h-1zM40 12h1v1h-1zM41 11h1v1h-1zM41 12h1v1h-1zM42 11h1v1h-1zM42 12h1v1h-1zM43 11h1v1h-1zM43 12h1v1h-1zM44 11h1v1h-1zM44 12h1v1h-1zM45 11h1v1h-1zM45 12h1v1h-1z"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/><path class="px-mail" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM1 0h1v1h-1zM1 1h1v1h-1zM1 4h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 4h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 4h1v1h-1zM4 0h1v1h-1zM4 1h1v1h-1zM4 4h1v1h-1zM5 0h1v1h-1zM5 1h1v1h-1zM5 2h1v1h-1zM5 3h1v1h-1zM5 4h1v1h-1z" transform="translate(0 6)"/></svg></span>

@@ -1159,5 +1159,16 @@
  "Перевод писем: {0}": "Translating emails: {0}",
  "Праздник {0}": "Holiday {0}",
  "Язык: {0}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.": "Language: {0}. The model is translating the existing email cards in all accounts; this takes a few minutes, and you can follow it by the owl. New emails, the owl’s lines and “On this day” come in the new language right away.",
- "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged."
+ "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged.",
+ "От:": "From:",
+ "Письма одного отправителя": "Emails from one sender",
+ "Показать только письма этого отправителя": "Show only emails from this sender",
+ "Показать все письма": "Show all emails",
+ "Показать все письма (Esc)": "Show all emails (Esc)",
+ "Архивировать эти": "Archive these",
+ "Перенести в архив Gmail письма этого отправителя, которые сейчас видны в списке": "Move this sender’s emails now shown in the list to the Gmail archive",
+ "Не удалось перенести в архив писем: {0}. {1}": {
+  "one": "{0} email could not be archived. {1}",
+  "other": "Emails that could not be archived: {0}. {1}"
+ }
 }

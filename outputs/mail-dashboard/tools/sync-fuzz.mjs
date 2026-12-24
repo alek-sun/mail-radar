@@ -1,15 +1,18 @@
 // Random sync test for Mail Radar: a faithful mock server (inbox, archive, trash, marketing; one mail operation at a
 // time, 409 for the others, random delays, list snapshots that can come back stale) and random user actions — trash,
-// archive, return from «Архив» and «Удалённые», «Отменить», tab switches, ends of a check. At the end the page must match the server:
+// archive, return from «Архив» and «Удалённые», «Отменить», one sender's letters and «Архивировать эти», tab switches, ends of a
+// check. At the end the page must match the server:
 // the same letters in «Все» and «Архив», right counters, no dimmed leftovers, no error in the message bar.
 // Only GET goes to the real server (read-only); every change is mocked. Needs Playwright in /tmp/pw (see CLAUDE.md).
 // Run: cd /tmp/pw && SEED=1 STEPS=60 node "<repo>/outputs/mail-dashboard/tools/sync-fuzz.mjs"
+// BATCH=36 first archives 36 letters of one sender with «Архивировать эти» and brings them back with «Отменить» (add STEPS=0 for
+// only that).
 
 import { createRequire } from 'node:module';
 import path from 'node:path';
 // Playwright lives in /tmp/pw, not in the project: resolve it from the current directory.
 const { chromium } = createRequire(path.join(process.cwd(), 'noop.js'))('playwright');
-const seed = Number(process.env.SEED || 1), steps = Number(process.env.STEPS || 60);
+const seed = Number(process.env.SEED || 1), steps = Number(process.env.STEPS || 60), batch = Number(process.env.BATCH || 0);
 let r = seed; const rnd = () => (r = (r * 1103515245 + 12345) % 2147483648) / 2147483648;
 const pick = a => a[Math.floor(rnd() * a.length)];
 const sleep = ms => new Promise(res => setTimeout(res, ms));
@@ -19,7 +22,10 @@ await p.addInitScript(() => { localStorage.setItem('mailRadar.styleVariant', 'mo
 await p.route('**/api/**', x => x.request().method() === 'GET' ? x.continue() : x.fulfill({ json: { ok: true } }));
 await p.route('**/api/owl-mail-facts*', x => x.fulfill({ json: { facts: [] } }));
 const real = await (await fetch('http://127.0.0.1:8765/api/messages')).json();
-const S = { inbox: real.messages.map((m, i) => ({ ...m, isRead: i % 3 !== 0 })), hidden: [], marketing: real.marketingMessages.slice(0, 5), trash: new Map() };
+// Four made-up senders, so that each has several letters; the batch is made of copies of the first letter.
+const copies = Array.from({ length: batch }, (_, i) => ({ ...real.messages[0], id: `${real.messages[0].id}-batch${i}`, events: [], senderName: 'Sender batch' }));
+await p.route(/-batch\d+\/(details|original)/, x => x.fulfill({ status: 404, json: { error: '' } }));
+const S = { inbox: [...real.messages.map((m, i) => ({ ...m, isRead: i % 3 !== 0, senderName: `Sender ${i % 4}` })), ...copies], hidden: [], marketing: real.marketingMessages.slice(0, 5), trash: new Map() };
 const view = () => ({ messages: [...S.inbox].sort((a, b) => b.date.localeCompare(a.date)), hiddenMessages: [...S.hidden].sort((a, b) => b.date.localeCompare(a.date)), marketingMessages: S.marketing,
   trashedMessages: [...S.trash.values()].map(t => ({ ...t.m, trashedAt: t.at, trashedFrom: t.from === 'inbox' ? 'messages' : t.from })).sort((a, b) => b.trashedAt.localeCompare(a.trashedAt)) });
 let busy = false, inFlight = 0, lastActivity = Date.now(); const serverLog = [];
@@ -55,8 +61,37 @@ await p.route(/\/api\/messages\/[^/]+\/read-status$/, async x => {
   await x.fulfill({ json: { ok: true, isRead: m.isRead } });
 });
 await p.goto('http://127.0.0.1:8765/'); await sleep(2500);
-const actions = [];
+const actions = []; const problems = [];
+const settle = async () => { await sleep(600); for (let i = 0; i < 240 && (inFlight || busy || Date.now() - lastActivity < 4000); i++) await sleep(500); await sleep(1500); };
+if (batch) {
+  await p.evaluate(() => [...document.querySelectorAll('button.mail-sender')].find(button => button.textContent === 'Sender batch').click()); await sleep(300);
+  const shown = await p.$$eval('#cards .card', list => list.length);
+  if (shown !== batch) problems.push(`batch: ${shown} letters shown, not ${batch}`);
+  await p.click('#archive-sender'); await settle();
+  if (S.hidden.filter(m => m.senderName === 'Sender batch').length !== batch) problems.push('batch: not every letter reached the archive');
+  // The notice is up for 6 s, less than the wait above: the toast node keeps its button, which is all this needs.
+  await p.evaluate(() => document.querySelector('#toast .toast-action')?.click()); await settle();
+  if (S.inbox.filter(m => m.senderName === 'Sender batch').length !== batch) problems.push('batch: «Отменить» did not bring every letter back');
+  actions.push(`batch:${batch}`);
+}
 for (let i = 0; i < steps; i++) {
+  if (rnd() < 0.15) {
+    const act = rnd();
+    // Inside the filter: archive all of them, or leave it with Escape or ×. Outside: open a random sender.
+    const done = await p.evaluate(([value, place]) => {
+      const seen = element => Boolean(element?.getClientRects().length) && !element.disabled;
+      const archive = document.querySelector('#archive-sender'), clear = document.querySelector('#sender-clear');
+      if (seen(archive) && value < 0.6) { archive.click(); return 'archive-these'; }
+      if (seen(clear)) { if (value < 0.8) { clear.click(); return 'sender-x'; } document.activeElement?.blur(); return 'sender-esc'; }
+      const names = [...document.querySelectorAll('#cards .card:not(.is-out) button.mail-sender')];
+      if (!names.length) return '';
+      names[Math.floor(place * names.length)].click(); return 'sender';
+    }, [act, rnd()]);
+    if (done === 'sender-esc') await p.keyboard.press('Escape');
+    if (done) actions.push(done);
+    await sleep(60 + rnd() * 700);
+    continue;
+  }
   const roll = rnd();
   const tab = await p.evaluate(() => document.querySelector('.category-tab[aria-selected="true"]')?.dataset.category);
   if (roll < 0.35 || roll < 0.6) {
@@ -74,11 +109,11 @@ for (let i = 0; i < steps; i++) {
   await sleep(rnd() < 0.6 ? 60 + rnd() * 250 : 400 + rnd() * 900);
 }
 // Let everything settle: all requests answered, retries done, batches folded.
-for (let i = 0; i < 240 && (inFlight || busy || Date.now() - lastActivity < 4000); i++) await sleep(500);
-await sleep(1500);
+await settle();
+if (await p.$('#sender-filter:not(.hidden)')) await p.click('#sender-clear');
 const ui = async tab => { await p.click(`[data-category="${tab}"]`); await sleep(700); return p.evaluate(() => ({ ids: [...document.querySelectorAll('#cards .card[data-message-id]')].map(c => c.dataset.messageId), out: document.querySelectorAll('#cards .card.is-out').length, count: document.querySelector('.category-tab[aria-selected="true"] .category-count')?.dataset.value })); };
 const all = await ui('all'), arch = await ui('archive'), bin = await ui('trash');
-const v = view(); const problems = [];
+const v = view();
 const cmp = (name, got, want) => { const g = new Set(got), w = new Set(want); const missing = want.filter(x => !g.has(x)), extra = got.filter(x => !w.has(x)); if (missing.length || extra.length) problems.push(`${name}: missing ${missing.map(x => x.slice(-4))} extra ${extra.map(x => x.slice(-4))}`); if (g.size !== got.length) problems.push(`${name}: duplicate cards`); };
 cmp('Все', all.ids, v.messages.map(m => m.id)); cmp('Архив', arch.ids, v.hiddenMessages.map(m => m.id)); cmp('Удалённые', bin.ids, v.trashedMessages.map(m => m.id));
 if (Number(bin.count || 0) !== v.trashedMessages.length) problems.push(`count Удалённые ${bin.count} != ${v.trashedMessages.length}`);
