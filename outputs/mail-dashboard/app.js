@@ -1358,8 +1358,14 @@ async function loadCalendarSync() {
   try {
     const result = await api('/api/calendar/match', { signal: AbortSignal.timeout(20_000) });
     const changed = JSON.stringify(result) !== JSON.stringify(calendarSync);
+    const sameEvents = JSON.stringify([result.status, result.matches || {}]) === JSON.stringify([calendarSync.status, calendarSync.matches]);
     calendarSync = { status: result.status, matches: result.matches || {}, enableUrl: result.enableUrl, busy: result.busy || [], covered: result.covered };
-    if (changed) { renderCalendar(); refreshExpandedDetails(); }
+    if (!changed) return;
+    // Only the busy entries changed: an open form keeps what was typed and gets a fresh line; the list follows on «Отмена».
+    const forms = document.querySelectorAll('.calendar-form');
+    if (sameEvents && forms.length) { forms.forEach(form => form.dispatchEvent(new Event('busychange'))); return; }
+    renderCalendar();
+    refreshExpandedDetails();
   } catch { }
 }
 
@@ -1517,6 +1523,7 @@ function openCalendarForm(anchor, mail, event) {
   const updateOverlap = () => showOverlap(overlap, form.elements.date.value, form.elements.time.value);
   form.elements.date.addEventListener('input', updateOverlap);
   form.elements.time.addEventListener('input', updateOverlap);
+  form.addEventListener('busychange', updateOverlap);
   updateOverlap();
   // Several times in the letter («в 12:00 или 16:30»): none is guessed, each is a one-click choice under the field.
   const times = letterTimes(mail, event);
@@ -1534,7 +1541,10 @@ function openCalendarForm(anchor, mail, event) {
   }
   form.elements.location.value = event.location || '';
   form.addEventListener('click', clickEvent => clickEvent.stopPropagation());
-  form.querySelector('[data-cancel]').addEventListener('click', () => form.remove());
+  form.querySelector('[data-cancel]').addEventListener('click', () => {
+    form.remove();
+    if (!document.querySelector('.calendar-form')) renderCalendar();
+  });
   form.addEventListener('submit', async submitEvent => {
     submitEvent.preventDefault();
     const submit = form.querySelector('button[type=submit]');

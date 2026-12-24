@@ -1459,6 +1459,12 @@
       .calendar-day { width: 40px; height: 40px; }
       .calendar-nav button { min-width: 40px; height: 40px; }
       .calendar-event-remove { width: 36px; height: 36px; opacity: 1; }
+      /* The form stays inside the card: date and time go under each other when they do not fit side by side. */
+      .calendar-form { grid-template-columns: minmax(0, 1fr); }
+      .calendar-form input { width: 100%; min-width: 0; }
+      .calendar-form-row, .calendar-form-actions { display: flex; flex-wrap: wrap; }
+      .calendar-form-row label { flex: 1 1 auto; }
+      .calendar-form-note { overflow-wrap: anywhere; }
       .toast { bottom: 16px; }
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }
