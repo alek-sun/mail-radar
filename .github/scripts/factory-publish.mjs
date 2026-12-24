@@ -157,7 +157,8 @@ if (mode === 'proposals') {
     unchanged: `Developer ничего не изменил (круг ${round}).\n${parse('DEV_JSON').summary_ru || ''}`,
     failed: `доработка сорвалась.\n${runUrl}`,
   };
-  await send(`PR #${pr}: ${notes[status] || notes.failed}`, [['Отклонить', `close:${pr}`]]);
+  // «Влить» is safe here: factory-merge.yml runs the checks again and merges only when they pass.
+  await send(`PR #${pr}: ${notes[status] || notes.failed}`, [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]);
 } else if (mode === 'failed') {
   await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {

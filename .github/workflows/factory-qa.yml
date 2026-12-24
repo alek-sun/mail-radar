@@ -104,8 +104,10 @@ jobs:
           (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo ok=$ok >> "$GITHUB_OUTPUT"
-          # Changed or deleted existing tests (new ones are fine): a sign the code was bent to pass them.
-          echo tests_changed=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | tr '\n' ' ') >> "$GITHUB_OUTPUT"
+          # Existing tests deleted or with lines removed (added tests and imports are fine): a sign the code was bent to pass them.
+          echo "tests_changed=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | while read -r f; do
+            git cat-file -e "HEAD:$f" 2>/dev/null && ! git diff -U0 origin/master...HEAD -- "$f" | grep '^-' | grep -v '^---' | grep -qv '^-import ' || printf '%s ' "$f"
+          done)" >> "$GITHUB_OUTPUT"
           # Rework rounds already made on the branch (factory-rework.yml): the first failure starts one automatically.
           echo rounds=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true) >> "$GITHUB_OUTPUT"
 
