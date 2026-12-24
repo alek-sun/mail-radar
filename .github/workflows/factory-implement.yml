@@ -1,5 +1,7 @@
 name: Factory implement
 
+# The Developer implements an accepted factory proposal in the cloud; the workflow commits, opens a PR from factory/issue-N and calls factory-qa.yml.
+# Started by «Сделать» in Telegram (telegram-poll.yml) or by hand.
 on:
   workflow_dispatch:
     inputs:
