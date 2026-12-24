@@ -174,6 +174,7 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 - **Read a letter:** click its card to see details. **Show original** shows the full text with its links.
 - **Find a letter:** type in the search field above the list. It looks through the open tab. If other tabs, the archive or the bin have matches too, **Also found in** below the list shows how many; click one to open it with the same search.
 - **Deals:** the **Marketing** tab shows each offer in one line. Click the offer to open it on the shop's site, or anywhere else on the line to see the details.
+- **See one sender's letters:** click the sender's name on a card. The open tab shows only their letters, and **From: name** appears above the list. **Archive these** archives all the letters shown, with one **Undo**. Press × or `Esc` to get the full list back. Senders with exactly the same name are shown together.
 - **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
 - **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
@@ -192,6 +193,8 @@ Letters that wait for an answer have two blue icons. **Awaiting reply** above th
 6. If your answer is not in the letter's language, the app offers to translate it.
 7. Press **Send** twice. The reply goes into the same Gmail thread.
 
+You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
+
 The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
 
 ### Settings and the model
@@ -206,6 +209,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - Everything runs on your computer. Only your own computer can open the page (`localhost`).
 - Your letters are read by the AI model in Ollama, on your computer.
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
+- Replies you have changed but not sent are kept in your browser on this computer for up to 14 days.
 - Some things leave your computer only when you ask for them:
   - **ChatGPT button:** the text of that one letter goes to ChatGPT.
   - **Dictation:** your browser recognises speech. If it cannot do this on your computer, it sends the sound to its maker (Google for Chrome, Apple for Safari). Mail Radar asks you before the first time.

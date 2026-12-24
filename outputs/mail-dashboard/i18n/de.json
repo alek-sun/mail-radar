@@ -518,6 +518,7 @@
  "Неизвестный отправитель": "Unbekannter Absender",
  "Неизвестный язык.": "Unbekannte Sprache.",
  "Необязательно": "Optional",
+ "Неотправленный ответ": "Nicht gesendete Antwort",
  "Непрочитанных {0}. Не горит, я покараулю.": "Ungelesen: {0}. Brennt nicht an, ich halte Wache.",
  "нет": "nein",
  "Нет доступа к микрофону. Разрешите его для этой страницы в браузере и в настройках macOS («Конфиденциальность и безопасность» → «Микрофон»).": "Kein Zugriff aufs Mikrofon. Erlaube ihn für diese Seite im Browser und in den macOS-Einstellungen („Datenschutz & Sicherheit“ → „Mikrofon“).",
@@ -608,6 +609,7 @@
  "Ответ скопирован.": "Antwort kopiert.",
  "Ответ слишком длинный для улучшения: до 4000 символов.": "Antwort zum Verbessern zu lang: höchstens 4000 Zeichen.",
  "Ответ слишком длинный.": "Die Antwort ist zu lang.",
+ "Ответ сохранён в этом браузере. Его откроет «Быстрый ответ» или «Ответить»": "Die Antwort ist in diesem Browser gespeichert. „Schnellantwort“ oder „Antworten“ öffnet sie",
  "Ответить": "Antworten",
  "Отвечай на том же языке, на котором написано письмо (письмо на английском — ответ на английском, на нидерландском — на нидерландском).": "Antworte in derselben Sprache, in der die E-Mail geschrieben ist (E-Mail auf Englisch – Antwort auf Englisch, auf Niederländisch – auf Niederländisch).",
  "Отвечено": "Beantwortet",
@@ -1162,5 +1164,16 @@
  "Переведи {0} язык заголовки, тексты и названия событий писем. Сохрани смысл, числа, даты, суммы, имена, названия компаний и разметку **жирного**; ничего не добавляй и не сокращай. Если текст уже {1} языке, верни его как есть. Верни для каждого id: headline, text и events — в том же порядке и том же количестве.": "Translate the email headlines, texts and event titles {0} language; if a text is already {1} language, return it unchanged.",
  "Без названия": "Ohne Titel",
  "и ещё {0}": "und {0} weitere",
- "Пересекается:": "Überschneidung:"
+ "Пересекается:": "Überschneidung:",
+ "От:": "Von:",
+ "Письма одного отправителя": "E-Mails eines Absenders",
+ "Показать только письма этого отправителя": "Nur E-Mails dieses Absenders anzeigen",
+ "Показать все письма": "Alle E-Mails anzeigen",
+ "Показать все письма (Esc)": "Alle E-Mails anzeigen (Esc)",
+ "Архивировать эти": "Diese archivieren",
+ "Перенести в архив Gmail письма этого отправителя, которые сейчас видны в списке": "Die gerade angezeigten E-Mails dieses Absenders ins Gmail-Archiv verschieben",
+ "Не удалось перенести в архив писем: {0}. {1}": {
+  "one": "{0} E-Mail konnte nicht archiviert werden. {1}",
+  "other": "Nicht archivierte E-Mails: {0}. {1}"
+ }
 }

@@ -21,13 +21,12 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Read-only: the model never holds a token that can push. The publish job does that.
     permissions:
-      contents: write
+      contents: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
       changed: ${{ steps.commit.outputs.changed }}
-      privacy: ${{ steps.commit.outputs.privacy }}
-      sha: ${{ steps.commit.outputs.sha }}
       writer: ${{ steps.writer.outputs.structured_output }}
     env:
       MARK: 'Mail Radar: docs brought up to date (factory)'
@@ -35,9 +34,12 @@ jobs:
     steps:
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          # Only what Claude Code, checkout, npm and Playwright with its apt packages need: no Telegram, no other hosts.
+          # Only what Claude Code, checkout, npm, Playwright with its apt packages and the change artifact need: no Telegram, no other hosts.
+          # Sudo stays on: Playwright installs its system packages with apt.
           egress-policy: block
           allowed-endpoints: >
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
             api.anthropic.com:443
             claude.ai:443
             downloads.claude.ai:443
@@ -101,16 +103,13 @@ jobs:
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["summary_en","summary_ru"],"properties":{"summary_en":{"type":"string"},"summary_ru":{"type":"string"}}}'
 
-      - name: Commit to master
+      - name: Bundle the docs
         id: commit
         if: steps.gate.outputs.run == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WRITER_JSON: ${{ steps.writer.outputs.structured_output }}
         run: |
           # Agent guides: Claude Code does not let the agent write to .claude/, so it leaves them in .factory-docs/agents/.
           for guide in .factory-docs/agents/*.md; do if [ -f "$guide" ]; then cp "$guide" ".claude/agents/$(basename "$guide")"; fi; done
-          # Docs only: anything else the agent touched is put back.
+          # Docs only: anything else the agent touched is put back (the publish job checks it again).
           git status --porcelain | cut -c4- | while read -r file; do
             case "$file" in
               *.md|docs/*|.claude/agents/*) ;;
@@ -120,25 +119,66 @@ jobs:
           git add -A
           if git diff --cached --quiet; then echo changed=false >> "$GITHUB_OUTPUT"; exit 0; fi
           echo changed=true >> "$GITHUB_OUTPUT"
-          git diff --cached --name-only | grep -qx 'outputs/mail-dashboard/PRIVACY.md' && echo privacy=true >> "$GITHUB_OUTPUT"
           git diff --cached --stat | tail -1
+          git -c user.name=factory -c user.email=factory@localhost commit -q -m docs
+          mkdir -p /tmp/change && git bundle create /tmp/change/change.bundle HEAD "^$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.commit.outputs.changed == 'true'
+        with:
+          name: change
+          path: /tmp/change/change.bundle
+          retention-days: 3
+
+  # No model here: checks that only docs changed, commits them and pushes to master.
+  publish:
+    needs: docs
+    if: needs.docs.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      privacy: ${{ steps.push.outputs.privacy }}
+      sha: ${{ steps.push.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: change
+          path: /tmp/change
+      - name: Commit to master
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MARK: 'Mail Radar: docs brought up to date (factory)'
+          WRITER_JSON: ${{ needs.docs.outputs.writer }}
+        run: |
           summary=$(node -e 'console.log(JSON.parse(process.env.WRITER_JSON || "{}").summary_en || "")')
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m "$MARK" -m "$summary"
+          printf '%s\n\n%s\n' "$MARK" "$summary" > /tmp/message.txt
+          commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$GITHUB_SHA")
+          if git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
+            echo "::error::The docs change touches files other than docs: nothing is published"; exit 1
+          fi
+          git diff --name-only "$GITHUB_SHA" "$commit" | grep -qx 'outputs/mail-dashboard/PRIVACY.md' && echo privacy=true >> "$GITHUB_OUTPUT"
+          git switch -q --detach "$commit"
           # Master may have moved while the agent worked: merge it in (docs rarely conflict) and retry.
           for i in 1 2 3; do
             if git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/master; then
               echo sha=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"; exit 0
             fi
             git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" master
-            git merge -q --no-edit FETCH_HEAD || { git merge --abort; echo "::error::Docs conflict with master"; exit 1; }
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              merge -q --no-edit FETCH_HEAD || { git merge --abort; echo "::error::Docs conflict with master"; exit 1; }
           done
           exit 1
 
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
-    needs: docs
+    needs: [docs, publish]
     if: always() && needs.docs.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -157,10 +197,10 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          STATUS: ${{ needs.docs.result }}
+          STATUS: ${{ needs.docs.result == 'success' && needs.publish.result != 'failure' && 'success' || 'failure' }}
           CHANGED: ${{ needs.docs.outputs.changed }}
-          PRIVACY: ${{ needs.docs.outputs.privacy }}
-          SHA: ${{ needs.docs.outputs.sha }}
+          PRIVACY: ${{ needs.publish.outputs.privacy }}
+          SHA: ${{ needs.publish.outputs.sha }}
           REASON: ${{ inputs.reason || 'schedule' }}
           WRITER_JSON: ${{ needs.docs.outputs.writer }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
