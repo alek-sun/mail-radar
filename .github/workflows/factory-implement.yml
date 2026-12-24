@@ -114,6 +114,12 @@ jobs:
           title=$(field commit_message | head -1)
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "$title" -m "Closes #$ISSUE"
+          # GitHub refuses a new branch whose workflows differ from master's: bring in master if it moved during the run.
+          git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" +refs/heads/master:refs/remotes/origin/master
+          if ! git merge-base --is-ancestor origin/master HEAD; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              merge -q --no-edit origin/master || { git merge --abort; echo "::warning::Conflict with the fresh master: the PR is opened from the old one"; }
+          fi
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
           if [ "$CHECKS_OK" = true ]; then checks='node --test and i18n-check passed.'; else checks='**Checks failed** — see the run log.'; fi
           # Existing tests deleted or with lines removed (added tests and imports are fine): a sign the code was bent to pass them.
