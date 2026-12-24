@@ -56,7 +56,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
   <tr>
     <td width="50%" valign="top">
       Meetings, appointments, deadlines and tickets from your letters appear in the calendar and in the list of upcoming events.<br><br>
-      <b>Add to calendar</b> opens a short form. If the letter offers several times, they are ready to pick. The event goes to Google Calendar only after you confirm.
+      <b>Add to calendar</b> opens a short form. If the letter offers several times, they are ready to pick. If the time overlaps something in your calendar, you see what and when. The event goes to Google Calendar only after you confirm.
     </td>
     <td align="center"><img width="380" src="docs/screenshots/calendar.png" alt="Upcoming events with the form that adds an event to Google Calendar, with the times from the letter"></td>
   </tr>

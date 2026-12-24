@@ -34,13 +34,14 @@ export const original = { text: 'Dear Anna,\n\nPlease confirm your appointment: 
 export const owlFacts = ['Most mail arrives on Mondays between 9 and 11.', '34 emails this week, 9 of them important.', 'City Energy writes most often: 6 emails this month.'];
 
 // Answers every /api request of the page with demo data; nothing real is read or changed (settings: GET only).
-export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false } = {}) {
+// `calendar` answers /api/calendar/match; to see an overlap, add busy: [{ id, title, start, end }] and covered: { from, to }.
+export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} } } = {}) {
   // The catch-all first: Playwright asks the last registered route first.
   await page.route('**/api/**', route => route.fulfill({ json: { ok: true } }));
   await page.route('**/api/settings', async route => { if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } }); const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
   await page.route('**/api/status', route => route.fulfill({ json: status }));
   await page.route('**/api/messages', route => route.fulfill({ json: mail }));
-  await page.route('**/api/calendar/match', route => route.fulfill({ json: { status: 'ok', matches: {} } }));
+  await page.route('**/api/calendar/match', route => route.fulfill({ json: calendar }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: owlFacts, day: day(0) } }));
   await page.route('**/api/progress', route => route.fulfill({ json: busy
     ? { active: true, phase: 'analyzing', status: 'Анализирую полные тексты писем…', percent: 45, total: 100, loaded: 45, analyzed: 45, newMailTotal: 3 }

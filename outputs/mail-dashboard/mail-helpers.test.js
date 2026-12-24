@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
-import { mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
+import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { filterMail, senderOf } from './mail-helpers.js';
 
@@ -162,6 +162,74 @@ test('matchCalendarEvent needs the same day, a shared specific word and the same
   assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Консультация 10:00' }, calendar), null);
   // A bare generic word is not enough: a false «in calendar» mark is worse than an extra «add» button.
   assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Запись' }, calendar), null);
+});
+
+test('busyEvents keeps only entries that take time', () => {
+  const at = { start: { dateTime: '2026-12-21T10:00:00+01:00' }, end: { dateTime: '2026-12-21T11:00:00+01:00' } };
+  const kept = busyEvents([
+    { id: 'plain', summary: 'Dentist', ...at },
+    { id: 'untitled', status: 'tentative', ...at },
+    { id: 'accepted', summary: 'Team', attendees: [{ responseStatus: 'declined' }, { self: true, responseStatus: 'accepted' }], ...at },
+    { id: 'all-day', summary: 'Holiday', start: { date: '2026-12-21' }, end: { date: '2026-12-22' } },
+    { id: 'cancelled', status: 'cancelled', ...at },
+    { id: 'free', transparency: 'transparent', ...at },
+    { id: 'declined', attendees: [{ self: true, responseStatus: 'declined' }], ...at }
+  ]);
+  assert.deepEqual(kept.map(item => item.id), ['plain', 'untitled', 'accepted']);
+  assert.deepEqual(kept[0], { id: 'plain', title: 'Dentist', start: at.start.dateTime, end: at.end.dateTime });
+  assert.equal(kept[1].title, '');
+  assert.deepEqual(busyEvents(undefined), []);
+});
+
+test('calendarOverlaps compares a one-hour event with busy entries', () => {
+  const local = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
+  const entry = (id, start, end) => ({ id, title: id, start, end });
+  const covered = { from: local(20, 0), to: local(24, 0) };
+  const ids = (date, time, busy, range = covered) => calendarOverlaps({ date, time }, busy, range).map(item => item.id);
+  const dentist = entry('dentist', local(21, 10), local(21, 11));
+  assert.deepEqual(ids('2026-12-21', '10:30', [dentist]), ['dentist']);
+  assert.deepEqual(ids('2026-12-21', '09:30', [dentist]), ['dentist']);
+  // Touching ends are free.
+  assert.deepEqual(ids('2026-12-21', '11:00', [dentist]), []);
+  assert.deepEqual(ids('2026-12-21', '09:00', [dentist]), []);
+  // One inside the other, both ways, and several at once in order of start.
+  const long = entry('long', local(21, 8), local(21, 18));
+  const short = entry('short', local(21, 10, 20), local(21, 10, 30));
+  assert.deepEqual(ids('2026-12-21', '10:00', [short, dentist, long]), ['long', 'dentist', 'short']);
+  // Across midnight.
+  assert.deepEqual(ids('2026-12-21', '23:30', [entry('night', local(22, 0), local(22, 1))]), ['night']);
+  assert.deepEqual(ids('2026-12-22', '00:15', [entry('late', local(21, 23), local(22, 1))]), ['late']);
+  // No time, no date, and days the calendar was not read for.
+  assert.deepEqual(ids('2026-12-21', '', [dentist]), []);
+  assert.deepEqual(ids('', '10:30', [dentist]), []);
+  assert.deepEqual(ids('2026-12-25', '10:30', [entry('outside', local(25, 10), local(25, 11))]), []);
+  assert.deepEqual(ids('2026-12-21', '10:30', [dentist], null), []);
+});
+
+test('calendarOverlaps compares instants: other offsets and the clock change', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Europe/Amsterdam';
+  try {
+    const covered = { from: '2026-10-01T00:00:00Z', to: '2026-12-31T00:00:00Z' };
+    const newYork = { id: 'ny', title: 'Call', start: '2026-12-21T04:00:00-05:00', end: '2026-12-21T05:00:00-05:00' };
+    assert.equal(calendarOverlaps({ date: '2026-12-21', time: '10:30' }, [newYork], covered).length, 1);
+    assert.equal(calendarOverlaps({ date: '2026-12-21', time: '11:00' }, [newYork], covered).length, 0);
+    // Clocks go back on 25 October: 10:00 is UTC+2 the day before and UTC+1 on the day.
+    const before = { id: 'before', title: '', start: '2026-10-24T08:00:00Z', end: '2026-10-24T09:00:00Z' };
+    const after = { id: 'after', title: '', start: '2026-10-25T09:00:00Z', end: '2026-10-25T10:00:00Z' };
+    assert.deepEqual(calendarOverlaps({ date: '2026-10-24', time: '10:00' }, [before, after], covered), [before]);
+    assert.deepEqual(calendarOverlaps({ date: '2026-10-25', time: '10:00' }, [before, after], covered), [after]);
+    assert.deepEqual(calendarOverlaps({ date: '2026-10-25', time: '09:00' }, [before, after], covered), []);
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+});
+
+test('busyTimeText names the days only when the entry runs into another one', () => {
+  const local = (day, hour) => new Date(2026, 11, day, hour).toISOString();
+  assert.equal(busyTimeText({ start: local(21, 10), end: local(21, 11) }), '10:00–11:00');
+  assert.equal(busyTimeText({ start: local(21, 22), end: local(22, 0) }), '22:00–00:00');
+  assert.match(busyTimeText({ start: local(21, 23), end: local(22, 1) }), /21 .*23:00 – 22 .*01:00/);
 });
 
 test('parseListUnsubscribe prefers one-click, then mailto, then a link', () => {
