@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
 import { mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
+import { filterMail, senderOf } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -90,6 +91,29 @@ test('search elsewhere: tabs with matches the open one does not show', () => {
   // An answered letter keeps `canReply` but no longer awaits a reply.
   const answered = [{ key: 'archive', items: archive.map(item => ({ ...item, replied: true })) }];
   assert.deepEqual(searchElsewhere('билет', finance, answered, { replyOnly: true }), []);
+});
+
+test('one sender\'s letters, alone and with the search and «Ждут ответа»', () => {
+  const list = [
+    { id: 'a', senderName: 'Магазин', subject: 'Чек за книги', canReply: true },
+    { id: 'b', senderName: ' Магазин ', subject: 'Доставка' },
+    { id: 'c', senderName: 'Банк', subject: 'Платёж в Магазин', canReply: true },
+    { id: 'd', senderName: 'Магазин у дома', subject: 'Чек' },
+    { id: 'e', senderName: '', subject: 'Чек' },
+    { id: 'f', subject: 'Без имени' },
+    { id: 'g', senderName: 'Магазин', subject: 'Чек за лампу', canReply: true, replied: true }
+  ];
+  const ids = options => filterMail(list, options).map(item => item.id).join('');
+  assert.equal(ids(), 'abcdefg');
+  // The whole name, not a mention of it in the subject and not a longer name; spaces around it do not matter.
+  assert.equal(ids({ sender: 'Магазин' }), 'abg');
+  assert.equal(ids({ sender: 'Магазин', query: 'чек' }), 'ag');
+  assert.equal(ids({ sender: 'Магазин', replyOnly: true }), 'a');
+  assert.equal(ids({ sender: 'Магазин', query: 'доставка', replyOnly: true }), '');
+  assert.equal(ids({ sender: 'Нет такого' }), '');
+  // Letters without a name have nothing to filter by: the card gets no button.
+  assert.equal(senderOf(list[4]), '');
+  assert.equal(senderOf(list[5]), '');
 });
 
 test('next refresh time is relative to today', () => {

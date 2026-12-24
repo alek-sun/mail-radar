@@ -110,7 +110,10 @@ export function createTranslator(code, dictionary = {}) {
     const word = lang === 'ru' ? null : pick(exact.get(`${one}|${few}|${many}`), count);
     return word ?? russianPlural(count, one, few, many);
   }
-  return { lang, tr, plural };
+  // Several sentences in one line: each is a key of its own, and glued together they would match nothing (or a template
+  // would swallow the next sentence), so they are translated first and joined after.
+  const sentences = (...parts) => parts.map(piece => String(piece || '').trim()).filter(Boolean).map(tr).join(' ');
+  return { lang, tr, plural, sentences };
 }
 
 // The page's language (the server stays Russian and makes its own translators where it needs one).
@@ -119,4 +122,5 @@ export const language = () => current.lang;
 export const uiLocale = () => languageInfo().locale;
 export function setLanguage(code, dictionary) { current = createTranslator(code, dictionary); }
 export const tr = text => current.tr(text);
+export const sentences = (...parts) => current.sentences(...parts);
 export const plural = (count, one, few, many) => current.plural(count, one, few, many);

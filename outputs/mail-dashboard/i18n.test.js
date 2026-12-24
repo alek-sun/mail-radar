@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
-import { createTranslator } from './i18n.js';
+import { createTranslator, languages } from './i18n.js';
 
 const english = createTranslator('en', {
   'Архив': 'Archive',
@@ -34,6 +35,17 @@ test('plural words and plural templates follow English rules', () => {
 test('lines joined with « · »', () => {
   assert.equal(english.tr('Дремлю до 21:00 · последняя проверка 5 ч назад'), 'Dozing till 21:00 · last check 5 hours ago');
   assert.equal(english.tr('Что было в этот день · часовой пояс: Europe/Amsterdam'), 'On this day · time zone: Europe/Amsterdam');
+});
+
+test('a notice of several sentences is translated sentence by sentence in every language', () => {
+  const moves = ['Письмо перемещено в архив Gmail.', 'В архив перемещено писем: 3.', 'Письмо и его события перемещены в архив Gmail.', 'Письмо удалено в корзину Gmail.', 'В корзину удалено писем: 3.', 'Письмо возвращено в список.', 'Письмо возвращено из корзины.', 'Возвращено писем: 3.'];
+  const notes = ['', 'Событие удалено из Google Календаря.', 'Событий удалено из Google Календаря: 2.', 'Событие возвращено в Google Календарь.', 'Событий возвращено в Google Календарь: 2.'];
+  for (const { code } of languages.filter(item => item.code !== 'ru')) {
+    const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    for (const move of moves) for (const note of notes) assert.doesNotMatch(translator.sentences('Вы отписались от Shop. ', move, note), /[А-Яа-яЁё]/, `${code}: ${move} ${note}`);
+  }
+  assert.equal(english.sentences('', 'В корзину Gmail: 2.', 'Архив'), 'Moved to the Gmail Trash: 2. Archive');
+  assert.equal(createTranslator('ru').sentences('Один. ', '', 'Два.'), 'Один. Два.');
 });
 
 test('Russian needs no dictionary', () => {
