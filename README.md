@@ -193,6 +193,8 @@ Letters that wait for an answer have two blue icons. **Awaiting reply** above th
 6. If your answer is not in the letter's language, the app offers to translate it.
 7. Press **Send** twice. The reply goes into the same Gmail thread.
 
+You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
+
 The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
 
 ### Settings and the model
@@ -207,6 +209,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - Everything runs on your computer. Only your own computer can open the page (`localhost`).
 - Your letters are read by the AI model in Ollama, on your computer.
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
+- Replies you have changed but not sent are kept in your browser on this computer for up to 14 days.
 - Some things leave your computer only when you ask for them:
   - **ChatGPT button:** the text of that one letter goes to ChatGPT.
   - **Dictation:** your browser recognises speech. If it cannot do this on your computer, it sends the sound to its maker (Google for Chrome, Apple for Safari). Mail Radar asks you before the first time.

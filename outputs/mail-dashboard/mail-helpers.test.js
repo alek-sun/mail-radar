@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
 import { mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
+import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { filterMail, senderOf } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
@@ -293,4 +294,92 @@ test('plainFact drops stiff conclusions', () => {
   assert.equal(plainFact('Самый почтовый день за месяц — 20 декабря, когда пришло 14 важных писем.'), 'Самый почтовый день за месяц — 20 декабря, когда пришло 14 важных писем.');
   assert.equal(plainFact('Ты заходишь чаще по вечерам'), 'Ты заходишь чаще по вечерам.');
   assert.equal(plainFact('Среднее время до первого действия составляет 88 секунд, показывая твою медлительность при старте.'), 'Среднее время до первого действия — 88 секунд.');
+});
+
+// localStorage as the browser has it, in memory.
+const memoryStore = () => {
+  const items = new Map();
+  return { get length() { return items.size; }, key: index => [...items.keys()][index] ?? null, getItem: key => items.get(key) ?? null, setItem: (key, value) => { items.set(key, String(value)); }, removeItem: key => { items.delete(key); } };
+};
+const dayLong = 86_400_000;
+const reply = { text: 'Guten Tag', shown: 'немецкий', language: 'немецкий', to: 'info@moebel.example', subject: 'Re: Tisch', place: 'list', replied: false };
+
+test('an unsent reply is saved per account and letter, with all it needs to be sent', () => {
+  const store = memoryStore();
+  assert.equal(saveReplyDraft(store, 'main', 'a1', { ...reply, versions: {}, undo: {}, suggestions: ['x'] }, 1_000), true);
+  assert.deepEqual(readReplyDraft(store, 'main', 'a1', 2_000), { ...reply, savedAt: 1_000 });
+  assert.deepEqual(Object.keys(JSON.parse(store.getItem(store.key(0)))).sort(), ['language', 'place', 'replied', 'savedAt', 'shown', 'subject', 'text', 'to']);
+  assert.equal(readReplyDraft(store, 'work', 'a1', 2_000), null);
+  assert.equal(readReplyDraft(store, 'main', 'a2', 2_000), null);
+  saveReplyDraft(store, 'work', 'a1', { ...reply, text: 'Hallo' }, 1_000);
+  store.setItem('mailRadar.lang', 'en');
+  assert.deepEqual(savedReplyDrafts(store, 2_000).map(({ account, id, saved }) => [account, id, saved.text]), [['main', 'a1', 'Guten Tag'], ['work', 'a1', 'Hallo']]);
+  removeReplyDraft(store, 'main', 'a1');
+  assert.equal(readReplyDraft(store, 'main', 'a1', 2_000), null);
+  assert.equal(readReplyDraft(store, 'work', 'a1', 2_000).text, 'Hallo');
+});
+
+test('an unsent reply is dropped after 14 days', () => {
+  const store = memoryStore();
+  saveReplyDraft(store, 'main', 'a1', reply, 0);
+  saveReplyDraft(store, 'main', 'a2', reply, 5 * dayLong);
+  assert.equal(readReplyDraft(store, 'main', 'a1', 14 * dayLong - 1).text, 'Guten Tag');
+  assert.deepEqual(savedReplyDrafts(store, 14 * dayLong).map(({ id }) => id), ['a2']);
+  assert.equal(store.length, 1);
+});
+
+test('broken entries and an unavailable localStorage give no reply and no error', () => {
+  const store = memoryStore();
+  for (const [id, value] of [['a', '{"text":'], ['b', 'null'], ['c', '{"text":5,"savedAt":1}'], ['d', '{"text":"Hi"}'], ['e', '{"text":"  ","savedAt":1}']]) store.setItem(`mailRadar.replyDraft.main.${id}`, value);
+  assert.deepEqual(savedReplyDrafts(store, 2), []);
+  assert.equal(store.length, 0);
+  store.setItem('mailRadar.replyDraft.main.f', '{"text":"Hi","savedAt":1}');
+  assert.deepEqual(readReplyDraft(store, 'main', 'f', 2), { text: 'Hi', shown: 'русский', language: 'русский', to: '', subject: '', place: 'list', replied: false, savedAt: 1 });
+  const blocked = { get length() { throw new Error('blocked'); }, getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); }, removeItem() { throw new Error('blocked'); } };
+  for (const broken of [null, blocked]) {
+    assert.equal(saveReplyDraft(broken, 'main', 'a', reply), false);
+    assert.equal(readReplyDraft(broken, 'main', 'a'), null);
+    assert.deepEqual(savedReplyDrafts(broken), []);
+    removeReplyDraft(broken, 'main', 'a');
+    settleReplyDrafts(broken, 'main', new Map(), () => null);
+  }
+});
+
+test('an archived, trashed or answered letter loses its unsent reply; undo brings it back', () => {
+  const store = memoryStore();
+  const removed = new Map();
+  const letters = { a: { place: 'list', replied: false }, b: { place: 'list', replied: false }, c: { place: 'list', replied: false } };
+  const settle = () => settleReplyDrafts(store, 'main', removed, id => letters[id] || null, 2_000);
+  const left = () => savedReplyDrafts(store, 2_000).map(({ account, id }) => `${account}:${id}`).sort();
+  for (const id of ['a', 'b', 'c', 'unlisted']) saveReplyDraft(store, 'main', id, reply, 1_000);
+  saveReplyDraft(store, 'work', 'a', reply, 1_000);
+  settle();
+  assert.equal(left().length, 5);
+  letters.a.place = 'archive';
+  letters.b.place = 'trash';
+  letters.c.replied = true;
+  settle();
+  assert.deepEqual(left(), ['main:unlisted', 'work:a']);
+  letters.a.place = 'list';
+  letters.b.place = 'list';
+  settle();
+  assert.deepEqual(left(), ['main:a', 'main:b', 'main:unlisted', 'work:a']);
+  assert.equal(readReplyDraft(store, 'main', 'a', 2_000).savedAt, 1_000);
+  // Written on a letter that is already in the archive and answered: it stays there until the letter is trashed.
+  letters.c.place = 'archive';
+  saveReplyDraft(store, 'main', 'c', { ...reply, place: 'archive', replied: true }, 1_500);
+  settle();
+  assert.ok(left().includes('main:c'));
+  letters.c.place = 'trash';
+  settle();
+  assert.ok(!left().includes('main:c'));
+});
+
+test('undo does not replace a reply written after the move', () => {
+  const store = memoryStore();
+  const removed = new Map([['a', { ...reply, text: 'Old', savedAt: 1_000 }]]);
+  saveReplyDraft(store, 'main', 'a', { ...reply, text: 'New', place: 'archive' }, 1_500);
+  settleReplyDrafts(store, 'main', removed, () => ({ place: 'list', replied: false }), 2_000);
+  assert.equal(readReplyDraft(store, 'main', 'a', 2_000).text, 'New');
+  assert.equal(removed.size, 0);
 });
