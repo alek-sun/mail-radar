@@ -1,6 +1,6 @@
 import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
 import { owlSpeciesByKey } from './owl-species.js';
-import { languages, isLanguage, language, languageInfo, setLanguage, tr, uiLocale } from './i18n.js';
+import { languages, isLanguage, language, languageInfo, sentences, setLanguage, tr, uiLocale } from './i18n.js';
 
 // Interface language: the choice in «⋯ → Вид → Язык» (kept in the browser and told to the server for the model), else
 // Russian for an existing install, else the browser's language when it is one of ours.
@@ -1225,13 +1225,13 @@ async function apiWhenIdle(url, options) {
   }
 }
 
-// What happened to the mail's Google Calendar events, appended to the toast; a calendar error goes to the message bar.
+// What happened to the mail's Google Calendar events, a sentence for the toast; a calendar error goes to the message bar.
 function calendarNote(calendar) {
   if (!calendar) return '';
   if (calendar.error) setMessage(calendar.error, 'error');
   if (calendar.removed || calendar.restored) void loadCalendarSync();
-  if (calendar.removed) return calendar.removed === 1 ? ' Событие удалено из Google Календаря.' : ` Событий удалено из Google Календаря: ${calendar.removed}.`;
-  if (calendar.restored) return calendar.restored === 1 ? ' Событие возвращено в Google Календарь.' : ` Событий возвращено в Google Календарь: ${calendar.restored}.`;
+  if (calendar.removed) return calendar.removed === 1 ? 'Событие удалено из Google Календаря.' : `Событий удалено из Google Календаря: ${calendar.removed}.`;
+  if (calendar.restored) return calendar.restored === 1 ? 'Событие возвращено в Google Календарь.' : `Событий возвращено в Google Календарь: ${calendar.restored}.`;
   return '';
 }
 
@@ -1352,7 +1352,7 @@ function announceMove(kind, moved, { text = '', lead = '', note = '' } = {}) {
     : n === 1 ? 'Письмо возвращено в список.' : `Возвращено писем: ${n}.`;
   // The letters are read at the click: one moved again since then (say, trashed from «Архив») is no longer undone here.
   const undo = kind === 'archive' ? () => returnMails(notice.entries, 'restore') : kind === 'trash' ? () => returnMails(notice.entries, 'untrash') : null;
-  showToast(`${n === 1 ? lead : ''}${message}${note}`, undo ? { actionLabel: 'Отменить', onAction: () => { moveNotice = null; void undo(); } } : {});
+  showToast(sentences(n === 1 ? lead : '', message, note), undo ? { actionLabel: 'Отменить', onAction: () => { moveNotice = null; void undo(); } } : {});
   moveNotice.toast = toastSeq;
 }
 
@@ -1394,7 +1394,7 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
   if (failed) await loadSavedMessages();
   syncRender();
   if (calendarBack) void loadCalendarSync();
-  if (returned && !silent) showToast(`${returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`}${calendarNote({ restored: calendarBack })}`);
+  if (returned && !silent) showToast(sentences(returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`, calendarNote({ restored: calendarBack })));
   return returned;
 }
 
