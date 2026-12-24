@@ -45,6 +45,7 @@ fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
 import { awaitsReply, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, groupByDay, linkifyParts, matchesSearch, searchElsewhere, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 
@@ -1022,6 +1023,7 @@ function applyServerLists(result = {}) {
     ...(result.trashedMessages || trashedMessages).filter(mail => leavingIds.get(mail.id) !== 'restore'),
     ...trashedMessages.filter(mail => leavingIds.get(mail.id) === 'trash' && !trashedIds.has(mail.id))
   ].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
+  settleReplies();
 }
 // A done move stays in leavingIds for a while: answers to earlier requests come back out of order and still show the
 // mail where it was, which then flashed back for a moment. «Отменить» replaces it at once.
@@ -1140,6 +1142,7 @@ async function flushOut() {
     if (kind === 'trash') hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
     else if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
   }
+  settleReplies();
   collapsingCards--;
   renderAfterCollapse = false;
   cards.style.removeProperty('--collapse-dur');
@@ -1992,6 +1995,8 @@ async function updateStatus() {
     storage.set('localStorage', accountKey, currentAccountId);
   }
   accounts = status.accounts || [];
+  // An account disconnected elsewhere (another browser): its unsent replies go too.
+  if (accounts.length) forgetReplies(owner => !accounts.some(account => account.id === owner));
   currentEmail = status.connected ? status.emailAddress || '' : '';
   showCurrentEmail(currentEmail);
   renderAccounts();
@@ -2271,6 +2276,7 @@ function renderMailCard(item, archived = false) {
   const replyButton = card.querySelector('.mail-reply-local');
   replyButton?.addEventListener('click', () => openReplyPopover(replyButton, item));
   if (replyInline.has(item.id)) renderReplyDraft(card, item);
+  syncReplyMark(card);
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
@@ -2294,6 +2300,57 @@ function renderMailCard(item, archived = false) {
 const replyDrafts = new Map();
 const replyInline = new Set(); // letters whose full draft is open under the details
 let replyPopover = null; // { element, item, button }
+// Replies the user has changed are also kept in the browser (mail-helpers.js), so a reload does not lose them. In the
+// draft: `stored` — what is saved now, `kept` — a rewritten draft that took the place of a saved reply.
+const replyStore = (() => { try { return window.localStorage; } catch { return null; } })();
+const removedReplies = new Map(); // id → saved reply of a letter archived or trashed on this page: «Отменить» brings it back
+const savedReply = id => readReplyDraft(replyStore, currentAccountId, id);
+const replyStamp = draft => JSON.stringify([draft.text, draft.shown]);
+function letterState(id) {
+  for (const [place, list] of [['list', allMessages], ['list', marketingMessages], ['archive', hiddenMessages], ['trash', trashedMessages]]) {
+    const mail = list.find(entry => entry.id === id);
+    if (mail) return { place, replied: mail.replied === true };
+  }
+  return null;
+}
+// Called after every change of the lists: covers single and bulk moves, their «Отменить» and answers sent from Gmail.
+function settleReplies() {
+  if (currentAccountId) settleReplyDrafts(replyStore, currentAccountId, removedReplies, letterState);
+}
+function keepReply(item) {
+  const draft = replyDrafts.get(item.id);
+  if (draft?.status !== 'ready' || draft.working || !currentAccountId) return;
+  if ((draft.touched || draft.kept) && draft.text.trim()) {
+    const stamp = replyStamp(draft);
+    if (draft.stored !== stamp && saveReplyDraft(replyStore, currentAccountId, item.id, { ...draft, ...letterState(item.id) })) draft.stored = stamp;
+  } else if (draft.stored) {
+    // Emptied, or «Вернуть» brought back the model's own draft.
+    removeReplyDraft(replyStore, currentAccountId, item.id);
+    draft.stored = '';
+  }
+  const card = findCard(item.id);
+  if (card) syncReplyMark(card);
+}
+// Whether there is a draft to show: the one on the page, else the saved one. Otherwise the model has to write it.
+function haveReply(item) {
+  const draft = replyDrafts.get(item.id);
+  if (draft?.status === 'busy' || draft?.touched || draft?.kept) return true;
+  const saved = savedReply(item.id);
+  if (!saved) return draft?.status === 'ready';
+  const { text, shown, language, to, subject } = saved;
+  replyDrafts.set(item.id, { status: 'ready', text, shown, language, to, subject, versions: { [shown]: text }, touched: true, suggestions: [], suggestionsTr: [], stored: replyStamp(saved) });
+  return true;
+}
+// «Неотправленный ответ» on the card, put in and taken out in place: the list signature does not know about drafts.
+function syncReplyMark(card) {
+  const mark = card.querySelector('.draft-chip');
+  if (!card.querySelector('.mail-reply-local') || !savedReply(card.dataset.messageId)) mark?.remove();
+  else if (!mark) card.querySelector('.mail-meta').insertAdjacentHTML('beforeend', '<span class="event-chip draft-chip" title="Ответ сохранён в этом браузере. Его откроет «Быстрый ответ» или «Ответить»"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg>Неотправленный ответ</span>');
+}
+// Saved replies of whole accounts (disconnected ones).
+function forgetReplies(ofAccount) {
+  for (const { account, id } of savedReplyDrafts(replyStore)) if (ofAccount(account)) removeReplyDraft(replyStore, account, id);
+}
 async function openReplyInChatGpt(item) {
   const tab = window.open('', '_blank');
   try {
@@ -2310,6 +2367,7 @@ async function openReplyInChatGpt(item) {
 async function generateReplyDraft(item, { fresh = false } = {}) {
   if (replyDrafts.get(item.id)?.status === 'busy') return;
   if (dictation?.item.id === item.id) void stopDictation({ discard: true });
+  const before = replyDrafts.get(item.id);
   replyDrafts.set(item.id, { status: 'busy' });
   refreshReplyViews(item);
   try {
@@ -2328,10 +2386,16 @@ async function generateReplyDraft(item, { fresh = false } = {}) {
     replyDrafts.set(item.id, {
       status: 'ready', language, text: translation || result.draft, shown: translation ? language : 'русский',
       versions: { русский: result.draft, ...(translation ? { [language]: translation } : {}) },
-      touched: false, to: result.to, subject: result.subject, suggestions, suggestionsTr: suggestionsTr.length === suggestions.length ? suggestionsTr : []
+      touched: false, to: result.to, subject: result.subject, suggestions, suggestionsTr: suggestionsTr.length === suggestions.length ? suggestionsTr : [],
+      kept: fresh && Boolean(savedReply(item.id))
     });
+    keepReply(item);
   } catch (error) {
-    replyDrafts.set(item.id, { status: 'error', error: error.message });
+    // The user's own text comes back when the model could not write a new one.
+    if (before?.status === 'ready' && (before.touched || before.kept) && before.text.trim()) {
+      replyDrafts.set(item.id, before);
+      setMessage(error.message, 'error');
+    } else replyDrafts.set(item.id, { status: 'error', error: error.message });
   }
   refreshReplyViews(item);
 }
@@ -2364,8 +2428,8 @@ function openReplyPopover(button, item) {
   element.setAttribute('aria-label', 'Быстрый ответ');
   document.body.append(element);
   replyPopover = { element, item, button };
-  if (!replyDrafts.has(item.id) || replyDrafts.get(item.id).status === 'error') void generateReplyDraft(item);
-  else fillReplyBox(element, item, { compact: true });
+  if (haveReply(item)) fillReplyBox(element, item, { compact: true });
+  else void generateReplyDraft(item);
   placeReplyPopover();
 }
 function placeReplyPopover() {
@@ -2394,8 +2458,8 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && re
 // «Ответить» in the details: the full draft in the card, below them.
 function openReplyInline(card, item) {
   replyInline.add(item.id);
-  if (!replyDrafts.has(item.id) || replyDrafts.get(item.id).status === 'error') void generateReplyDraft(item);
-  else renderReplyDraft(card, item);
+  if (haveReply(item)) renderReplyDraft(card, item);
+  else void generateReplyDraft(item);
 }
 function renderReplyDraft(card, item) {
   let box = card.querySelector(':scope > .reply-draft');
@@ -2510,8 +2574,9 @@ function syncReplyAssist(box, draft, { busy, listening }) {
   if (draft.voiceAsk) ask.querySelector('[data-voice="install"]').hidden = draft.voiceAsk !== 'downloadable';
 }
 // Every open view of the draft is looked up anew: the list may have been rebuilt while the model was translating, and the
-// box that was clicked is then no longer on the page.
+// box that was clicked is then no longer on the page. Every change of the text ends here, so it is also saved here.
 function syncReplyViews(item, options) {
+  keepReply(item);
   const inline = findCard(item.id)?.querySelector(':scope > .reply-draft');
   const popover = replyPopover?.item.id === item.id ? replyPopover.element : null;
   for (const box of [inline, popover]) if (box) syncReplyBox(box, item, options);
@@ -2754,6 +2819,8 @@ function fillReplyBox(box, item, { compact }) {
       try {
         const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: area.value, to: current().to }), signal: AbortSignal.timeout(30_000) });
         replyDrafts.delete(item.id);
+        removedReplies.delete(item.id);
+        removeReplyDraft(replyStore, currentAccountId, item.id);
         replyInline.delete(item.id);
         if (replyPopover?.item.id === item.id) closeReplyPopover();
         refreshReplyViews(item);
@@ -5039,6 +5106,14 @@ async function disconnectAccount(account) {
     : `Отключить ${name}? Mail Radar перестанет проверять почту, письма в Gmail не изменятся.`)) return;
   try {
     const result = await api('/api/disconnect', { method: 'POST', headers: { 'X-Mail-Account': account.id || currentAccountId } });
+    const gone = account.id || currentAccountId;
+    if (gone === currentAccountId) {
+      // Drafts still open on the page must not be saved again.
+      replyDrafts.clear();
+      removedReplies.clear();
+      closeReplyPopover();
+    }
+    forgetReplies(owner => owner === gone);
     if (several && account.id !== currentAccountId) {
       await updateStatus();
       showToast(`${name} отключён.`);

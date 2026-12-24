@@ -403,6 +403,65 @@ const toLanguages = { русский: 'на русский', английски�
 export const inLanguage = name => inLanguages[name] || `на языке «${name}»`;
 export const toLanguage = name => toLanguages[name] || `на язык «${name}»`;
 
+// Unsent replies in the browser, one entry per account and letter. `store` is localStorage; it may be missing, full or
+// blocked, so nothing here throws. An entry that is broken or older than 14 days is removed when it is met.
+const replyDraftPrefix = 'mailRadar.replyDraft.';
+const replyDraftKey = (account, id) => `${replyDraftPrefix}${account}.${id}`;
+const replyDraftMs = 14 * dayMs;
+export function readReplyDraft(store, account, id, now = Date.now()) {
+  const key = replyDraftKey(account, id);
+  try {
+    const raw = store.getItem(key);
+    if (raw === null) return null;
+    let saved = null;
+    try { saved = JSON.parse(raw); } catch { }
+    const string = value => typeof value === 'string' ? value : '';
+    if (string(saved?.text).trim() && now - saved.savedAt < replyDraftMs) {
+      const language = string(saved.language) || 'русский';
+      return { text: saved.text, shown: string(saved.shown) || language, language, to: string(saved.to), subject: string(saved.subject), place: string(saved.place) || 'list', replied: saved.replied === true, savedAt: saved.savedAt };
+    }
+    store.removeItem(key);
+  } catch { }
+  return null;
+}
+// `place` and `replied`: where the letter is («list», «archive», «trash») and whether it is answered, at the time of saving.
+export function saveReplyDraft(store, account, id, { text, shown, language, to, subject, place, replied }, savedAt = Date.now()) {
+  try { store.setItem(replyDraftKey(account, id), JSON.stringify({ text, shown, language, to, subject, place, replied, savedAt })); return true; }
+  catch { return false; }
+}
+export function removeReplyDraft(store, account, id) {
+  try { store.removeItem(replyDraftKey(account, id)); } catch { }
+}
+export function savedReplyDrafts(store, now = Date.now()) {
+  const keys = [];
+  try { for (let index = 0; index < store.length; index++) keys.push(store.key(index)); } catch { }
+  return keys.filter(key => key?.startsWith(replyDraftPrefix)).flatMap(key => {
+    const [account, ...rest] = key.slice(replyDraftPrefix.length).split('.');
+    const id = rest.join('.');
+    const saved = readReplyDraft(store, account, id, now);
+    return saved ? [{ account, id, saved }] : [];
+  });
+}
+// Archived, trashed or answered since the reply was saved. A letter the page does not list now says nothing.
+const replyPlaces = ['list', 'archive', 'trash'];
+const replyDraftOutdated = (saved, letter) => replyPlaces.indexOf(letter.place) > replyPlaces.indexOf(saved.place) || (letter.replied && !saved.replied);
+// Removes the outdated replies of one account and puts them back when the letter has returned («Отменить»): `removed`
+// (id → saved) remembers them while the page is open. `letterOf(id)` gives { place, replied } or null.
+export function settleReplyDrafts(store, account, removed, letterOf, now = Date.now()) {
+  for (const { account: owner, id, saved } of savedReplyDrafts(store, now)) {
+    const letter = owner === account && letterOf(id);
+    if (!letter || !replyDraftOutdated(saved, letter)) continue;
+    removed.set(id, saved);
+    removeReplyDraft(store, account, id);
+  }
+  for (const [id, saved] of removed) {
+    const letter = letterOf(id);
+    if (!letter || replyDraftOutdated(saved, letter)) continue;
+    removed.delete(id);
+    if (!readReplyDraft(store, account, id, now)) saveReplyDraft(store, account, id, saved, saved.savedAt);
+  }
+}
+
 // The model likes to end an owl fact with a stiff conclusion («…, что свидетельствует о …») and «составляет»:
 // the tail is cut and «составляет» becomes a dash, so the fact reads like speech.
 const stiffTail = /,?\s+(?:что|и это|это)\s+(?:[а-яё]+\s+){0,2}(?:свидетельств|говор|указыва|показыва|отража|дела|помога|подч[её]ркива|означа|превращ|демонстрир|намека|выда|приводит|увеличи|позволя)[^.!?]*/i;
