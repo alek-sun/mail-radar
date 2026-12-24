@@ -29,10 +29,11 @@ jobs:
   qa:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Read-only: the model never holds a token that can push or comment. The report job does that.
     permissions:
-      contents: write
+      contents: read
       issues: read
-      pull-requests: write
+      pull-requests: read
     outputs:
       issue: ${{ steps.pr.outputs.issue }}
       url: ${{ steps.pr.outputs.url }}
@@ -41,7 +42,6 @@ jobs:
       tests_changed: ${{ steps.checks.outputs.tests_changed }}
       rounds: ${{ steps.checks.outputs.rounds }}
       qa: ${{ steps.qa.outputs.structured_output }}
-      shots_url: ${{ steps.shots.outputs.url }}
     env:
       PR: ${{ inputs.pr }}
     steps:
@@ -139,25 +139,6 @@ jobs:
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["verdict","findings_en","headline_ru","problems_ru","not_verified_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"headline_ru":{"type":"string"},"problems_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"not_verified_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
 
-      - name: Publish QA screenshots
-        id: shots
-        if: steps.qa.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ls .factory-qa/shots/*.png > /dev/null 2>&1 || exit 0
-          folder="pr-$PR-run-$GITHUB_RUN_ID"
-          # Screenshots live on a separate branch so the PR comment can show them; they hold only made-up mail.
-          dir=$(mktemp -d) && cd "$dir" && git init -q
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git fetch -q --depth 1 origin factory-shots; then git checkout -q -b factory-shots FETCH_HEAD; else git checkout -q --orphan factory-shots; fi
-          mkdir -p "$folder" && cp "$GITHUB_WORKSPACE"/.factory-qa/shots/*.png "$folder/"
-          git add . && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "QA screenshots for PR #$PR"
-          git push -q origin HEAD:refs/heads/factory-shots
-          echo url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/factory-shots/$folder >> "$GITHUB_OUTPUT"
-
       - name: Keep the screenshots for the report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -175,7 +156,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: write
-      contents: read
+      contents: write
       pull-requests: write
     steps:
       # Report scripts come from master, not from the branch under test.
@@ -193,6 +174,28 @@ jobs:
           name: qa-shots
           path: /tmp/qa-shots
 
+      - name: Publish QA screenshots
+        id: shots
+        if: needs.qa.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PR: ${{ inputs.pr }}
+        run: |
+          ls /tmp/qa-shots/*.png > /dev/null 2>&1 || exit 0
+          if grep -qF -e "$SECRET" /tmp/qa-shots/*.png; then echo "::error::A screenshot contains the Claude token"; rm -f /tmp/qa-shots/*.png; exit 1; fi
+          folder="pr-$PR-run-$GITHUB_RUN_ID"
+          # Screenshots live on a separate branch so the PR comment can show them; they hold only made-up mail.
+          dir=$(mktemp -d) && cd "$dir" && git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin factory-shots; then git checkout -q -b factory-shots FETCH_HEAD; else git checkout -q --orphan factory-shots; fi
+          mkdir -p "$folder" && cp /tmp/qa-shots/*.png "$folder/"
+          git add . && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "QA screenshots for PR #$PR"
+          git push -q origin HEAD:refs/heads/factory-shots
+          echo url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/factory-shots/$folder >> "$GITHUB_OUTPUT"
+
       - name: Report to Telegram
         if: needs.qa.result == 'success'
         env:
@@ -209,7 +212,7 @@ jobs:
           PR_TITLE: ${{ needs.qa.outputs.title }}
           QA_JSON: ${{ needs.qa.outputs.qa }}
           SHOTS_DIR: /tmp/qa-shots
-          SHOTS_URL: ${{ needs.qa.outputs.shots_url }}
+          SHOTS_URL: ${{ steps.shots.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/factory-publish.mjs implemented
 

@@ -22,14 +22,17 @@ jobs:
   merge:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Read-only: the model never holds a token that can push or merge. The publish job does that.
     permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      actions: write
+      contents: read
+      pull-requests: read
     outputs:
       url: ${{ steps.update.outputs.url }}
+      branch: ${{ steps.update.outputs.branch }}
+      head: ${{ steps.update.outputs.head }}
+      master: ${{ steps.update.outputs.master }}
       status: ${{ steps.update.outputs.conflict == 'true' && inputs.action == 'merge' && 'conflict' || steps.result.outputs.status || 'failed' }}
+      changed: ${{ steps.result.outputs.changed }}
       dev: ${{ steps.dev.outputs.structured_output }}
     env:
       PR: ${{ inputs.pr }}
@@ -37,9 +40,13 @@ jobs:
     steps:
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          # Only what Claude Code, checkout, npm need: no Telegram, no other hosts.
+          # Only what Claude Code, checkout, npm and the change artifact need: no Telegram, no other hosts.
           egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
           allowed-endpoints: >
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
             api.anthropic.com:443
             claude.ai:443
             downloads.claude.ai:443
@@ -69,6 +76,8 @@ jobs:
           echo branch=$branch >> "$GITHUB_OUTPUT"
           echo url=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).url') >> "$GITHUB_OUTPUT"
           git switch "$branch"
+          echo head=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"
+          echo master=$(git rev-parse origin/master) >> "$GITHUB_OUTPUT"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if git merge --no-edit origin/master > /tmp/merge.txt 2>&1; then
@@ -102,12 +111,12 @@ jobs:
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git merge:*),Bash(git reset:*),Bash(git checkout:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["summary_ru"],"properties":{"summary_ru":{"type":"string"}}}'
 
-      - name: Check, push and merge
+      - name: Check and bundle
         id: result
         if: steps.update.outputs.conflict == 'false' || inputs.action == 'resolve'
         env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ steps.update.outputs.branch }}
+          HEAD_SHA: ${{ steps.update.outputs.head }}
+          MASTER_SHA: ${{ steps.update.outputs.master }}
           TZ: Europe/Amsterdam
         run: |
           if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' > /tmp/markers.txt; then
@@ -115,17 +124,83 @@ jobs:
           fi
           git add -A
           if [ -f .git/MERGE_HEAD ]; then git commit -q --no-edit
-          elif ! git diff --cached --quiet; then git commit -q -m 'Mail Radar: fix the factory branch after updating with master'; fi
+          elif ! git diff --cached --quiet; then git commit -q -m fix; fi
           ok=true
           (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
           (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
-          if [ "$ok" != true ]; then echo status=checks-failed >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [ "$ACTION" = resolve ]; then echo status=resolved >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+            echo changed=true >> "$GITHUB_OUTPUT"
+            mkdir -p /tmp/change && git bundle create /tmp/change/change.bundle HEAD "^$HEAD_SHA" "^$MASTER_SHA"
+          fi
+          if [ "$ok" != true ]; then echo status=checks-failed >> "$GITHUB_OUTPUT"
+          elif [ "$ACTION" = resolve ]; then echo status=resolved >> "$GITHUB_OUTPUT"
+          else echo status=ready >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.result.outputs.changed == 'true'
+        with:
+          name: change
+          path: /tmp/change/change.bundle
+          retention-days: 3
+
+  # No model here: commits the updated branch, pushes it and merges the PR.
+  publish:
+    needs: merge
+    if: contains(fromJSON('["checks-failed","resolved","ready"]'), needs.merge.outputs.status)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    outputs:
+      status: ${{ steps.push.outputs.status }}
+    env:
+      PR: ${{ inputs.pr }}
+      BRANCH: ${{ needs.merge.outputs.branch }}
+      HEAD_SHA: ${{ needs.merge.outputs.head }}
+      MASTER_SHA: ${{ needs.merge.outputs.master }}
+      STATUS: ${{ needs.merge.outputs.status }}
+    steps:
+      # The scripts come from master, the branch is only fetched.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.merge.outputs.changed == 'true'
+        with:
+          name: change
+          path: /tmp/change
+      - name: Push and merge
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CHANGED: ${{ needs.merge.outputs.changed }}
+        run: |
+          head=$HEAD_SHA
+          if [ "$CHANGED" = true ]; then
+            if git merge-base --is-ancestor "$MASTER_SHA" "$HEAD_SHA"; then
+              echo 'Mail Radar: fix the factory branch after updating with master' > /tmp/message.txt
+              head=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA")
+            else
+              echo "Merge master into $BRANCH" > /tmp/message.txt
+              head=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA" "$MASTER_SHA")
+            fi
+            # Workflows may only come unchanged from master or from the branch.
+            if ! git diff --quiet "$MASTER_SHA" "$head" -- .github && ! git diff --quiet "$HEAD_SHA" "$head" -- .github; then
+              echo "::error::The agent changed .github/: nothing is published"; exit 1
+            fi
+            # A push without --force fails if the branch moved since the update started.
+            git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$head:refs/heads/$BRANCH"
+          fi
+          if [ "$STATUS" != ready ]; then echo status=$STATUS >> "$GITHUB_OUTPUT"; exit 0; fi
           # GitHub needs a moment to recompute mergeability after the push.
           for i in 1 2 3 4 5 6; do
-            if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"; then
+            if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$head"; then
               # «Closes #N» does not fire for a merge made with the workflow token: close the issue here.
               [[ "$BRANCH" =~ ^factory/issue-[0-9]+$ ]] && gh issue close "${BRANCH##*-}" -R "$GITHUB_REPOSITORY" --reason completed -c "Implemented in #$PR." || true
               gh workflow run factory-docs.yml -R "$GITHUB_REPOSITORY" -f reason="PR #$PR" || true
@@ -137,7 +212,7 @@ jobs:
 
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
-    needs: merge
+    needs: [merge, publish]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -157,7 +232,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PR_URL: ${{ needs.merge.outputs.url }}
-          STATUS: ${{ needs.merge.outputs.status || 'failed' }}
+          STATUS: ${{ needs.publish.result == 'failure' && 'failed' || needs.publish.outputs.status || needs.merge.result == 'success' && needs.merge.outputs.status || 'failed' }}
           DEV_JSON: ${{ needs.merge.outputs.dev }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/factory-publish.mjs merge-result

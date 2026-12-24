@@ -19,22 +19,29 @@ jobs:
   rework:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Read-only: the model never holds a token that can push. The publish job does that.
     permissions:
-      contents: write
+      contents: read
       issues: read
       pull-requests: read
     outputs:
-      status: ${{ steps.push.outputs.status || steps.prepare.outputs.status }}
+      status: ${{ steps.bundle.outputs.status || steps.prepare.outputs.status }}
       round: ${{ steps.prepare.outputs.round }}
+      branch: ${{ steps.prepare.outputs.branch }}
+      head: ${{ steps.prepare.outputs.head }}
       dev: ${{ steps.dev.outputs.structured_output }}
     env:
       PR: ${{ inputs.pr }}
     steps:
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          # Only what Claude Code, checkout, npm need: no Telegram, no other hosts.
+          # Only what Claude Code, checkout, npm and the change artifact need: no Telegram, no other hosts.
           egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
           allowed-endpoints: >
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
             api.anthropic.com:443
             claude.ai:443
             downloads.claude.ai:443
@@ -69,6 +76,7 @@ jobs:
           branch=$(cat /tmp/branch)
           echo branch=$branch >> "$GITHUB_OUTPUT"
           git switch "$branch"
+          echo head=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"
           done=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true)
           round=$((done + 1))
           echo round=$round >> "$GITHUB_OUTPUT"
@@ -107,28 +115,63 @@ jobs:
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git checkout:*),Bash(git reset:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["commit_message","summary_ru"],"properties":{"commit_message":{"type":"string"},"summary_ru":{"type":"string"}}}'
 
-      - name: Commit and push
-        id: push
+      - name: Bundle the change
+        id: bundle
         if: steps.prepare.outputs.status == 'run'
         env:
-          GH_TOKEN: ${{ github.token }}
-          DEV_JSON: ${{ steps.dev.outputs.structured_output }}
-          BRANCH: ${{ steps.prepare.outputs.branch }}
-          ROUND: ${{ steps.prepare.outputs.round }}
+          HEAD_SHA: ${{ steps.prepare.outputs.head }}
         run: |
           rm -rf .factory
           git add -A
           if git diff --cached --quiet; then echo status=unchanged >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo status=changed >> "$GITHUB_OUTPUT"
+          git -c user.name=factory -c user.email=factory@localhost commit -q -m change
+          mkdir -p /tmp/change && git bundle create /tmp/change/change.bundle HEAD "^$HEAD_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.bundle.outputs.status == 'changed'
+        with:
+          name: change
+          path: /tmp/change/change.bundle
+          retention-days: 3
+
+  # No model here: takes the files from the bundle, commits them on top of the branch and pushes.
+  publish:
+    needs: rework
+    if: needs.rework.outputs.status == 'changed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The scripts come from master, the branch is only fetched.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: change
+          path: /tmp/change
+      - name: Commit and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DEV_JSON: ${{ needs.rework.outputs.dev }}
+          BRANCH: ${{ needs.rework.outputs.branch }}
+          HEAD_SHA: ${{ needs.rework.outputs.head }}
+          ROUND: ${{ needs.rework.outputs.round }}
+        run: |
           title=$(node -e 'console.log(JSON.parse(process.env.DEV_JSON).commit_message.split("\n")[0])')
           # The trailer counts the rounds: the third one is refused.
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "$title" -m "Factory-rework: $ROUND"
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
-          echo status=pushed >> "$GITHUB_OUTPUT"
+          printf '%s\n\nFactory-rework: %s\n' "$title" "$ROUND" > /tmp/message.txt
+          commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA")
+          if ! git diff --quiet "$HEAD_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is published"; exit 1; fi
+          # A push without --force fails if the branch moved since the rework started.
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$BRANCH"
 
   qa:
-    needs: rework
-    if: needs.rework.outputs.status == 'pushed'
+    needs: [rework, publish]
     permissions:
       actions: write
       contents: write
@@ -142,8 +185,8 @@ jobs:
 
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
-    needs: rework
-    if: always() && needs.rework.outputs.status != 'pushed'
+    needs: [rework, publish]
+    if: always() && needs.publish.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -163,7 +206,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PR: ${{ inputs.pr }}
           ROUND: ${{ needs.rework.outputs.round }}
-          STATUS: ${{ needs.rework.result == 'success' && needs.rework.outputs.status || 'failed' }}
+          STATUS: ${{ needs.rework.result == 'success' && needs.publish.result == 'skipped' && needs.rework.outputs.status || 'failed' }}
           DEV_JSON: ${{ needs.rework.outputs.dev }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/factory-publish.mjs rework-result
