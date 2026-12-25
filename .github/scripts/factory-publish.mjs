@@ -126,9 +126,8 @@ if (mode === 'proposals') {
   const summary = parse('DEV_JSON').summary_ru;
   const fixButtons = [['Разрешить', `resolve:${pr}`], ['Отклонить', `close:${pr}`]];
   const notes = {
-    merged: ['✔ Влито в master.'],
-    conflict: ['Конфликт с master: эти же места уже изменились. «Разрешить» — агент сольёт ветку с master и разберёт конфликт.', fixButtons],
-    'checks-failed': ['После обновления с master тесты или переводы не прошли. «Разрешить» — агент починит.', fixButtons],
+    merged: [`✔ Влито в master.${summary ? `\n\nDeveloper поправил ветку перед слиянием, проверки прошли:\n${summary}` : ''}`],
+    'checks-failed': ['После обновления с master тесты или переводы не прошли, Developer не починил. «Разрешить» — ещё попытка.', fixButtons],
     unresolved: ['Агент не разрешил конфликт до конца.', fixButtons],
     resolved: [`Конфликт разрешён, проверки прошли.${summary ? `\n\n${summary}` : ''}\nПосмотри PR перед слиянием.`, [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]],
     'merge-failed': ['Проверки прошли, но GitHub не дал влить PR.', [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]],
