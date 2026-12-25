@@ -11,7 +11,9 @@ flowchart TD
     Brief["/task from the owner<br/>factory-brief.yml"] -->|questions answered by reply| Brief
     Brief --> P
     Cleanup["Monthly cleanup<br/>factory-cleanup.yml"] --> P
-    P["feature-proposal issue<br/>+ QA feasibility review"] --> D1{"Owner: Do / Reject"}
+    P["feature-proposal issue<br/>+ QA feasibility review"] --> D1{"Owner: Do / Later / Reject"}
+    D1 -->|Later| Later["stays open, deferred"]
+    Later -->|Do or Reject from /list| D1
     D1 -->|Reject + reason| X1["closed, rejected:reason"]
     D1 -->|Do, effort L| Plan["Developer writes a plan<br/>factory-plan.yml"]
     Plan --> D2{"Owner: Approve plan"}
@@ -22,6 +24,7 @@ flowchart TD
     Rework --> QA
     QA --> D3{"Owner: Merge / Rework / Reject"}
     D3 -->|Rework, round 2| Rework
+    D3 -->|reply with a request| Rework
     D3 -->|Merge| Merge["Update with master, fix conflicts,<br/>check, squash-merge<br/>factory-merge.yml"]
     Merge --> Docs["Tech Writer updates docs<br/>factory-docs.yml"]
 ```
@@ -34,13 +37,13 @@ flowchart TD
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Opus | read code, ask up to 5 questions or write requirements and 1–3 proposals |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Sonnet | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
-| Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
+| Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
 | QA (browser) | `factory-qa.yml` | every implementation and rework round | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
 | QA (audit) | `qa-weekly.yml` | Sundays | Opus | review the week's diff; problems become one `qa-report` issue |
 | Cleanup | `factory-cleanup.yml` | 1st of the month | Opus | propose one removal of duplicated or stale code |
 | Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
-| Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org | — | read the owner's presses and commands, start workflows, report any failed run |
+| Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org | — | read the owner's presses, commands and replies, start and cancel runs, refresh the progress and status messages, report failed runs |
 
 Agent instructions live in `.claude/agents/*.md`; shared rules in `docs/factory/RULES.md`.
 
@@ -76,21 +79,27 @@ flowchart LR
 
 | Where | Buttons and commands |
 |---|---|
-| Proposal | Do · Reject → reason: not needed / exists / too big / other |
+| Proposal | Do · Later · Reject → reason: not needed / exists / too big / other · Bring back |
 | Plan (effort L) | Approve plan · Reject · Plan again |
-| PR after QA | Merge · Rework (up to 2 rounds) · Reject |
+| PR after QA | Merge · Rework (up to 2 rounds) · Reject · reply with your own request (no limit) |
+| Running task | Stop |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
-| Commands | `/task` give the PM a task · `/pm` two more proposals · `/docs` refresh the docs |
+| Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pm` two more proposals · `/docs` refresh the docs |
 
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue, and label the numbers as proposal and PR.
+
+- **One thread per task**: messages about a task reply to its proposal. While an implementation, plan, rework, merge or QA run goes, one message in the thread shows its stages and minutes and is refreshed by every poll. Message ids are kept in a hidden `factory-tg` block of the issue.
+- **Pinned status**: one pinned message shows what runs now and what waits for the owner.
+- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons and a failed implementation make a sound; the rest arrive silently.
 
 ## Feedback loops
 
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
+- **Owner's request**: a text reply to a message about a PR becomes an `## Owner's request` comment of the bot, and the Developer follows it before the QA report. These rounds are not limited and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
 - **Test tampering**: a PR that deletes existing `*.test.js` files or removes lines from them is flagged in the PR, the QA comment and Telegram.
-- **Decision log**: issue labels (`accepted`, `rejected:<reason>`, `plan-approved`, `from-owner`, `cleanup`) are read by the PM, so nothing rejected is proposed again.
+- **Decision log**: issue labels (`accepted`, `rejected:<reason>`, `deferred`, `plan-approved`, `from-owner`, `cleanup`) are read by the PM, so nothing rejected is proposed again.
 - **Weekly summary** (Sundays, no model, `factory-summary.mjs`): proposed, accepted, rejected with reasons, merged, QA verdicts, median time from «Do» to merge, rework rounds.
 
 ## Schedules
@@ -104,7 +113,10 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/workflows/factory-*.yml`, `pm-daily.yml`, `qa-weekly.yml`, `qa-push.yml`, `telegram-poll.yml` | the workflows |
 | `.github/scripts/factory-publish.mjs` | issues, PR comments and Telegram reports from agent JSON |
 | `.github/scripts/factory-telegram.mjs` | owner's buttons and commands |
-| `.github/scripts/factory-alerts.mjs` | reports failed Actions runs from each Telegram poll |
+| `.github/scripts/factory-alerts.mjs` | reports failed Actions runs from each Telegram poll; a failed poll only after three in a row |
+| `.github/scripts/factory-progress.mjs` | the live stage message of each running task |
+| `.github/scripts/factory-status.mjs`, `factory-pin.mjs` | what runs and what waits: the pinned message, `/status`, `/list` |
+| `.github/scripts/telegram.mjs` | message cards, buttons, hidden blocks of the issues |
 | `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
 | `.github/scripts/factory-summary.mjs` | weekly numbers |
 | `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |
