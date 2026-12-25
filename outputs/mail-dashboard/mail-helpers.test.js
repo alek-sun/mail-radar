@@ -4,6 +4,7 @@ import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl,
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { filterMail, senderOf } from './mail-helpers.js';
+import { isForeignOrigin } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -238,6 +239,12 @@ test('parseListUnsubscribe prefers one-click, then mailto, then a link', () => {
   assert.deepEqual(parseListUnsubscribe('<https://shop.example/u/1>'), { method: 'link', url: 'https://shop.example/u/1' });
   assert.equal(parseListUnsubscribe('<http://insecure.example/u>'), null);
   assert.equal(parseListUnsubscribe(''), null);
+});
+
+test('isForeignOrigin lets in only the local page on its own port', () => {
+  for (const origin of [undefined, '', 'http://localhost:8765', 'http://127.0.0.1:8765']) assert.equal(isForeignOrigin(origin, 8765), false, String(origin));
+  for (const origin of ['http://localhost:9000', 'http://127.0.0.1:9000']) assert.equal(isForeignOrigin(origin, 9000), false, origin);
+  for (const origin of ['https://example.com', 'http://localhost:9999', 'https://localhost:8765', 'http://localhost:8765.example.com', 'http://localhost', 'null']) assert.equal(isForeignOrigin(origin, 8765), true, origin);
 });
 
 test('mailFacts counts senders, unread mail, events and archive', () => {
