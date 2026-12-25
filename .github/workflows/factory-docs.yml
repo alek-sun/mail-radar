@@ -77,13 +77,16 @@ jobs:
           echo "Base $base, changed code files: $code"
           if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$code" = 0 ]; then echo run=false >> "$GITHUB_OUTPUT"; exit 0; fi
           echo run=true >> "$GITHUB_OUTPUT"
+          # Screenshots are re-shot only when something a person sees changed: then the server and Playwright are needed.
+          ui=$(git diff --name-only "$base" HEAD -- outputs/mail-dashboard | grep -Ev '^outputs/mail-dashboard/(server\.js|.*\.test\.js|tools/|.*\.md$)' | head -1)
+          echo "ui=$([ -n "$ui" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           mkdir -p .factory-docs
           echo "$base" > .factory-docs/base.txt
           git log --format='%h %ad %s' --date=short "$base..HEAD" > .factory-docs/commits.txt
           git diff --stat "$base" HEAD > .factory-docs/diffstat.txt
 
       - name: Start the server and Playwright for screenshots
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.ui == 'true'
         run: |
           mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)
           echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
@@ -100,6 +103,7 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/tech-writer.md`, раздел «Работник Docs в облаке», и приведи документы в соответствие с кодом.
+            ${{ steps.gate.outputs.ui == 'false' && 'Интерфейс с прошлого раза не менялся: скриншоты не переснимай (сервер и Playwright не запущены).' || '' }}
             Ответ — только структурированный результат.
           claude_args: |
             --model ${{ env.WRITER_MODEL }}

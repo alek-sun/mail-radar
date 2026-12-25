@@ -49,10 +49,13 @@ jobs:
           since=$(date -u -d "TZ=\"Europe/Amsterdam\" $(TZ=Europe/Amsterdam date +%F) 00:00" +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions \
             --state all --search "created:>=$since" --json number --jq length)
-          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ]; then
+          # Proposals still waiting for a decision (not taken, not deferred): new ones would only pile up and spend the limit.
+          waiting=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions --state open \
+            --json labels --jq '[.[] | select([.labels[].name] | (index("accepted") or index("deferred")) | not)] | length')
+          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ] && [ "$waiting" -lt 3 ]; then
             echo run=true >> "$GITHUB_OUTPUT"
           else
-            echo "Skipped: Amsterdam hour $hour, proposals today: $recent"
+            echo "Skipped: Amsterdam hour $hour, proposals today: $recent, waiting for a decision: $waiting"
             echo run=false >> "$GITHUB_OUTPUT"
           fi
 
@@ -115,7 +118,7 @@ jobs:
             Прочитай `.claude/agents/qa.md` и оцени по разделу «Оценка предложений» оба предложения из `.factory/today.json`
             (index 1 и 2 — по порядку в массиве). Ответ — только структурированный результат.
           claude_args: |
-            --model claude-sonnet-5-6
+            --model claude-haiku-5-5
             --max-turns 40
             --allowedTools Read,Glob,Grep
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch

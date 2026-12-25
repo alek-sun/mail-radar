@@ -42,7 +42,7 @@ jobs:
       checks: ${{ steps.checks.outputs.ok }}
       tests_changed: ${{ steps.checks.outputs.tests_changed }}
       rounds: ${{ steps.checks.outputs.rounds }}
-      qa: ${{ steps.qa.outputs.structured_output }}
+      qa: ${{ steps.qa.outputs.structured_output || steps.noui.outputs.qa }}
     env:
       PR: ${{ inputs.pr }}
     steps:
@@ -109,11 +109,21 @@ jobs:
           echo "tests_changed=$(git diff --name-only --no-renames --diff-filter=MD origin/master...HEAD -- '*.test.js' | while read -r f; do
             git cat-file -e "HEAD:$f" 2>/dev/null && ! git diff -U0 origin/master...HEAD -- "$f" | grep '^-' | grep -v '^---' | grep -qv '^-import ' || printf '%s ' "$f"
           done)" >> "$GITHUB_OUTPUT"
+          # Only a change a person can see needs the browser: server code, tests, tools and docs alone are covered by the checks.
+          ui=$(git diff --name-only origin/master...HEAD -- outputs/mail-dashboard | grep -Ev '^outputs/mail-dashboard/(server\.js|.*\.test\.js|tools/|.*\.md$|\.claude/)' | head -1)
+          echo "ui=$([ -n "$ui" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # Rework rounds already made on the branch (factory-rework.yml): the first failure starts one automatically.
           echo rounds=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true) >> "$GITHUB_OUTPUT"
 
+      - name: No browser check needed
+        id: noui
+        if: steps.checks.outputs.ui == 'false'
+        run: |
+          echo 'qa={"verdict":"skipped","findings_en":"No user-facing files changed: the browser check was skipped, the tests cover the change.","problems_ru":[],"not_verified_ru":"поведение на настоящих письмах","shots":[]}' >> "$GITHUB_OUTPUT"
+
       - name: Start the branch server and Playwright
         id: env
+        if: steps.checks.outputs.ui == 'true'
         continue-on-error: true
         run: |
           mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)

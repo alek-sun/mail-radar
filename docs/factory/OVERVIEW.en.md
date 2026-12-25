@@ -34,13 +34,13 @@ flowchart TD
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
 | PM | `pm-daily.yml` | daily, 10:00 Amsterdam | Sonnet | read code, return 2 proposals as JSON |
-| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Opus | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
-| QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Sonnet | rate feasibility, effort S/M/L, risks, how to test |
+| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
+| QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
 | Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
-| QA (browser) | `factory-qa.yml` | every implementation and rework round | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
-| QA (audit) | `qa-weekly.yml` | Sundays | Opus | review the week's diff; problems become one `qa-report` issue |
-| Cleanup | `factory-cleanup.yml` | 1st of the month | Opus | propose one removal of duplicated or stale code |
+| QA (browser) | `factory-qa.yml` | implementation and rework rounds that change the UI | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
+| QA (audit) | `qa-weekly.yml` | Sundays, if the app changed | Sonnet | review the week's diff; problems become one `qa-report` issue |
+| Cleanup | `factory-cleanup.yml` | 1st of the month | Sonnet | propose one removal of duplicated or stale code |
 | Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
 | Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org | — | read the owner's presses, commands and replies, start and cancel runs, refresh the progress and status messages, report failed runs |

@@ -94,7 +94,7 @@ jobs:
             Если стоящего нет — верни пустой `proposals`. Иначе ровно одно предложение с оценкой: тексты по-английски
             (они попадают в публичный issue), `title_ru` и `summary_ru` (суть одной фразой до 120 знаков) — по-русски. Ответ — только структурированный результат.
           claude_args: |
-            --model claude-opus-5-6
+            --model claude-sonnet-5-6
             --max-turns 80
             --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(gh:*),Bash(curl:*)

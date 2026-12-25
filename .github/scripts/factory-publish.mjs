@@ -163,6 +163,7 @@ if (mode === 'proposals') {
     // The first line answers «did it pass?»; details stay in the PR comment.
     const head = !checksPassed ? '❌ Тесты не прошли'
       : qa.verdict === 'pass' ? '✅ Проверки пройдены'
+      : qa.verdict === 'skipped' ? '✅ Тесты пройдены'
       : qa.verdict === 'issues' ? '⚠️ QA нашёл проблемы'
       : '❓ Тесты прошли, в браузере проверить не удалось';
     const problems = (qa.problems_ru || []).slice(0, 3);
@@ -180,7 +181,7 @@ if (mode === 'proposals') {
       text: shorten(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
       sections: [
         { title: 'Проверки', lines: [
-          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '❓' }[qa.verdict] || '❓'}`,
+          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '❓', skipped: '— не нужен, интерфейс не менялся' }[qa.verdict] || '❓'}`,
           ...(testsChanged.length ? [`⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
         ] },
         { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },
