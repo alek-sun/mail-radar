@@ -26,7 +26,13 @@ jobs:
           persist-credentials: false
       - name: actionlint
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 /tmp
+          # The download sometimes gets a 5xx from GitHub: try three times before failing.
+          for i in 1 2 3; do
+            bash <(curl -sSfL --retry 2 https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 /tmp \
+              && [ -x /tmp/actionlint ] && break
+            [ "$i" = 3 ] && { echo "::error::actionlint could not be downloaded"; exit 1; }
+            sleep 15
+          done
           # Shellcheck style notes (quoting, grouped redirects) are not errors here.
           /tmp/actionlint -ignore 'SC2086' -ignore 'SC2129' -ignore 'SC2016' -ignore 'SC2046' -ignore 'SC2034' -ignore 'SC2337' -ignore 'SC2001' -ignore 'SC2002' -ignore 'SC2012'
       - name: zizmor
