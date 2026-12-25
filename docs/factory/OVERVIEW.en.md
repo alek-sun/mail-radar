@@ -34,7 +34,7 @@ flowchart TD
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
 | PM | `pm-daily.yml` | daily, 10:00 Amsterdam | Sonnet | read code, return 2 proposals as JSON |
-| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Opus | read code, ask up to 5 questions or write requirements and 1–3 proposals |
+| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Opus | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Sonnet | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
 | Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
@@ -83,21 +83,23 @@ flowchart LR
 | Plan (effort L) | Approve plan · Reject · Plan again |
 | PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · a text reply = rework by the owner's words |
 | Running task | Stop |
+| Failed run | Retry (re-runs the failed jobs) · a failed or empty implementation: Run again / Later / Reject · a failed plan: Plan again / Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
 | Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pm` two more proposals · `/docs` refresh the docs |
 
-Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue, and label the numbers as proposal and PR.
+Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. They are short, with details left to GitHub. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue; proposal cards show `#N · effort`, work reports label the numbers as proposal and PR.
 
 - **One thread per task**: messages about a task reply to its proposal. While an implementation, plan, rework, merge or QA run goes, one message in the thread shows its stages and minutes and is refreshed by every poll. Message ids are kept in a hidden `factory-tg` block of the issue.
 - **Pinned status**: one pinned message shows what runs now and what waits for the owner.
-- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons and a failed implementation make a sound; the rest arrive silently.
+- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons, failure reports included, make a sound; the rest arrive silently.
 
 ## Feedback loops
 
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: a text reply to a message about a PR becomes an `## Owner's request` comment of the bot, and the Developer follows it before the QA report. These rounds are not limited and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
+- **Failures**: a note names the failed step and the reason. When Claude itself refused (usage limit, credits, token, overload), `claude-error.mjs` says which, with the reset time of a limit if Claude gave it.
 - **Test tampering**: a PR that deletes existing `*.test.js` files or removes lines from them is flagged in the PR, the QA comment and Telegram.
 - **Decision log**: issue labels (`accepted`, `rejected:<reason>`, `deferred`, `plan-approved`, `from-owner`, `cleanup`) are read by the PM, so nothing rejected is proposed again.
 - **Weekly summary** (Sundays, no model, `factory-summary.mjs`): proposed, accepted, rejected with reasons, merged, QA verdicts, median time from «Do» to merge, rework rounds.
@@ -117,6 +119,7 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/scripts/factory-progress.mjs` | the live stage message of each running task |
 | `.github/scripts/factory-status.mjs`, `factory-pin.mjs` | what runs and what waits: the pinned message, `/status`, `/list` |
 | `.github/scripts/telegram.mjs` | message cards, buttons, hidden blocks of the issues |
+| `.github/scripts/claude-error.mjs` | turns a refusal by Claude into a readable reason of a failed run |
 | `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
 | `.github/scripts/factory-summary.mjs` | weekly numbers |
 | `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |
