@@ -133,7 +133,9 @@ jobs:
         if: steps.checks.outputs.ui == 'true'
         continue-on-error: true
         run: |
-          mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)
+          # A second try covers a flaky apt or CDN download; the log shows what failed.
+          install() { (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium) > /tmp/pw-install.log 2>&1; }
+          mkdir -p /tmp/pw && { install || { sleep 20; install; } || { tail -40 /tmp/pw-install.log; exit 1; }; }
           echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
           (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
           for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
