@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { answeredInThread, busyEvents, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { answeredInThread, busyEvents, cleanAddress, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
@@ -100,6 +100,7 @@ function accountState(id) {
       trashedMailPath: path.join(dir, 'trashed-mail.json'),
       replyablePath: path.join(dir, 'replyable.json'),
       repliedPath: path.join(dir, 'replied.json'),
+      mutedSendersPath: path.join(dir, 'muted-senders.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
       mailFactsPending: null,
       statsLock: Promise.resolve(),
@@ -173,7 +174,8 @@ async function accountsWithHealth() {
 async function unreadImportantCount() {
   const saved = await loadImportantMail();
   const cutoff = Date.now() - periodMs();
-  const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff);
+  const isMuted = await mutedLetters();
+  const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff && !isMuted(item));
   let unreadIds = null;
   try { if (await loadToken()) unreadIds = await getUnreadMessageIds(await accessToken()); }
   catch { }
@@ -477,7 +479,8 @@ const noReplyAddress = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply|notificat
 async function loadReplyable() {
   try { return JSON.parse(await fs.readFile(acct().replyablePath, 'utf8')) || {}; } catch { return {}; }
 }
-async function decideReplyable(items) {
+// `keepIds`: letters not asked about now whose earlier answer stays (those of muted senders).
+async function decideReplyable(items, keepIds = []) {
   const ids = items.map(item => item.id);
   const known = await loadReplyable();
   const missing = ids.filter(id => typeof known[id] !== 'boolean').slice(0, 200);
@@ -516,7 +519,7 @@ async function decideReplyable(items) {
       for (const item of batch) delete known[item.id];
     }
   }
-  const keep = new Set(ids);
+  const keep = new Set([...ids, ...keepIds]);
   await fs.writeFile(acct().replyablePath, JSON.stringify(Object.fromEntries(Object.entries(known).filter(([id]) => keep.has(id)))), { mode: 0o600 });
   return known;
 }
@@ -678,6 +681,46 @@ async function saveImportantMail(data) {
   await fs.chmod(acct().importantMailPath, 0o600);
 }
 
+// Senders the user muted: [{ email, name }], newest first. Their letters are analysed and saved as usual and only left out
+// where lists, counters, the calendar and notifications are made, so unmuting shows them at once and a running check
+// cannot lose them. Kept in memory after the first read.
+async function loadMutedSenders() {
+  const state = acct();
+  if (!state.mutedSenders) {
+    let list = [];
+    try { list = JSON.parse(await fs.readFile(state.mutedSendersPath, 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    state.mutedSenders ??= (Array.isArray(list) ? list : []).filter(entry => cleanAddress(entry?.email));
+  }
+  return state.mutedSenders;
+}
+// `change` gets the list and returns the new one; one change at a time.
+function changeMutedSenders(change) {
+  const state = acct();
+  const run = (state.mutedLock || Promise.resolve()).then(async () => {
+    const next = change(await loadMutedSenders());
+    await fs.mkdir(path.dirname(state.mutedSendersPath), { recursive: true, mode: 0o700 });
+    await fs.writeFile(state.mutedSendersPath, JSON.stringify(next, null, 2), { mode: 0o600 });
+    state.mutedSenders = next;
+    return next;
+  });
+  state.mutedLock = run.catch(() => {});
+  return run;
+}
+// The test «this letter is kept out»; the summary cache knows the address of letters saved without one.
+async function mutedLetters(cache) {
+  const senders = await loadMutedSenders();
+  if (!senders.length) return () => false;
+  return mutedFilter(senders, cache || await loadSummaryCache().catch(() => ({})));
+}
+// An answer that carries mail lists, without the letters of muted senders.
+async function jsonLists(res, status, body) {
+  const isMuted = await mutedLetters();
+  const next = { ...body };
+  for (const key of ['messages', 'hiddenMessages', 'marketingMessages', 'trashedMessages']) if (next[key]) next[key] = next[key].filter(item => !isMuted(item));
+  return json(res, status, next);
+}
+
 // Letters moved to the Gmail Trash from Mail Radar: what the card showed (no bodies) and where it came from, so «Удалённые»
 // can show them and bring them back after a restart. Kept 30 days, as long as Gmail keeps its Trash.
 const trashKeepMs = 30 * 24 * 60 * 60 * 1000;
@@ -694,7 +737,10 @@ async function saveTrashedMail(list) {
 }
 async function addTrashedMail(entries) {
   const ids = new Set(entries.map(entry => entry.item.id));
-  await saveTrashedMail([...entries, ...(await loadTrashedMail()).filter(entry => !ids.has(entry.item.id))]);
+  // The next check drops a trashed letter from the summary cache, so its sender's address is written down now.
+  const cache = entries.every(entry => entry.item.senderEmail) ? {} : await loadSummaryCache().catch(() => ({}));
+  const known = entries.map(entry => ({ ...entry, item: { ...entry.item, senderEmail: entry.item.senderEmail || cache[entry.item.id]?.senderEmail || '' } }));
+  await saveTrashedMail([...known, ...(await loadTrashedMail()).filter(entry => !ids.has(entry.item.id))]);
 }
 // For the page: the card data plus when it was deleted and where «Вернуть» puts it back.
 const publicTrashed = list => list
@@ -920,7 +966,7 @@ async function refreshImportantMail() {
         id: listed.id,
         threadId,
         senderName: fetched.senderName || cached.senderName || persisted.senderName || '',
-        senderEmail: fetched.senderEmail || cached.senderEmail || '',
+        senderEmail: fetched.senderEmail || cached.senderEmail || persisted.senderEmail || '',
         subject: fetched.subject || cached.subject || persisted.subject || '(без темы)',
         date: fetched.date || cached.date || persisted.date || '',
         snippet: fetched.snippet || cached.snippet || '',
@@ -997,7 +1043,7 @@ async function refreshImportantMail() {
       const category = categoryFromSignals({ ...item, ...decision }, decision.category);
       cache[item.id] = { ...cacheMetadata(item), stage: 'final', summaryLang: uiLanguage, headline: decision.headline.trim().slice(0, 100), important, category, categoryVersion: mailCategoryVersion, summary: summary.trim().slice(0, 1_500), events };
       if (!important || Date.parse(item.date) < start) return;
-      const savedMessage = { id: item.id, threadId: item.threadId, senderName: item.senderName, subject: item.subject, date: item.date, headline: cache[item.id].headline, summary: cache[item.id].summary, category, categoryVersion: mailCategoryVersion, events, viewUrl: item.viewUrl };
+      const savedMessage = { id: item.id, threadId: item.threadId, senderName: item.senderName, senderEmail: item.senderEmail, subject: item.subject, date: item.date, headline: cache[item.id].headline, summary: cache[item.id].summary, category, categoryVersion: mailCategoryVersion, events, viewUrl: item.viewUrl };
       if (nextHiddenById[item.id]) {
         hiddenMessagesById.set(item.id, savedMessage);
         messagesById.delete(item.id);
@@ -1046,7 +1092,7 @@ async function refreshImportantMail() {
           const hiddenDate = nextHiddenById[item.id];
           if (hiddenDate && !hiddenMessagesById.has(item.id) && cache[item.id]?.important) {
             const decision = cache[item.id];
-            hiddenMessagesById.set(item.id, { id: item.id, threadId: decision.threadId || item.id, senderName: decision.senderName || item.senderName, subject: decision.subject || item.subject || decision.headline, date: hiddenDate, headline: decision.headline, summary: decision.summary, category, events: withoutExcludedEvents(item.id, decision.events || []), viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || item.id}` });
+            hiddenMessagesById.set(item.id, { id: item.id, threadId: decision.threadId || item.id, senderName: decision.senderName || item.senderName, senderEmail: decision.senderEmail || '', subject: decision.subject || item.subject || decision.headline, date: hiddenDate, headline: decision.headline, summary: decision.summary, category, events: withoutExcludedEvents(item.id, decision.events || []), viewUrl: `https://mail.google.com/mail/u/0/#all/${decision.threadId || item.id}` });
           }
           categorized++;
         }
@@ -1058,7 +1104,7 @@ async function refreshImportantMail() {
     for (const item of selected) {
       const decision = cache[item.id];
       if (!hasCachedDecision(decision) || !decision.important || Date.parse(item.date) < start) continue;
-      const savedMessage = { id: item.id, threadId: item.threadId, senderName: item.senderName, subject: item.subject, date: item.date, headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', categoryVersion: mailCategoryVersion, events: withoutExcludedEvents(item.id, decision.events || []), viewUrl: item.viewUrl };
+      const savedMessage = { id: item.id, threadId: item.threadId, senderName: item.senderName, senderEmail: item.senderEmail, subject: item.subject, date: item.date, headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', categoryVersion: mailCategoryVersion, events: withoutExcludedEvents(item.id, decision.events || []), viewUrl: item.viewUrl };
       if (nextHiddenById[item.id]) {
         hiddenMessagesById.set(item.id, savedMessage);
         messagesById.delete(item.id);
@@ -1182,7 +1228,7 @@ async function refreshImportantMail() {
       const offer = decision.marketing || {};
       // An offer past its last day is no longer worth showing.
       if (offer.until && offer.until < new Date().toISOString().slice(0, 10)) continue;
-      marketingById.set(item.id, { id: item.id, threadId: item.threadId, senderName: item.senderName, subject: item.subject, date: item.date, level: decision.marketingLevel ?? 0, headline: offer.headline || decision.marketingHeadline || item.subject, details: offer.details || '', until: offer.until || '', code: offer.code || '', url: offer.url || '', viewUrl: item.viewUrl, marketing: true });
+      marketingById.set(item.id, { id: item.id, threadId: item.threadId, senderName: item.senderName, senderEmail: item.senderEmail, subject: item.subject, date: item.date, level: decision.marketingLevel ?? 0, headline: offer.headline || decision.marketingHeadline || item.subject, details: offer.details || '', until: offer.until || '', code: offer.code || '', url: offer.url || '', viewUrl: item.viewUrl, marketing: true });
     }
     await saveCheckpoint();
     for (const id of Object.keys(cache)) if (!candidateIds.has(id)) delete cache[id];
@@ -1195,9 +1241,12 @@ async function refreshImportantMail() {
     const hiddenMessages = [...hiddenMessagesById.values()];
     const newMessageIds = discoveredNewMessageIds();
     await saveCheckpoint({ newMessageIds, lastRefreshAt: acct().lastRefreshAt });
+    // Letters of muted senders are saved like the rest, but bring no notification and get nothing prepared ahead.
+    const isMuted = await mutedLetters(cache);
+    const listed = messages.filter(item => !isMuted(item));
     // Notify about important mail first seen in this check and still unread (not on the very first check of an account).
     if (previouslyKnownIds.size) {
-      const fresh = messages.filter(item => !previouslyKnownIds.has(item.id));
+      const fresh = listed.filter(item => !previouslyKnownIds.has(item.id));
       if (fresh.length) {
         try {
           const unread = await getUnreadMessageIds(token, { forceRefresh: true });
@@ -1207,11 +1256,11 @@ async function refreshImportantMail() {
     }
     // Before the check ends: the page then reads the lists with the marks, and no draft is prepared for an answered letter.
     await findReplied().catch(error => console.error(`Проверка ответов: ${error.message}`));
-    const savedCount = messages.length + hiddenMessages.length;
+    const savedCount = listed.length + hiddenMessages.filter(item => !isMuted(item)).length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
     refreshContext.exit(() => queueCustomCategoryJobs());
     // Afterwards, quietly: details for the newest letters and drafts for those awaiting a reply (see queuePrefetch()).
-    refreshContext.exit(() => { acct().prefetchDone = new Set(); queuePrefetch([...messages].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 10).map(item => item.id)); });
+    refreshContext.exit(() => { acct().prefetchDone = new Set(); queuePrefetch([...listed].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 10).map(item => item.id)); });
     return { messages, hiddenMessages, truncated, lastRefreshAt: acct().lastRefreshAt };
   });
   try { return await acct().refreshInProgress; }
@@ -1474,11 +1523,14 @@ async function updateMailStats() {
 async function updateMailStatsUnlocked() {
   const saved = await loadImportantMail();
   const stats = await loadMailStats();
+  const isMuted = await mutedLetters();
   const fresh = {};
   const add = (item, kind) => {
     const date = new Date(item.date);
     if (Number.isNaN(date.getTime())) return;
     const day = fresh[localDay(date)] ??= { important: 0, archived: 0, ads: 0, categories: {}, senders: {}, hours: new Array(24).fill(0), adShops: {}, events: 0, eventKinds: {} };
+    // The owl does not talk about muted senders; their day is still counted anew, without them.
+    if (isMuted(item)) return;
     const sender = String(item.senderName || '').slice(0, 60);
     if (kind === 'ad') { day.ads++; if (sender) day.adShops[sender] = (day.adShops[sender] || 0) + 1; return; }
     day[kind]++;
@@ -1496,7 +1548,7 @@ async function updateMailStatsUnlocked() {
   const texts = {};
   for (const item of [...(saved.messages || []), ...(saved.hiddenMessages || [])]) {
     const date = new Date(item.date);
-    if (!Number.isNaN(date.getTime())) (texts[localDay(date)] ??= []).push(`${item.subject || ''} ${item.headline || ''}`);
+    if (!Number.isNaN(date.getTime()) && !isMuted(item)) (texts[localDay(date)] ??= []).push(`${item.subject || ''} ${item.headline || ''}`);
   }
   for (const [key, list] of Object.entries(texts)) if (fresh[key]) fresh[key].words = Object.fromEntries(Object.entries(countWords(list)).sort((a, b) => b[1] - a[1]).slice(0, 15));
   // First day each sender was seen; a day counts the senders that were new on it.
@@ -2479,7 +2531,8 @@ async function calendarMatches() {
   if (!token) return { status: 'no-account' };
   if (!hasCalendarScope(token)) return { status: 'no-scope' };
   const saved = await loadImportantMail();
-  const pairs = (saved.messages || []).flatMap(mail => (mail.events || []).map(event => ({ mail, event })));
+  const isMuted = await mutedLetters();
+  const pairs = (saved.messages || []).filter(mail => !isMuted(mail)).flatMap(mail => (mail.events || []).map(event => ({ mail, event })));
   const dates = pairs.map(pair => pair.event.date).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   if (!dates.length) return { status: 'ok', matches: {}, busy: [] };
   const from = dates[0];
@@ -2809,29 +2862,33 @@ async function accountRoute(req, res, url) {
       const isRead = unreadIds ? !unreadIds.has(item.id) : typeof item.isRead === 'boolean' ? item.isRead : !storedNewIds.has(item.id);
       return { ...item, category: isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other', isRead, isNew: storedNewIds.has(item.id) };
     };
-    const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
-    const hiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
+    const isMuted = await mutedLetters(cache);
+    const listed = list => list.filter(item => !isMuted(item)).map(item => ({ ...item, senderEmail: item.senderEmail || cache[item.id]?.senderEmail || '' }));
+    const messages = listed((saved.messages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory));
+    let hiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff).map(withCategory);
     const knownHiddenIds = new Set(hiddenMessages.map(item => item.id));
     for (const [id, date] of Object.entries(saved.hiddenById || {})) {
       const decision = cache[id];
       if (knownHiddenIds.has(id) || Date.parse(date) < cutoff || !decision?.important || !decision.events?.length) continue;
       hiddenMessages.push(withCategory({ id, date, senderName: '', headline: decision.headline, summary: decision.summary, category: isMailCategory(decision.category) ? decision.category : 'other', events: filterExcludedEvents(decision.events, saved.calendarEventExclusions?.[id] || []), viewUrl: `https://mail.google.com/mail/u/0/#all/${id}` }));
     }
-    hiddenMessages.sort((a, b) => b.date.localeCompare(a.date));
+    hiddenMessages = listed(hiddenMessages).sort((a, b) => b.date.localeCompare(a.date));
     const today = new Date().toISOString().slice(0, 10);
-    const marketingMessages = (saved.marketingMessages || []).filter(item => Date.parse(item.date) >= cutoff && !(item.until && item.until < today)).map(item => ({ ...item, details: cleanOfferDetails(item.details), isRead: unreadIds ? !unreadIds.has(item.id) : true }));
+    const marketingMessages = listed((saved.marketingMessages || []).filter(item => Date.parse(item.date) >= cutoff && !(item.until && item.until < today))).map(item => ({ ...item, details: cleanOfferDetails(item.details), isRead: unreadIds ? !unreadIds.has(item.id) : true }));
     const newMessageIds = [...new Set([...messages, ...hiddenMessages].filter(item => item.isNew).map(item => item.id))];
     const customCategories = (await loadCustomCategories()).map(publicCustomCategory);
     // Mailings an own category took get their own headline and summary (summarizeCustomMailings()).
     const customSummaries = await loadCustomSummaries().catch(() => ({}));
     for (const item of marketingMessages) if (customSummaries[item.id]) Object.assign(item, { headline: customSummaries[item.id].headline, summary: withoutNoAction(customSummaries[item.id].summary) });
-    const trashedMessages = publicTrashed(await loadTrashedMail());
+    const allTrashed = publicTrashed(await loadTrashedMail());
+    const trashedMessages = listed(allTrashed);
     // Reply buttons only where a reply makes sense; new letters are looked up in Gmail (a few seconds, once).
     const replyItems = [...messages, ...hiddenMessages, ...trashedMessages];
     let replyable = await loadReplyable();
     if (replyItems.some(item => typeof replyable[item.id] !== 'boolean') && unreadIds && !acct().replyableJob) {
       const before = replyable;
-      const lookup = acct().replyableJob = decideReplyable(replyItems).then(async decided => {
+      const mutedIds = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...allTrashed].filter(isMuted).map(item => item.id);
+      const lookup = acct().replyableJob = decideReplyable(replyItems, mutedIds).then(async decided => {
         // A new letter may have been answered from Gmail already.
         await findReplied(Object.keys(decided).filter(id => decided[id] === true && before[id] !== true)).catch(error => console.error(`Проверка ответов: ${error.message}`));
         return decided;
@@ -2845,7 +2902,7 @@ async function accountRoute(req, res, url) {
     // Archive entries rebuilt from `hiddenById` are not in the saved lists, so the unsubscribe route would not find them.
     const savedIds = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
     for (const item of [...messages, ...hiddenMessages]) item.canUnsubscribe = savedIds.has(item.id) && cache[item.id]?.bulk === true;
-    return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
+    return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, mutedSenders: await loadMutedSenders(), lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Обновление отметок разрешено только с этой локальной страницы.' });
@@ -2856,8 +2913,14 @@ async function accountRoute(req, res, url) {
       const tokenInfo = await loadToken();
       if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
       const cache = await loadSummaryCache();
-      const archivedById = new Map((saved.hiddenMessages || []).map(item => [item.id, item]));
-      const hiddenById = saved.hiddenById || {};
+      // Letters of muted senders keep everything as it is: their place, their Gmail labels and their «new» mark.
+      const isMuted = await mutedLetters(cache);
+      const mutedArchived = (saved.hiddenMessages || []).filter(isMuted);
+      const archivedById = new Map((saved.hiddenMessages || []).filter(item => !isMuted(item)).map(item => [item.id, item]));
+      const mutedIds = new Set([...(saved.messages || []).filter(isMuted), ...mutedArchived].map(item => item.id));
+      for (const id of Object.keys(saved.hiddenById || {})) if (!archivedById.has(id) && isMuted({ id })) mutedIds.add(id);
+      const hiddenById = Object.fromEntries(Object.entries(saved.hiddenById || {}).filter(([id]) => !mutedIds.has(id)));
+      const mutedHiddenById = Object.fromEntries(Object.entries(saved.hiddenById || {}).filter(([id]) => mutedIds.has(id)));
       for (const [id, date] of Object.entries(hiddenById)) {
         if (archivedById.has(id)) continue;
         const decision = cache[id];
@@ -2898,7 +2961,7 @@ async function accountRoute(req, res, url) {
       }
       for (const id of Object.keys(hiddenById)) delete calendarEventExclusions[id];
       const restoredMessages = [...messagesById.values()].sort((a, b) => b.date.localeCompare(a.date));
-      const messageIds = new Set([...restoredMessages.map(item => item.id), ...Object.keys(hiddenById)]);
+      const messageIds = new Set([...restoredMessages.map(item => item.id).filter(id => !mutedIds.has(id)), ...Object.keys(hiddenById)]);
       const newMessageIds = [...messageIds];
       const token = await accessToken();
       for (const batch of chunks(newMessageIds, 1_000)) {
@@ -2911,7 +2974,7 @@ async function accountRoute(req, res, url) {
       acct().unreadStatusCache = { expiresAt: 0, ids: new Set() };
       for (const id of newMessageIds) rememberGmailReadStatus(id, false);
       await saveSummaryCache(cache);
-      await saveImportantMail({ ...saved, messages: restoredMessages, marketingMessages: [...marketingById.values()], hiddenMessages: [], hiddenById: {}, calendarEventExclusions, newMessageIds });
+      await saveImportantMail({ ...saved, messages: restoredMessages, marketingMessages: [...marketingById.values()], hiddenMessages: mutedArchived, hiddenById: mutedHiddenById, calendarEventExclusions, newMessageIds: [...newMessageIds, ...(saved.newMessageIds || []).filter(id => mutedIds.has(id))] });
       return json(res, 200, { marked: newMessageIds.length, restored: restoredIds.size, newMessageIds });
     } finally {
       acct().updatingMailState = false;
@@ -2965,13 +3028,14 @@ async function accountRoute(req, res, url) {
       const cutoff = Date.now() - periodMs();
       const cache = await loadSummaryCache();
       const getCategory = item => isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other';
-      const currentMessages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff);
+      const isMuted = await mutedLetters(cache);
+      const currentMessages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff && !isMuted(item));
       const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
       const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
-      if (!eligible.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
+      if (!eligible.length) return jsonLists(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const unreadIds = await getUnreadMessageIds(await accessToken(), { forceRefresh: true });
       const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));
-      if (!archivedMessages.length) return json(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
+      if (!archivedMessages.length) return jsonLists(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const archivedIds = new Set(archivedMessages.map(item => item.id));
       try { await moveInGmail([...archivedIds], { archive: true }); }
       catch (error) { return gmailFailure(res, error); }
@@ -2987,7 +3051,7 @@ async function accountRoute(req, res, url) {
       const updatedHiddenMessages = [...hiddenByIdMessages.values()].sort((a, b) => b.date.localeCompare(a.date));
       await saveImportantMail({ ...saved, messages: updatedMessages, hiddenById, hiddenMessages: updatedHiddenMessages, newMessageIds: [...newMessageIds] });
       for (const item of archivedMessages) recordArchiveOp({ type: 'hide', item, dropNew: true });
-      return json(res, 200, {
+      return jsonLists(res, 200, {
         archivedCount: archivedMessages.length,
         messages: updatedMessages.filter(item => Date.parse(item.date) >= cutoff),
         hiddenMessages: updatedHiddenMessages.filter(item => Date.parse(item.date) >= cutoff),
@@ -3023,7 +3087,7 @@ async function accountRoute(req, res, url) {
     catch (error) { return gmailFailure(res, error); }
     const archived = await withMailFileLock(() => archiveImportantMessage(id));
     if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
-    return json(res, 200, { hidden: true, ...archived });
+    return jsonLists(res, 200, { hidden: true, ...archived });
   }
   if (req.method === 'POST' && url.pathname === '/api/owl-facts') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
@@ -3116,6 +3180,38 @@ async function accountRoute(req, res, url) {
     acct().calendarCreated.delete(id);
     acct().calendarCache = null;
     return json(res, 200, { deleted: true });
+  }
+  // «Скрыть отправителя»: by the letter's id, so only an address Mail Radar already has can be muted. Gmail is not touched.
+  if (req.method === 'POST' && url.pathname === '/api/muted-senders') {
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Скрытые отправители меняются только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать отправителя.' }); }
+    const id = String(values?.id || '');
+    const saved = await loadImportantMail();
+    const cache = await loadSummaryCache();
+    const decision = Object.hasOwn(cache, id) ? cache[id] : null;
+    const letters = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])];
+    const letter = letters.find(item => item.id === id) || (Object.hasOwn(saved.hiddenById || {}, id) ? decision : null);
+    if (!letter) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
+    const email = cleanAddress(letter.senderEmail || decision?.senderEmail);
+    if (!email) return json(res, 400, { error: 'Адрес отправителя этого письма неизвестен.' });
+    const name = String(letter.senderName || '').slice(0, 200);
+    const mutedSenders = await changeMutedSenders(list => [{ email, name }, ...list.filter(entry => cleanAddress(entry.email) !== email)]);
+    // Nothing more is prepared ahead for the letters that have just gone.
+    const isMuted = await mutedLetters(cache);
+    const gone = new Set(letters.filter(isMuted).map(item => item.id));
+    if (acct().prefetchQueue) acct().prefetchQueue = acct().prefetchQueue.filter(queued => !gone.has(queued));
+    return json(res, 200, { email, mutedSenders });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/muted-senders/remove') {
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Скрытые отправители меняются только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать отправителя.' }); }
+    const email = cleanAddress(values?.email);
+    if (!email) return json(res, 400, { error: 'Не удалось прочитать отправителя.' });
+    return json(res, 200, { email, mutedSenders: await changeMutedSenders(list => list.filter(entry => cleanAddress(entry.email) !== email)) });
   }
   if (req.method === 'GET' && url.pathname === '/api/custom-categories') {
     return json(res, 200, { customCategories: (await loadCustomCategories()).map(publicCustomCategory) });
@@ -3222,7 +3318,8 @@ async function accountRoute(req, res, url) {
     try { values = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать список писем.' }); }
     const ids = (Array.isArray(values?.ids) ? values.ids : []).filter(id => typeof id === 'string' && /^[\w-]{6,40}$/.test(id)).slice(0, 12);
     const saved = await loadImportantMail();
-    const known = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
+    const isMuted = await mutedLetters();
+    const known = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].filter(item => !isMuted(item)).map(item => item.id));
     queuePrefetch(ids.filter(id => known.has(id)), { front: true });
     return json(res, 200, { queued: acct().prefetchQueue?.length || 0 });
   }
@@ -3340,7 +3437,7 @@ async function accountRoute(req, res, url) {
       const calendar = await removeMailCalendarEvents(id).catch(error => ({ removed: 0, error: error.message }));
       const archived = await withMailFileLock(() => archiveImportantMessage(id));
       if (!archived) return json(res, 404, { error: 'Письмо не найдено.' });
-      return json(res, 200, { hidden: true, ...archived, calendar });
+      return jsonLists(res, 200, { hidden: true, ...archived, calendar });
     } finally {
       acct().updatingMailState = false;
     }
@@ -3395,7 +3492,8 @@ async function accountRoute(req, res, url) {
     acct().updatingMailState = true;
     try {
       const saved = await loadImportantMail();
-      const marketingIds = new Set((saved.marketingMessages || []).map(item => item.id));
+      const isMuted = await mutedLetters();
+      const marketingIds = new Set((saved.marketingMessages || []).filter(item => !isMuted(item)).map(item => item.id));
       // Only mail Mail Radar shows in «Маркетинг» can be removed this way.
       const ids = requested.filter(id => marketingIds.has(id));
       const access = await accessToken();
@@ -3411,7 +3509,7 @@ async function accountRoute(req, res, url) {
         const next = { ...current, marketingMessages: (current.marketingMessages || []).filter(item => !trashed.has(item.id)) };
         await saveImportantMail(next);
         for (const id of done) recordArchiveOp({ type: 'trash', item: { id } });
-        return json(res, 200, { trashed: done, failed: ids.length - done.length, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()) });
+        return jsonLists(res, 200, { trashed: done, failed: ids.length - done.length, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()) });
       });
     } finally {
       acct().updatingMailState = false;
@@ -3444,7 +3542,7 @@ async function accountRoute(req, res, url) {
           const next = { ...saved, messages: (saved.messages || []).filter(item => item.id !== id), marketingMessages: (saved.marketingMessages || []).filter(item => item.id !== id), hiddenMessages: (saved.hiddenMessages || []).filter(item => item.id !== id), hiddenById, newMessageIds: (saved.newMessageIds || []).filter(item => item !== id) };
           await saveImportantMail(next);
           recordArchiveOp({ type: 'trash', item: { id } });
-          return json(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()), calendar });
+          return jsonLists(res, 200, { trashed: true, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()), calendar });
         }
         const trashedList = await loadTrashedMail();
         const { item, wasHidden, hiddenDate } = trashedList.find(entry => entry.item.id === id);
@@ -3458,7 +3556,7 @@ async function accountRoute(req, res, url) {
             : { ...saved, messages: [...(saved.messages || []).filter(entry => entry.id !== id), item].sort((a, b) => b.date.localeCompare(a.date)) };
         await saveImportantMail(next);
         recordArchiveOp({ type: wasHidden ? 'hide' : 'restore', item });
-        return json(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()), calendar });
+        return jsonLists(res, 200, { trashed: false, messages: next.messages, hiddenMessages: next.hiddenMessages, marketingMessages: next.marketingMessages, trashedMessages: publicTrashed(await loadTrashedMail()), calendar });
       });
     } finally {
       acct().updatingMailState = false;
@@ -3493,7 +3591,7 @@ async function restoreArchivedMessage(res, id, calendar) {
   // Already back in the list (a repeated return): nothing to do, answer with the lists as they are.
   if (!hiddenMessage && [...(saved.messages || []), ...(saved.marketingMessages || [])].some(item => item.id === id)) {
     const cutoff = Date.now() - periodMs();
-    return json(res, 200, { messages: (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff), hiddenMessages: (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff), marketingMessages: saved.marketingMessages || [], calendar });
+    return jsonLists(res, 200, { messages: (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff), hiddenMessages: (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff), marketingMessages: saved.marketingMessages || [], calendar });
   }
   if (!hiddenMessage || Date.parse(hiddenMessage.date) < Date.now() - periodMs()) return json(res, 404, { error: 'Письмо больше не находится в архиве.' });
   const restoredEvents = normalizeCalendarEvents(restoreExcludedEvents(hiddenMessage.events, excludedEvents), { emailDate: hiddenMessage.date, headline: hiddenMessage.headline });
@@ -3513,7 +3611,7 @@ async function restoreArchivedMessage(res, id, calendar) {
   await saveSummaryCache(cache);
   await saveImportantMail({ ...saved, messages, marketingMessages, hiddenMessages, hiddenById, calendarEventExclusions });
   recordArchiveOp({ type: 'restore', item: hiddenMessage, cacheEvents: cache[id]?.events });
-  return json(res, 200, { messages, hiddenMessages, marketingMessages, calendar });
+  return jsonLists(res, 200, { messages, hiddenMessages, marketingMessages, calendar });
 }
 
 async function globalRoute(req, res, url) {

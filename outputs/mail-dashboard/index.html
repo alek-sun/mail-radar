@@ -1287,6 +1287,9 @@
     .details-places li { padding-left: 16px; }
     .details-places a { color: var(--accent); font-weight: 600; text-decoration: none; }
     .details-places a:hover { text-decoration: underline; }
+    /* «Скрыть отправителя» with the address in it: a long one wraps inside the button. */
+    .details-mute { flex-wrap: wrap; gap: 0 6px; max-width: 100%; text-align: left; }
+    .details-mute-address { min-width: 0; color: var(--text-muted); font-weight: 500; overflow-wrap: anywhere; }
     .details-link.is-danger:hover { color: var(--danger); background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
     .details-footer { flex-wrap: wrap; gap: 6px; display: flex; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
     .calendar-event { cursor: pointer; }
@@ -1645,6 +1648,16 @@
     .menu-frequency .frequency-option { min-width: 0; padding: 4px 0; }
     .menu-frequency .frequency-options > .slide-indicator { display: none; }
     .menu-frequency .has-indicator > .frequency-option[aria-pressed="true"] { border-color: var(--border); background: var(--surface); box-shadow: 0 1px 3px #17203312; }
+    /* «Скрытые отправители» in «⋯ → Почта»: the rows take the menu's width without widening it; a long address wraps. */
+    .menu-muted { flex-wrap: wrap; row-gap: 6px; }
+    .menu-muted-list, .menu-muted-note { flex: none; width: 0; min-width: 100%; margin: 0; }
+    .menu-muted-list { display: grid; gap: 6px; max-height: 220px; padding: 0; overflow-y: auto; list-style: none; }
+    .menu-muted-list:empty { display: none; }
+    .menu-muted-list li { display: flex; align-items: center; gap: 8px; }
+    .muted-sender { display: grid; flex: 1; min-width: 0; color: var(--text-2); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+    .muted-sender-address, .menu-muted-note { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+    .menu-muted-list button { flex: none; min-height: 32px; padding: 4px 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 12px; }
+    .menu-muted-list button:hover:not(:disabled) { color: var(--accent); border-color: var(--border-strong); }
     /* With several sections open the «⋯» menu is taller than the window: it stops at the bottom and scrolls inside. */
     #more-menu > .menu-list { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
     .menu-section + .menu-section { border-top: 1px solid var(--border-soft); }
@@ -1980,6 +1993,10 @@
         </div>
       </div>
             <a class="menu-item menu-status" id="status" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" role="menuitem" title="Google Cloud Console"><span class="status-dot is-offline" id="gmail-indicator" aria-hidden="true"></span><span id="gmail-state">Google Cloud</span></a>
+            <div class="menu-theme menu-muted" role="group" aria-labelledby="muted-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z"/><path d="m3 7 9 6 9-6M4 20 20 4"/></svg><span id="muted-label">Скрытые отправители</span>
+              <ul class="menu-muted-list" id="muted-list"></ul>
+              <p class="menu-muted-note" id="muted-note">Пока никого. Отправителя можно скрыть в подробностях письма.</p>
+            </div>
             </details>
             <details class="menu-section" data-section="look">
               <summary class="menu-section-title">Вид</summary>

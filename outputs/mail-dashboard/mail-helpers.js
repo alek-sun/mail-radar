@@ -129,6 +129,20 @@ export const awaitsReply = item => Boolean(item.canReply && !item.replied);
 // very same name count as one.
 export const senderOf = item => String(item.senderName || '').replace(/\s+/g, ' ').trim();
 
+// A sender's address as muted senders are compared: the exact address, letter case aside.
+export const cleanAddress = value => String(value || '').trim().toLowerCase();
+// Muted senders ([{ email }]) as a test «this letter stays out of the lists». A security letter always shows, and so does
+// one whose address is unknown. `cache` (id → { senderEmail, category }) fills in for letters saved without these.
+export function mutedFilter(senders, cache = {}) {
+  const muted = new Set((senders || []).map(sender => cleanAddress(sender?.email)).filter(Boolean));
+  return item => {
+    const address = cleanAddress(item.senderEmail || cache[item.id]?.senderEmail);
+    if (!address || !muted.has(address)) return false;
+    // An offer in «Маркетинг» has no category on the page, whatever the model first took it for.
+    return Boolean(item.marketing) || (item.category || cache[item.id]?.category) !== 'security';
+  };
+}
+
 // The filters above the list together: the search, «Ждут ответа» and one sender (an empty one filters nothing).
 export function filterMail(items, { query = '', replyOnly = false, sender = '' } = {}) {
   return items.filter(item => (!sender || senderOf(item) === sender) && matchesSearch(item, query) && (!replyOnly || awaitsReply(item)));

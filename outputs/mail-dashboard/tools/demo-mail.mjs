@@ -3,12 +3,14 @@
 //   import { openDemo, letter, demoMail } from '<repo>/outputs/mail-dashboard/tools/demo-mail.mjs';
 //   const page = await openDemo(browser, { width: 1440, mail: { ...demoMail, trashedMessages: [letter({ … })] } });
 
+import { cleanAddress, mutedFilter } from '../mail-helpers.js';
+
 const now = Date.now();
 export const at = (daysAgo, hour, minute = 0) => { const date = new Date(now - daysAgo * 864e5); date.setHours(hour, minute, 0, 0); return date.toISOString(); };
 export const day = offset => { const date = new Date(now + offset * 864e5); return date.toLocaleDateString('sv-SE'); };
 let n = 0;
 // Ids start with "demo": assertDemo() relies on it.
-export const letter = (fields) => ({ id: `demo${String(++n).padStart(6, '0')}`, threadId: `demo${n}`, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/', isRead: true, isNew: false, canReply: false, ...fields });
+export const letter = (fields) => ({ id: `demo${String(++n).padStart(6, '0')}`, threadId: `demo${n}`, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/', isRead: true, isNew: false, canReply: false, senderEmail: `${String(fields.senderName || 'sender').toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`, ...fields });
 
 export const messages = [
   letter({ senderName: 'Mary Collins', subject: 'Call about the slides', date: at(0, 9, 12), headline: 'Call to polish the talk slides', summary: 'Mary suggests a call tomorrow at 12:00 or 16:30 to go through the third section of the slides together, which she finds too long.', category: 'appointments', events: [{ date: day(1), time: '12:00', title: 'Call with Mary about the slides', kind: 'meeting', location: '' }], canReply: true, isRead: false, isNew: true }),
@@ -40,7 +42,24 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
   await page.route('**/api/**', route => route.fulfill({ json: { ok: true } }));
   await page.route('**/api/settings', async route => { if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } }); const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
   await page.route('**/api/status', route => route.fulfill({ json: status }));
-  await page.route('**/api/messages', route => route.fulfill({ json: mail }));
+  // Muting works for the page's lifetime: the lists come without the muted senders, as from the server.
+  let mutedSenders = mail.mutedSenders || [];
+  await page.route('**/api/messages', route => {
+    const isMuted = mutedFilter(mutedSenders);
+    const lists = Object.fromEntries(['messages', 'hiddenMessages', 'marketingMessages', 'trashedMessages'].map(key => [key, (mail[key] || []).filter(item => !isMuted(item))]));
+    return route.fulfill({ json: { ...mail, ...lists, mutedSenders } });
+  });
+  await page.route('**/api/muted-senders', route => {
+    const item = [...mail.messages, ...(mail.hiddenMessages || []), ...(mail.marketingMessages || [])].find(entry => entry.id === route.request().postDataJSON().id);
+    const email = cleanAddress(item.senderEmail);
+    mutedSenders = [{ email, name: item.senderName }, ...mutedSenders.filter(sender => sender.email !== email)];
+    return route.fulfill({ json: { email, mutedSenders } });
+  });
+  await page.route('**/api/muted-senders/remove', route => {
+    const { email } = route.request().postDataJSON();
+    mutedSenders = mutedSenders.filter(sender => sender.email !== email);
+    return route.fulfill({ json: { email, mutedSenders } });
+  });
   await page.route('**/api/calendar/match', route => route.fulfill({ json: calendar }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: owlFacts, day: day(0) } }));
   await page.route('**/api/progress', route => route.fulfill({ json: busy
