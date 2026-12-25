@@ -27,3 +27,9 @@ jobs:
         env:
           TZ: Europe/Amsterdam
         run: node --test
+      - name: Translations
+        working-directory: outputs/mail-dashboard
+        run: node tools/i18n-check.mjs
+      - name: Style rules (colour tokens, no radius in «Моно»)
+        working-directory: outputs/mail-dashboard
+        run: node tools/rules-check.mjs
