@@ -82,9 +82,9 @@ flowchart LR
 |---|---|
 | Proposal | Do · Later · Reject → reason: not needed / exists / too big / other · Bring back |
 | Plan (effort L) | Approve plan · Reject · Plan again |
-| PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · a text reply = rework by the owner's words |
+| PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · a text reply = rework by the owner's words · Check again (tests passed but the browser check did not run or got stuck) |
 | Running task | Stop |
-| Failed run | Retry (re-runs the failed jobs) · a failed or empty implementation: Run again / Later / Reject · a failed plan: Plan again / Reject |
+| Failed run | Retry (re-runs the failed jobs; for Docs starts a new run on the current `master`) · a failed or empty implementation: Run again / Later / Reject · a failed plan: Plan again / Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
 | Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pm` three more proposals from the code · `/pmux` three proposals after a UI walk-through · `/docs` refresh the docs |
