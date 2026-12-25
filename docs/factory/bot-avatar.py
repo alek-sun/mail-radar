@@ -10,7 +10,18 @@ pal.update({'r': ACCENT, 'y': ACCENT})
 def sprite(name):
     m = re.search(r'sprite\("%s", `\n(.*?)`' % name, src, re.S)
     return [l.strip() for l in m.group(1).strip('\n').split('\n')]
-base = sprite('base')
+base = [list(row) for row in sprite('base')]
+# Pupils and glints as the app draws them (art/tools/gen.py): a dark disc of radius 3.6 around each eye's centre.
+import math
+for half in (range(0, len(base[0]) // 2), range(len(base[0]) // 2, len(base[0]))):
+    cells = [(x, y) for y, row in enumerate(base) for x in half if x < len(row) and row[x] == 'r']
+    ex = sum(x for x, _ in cells) / len(cells); ey = sum(y for _, y in cells) / len(cells)
+    for y, row in enumerate(base):
+        for x in range(len(row)):
+            if row[x] == 'r' and math.hypot(x - ex, y - ey) <= 3.6: row[x] = 'p'
+    cx, cy = round(ex), round(ey)
+    for gx, gy in [(cx-2, cy-2), (cx-1, cy-2), (cx-2, cy-1), (cx-1, cy-1), (cx+2, cy+1)]:
+        if base[gy][gx] == 'p': base[gy][gx] = 'g'
 h, w = len(base), max(len(l) for l in base)
 print(w, h)
 def render(bg, size=640, badge=True):
