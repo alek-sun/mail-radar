@@ -83,7 +83,7 @@ flowchart LR
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
 | Commands | `/task` give the PM a task · `/pm` two more proposals · `/docs` refresh the docs |
 
-Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped.
+Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue, and label the numbers as proposal and PR.
 
 ## Feedback loops
 
@@ -104,6 +104,7 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/workflows/factory-*.yml`, `pm-daily.yml`, `qa-weekly.yml`, `qa-push.yml`, `telegram-poll.yml` | the workflows |
 | `.github/scripts/factory-publish.mjs` | issues, PR comments and Telegram reports from agent JSON |
 | `.github/scripts/factory-telegram.mjs` | owner's buttons and commands |
+| `.github/scripts/factory-alerts.mjs` | reports failed Actions runs from each Telegram poll |
 | `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
 | `.github/scripts/factory-summary.mjs` | weekly numbers |
 | `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |
