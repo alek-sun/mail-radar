@@ -24,6 +24,10 @@ The app requests the `gmail.modify` scope to synchronize read/unread status with
 
 The local model marks appointments, meetings, invitations, reminders, tasks, deadlines, and other concrete significant actions as important; ordinary advertisements and newsletters are unimportant unless they contain such an action. A discovered event also makes its message important, except in advertising: important messages then pass a separate advertising check that uses the Gmail Promotions tab and mass-mailing headers as hints, so a sale with an "order by" date is dropped. Important messages from the selected period (1–30 days, default 7), concise headlines and summaries in the interface language, and extracted event dates are saved locally in `.data/accounts/<id>/important-mail.json`. Each check reads all mail from the period, up to 500 messages; the period slider sits above the message list. Dates from saved important messages appear in the right-side site calendar. Archived messages leave the site calendar; archiving or trashing a single message also removes its matched events from Google Calendar, and restoring brings them back. If an event has an explicit location, its details include a Google Maps link.
 
+## Time spent on mail
+
+The line **Mail this week** under the clock counts active time only: each input on the page keeps the count going for up to 2 minutes. The page reports intervals to `POST /api/mail-time`; the server stores seconds per day for the last 35 days in `.data/mail-time.json`, shared by all accounts.
+
 ## Languages
 
 The interface is available in Russian (the source), English, German, Spanish, French and Dutch (`i18n.js`, dictionaries in `i18n/`). The page translates its own texts by dictionary; the model writes summaries, facts and owl lines in the chosen language. After adding Russian text to the code, run `tools/i18n-extract.mjs` (from a folder with `acorn` installed), translate the new keys and check with `node tools/i18n-check.mjs`.
