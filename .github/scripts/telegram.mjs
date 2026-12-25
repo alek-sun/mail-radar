@@ -56,3 +56,6 @@ export const proposalButtons = (issue) => [['Сделать', `impl:${issue}`], 
 
 // Why a proposal was rejected: label `rejected:<key>`, read by the PM and the weekly summary.
 export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже есть', 'too-big': 'слишком большое', other: 'другое' };
+
+// Bot messages about a brief start with this mark and the issue number; a reply to such a message is the owner's answer.
+export const BRIEF_MARK = 'Бриф #';

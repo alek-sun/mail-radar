@@ -1,6 +1,6 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK } from './telegram.mjs';
 
 const isBot = (author) => author?.is_bot && author.login === 'app/github-actions';
 
@@ -14,6 +14,23 @@ const effortOf = (body) => String(body || '').match(/effort: \*\*([SML])\*\*/)?.
 const hasPlan = (n) => ghJson('issue', 'view', n, '--repo', repo, '--json', 'comments').comments
   .some((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Implementation plan'));
 
+// A task for the PM: factory-brief.yml opens a brief issue and asks questions or writes requirements.
+const NEW_TASK = 'Новая задача для PM';
+const runBrief = (fields) => {
+  gh('workflow', 'run', 'factory-brief.yml', '--repo', repo, ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`]));
+};
+const isBrief = (n) => {
+  const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author');
+  return isBot(issue.author) && issue.state === 'OPEN' && issue.labels.some((l) => l.name === 'brief');
+};
+// The owner's answer goes to the brief issue as a comment of the bot: the PM reads only the bot's comments.
+const answerBrief = (n, text) => {
+  if (!isBrief(n)) return `${BRIEF_MARK}${n} уже закрыт.`;
+  gh('issue', 'comment', n, '--repo', repo, '--body', `## Owner's answer\n\n${text}`);
+  runBrief({ issue: n });
+  return `▶ Ответ записан в ${BRIEF_MARK}${n}, PM продолжает.`;
+};
+
 const runPm = () => {
   gh('workflow', 'run', 'pm-daily.yml', '--repo', repo);
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
@@ -23,6 +40,15 @@ const runPm = () => {
 async function handle(action, number, extra) {
   const n = String(number);
   if (action === 'pm') return runPm();
+  if (action === 'brief' || action === 'briefclose') {
+    if (!isBrief(n)) return `${BRIEF_MARK}${n} уже закрыт.`;
+    if (action === 'briefclose') {
+      gh('issue', 'close', n, '--repo', repo, '--reason', 'not planned', '--comment', 'Cancelled by the owner.');
+      return '✖ Бриф отменён.';
+    }
+    runBrief({ issue: n, decide: 'true' });
+    return '▶ PM решает сам и пишет требования.';
+  }
   if (action === 'why') {
     if (!rejectReasons[extra]) return 'Неизвестная причина.';
     const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'labels,author');
@@ -87,6 +113,7 @@ async function handle(action, number, extra) {
 
 // The bot's command menu (/pm); repeating it is harmless and keeps it in place.
 await tg('setMyCommands', { commands: [
+  { command: 'task', description: 'Задача для PM: продумать и составить требования' },
   { command: 'pm', description: 'Запустить PM: два новых предложения' },
   { command: 'docs', description: 'Обновить документы, скриншоты и гайды агентов' },
 ] }).catch(() => {});
@@ -94,15 +121,26 @@ const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback
 // Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
 for (const { message } of updates) {
   if (!message || String(message.from?.id) !== owner) continue;
-  const command = String(message.text || '').trim().split(/[\s@]/)[0];
+  const text = String(message.text || '').trim();
+  const command = text.split(/[\s@]/)[0];
+  const replyTo = message.reply_to_message?.from?.is_bot ? String(message.reply_to_message.text || '') : '';
+  const briefNumber = replyTo.match(new RegExp(`${BRIEF_MARK}(\\d+)`))?.[1];
+  const task = command === '/task' ? text.replace(/^\/task(@\S+)?\s*/, '') : replyTo.startsWith(NEW_TASK) ? text : null;
   let note;
   try {
-    note = command === '/pm' ? runPm() : command === '/docs' ? runDocs()
-      : 'Команды:\n/pm — запустить PM сейчас (два новых предложения)\n/docs — обновить документы, скриншоты и гайды агентов';
+    if (task === '') {
+      // Telegram opens the reply field by itself: the task is simply typed as the answer.
+      await tg('sendMessage', { chat_id: message.chat.id, text: `${NEW_TASK}: опиши, что нужно, ответом на это сообщение.`, reply_markup: { force_reply: true, input_field_placeholder: 'Что нужно сделать' } });
+      continue;
+    }
+    note = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
+      : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
+      : command === '/pm' ? runPm() : command === '/docs' ? runDocs()
+      : 'Команды:\n/task — задача для PM: продумает и составит требования\n/pm — запустить PM сейчас (два новых предложения)\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
-  console.log(`${message.from.id} ${command}: ${note}`);
+  console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command}: ${note}`);
   await tg('sendMessage', { chat_id: message.chat.id, text: note });
 }
 for (const { callback_query: query } of updates) {

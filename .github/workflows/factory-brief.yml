@@ -1,0 +1,186 @@
+name: Factory brief
+
+# A task from the owner (/task in Telegram): a job without the model opens a brief issue with the task; the PM studies the
+# code and either asks questions (the owner answers by replying in Telegram, the answer comes back as a comment) or writes
+# the requirements and splits them into proposals, which QA reviews. The publish job posts everything.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'A new task in the owner''s words (leave empty to continue a brief)'
+        required: false
+        default: ''
+      issue:
+        description: 'Brief issue to continue after the owner answered'
+        required: false
+        default: '0'
+      decide:
+        description: 'The PM decides the open questions itself'
+        required: false
+        default: 'false'
+
+permissions: {}
+
+jobs:
+  # No model: the task becomes a public issue, which then holds the whole conversation.
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    outputs:
+      issue: ${{ steps.open.outputs.issue }}
+    steps:
+      - name: Open or check the brief
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ inputs.task }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          if [ -n "$TASK" ]; then
+            gh label create brief -R "$GITHUB_REPOSITORY" --color fbca04 --description 'A task from the owner, worked out by the PM' --force
+            title="Brief: $(printf '%s' "$TASK" | tr '\n' ' ' | cut -c1-70)"
+            printf "## Task from the owner\n\n%s\n\n---\nSent with /task in Telegram. The PM answers below; the owner's answers come as comments of the bot.\n" "$TASK" > /tmp/body.md
+            url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label brief --body-file /tmp/body.md)
+            echo issue=${url##*/} >> "$GITHUB_OUTPUT"
+          else
+            ok=$(gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json state,labels,author \
+              --jq '.state == "OPEN" and .author.login == "app/github-actions" and ([.labels[].name] | index("brief") != null)')
+            [ "$ok" = true ] || { echo "Not an open brief"; exit 1; }
+            echo issue=$ISSUE >> "$GITHUB_OUTPUT"
+          fi
+
+  pm:
+    needs: open
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Read-only: the model never holds a token that can write issues or talk to Telegram.
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      pm: ${{ steps.pm.outputs.structured_output }}
+      qa: ${{ steps.qa.outputs.structured_output }}
+      round: ${{ steps.context.outputs.round }}
+    env:
+      BRIEF: ${{ needs.open.outputs.issue }}
+      DECIDE: ${{ inputs.decide }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          # Only what Claude Code, checkout and npm need: no Telegram, no other hosts.
+          egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
+          allowed-endpoints: >
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            registry.npmjs.org:443
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 300
+          persist-credentials: false
+
+      - name: Collect the brief and context
+        id: context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .factory
+          gh issue view "$BRIEF" -R "$GITHUB_REPOSITORY" --json title,body,comments > /tmp/brief.json
+          # Only the issue body and the bot's own comments (the PM's rounds and the owner's answers sent by the bot).
+          node -e '
+            const b = JSON.parse(require("fs").readFileSync("/tmp/brief.json", "utf8"));
+            const own = b.comments.filter((c) => c.author.login === "github-actions");
+            const round = own.filter((c) => c.body.startsWith("## Requirements (round")).length + 1;
+            const decide = process.env.DECIDE === "true" || round > 3;
+            const text = [`# Brief #${process.env.BRIEF}: ${b.title}`, b.body, ...own.map((c) => c.body),
+              decide ? "## Decision\n\nThe owner asked the PM to decide the open questions: ask nothing, choose sensibly and list the assumptions." : ""].join("\n\n");
+            require("fs").writeFileSync(".factory/brief.md", text);
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `round=${round}\ndecide=${decide}\n`);
+          '
+          gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions --state all \
+            --limit 300 --json number,title,state,labels,createdAt \
+            --jq '[.[] | {number, title, state, labels: [.labels[].name], createdAt}]' > .factory/proposals.json
+          git log --since='30 days ago' --format='%h %ad %s' --date=short > .factory/recent-commits.txt
+
+      - name: PM works out the requirements
+        id: pm
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/pm.md`, раздел «Задача от владельца», и действуй по нему. Бриф — `.factory/brief.md`.
+            ${{ steps.context.outputs.decide == 'true' && 'Вопросов больше не задавай: реши сам и перечисли допущения.' || '' }}
+            Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 60
+            --allowedTools Read,Glob,Grep
+            --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
+            --json-schema '{"type":"object","required":["summary_ru","requirements_en","questions_ru","questions_en","assumptions_ru","proposals"],"properties":{"summary_ru":{"type":"string"},"requirements_en":{"type":"string"},"questions_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"questions_en":{"type":"array","maxItems":5,"items":{"type":"string"}},"assumptions_ru":{"type":"array","items":{"type":"string"}},"proposals":{"type":"array","maxItems":3,"items":{"type":"object","required":["title","title_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}}}}'
+
+      - name: Save proposals for QA
+        id: save
+        env:
+          PM_JSON: ${{ steps.pm.outputs.structured_output }}
+        run: |
+          printf '%s' "$PM_JSON" > .factory/today.json
+          echo count=$(node -p 'JSON.parse(require("fs").readFileSync(".factory/today.json","utf8")).proposals.length') >> "$GITHUB_OUTPUT"
+
+      - name: QA reviews feasibility
+        id: qa
+        if: steps.save.outputs.count != '0'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/qa.md` и оцени по разделу «Оценка предложений» все предложения из `.factory/today.json`
+            (index 1, 2, … — по порядку в массиве). Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 40
+            --allowedTools Read,Glob,Grep
+            --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
+            --json-schema '{"type":"object","required":["reviews"],"properties":{"reviews":{"type":"array","items":{"type":"object","required":["index","feasible","effort","risks","tests"],"properties":{"index":{"type":"integer"},"feasible":{"type":"string","enum":["yes","partly","no"]},"effort":{"type":"string","enum":["S","M","L"]},"risks":{"type":"string"},"tests":{"type":"string"}}}}}}'
+
+  # No model here: posts the round on the brief, creates the proposals and talks to Telegram.
+  publish:
+    needs: [open, pm]
+    if: always() && needs.open.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Publish the round
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BRIEF: ${{ needs.open.outputs.issue }}
+          ROUND: ${{ needs.pm.outputs.round }}
+          STATUS: ${{ needs.pm.result }}
+          PM_JSON: ${{ needs.pm.outputs.pm }}
+          QA_JSON: ${{ needs.pm.outputs.qa }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create from-owner -R "$GITHUB_REPOSITORY" --color 5319e7 --description "A proposal from the owner's brief" --force
+          node .github/scripts/factory-publish.mjs brief
