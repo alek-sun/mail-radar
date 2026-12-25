@@ -99,7 +99,8 @@ export const BRIEF_MARK = 'Бриф #';
 
 // Russian title and summary of a proposal, kept by the publish step in a hidden block at the end of the issue body.
 export const RU_MARK = 'factory-ru';
-export const ruBlock = (title, summary) => `<!-- ${RU_MARK} ${JSON.stringify({ title, summary }).replace(/--/g, '\\u002d\\u002d')} -->`;
+// `after`: the proposal this one builds on (parts of one brief); it is not started before that one is merged.
+export const ruBlock = (title, summary, after) => `<!-- ${RU_MARK} ${JSON.stringify({ title, summary, ...(after ? { after } : {}) }).replace(/--/g, '\\u002d\\u002d')} -->`;
 export function parseRu(body) {
   const json = String(body || '').match(new RegExp(`<!-- ${RU_MARK} (\\{.*\\}) -->`))?.[1];
   try { return json ? JSON.parse(json) : {}; } catch { return {}; }

@@ -31,10 +31,12 @@ const PLAN_HEADING = '## Implementation plan';
 function createProposals(proposals, reviews, { kind = '', brief } = {}) {
   const author = { cleanup: 'monthly cleanup', brief: `PM agent from the owner's brief #${brief}` }[kind] || 'PM';
   const labels = { cleanup: ['feature-proposal', 'cleanup'], brief: ['feature-proposal', 'from-owner'] }[kind] || 'feature-proposal';
+  let previous;
   return proposals.map((p, i) => {
     const qa = reviews.find((r) => r.index === i + 1);
+    const after = p.after_previous && previous ? previous : undefined;
     const body = [
-      ...(brief ? [`Part of the owner's brief #${brief}.`] : []),
+      ...(brief ? [`Part of the owner's brief #${brief}.${after ? ` Builds on #${after}: start it after #${after} is merged.` : ''}`] : []),
       `## Problem\n${p.problem}`,
       `## Proposal\n${p.proposal}`,
       `## Value\n${p.value}`,
@@ -43,12 +45,13 @@ function createProposals(proposals, reviews, { kind = '', brief } = {}) {
       qa ? `## QA review\nFeasible: **${qa.feasible}** · effort: **${qa.effort}** (S — up to a day, M — 2–3 days, L — more)\n\nRisks: ${qa.risks}\n\nHow to verify: ${qa.tests}`
         : '## QA review\nNo review.',
       `---\nDecision: label \`accepted\` to take it into work; close with \`rejected\` so it is never proposed again. Written by the ${author}.`,
-      ruBlock(p.title_ru || p.title, p.summary_ru || ''),
+      ruBlock(p.title_ru || p.title, p.summary_ru || '', after),
     ].join('\n\n');
     const url = createIssue(p.title, body, labels);
+    previous = issueNumber(url);
     return { issue: issueNumber(url), text: card({
       title: p.title_ru || p.title,
-      subtitle: [`#${issueNumber(url)}`, qa && effortRu[qa.effort]].filter(Boolean).join(' · '),
+      subtitle: [`#${issueNumber(url)}`, qa && effortRu[qa.effort], after && `после #${after}`].filter(Boolean).join(' · '),
       text: shorten(p.summary_ru, 140),
       link: ['GitHub', url],
     }) };
@@ -136,7 +139,13 @@ if (mode === 'proposals') {
   const rounds = Number(process.env.ROUNDS || 0);
   if (changed !== 'true') {
     const task = taskOf({ issue });
-    await send(card({ title: `🤷 Агент ничего не изменил: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), text: shorten(dev.summary_ru), link: ['Журнал запуска', runUrl] }), null, { replyTo: task.root });
+    await send(card({
+      title: `🤷 Ничего не изменено: ${task.title || `#${issue}`}`,
+      subtitle: taskNumbers(issue),
+      text: shorten(dev.summary_ru, 260),
+      note: 'Что дальше: «Запустить снова» — ещё раз, когда причина устранена (например, влита нужная задача); «Отложить» — вернуться позже; «Отклонить» — не делать.',
+      link: ['Журнал запуска', runUrl],
+    }), [['Запустить снова', `retry:${issue}`], ['Отложить', `later:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   } else {
     const pr = issueNumber(prUrl);
     const qa = parse('QA_JSON');

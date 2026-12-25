@@ -1,6 +1,6 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, parseRu } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it.
@@ -114,7 +114,7 @@ async function handle(action, number, extra) {
     gh('issue', 'edit', n, '--repo', repo, '--add-label', label, ...old.flatMap((name) => ['--remove-label', name]));
     return { note: `Причина: ${rejectReasons[extra]}.`, buttons: [['Вернуть', `reopen:${n}`]] };
   }
-  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan' || action === 'later') {
+  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan' || action === 'later' || action === 'retry') {
     const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author,body');
     const labels = issue.labels.map((l) => l.name);
     if (!isBot(issue.author) || !labels.includes('feature-proposal')) return `#${n}: не предложение фабрики.`;
@@ -137,14 +137,22 @@ async function handle(action, number, extra) {
       dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
       return '▶ План одобрен, реализация по нему запущена, пришлю PR.';
     }
-    if (labels.includes('accepted')) return `#${n}: уже в работе (чтобы запустить заново, сними метку accepted).`;
     if (action === 'later') {
       gh('label', 'create', 'deferred', '--repo', repo, '--color', 'bfd4f2', '--description', 'Postponed by the owner', '--force');
-      gh('issue', 'edit', n, '--repo', repo, '--add-label', 'deferred');
+      gh('issue', 'edit', n, '--repo', repo, '--add-label', 'deferred', ...(labels.includes('accepted') ? ['--remove-label', 'accepted'] : []));
       return '⏸ Отложено: предложение в /list → «Отложено», оттуда его можно сделать или отклонить.';
     }
+    // A part of a brief waits for the part it builds on.
+    const after = parseRu(issue.body).after;
+    if (after) {
+      const prev = ghJson('issue', 'view', String(after), '--repo', repo, '--json', 'state,stateReason');
+      if (!(prev.state === 'CLOSED' && prev.stateReason === 'COMPLETED')) {
+        return { note: `⏸ Сначала нужно сделать и влить #${after}: эта задача опирается на неё. Когда #${after} будет влит, нажми «Сделать» здесь.`, buttons: proposalButtons(n) };
+      }
+    }
+    if (labels.includes('accepted') && action !== 'retry') return `#${n}: уже в работе. Если реализация закончилась ничем, под её итогом есть «Запустить снова».`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []));
-    if (effortOf(issue.body) === 'L') {
+    if (effortOf(issue.body) === 'L' && !labels.includes('plan-approved')) {
       dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
       return '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.';
     }
