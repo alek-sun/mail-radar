@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
+import { calendarEventKey, carryHiddenEvents, filterExcludedEvents, hideEvent, normalizeCalendarEvents, normalizeSummaryDateYear, pruneHiddenEvents, restoreExcludedEvents, showEvent } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
 import { answeredInThread, busyEvents, cleanAddress, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
@@ -102,6 +102,7 @@ function accountState(id) {
       replyablePath: path.join(dir, 'replyable.json'),
       repliedPath: path.join(dir, 'replied.json'),
       mutedSendersPath: path.join(dir, 'muted-senders.json'),
+      hiddenEventsPath: path.join(dir, 'hidden-events.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
       mailFactsPending: null,
       statsLock: Promise.resolve(),
@@ -722,6 +723,40 @@ async function jsonLists(res, status, body) {
   return json(res, status, next);
 }
 
+// Events hidden from the page's calendar (hideEvent() in calendar-events.js). A file of its own: `calendarEventExclusions`
+// archives the whole letter at the next start, and a running check writes its own copy of the mail file.
+async function loadHiddenEvents() {
+  const state = acct();
+  if (!state.hiddenEvents) {
+    let marks = {};
+    // A damaged file must not take the mail lists down with it.
+    try { marks = JSON.parse(await fs.readFile(state.hiddenEventsPath, 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+    state.hiddenEvents ??= Object.fromEntries(Object.entries(marks || {}).filter(([, own]) => Array.isArray(own) && own.every(Array.isArray)));
+  }
+  return state.hiddenEvents;
+}
+// Call inside withMailFileLock(): changes go one at a time, and the marks always match the titles in the mail file.
+async function changeHiddenEvents(change) {
+  const state = acct();
+  const marks = await loadHiddenEvents();
+  const next = change(marks);
+  if (next === marks) return marks;
+  await fs.mkdir(path.dirname(state.hiddenEventsPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(state.hiddenEventsPath, JSON.stringify(next, null, 2), { mode: 0o600 });
+  state.hiddenEvents = next;
+  return next;
+}
+// After a check. Archived, trashed and muted letters count as known.
+function cleanHiddenEvents(cache) {
+  return withMailFileLock(async () => {
+    const saved = await loadImportantMail();
+    const letters = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)];
+    const known = new Set([...letters.map(item => item.id), ...Object.keys(saved.hiddenById || {}), ...Object.keys(cache)]);
+    await changeHiddenEvents(marks => pruneHiddenEvents(marks, known, localDay(new Date())));
+  });
+}
+
 // Letters moved to the Gmail Trash from Mail Radar: what the card showed (no bodies) and where it came from, so «Удалённые»
 // can show them and bring them back after a restart. Kept 30 days, as long as Gmail keeps its Trash.
 const trashKeepMs = 30 * 24 * 60 * 60 * 1000;
@@ -1242,6 +1277,7 @@ async function refreshImportantMail() {
     const hiddenMessages = [...hiddenMessagesById.values()];
     const newMessageIds = discoveredNewMessageIds();
     await saveCheckpoint({ newMessageIds, lastRefreshAt: acct().lastRefreshAt });
+    await cleanHiddenEvents(cache).catch(error => console.error(`Скрытые события: ${error.message}`));
     // Letters of muted senders are saved like the rest, but bring no notification and get nothing prepared ahead.
     const isMuted = await mutedLetters(cache);
     const listed = messages.filter(item => !isMuted(item));
@@ -2107,6 +2143,8 @@ async function translateStoredMail() {
     // Written onto a fresh read, so a check that ran meanwhile keeps its own changes.
     const fresh = await loadSummaryCache();
     const titleMaps = new Map();
+    // The same events before and after, as they are read from the files: the marks of hidden events follow the new titles.
+    const retitled = [];
     for (const [id] of letters) {
       const item = fresh[id];
       const result = done.get(id);
@@ -2115,6 +2153,7 @@ async function translateStoredMail() {
         const events = Array.isArray(result.events) && result.events.length === (item.events || []).length ? result.events : null;
         titleMaps.set(id, new Map((item.events || []).map((event, index) => [event.title, events?.[index]?.trim() || event.title])));
         fresh[id] = { ...item, headline: result.headline.trim().slice(0, 100), summary: (result.text || item.summary).trim(), events: (item.events || []).map((event, index) => ({ ...event, title: events?.[index]?.trim() || event.title })), summaryLang: lang };
+        retitled.push({ id, before: item.events, after: normalizeCalendarEvents(fresh[id].events, { emailDate: item.date, headline: fresh[id].headline }) });
       } else fresh[id] = { ...item, summaryLang: lang }; // the model skipped it: kept as it is, not asked again
     }
     const offerTexts = new Map();
@@ -2135,10 +2174,15 @@ async function translateStoredMail() {
         const result = done.get(item.id);
         if (!titleMaps.has(item.id) || !result?.headline?.trim()) return item;
         const titles = titleMaps.get(item.id);
-        return { ...item, headline: fresh[item.id].headline, summary: fresh[item.id].summary, events: (item.events || []).map(event => ({ ...event, title: titles.get(event.title) || event.title })) };
+        const events = (item.events || []).map(event => ({ ...event, title: titles.get(event.title) || event.title }));
+        retitled.push({ id: item.id, before: item.events, after: normalizeCalendarEvents(events, { emailDate: item.date, headline: fresh[item.id].headline }) });
+        return { ...item, headline: fresh[item.id].headline, summary: fresh[item.id].summary, events };
       };
       const offer = item => offerTexts.has(item.id) ? { ...item, ...offerTexts.get(item.id) } : item;
-      await saveImportantMail({ ...saved, messages: (saved.messages || []).map(letter), hiddenMessages: (saved.hiddenMessages || []).map(letter), marketingMessages: (saved.marketingMessages || []).map(offer) });
+      const next = { ...saved, messages: (saved.messages || []).map(letter), hiddenMessages: (saved.hiddenMessages || []).map(letter), marketingMessages: (saved.marketingMessages || []).map(offer) };
+      // The marks first: the new titles are never read without them.
+      await changeHiddenEvents(marks => retitled.reduce((all, { id, before, after }) => carryHiddenEvents(all, id, before, after), marks));
+      await saveImportantMail(next);
     });
   }
   // Mailings that own categories took.
@@ -2663,6 +2707,9 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  if (req.method === 'GET' && url.pathname === '/calendar-events.js') {
+    return send(res, 200, await fs.readFile(path.join(root, 'calendar-events.js')), { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
   if (req.method === 'GET' && url.pathname === '/i18n.js') {
     return send(res, 200, await fs.readFile(path.join(root, 'i18n.js')), { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
@@ -2903,7 +2950,7 @@ async function accountRoute(req, res, url) {
     // Archive entries rebuilt from `hiddenById` are not in the saved lists, so the unsubscribe route would not find them.
     const savedIds = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
     for (const item of [...messages, ...hiddenMessages]) item.canUnsubscribe = savedIds.has(item.id) && cache[item.id]?.bulk === true;
-    return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, mutedSenders: await loadMutedSenders(), lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
+    return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, mutedSenders: await loadMutedSenders(), hiddenEvents: await loadHiddenEvents(), lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Обновление отметок разрешено только с этой локальной страницы.' });
@@ -3213,6 +3260,25 @@ async function accountRoute(req, res, url) {
     const email = cleanAddress(values?.email);
     if (!email) return json(res, 400, { error: 'Не удалось прочитать отправителя.' });
     return json(res, 200, { email, mutedSenders: await changeMutedSenders(list => list.filter(entry => cleanAddress(entry.email) !== email)) });
+  }
+  // «Скрыть из календаря» and back, for one event of a letter: only the mark changes, Gmail and Google Calendar are not touched.
+  if (req.method === 'POST' && url.pathname === '/api/hidden-events') {
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Скрытые события меняются только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req); }
+    catch { return json(res, 400, { error: 'Не удалось прочитать событие.' }); }
+    const { id, event, hidden } = values || {};
+    if (typeof id !== 'string' || typeof event?.date !== 'string' || typeof event.title !== 'string' || typeof hidden !== 'boolean') return json(res, 400, { error: 'Не удалось прочитать событие.' });
+    return await withMailFileLock(async () => {
+      if (hidden) {
+        // The letter may have been archived or trashed meanwhile.
+        const saved = await loadImportantMail();
+        const letter = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].find(item => item.id === id);
+        const key = calendarEventKey(event);
+        if (!(letter?.events || []).some(own => calendarEventKey(own) === key)) return json(res, 404, { error: 'Событие не найдено в Mail Radar.' });
+      }
+      return json(res, 200, { hiddenEvents: await changeHiddenEvents(marks => (hidden ? hideEvent : showEvent)(marks, id, event)) });
+    });
   }
   if (req.method === 'GET' && url.pathname === '/api/custom-categories') {
     return json(res, 200, { customCategories: (await loadCustomCategories()).map(publicCustomCategory) });

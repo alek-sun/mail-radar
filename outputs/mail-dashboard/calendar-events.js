@@ -103,3 +103,56 @@ export function restoreExcludedEvents(events, excludedKeys = []) {
   }
   return restored;
 }
+
+// Events hidden from the page's calendar («Скрыть из календаря»): { [letter id]: [[key, …], …] }, one list of keys per
+// hidden event. After a language change the event's new key joins the old one: a letter in the trash keeps its old titles
+// and must come back with the event still hidden. The functions return a new object, or the same one if nothing changes.
+const hiddenOf = (marks, id) => (Object.hasOwn(marks, id) ? marks[id] : []);
+
+export function isHiddenEvent(marks, id, event) {
+  const key = calendarEventKey(event);
+  return hiddenOf(marks, id).some(keys => keys.includes(key));
+}
+
+export function hideEvent(marks, id, event) {
+  return isHiddenEvent(marks, id, event) ? marks : { ...marks, [id]: [...hiddenOf(marks, id), [calendarEventKey(event)]] };
+}
+
+export function showEvent(marks, id, event) {
+  if (!isHiddenEvent(marks, id, event)) return marks;
+  const key = calendarEventKey(event);
+  const { [id]: own, ...rest } = marks;
+  const left = own.filter(keys => !keys.includes(key));
+  return left.length ? { ...rest, [id]: left } : rest;
+}
+
+// `before` and `after` are the same events in the same order, so equal titles are not mixed up.
+export function carryHiddenEvents(marks, id, before, after) {
+  const own = hiddenOf(marks, id);
+  const next = own.map(keys => {
+    const added = (before || []).flatMap((event, index) => (after?.[index] && keys.includes(calendarEventKey(event)) ? [calendarEventKey(after[index])] : []));
+    return [...new Set([...keys, ...added])];
+  });
+  return next.some((keys, index) => keys.length !== own[index].length) ? { ...marks, [id]: next } : marks;
+}
+
+// A mark goes once the letter is known nowhere and the event is over. Until then it stays: a shorter period drops letters
+// that a longer one brings back.
+export function pruneHiddenEvents(marks, knownIds, today) {
+  const isAhead = key => { try { return JSON.parse(key)[0] >= today; } catch { return false; } };
+  const entries = Object.entries(marks);
+  const left = entries.map(([id, own]) => [id, knownIds.has(id) ? own : own.filter(keys => keys.some(isAhead))]).filter(([, own]) => own.length);
+  return left.length === entries.length && left.every(([id, own]) => own.length === marks[id].length) ? marks : Object.fromEntries(left);
+}
+
+// The events of the letters as { mail, event }, apart: what the calendar shows and what is hidden from it.
+export function splitHiddenEvents(mails, marks) {
+  const shown = [];
+  const hidden = [];
+  for (const mail of mails) for (const event of mail.events || []) (isHiddenEvent(marks, mail.id, event) ? hidden : shown).push({ mail, event });
+  return { shown, hidden };
+}
+
+export function upcomingEvents(events, today, limit = 8) {
+  return events.filter(event => event.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, limit);
+}

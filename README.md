@@ -56,7 +56,8 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
   <tr>
     <td width="50%" valign="top">
       Meetings, appointments, deadlines and tickets from your letters appear in the calendar and in the list of upcoming events.<br><br>
-      <b>Add to calendar</b> opens a short form. If the letter offers several times, they are ready to pick. If the time overlaps something in your calendar, you see what and when. The event goes to Google Calendar only after you confirm.
+      <b>Add to calendar</b> opens a short form. If the letter offers several times, they are ready to pick. If the time overlaps something in your calendar, you see what and when. The event goes to Google Calendar only after you confirm.<br><br>
+      The <b>eye</b> button hides an event you do not need. The letter stays, and so does the event in Google Calendar if you have added it. To bring it back, open <b>Hidden events</b> under the list.
     </td>
     <td align="center"><img width="380" src="docs/screenshots/calendar.png" alt="Upcoming events with the form that adds an event to Google Calendar, with the times from the letter"></td>
   </tr>
@@ -213,6 +214,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
 - It also counts how long you are active on its page, to show the time mail takes this week. Only seconds per day are saved, for the last 35 days.
 - The addresses of senders you mute are saved in the same folder.
+- So are the dates, titles and places of events you hide from the calendar.
 - Replies you have changed but not sent are kept in your browser on this computer for up to 14 days.
 - Some things leave your computer only when you ask for them:
   - **ChatGPT button:** the text of that one letter goes to ChatGPT.

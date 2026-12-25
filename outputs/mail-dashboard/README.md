@@ -28,6 +28,10 @@ The local model marks appointments, meetings, invitations, reminders, tasks, dea
 
 **Mute sender** in a letter's details hides every letter from that exact address, except letters in Security. The addresses are stored per account in `.data/accounts/<id>/muted-senders.json`. Letters are filtered when the lists are read, not deleted, so unmuting (**⋯ → Mail → Muted senders**) shows them again at once. Gmail labels and Google Calendar events do not change, and bulk actions skip muted letters.
 
+## Hidden calendar events
+
+The eye button on an event (in **Upcoming events** and in the day popover) hides that one event from the site calendar. The letter, Gmail and Google Calendar do not change. **Undo** in the notice or **Hidden events** under the list brings it back. The marks are stored per account in `.data/accounts/<id>/hidden-events.json`; archiving or trashing the letter still removes its matched events from Google Calendar, hidden ones included.
+
 ## Time spent on mail
 
 The line **Mail this week** under the clock counts active time only: each input on the page keeps the count going for up to 2 minutes. The page reports intervals to `POST /api/mail-time`; the server stores seconds per day for the last 35 days in `.data/mail-time.json`, shared by all accounts.
