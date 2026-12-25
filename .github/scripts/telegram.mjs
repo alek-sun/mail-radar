@@ -33,7 +33,8 @@ export function card({ title, subtitle, text, sections = [], link, note }) {
   return { html: parts.join('\n\n').slice(0, 4000) };
 }
 
-export function send(text, buttons, { silent = !buttons } = {}) {
+// replyTo: the task's first message, so everything about one task stays in one thread.
+export function send(text, buttons, { silent = !buttons, replyTo } = {}) {
   if (!hasTelegram()) return console.log('::warning::Telegram secrets are not set, message skipped');
   return tg('sendMessage', {
     chat_id: owner,
@@ -41,16 +42,19 @@ export function send(text, buttons, { silent = !buttons } = {}) {
     disable_web_page_preview: true,
     // Only what waits for a decision makes a sound.
     disable_notification: silent,
+    ...(replyTo ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: true } } : {}),
     ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
   });
 }
 
 // Sends up to 10 local pictures as one album; each item is { file, caption }.
-export async function sendPhotos(items) {
+export async function sendPhotos(items, { replyTo } = {}) {
   if (!hasTelegram() || !items.length) return;
   const { readFile } = await import('node:fs/promises');
   const form = new FormData();
   form.append('chat_id', owner);
+  form.append('disable_notification', 'true');
+  if (replyTo) form.append('reply_parameters', JSON.stringify({ message_id: Number(replyTo), allow_sending_without_reply: true }));
   form.append('media', JSON.stringify(items.slice(0, 10).map((item, i) => ({ type: 'photo', media: `attach://p${i}`, caption: item.caption.slice(0, 1000) }))));
   for (const [i, item] of items.slice(0, 10).entries()) form.append(`p${i}`, new Blob([await readFile(item.file)], { type: 'image/png' }), `p${i}.png`);
   // An album needs at least two pictures; a single one goes as a plain photo.
@@ -93,7 +97,7 @@ export function taskOf({ issue, pr } = {}) {
     if (!issue) return {};
     const { title, body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,body');
     const ru = parseRu(body);
-    return { issue: String(issue), title: ru.title || title, summary: ru.summary };
+    return { issue: String(issue), title: ru.title || title, summary: ru.summary, root: parseTg(body).root };
   } catch (error) {
     console.log(`::warning::Task of ${issue || `PR #${pr}`}: ${String(error.message).split('\n')[0]}`);
     return { issue: issue ? String(issue) : undefined };
@@ -101,3 +105,20 @@ export function taskOf({ issue, pr } = {}) {
 }
 // «предложение #22 · PR #24» under a task's title.
 export const taskNumbers = (issue, pr) => [issue && `предложение #${issue}`, pr && `PR #${pr}`].filter(Boolean).join(' · ');
+
+// Telegram state of a task, in a hidden block of the proposal issue: `root` — the proposal's message, which starts the
+// task's thread; `card` and `cardRun` — the live progress message and the run it shows; `active` — still running.
+export const TG_MARK = 'factory-tg';
+export function parseTg(body) {
+  const json = String(body || '').match(new RegExp(`<!-- ${TG_MARK} (\\{.*?\\}) -->`))?.[1];
+  try { return json ? JSON.parse(json) : {}; } catch { return {}; }
+}
+export function saveTg(issue, patch) {
+  const { body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'body');
+  const state = { ...parseTg(body), ...patch };
+  const block = `<!-- ${TG_MARK} ${JSON.stringify(state)} -->`;
+  const re = new RegExp(`<!-- ${TG_MARK} \\{.*?\\} -->`);
+  const next = re.test(body) ? body.replace(re, block) : `${body.trimEnd()}\n\n${block}\n`;
+  execFileSync('gh', ['issue', 'edit', String(issue), '--repo', repo, '--body-file', '-'], { input: next, encoding: 'utf8' });
+  return state;
+}

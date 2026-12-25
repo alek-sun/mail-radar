@@ -46,6 +46,14 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node .github/scripts/factory-telegram.mjs
+      # One live message per running task, in the task's thread.
+      - name: Refresh task progress
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node .github/scripts/factory-progress.mjs
       # The pinned status message: what runs now and what waits for the owner.
       - name: Refresh the pinned status
         continue-on-error: true

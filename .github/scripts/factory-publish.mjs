@@ -6,7 +6,13 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg } from './telegram.mjs';
+
+// Sends a proposal with its buttons and remembers the message as the start of the task's thread.
+async function sendProposal(issue, message) {
+  const sent = await send(message, proposalButtons(issue));
+  if (sent?.message_id) try { saveTg(issue, { root: sent.message_id }); } catch (error) { console.log(`::warning::Thread of #${issue}: ${error.message}`); }
+}
 
 const mode = process.argv[2];
 const parse = (name) => JSON.parse(process.env[name] || '{}');
@@ -62,7 +68,7 @@ if (mode === 'proposals') {
   if (!proposals.length) throw new Error('PM returned no proposals');
   const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '' });
   await send(card({ title: cleanup ? '🧹 Уборка кода за месяц' : '💡 Предложения на сегодня', subtitle: 'Mail Radar · под каждым — «Сделать» или «Отклонить»' }));
-  for (const note of notes) await send(note.text, proposalButtons(note.issue));
+  for (const note of notes) await sendProposal(note.issue, note.text);
   if (!cleanup) await send(card({ title: 'Нужно больше идей?' }), [['Ещё предложения', 'pm:0']]);
 } else if (mode === 'brief') {
   // A task from the owner: the PM either asks questions (the owner answers by replying to the message) or writes
@@ -102,12 +108,12 @@ if (mode === 'proposals') {
     sections: [{ title: 'Допущения PM', lines: pm.assumptions_ru || [] }],
     link: ['Требования полностью', issueUrl],
   }));
-  for (const note of notes) await send(note.text, proposalButtons(note.issue));
+  for (const note of notes) await sendProposal(note.issue, note.text);
 } else if (mode === 'resend') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
     const { title, url, state, body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state,body');
     const ru = parseRu(body);
-    if (state === 'OPEN') await send(card({ title: ru.title || title, subtitle: `предложение #${issue}`, text: ru.summary, link: ['Подробно в GitHub', url] }), proposalButtons(issue));
+    if (state === 'OPEN') await sendProposal(issue, card({ title: ru.title || title, subtitle: `предложение #${issue}`, text: ru.summary, link: ['Подробно в GitHub', url] }));
   }
 } else if (mode === 'audit') {
   const audit = parse('AUDIT_JSON');
@@ -131,7 +137,7 @@ if (mode === 'proposals') {
   const rounds = Number(process.env.ROUNDS || 0);
   if (changed !== 'true') {
     const task = taskOf({ issue });
-    await send(card({ title: `🤷 Агент ничего не изменил: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), text: dev.summary_ru, link: ['Журнал запуска', runUrl] }));
+    await send(card({ title: `🤷 Агент ничего не изменил: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), text: dev.summary_ru, link: ['Журнал запуска', runUrl] }), null, { replyTo: task.root });
   } else {
     const pr = issueNumber(prUrl);
     const qa = parse('QA_JSON');
@@ -143,7 +149,8 @@ if (mode === 'proposals') {
       const comment = `## Browser QA: ${qa.verdict}${rounds ? ` (after rework round ${rounds})` : ''}\n\n${warning}${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
       try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
     }
-    await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })));
+    const task = taskOf({ issue });
+    await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })), { replyTo: task.root });
     const checksPassed = checksOk === 'true';
     // The first line answers «did it pass?»; details stay in the PR comment.
     const head = !checksPassed ? '❌ Тесты не прошли'
@@ -159,7 +166,6 @@ if (mode === 'proposals') {
       try { gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`); autoRework = true; }
       catch (error) { console.log(`::warning::Rework: ${error.message}`); }
     }
-    const task = taskOf({ issue });
     const message = card({
       title: task.title ? `${head}: ${task.title}` : `${head} · PR #${pr}`,
       subtitle: `${taskNumbers(issue, pr)}${rounds ? ` · после доработки ${rounds}` : ''}`,
@@ -183,7 +189,7 @@ if (mode === 'proposals') {
       ...(needsWork && !autoRework && rounds < 2 ? [['Доработать', `rework:${pr}`]] : []),
       ['Отклонить', `close:${pr}`],
     ];
-    await send(message, buttons);
+    await send(message, buttons, { replyTo: task.root });
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
@@ -207,7 +213,7 @@ if (mode === 'proposals') {
     text,
     sections: [{ title: 'Что сделал Developer', lines: summary ? [summary] : [] }],
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
-  }), buttons);
+  }), buttons, { replyTo: task.root, silent: !buttons });
 } else if (mode === 'docs') {
   const { STATUS: status, CHANGED: changed, PRIVACY: privacy, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
   const writer = parse('WRITER_JSON');
@@ -236,13 +242,13 @@ if (mode === 'proposals') {
     subtitle: [taskNumbers(task.issue, pr), round && `круг ${round}`].filter(Boolean).join(' · '),
     text,
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
-  }), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]);
+  }), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], { replyTo: task.root });
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');
   if (status !== 'success' || !plan.plan_en) {
     const task = taskOf({ issue });
-    await send(card({ title: `📋 План не получился: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]]);
+    await send(card({ title: `📋 План не получился: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   } else {
     // factory-implement.yml finds the plan by this heading in the bot's own comments.
     const body = `${PLAN_HEADING}\n\n${plan.plan_en}\n\n---\nApprove with «Одобрить план» in Telegram. Generated-by: factory developer (${model})`;
@@ -253,11 +259,11 @@ if (mode === 'proposals') {
       subtitle: `${taskNumbers(issue)} · задача большая — сначала план, код после одобрения`,
       text: String(plan.plan_ru || '').slice(0, 3300),
       link: ['План полностью', `https://github.com/${repo}/issues/${issue}`],
-    }), [['Одобрить план', `plan:${issue}`], ['Отклонить', `reject:${issue}`]]);
+    }), [['Одобрить план', `plan:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   }
 } else if (mode === 'failed') {
   const task = taskOf({ issue: process.env.ISSUE });
-  await send(card({ title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`, subtitle: taskNumbers(process.env.ISSUE), link: ['Журнал запуска', process.env.RUN_URL] }));
+  await send(card({ title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`, subtitle: taskNumbers(process.env.ISSUE), link: ['Журнал запуска', process.env.RUN_URL] }), null, { replyTo: task.root, silent: false });
 } else {
   throw new Error(`Unknown mode: ${mode}`);
 }

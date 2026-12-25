@@ -1,6 +1,6 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it.
@@ -190,6 +190,13 @@ for (const { callback_query: query } of updates) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
   console.log(`${query.from.id} ${query.data}: ${note ?? 'ignored (not the owner)'}`);
+  // A proposal sent before threads existed: the pressed message becomes the start of its thread.
+  if (mine && query.message && ['impl', 'plan', 'replan'].includes(action)) {
+    try {
+      const { body } = ghJson('issue', 'view', String(number), '--repo', repo, '--json', 'body');
+      if (!parseTg(body).root) saveTg(number, { root: query.message.message_id });
+    } catch (error) { console.log(`::warning::Thread of #${number}: ${error.message}`); }
+  }
   // An old press can no longer be answered; the edited message is what matters.
   await tg('answerCallbackQuery', { callback_query_id: query.id, text: note ?? '' }).catch(() => {});
   if (mine && query.message) {
