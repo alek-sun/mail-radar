@@ -9,6 +9,11 @@ const runDocs = () => {
   return '▶ Docs запущен: обновлю документы, скриншоты и гайды агентов и пришлю итог.';
 };
 
+// Effort from the QA review in the issue body; an L proposal gets a plan before any code.
+const effortOf = (body) => String(body || '').match(/effort: \*\*([SML])\*\*/)?.[1];
+const hasPlan = (n) => ghJson('issue', 'view', n, '--repo', repo, '--json', 'comments').comments
+  .some((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Implementation plan'));
+
 const runPm = () => {
   gh('workflow', 'run', 'pm-daily.yml', '--repo', repo);
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
@@ -28,8 +33,8 @@ async function handle(action, number, extra) {
     gh('issue', 'edit', n, '--repo', repo, '--add-label', label, ...old.flatMap((name) => ['--remove-label', name]));
     return `Причина: ${rejectReasons[extra]}.`;
   }
-  if (action === 'impl' || action === 'reject') {
-    const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author');
+  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan') {
+    const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author,body');
     const labels = issue.labels.map((l) => l.name);
     if (!isBot(issue.author) || !labels.includes('feature-proposal')) return `#${n}: не предложение фабрики.`;
     if (issue.state !== 'OPEN') return `#${n}: issue уже закрыта.`;
@@ -39,8 +44,24 @@ async function handle(action, number, extra) {
       // The reason is a label the PM reads in .factory/proposals.json and the weekly summary counts.
       return { note: '✖ Отклонено. Почему?', buttons: Object.entries(rejectReasons).map(([key, label]) => [label, `why:${n}:${key}`]) };
     }
+    if (action === 'plan' || action === 'replan') {
+      if (!labels.includes('accepted') || labels.includes('plan-approved')) return `#${n}: план здесь не нужен.`;
+      if (action === 'replan') {
+        gh('workflow', 'run', 'factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
+        return '▶ Developer пишет план заново.';
+      }
+      if (!hasPlan(n)) return `#${n}: плана в issue нет.`;
+      gh('label', 'create', 'plan-approved', '--repo', repo, '--color', '0e8a16', '--description', 'The owner approved the plan', '--force');
+      gh('issue', 'edit', n, '--repo', repo, '--add-label', 'plan-approved');
+      gh('workflow', 'run', 'factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
+      return '▶ План одобрен, реализация по нему запущена, пришлю PR.';
+    }
     if (labels.includes('accepted')) return `#${n}: уже в работе (чтобы запустить заново, сними метку accepted).`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted');
+    if (effortOf(issue.body) === 'L') {
+      gh('workflow', 'run', 'factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
+      return '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.';
+    }
     gh('workflow', 'run', 'factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
     return '▶ Реализация запущена, пришлю PR.';
   }

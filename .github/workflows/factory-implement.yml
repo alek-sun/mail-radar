@@ -64,15 +64,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,author,labels,state > /tmp/issue.json
-          # Only the factory's own accepted proposals: issue comments and other authors are not read.
+          gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,author,labels,state,comments > /tmp/issue.json
+          # Only the factory's own accepted proposals; of the comments only the plan the bot posted is read.
           node -e '
             const i = JSON.parse(require("fs").readFileSync("/tmp/issue.json", "utf8"));
             const labels = i.labels.map((l) => l.name);
             if (i.author.login !== "app/github-actions" || i.state !== "OPEN" || !labels.includes("feature-proposal") || !labels.includes("accepted"))
               { console.error("Not an open accepted factory proposal"); process.exit(1); }
+            const plan = labels.includes("plan-approved")
+              && i.comments.filter((c) => c.author.login === "github-actions" && c.body.startsWith("## Implementation plan")).at(-1);
+            if (/effort: \*\*L\*\*/.test(i.body) && !plan) { console.error("An L proposal needs an approved plan: run factory-plan.yml"); process.exit(1); }
             require("fs").mkdirSync(".factory", { recursive: true });
-            const text = `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`;
+            const text = `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n${plan ? `\n## Approved plan\n\n${plan.body.replace(/^## Implementation plan\s*/, "")}\n` : ""}`;
             require("fs").writeFileSync(".factory/issue.md", text);
             require("fs").writeFileSync("/tmp/issue.md", text);
           '
@@ -90,7 +93,8 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/developer.md`, раздел «В облаке», и `.claude/agents/tech-writer.md`.
-            Реализуй предложение из `.factory/issue.md`, затем обнови документы. Ответ — только структурированный результат.
+            Реализуй предложение из `.factory/issue.md`, затем обнови документы. Если там есть раздел «Approved plan» —
+            его одобрил владелец, реализуй строго по нему. Ответ — только структурированный результат.
           claude_args: |
             --model ${{ env.DEV_MODEL }}
             --max-turns 150

@@ -1,7 +1,7 @@
 // Publishes factory results: `proposals` creates feature-proposal issues and Telegram notes with buttons,
 // `resend <issue>…` repeats the notes for existing proposals, `audit` creates one qa-report issue when the weekly
 // audit found problems, `implemented` reports a finished implementation or QA run (and starts the first rework round),
-// `rework-result` reports a rework run that produced nothing to check.
+// `rework-result` reports a rework run that produced nothing to check, `plan` posts the Developer's plan for an L proposal.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +19,7 @@ const feasibleRu = { yes: 'реализуемо', partly: 'реализуемо 
 const effortRu = { S: 'до дня', M: '2–3 дня', L: 'больше 3 дней' };
 const list = (items) => (items || []).map((item) => `- ${item}`).join('\n') || '—';
 const issueNumber = (url) => Number(url.split('/').pop());
+const PLAN_HEADING = '## Implementation plan';
 
 if (mode === 'proposals') {
   const proposals = parse('PM_JSON').proposals || [];
@@ -158,6 +159,18 @@ if (mode === 'proposals') {
   };
   // «Влить» is safe here: factory-merge.yml runs the checks again and merges only when they pass.
   await send(`PR #${pr}: ${notes[status] || notes.failed}`, [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]);
+} else if (mode === 'plan') {
+  const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
+  const plan = parse('PLAN_JSON');
+  if (status !== 'success' || !plan.plan_en) {
+    await send(`#${issue}: план не получился.\n${runUrl}`, [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]]);
+  } else {
+    // factory-implement.yml finds the plan by this heading in the bot's own comments.
+    const body = `${PLAN_HEADING}\n\n${plan.plan_en}\n\n---\nApprove with «Одобрить план» in Telegram. Generated-by: factory developer (${model})`;
+    execFileSync('gh', ['issue', 'comment', issue, '--repo', repo, '--body-file', '-'], { input: body, encoding: 'utf8' });
+    const text = `📋 #${issue}: план реализации\n\n${String(plan.plan_ru || '').slice(0, 3500)}\n\nhttps://github.com/${repo}/issues/${issue}`;
+    await send(text, [['Одобрить план', `plan:${issue}`], ['Отклонить', `reject:${issue}`]]);
+  }
 } else if (mode === 'failed') {
   await send(`#${process.env.ISSUE}: реализация сорвалась.\n${process.env.RUN_URL}`);
 } else {

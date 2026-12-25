@@ -1,0 +1,120 @@
+name: Factory plan
+
+# For a proposal of effort L the Developer first writes a plan in a read-only job; the publish job posts it on the issue
+# and sends it to Telegram with «Одобрить план». The approval starts factory-implement.yml, which follows the plan.
+# Started by «Сделать» in Telegram (telegram-poll.yml) or by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'Accepted feature-proposal issue number'
+        required: true
+        type: number
+
+permissions: {}
+
+# One place for the model: the agent runs it and the plan comment names it in «Generated-by».
+env:
+  DEV_MODEL: claude-opus-5-6
+
+concurrency:
+  group: factory-implement-${{ inputs.issue }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Read-only: the model never holds a token that can comment or talk to Telegram. The publish job does that.
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      plan: ${{ steps.dev.outputs.structured_output }}
+    env:
+      ISSUE: ${{ inputs.issue }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          # Only what Claude Code, checkout and npm need: no Telegram, no other hosts.
+          egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
+          allowed-endpoints: >
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            registry.npmjs.org:443
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check the issue and prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,author,labels,state > /tmp/issue.json
+          # Only the factory's own accepted proposals: issue comments and other authors are not read.
+          node -e '
+            const i = JSON.parse(require("fs").readFileSync("/tmp/issue.json", "utf8"));
+            const labels = i.labels.map((l) => l.name);
+            if (i.author.login !== "app/github-actions" || i.state !== "OPEN" || !labels.includes("feature-proposal") || !labels.includes("accepted"))
+              { console.error("Not an open accepted factory proposal"); process.exit(1); }
+            require("fs").mkdirSync(".factory", { recursive: true });
+            require("fs").writeFileSync(".factory/issue.md", `# #${process.env.ISSUE} ${i.title}\n\n${i.body}\n`);
+          '
+
+      - name: Developer plans
+        id: dev
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          # The Telegram poll starts this run as github-actions; only writers can dispatch it at all.
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/developer.md`, раздел «В облаке». Предложение в `.factory/issue.md` большое (оценка L),
+            поэтому сейчас только план, код не меняй. Изучи код и напиши план реализации:
+            - что меняется и в каких файлах (функции, маршруты, ключи переводов);
+            - шаги по порядку, каждый проверяемый отдельно;
+            - какие тесты добавить и как проверить в браузере;
+            - риски и что останется за рамками.
+            Владелец прочитает план и нажмёт «Одобрить план»; реализация потом пойдёт строго по нему.
+            Ответ — только структурированный результат: `plan_en` — план по-английски в Markdown для комментария в issue,
+            `plan_ru` — тот же план по-русски коротко, до 1500 знаков, без Markdown, для Telegram.
+          claude_args: |
+            --model ${{ env.DEV_MODEL }}
+            --max-turns 80
+            --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
+            --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["plan_en","plan_ru"],"properties":{"plan_en":{"type":"string"},"plan_ru":{"type":"string"}}}'
+
+  # No model here: posts the plan on the issue and sends it to Telegram with the approval button.
+  publish:
+    needs: plan
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Post the plan and report to Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ISSUE: ${{ inputs.issue }}
+          PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          STATUS: ${{ needs.plan.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/factory-publish.mjs plan
