@@ -280,7 +280,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          UX_JSON: ${{ needs.ux.outputs.ux }}
         run: |
+          # Only the screenshots the findings cite: the PM may take many more while walking around.
+          keep=$(printf '%s' "$UX_JSON" | jq -r '[.findings[]?.shot | select(. != null and . != "") | split("/") | last] | unique | .[]')
+          for f in /tmp/ux-shots/*.png; do [ -e "$f" ] || continue; grep -qxF "$(basename "$f")" <<< "$keep" || rm -f "$f"; done
           ls /tmp/ux-shots/*.png > /dev/null 2>&1 || exit 0
           if grep -qF -e "$SECRET" /tmp/ux-shots/*.png; then echo "::error::A screenshot contains the Claude token"; rm -f /tmp/ux-shots/*.png; exit 1; fi
           folder="ux-run-$GITHUB_RUN_ID"

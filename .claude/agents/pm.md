@@ -30,7 +30,7 @@ model: sonnet
 
 Как устроено:
 - Сервер `master` уже запущен на `http://127.0.0.1:8765`, Playwright с Chromium — в `/tmp/pw`. Почты нет: только выдуманные письма из `outputs/mail-dashboard/tools/demo-mail.mjs` (`openDemo`, `letter`, `demoMail`, `mockApi`; параметры — в комментариях там). Своя `mail` из `letter({...})` — для нужных состояний (много писем, длинные темы и адреса, «Маркетинг», ответы); ответ Календаря — параметр `calendar`. Настоящие данные в страницу не попадают — `openDemo` проверяет это сам.
-- Скрипт — `.factory-ux/ux.mjs`: `import { createRequire } from 'node:module'; const { chromium } = createRequire('/tmp/pw/')('playwright');`, затем `openDemo(browser, {...})`; запуск — `node .factory-ux/ux.mjs`. Скриншоты — в `.factory-ux/shots/*.png`, до 24, имена латиницей; смотри их сам (Read картинки), прежде чем делать вывод.
+- Скрипт — `.factory-ux/ux.mjs`: `import { createRequire } from 'node:module'; const { chromium } = createRequire('/tmp/pw/')('playwright');`, затем `openDemo(browser, {...})`; запуск — `node .factory-ux/ux.mjs`. Скриншоты — в `.factory-ux/shots/*.png`, имена латиницей; снимай сколько нужно для осмотра, в issue попадут только те, на которые ссылаются замечания; смотри их сам (Read картинки), прежде чем делать вывод.
 - Как устроена страница и что в ней есть — `outputs/mail-dashboard/PROJECT_SUMMARY.md` (большой: читай нужные разделы кусками, ищи Grep) и `i18n/en.json`.
 
 Что пройти — всё, что есть в интерфейсе, и главные сценарии целиком, а не отдельные экраны:
