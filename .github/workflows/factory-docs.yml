@@ -102,7 +102,7 @@ jobs:
           github_token: ${{ github.token }}
           allowed_bots: github-actions
           prompt: |
-            Прочитай `.claude/agents/tech-writer.md`, раздел «Работник Docs в облаке», и приведи документы в соответствие с кодом.
+            Прочитай `.claude/agents/tech-writer.md`, раздел «Работник Docs в облаке», и приведи документы в соответствие с кодом. `docs/factory/` (описание фабрики, обзор, слайды) не трогай: его обновляют коммиты, которые меняют фабрику.
             ${{ steps.gate.outputs.ui == 'false' && 'Интерфейс с прошлого раза не менялся: скриншоты не переснимай (сервер и Playwright не запущены).' || '' }}
             Ответ — только структурированный результат.
           claude_args: |
@@ -121,9 +121,11 @@ jobs:
         run: |
           # Agent guides: Claude Code does not let the agent write to .claude/, so it leaves them in .factory-docs/agents/.
           for guide in .factory-docs/agents/*.md; do if [ -f "$guide" ]; then cp "$guide" ".claude/agents/$(basename "$guide")"; fi; done
-          # Docs only: anything else the agent touched is put back (the publish job checks it again).
+          # Docs only: anything else the agent touched is put back (the publish job checks it again). docs/factory/ is
+          # updated by the commits that change the factory; a Docs edit there would only conflict with them.
           git status --porcelain | cut -c4- | while read -r file; do
             case "$file" in
+              docs/factory/*) echo "::warning::Reverting a factory doc change: $file"; git checkout -- "$file" 2>/dev/null || rm -rf "$file" ;;
               *.md|docs/*|.claude/agents/*) ;;
               *) echo "::warning::Reverting a non-doc change: $file"; git checkout -- "$file" 2>/dev/null || rm -rf "$file" ;;
             esac
@@ -172,8 +174,8 @@ jobs:
           summary=$(node -e 'console.log(JSON.parse(process.env.WRITER_JSON || "{}").summary_en || "")')
           printf '%s\n\n%s\n\nGenerated-by: factory tech-writer (%s)\n' "$MARK" "$summary" "$WRITER_MODEL" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$GITHUB_SHA")
-          if git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
-            echo "::error::The docs change touches files other than docs: nothing is published"; exit 1
+          if git diff --name-only "$GITHUB_SHA" "$commit" | grep -E '^docs/factory/' || git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
+            echo "::error::The docs change touches files other than docs, or docs/factory/: nothing is published"; exit 1
           fi
           git diff --name-only "$GITHUB_SHA" "$commit" | grep -qx 'outputs/mail-dashboard/PRIVACY.md' && echo privacy=true >> "$GITHUB_OUTPUT"
           git switch -q --detach "$commit"
