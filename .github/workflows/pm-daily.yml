@@ -2,9 +2,10 @@ name: PM daily proposals
 
 on:
   schedule:
-    # 10:00 Amsterdam is 08:00 UTC in summer and 09:00 UTC in winter; the gate keeps one run a day.
+    # 10:00 Amsterdam is 08:00 UTC in summer and 09:00 UTC in winter. GitHub may start a scheduled run hours late
+    # or drop it, so later runs are spares; the gate keeps one batch of proposals a day.
     - cron: '0 8 * * *'
-    - cron: '0 9 * * *'
+    - cron: '0 9,12,15,18 * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -45,13 +46,13 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
           hour=$(TZ=Europe/Amsterdam date +%-H)
-          since=$(date -u -d '-20 hours' +%Y-%m-%dT%H:%M:%SZ)
+          since=$(date -u -d "TZ=\"Europe/Amsterdam\" $(TZ=Europe/Amsterdam date +%F) 00:00" +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions \
-            --state all --search "created:>$since" --json number --jq length)
-          if [ "$hour" -ge 10 ] && [ "$hour" -le 12 ] && [ "$recent" = 0 ]; then
+            --state all --search "created:>=$since" --json number --jq length)
+          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ]; then
             echo run=true >> "$GITHUB_OUTPUT"
           else
-            echo "Skipped: Amsterdam hour $hour, proposals in the last 20 h: $recent"
+            echo "Skipped: Amsterdam hour $hour, proposals today: $recent"
             echo run=false >> "$GITHUB_OUTPUT"
           fi
 
