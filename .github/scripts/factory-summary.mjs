@@ -1,6 +1,6 @@
 // Weekly factory summary for Telegram: proposals, decisions, QA verdicts, time from «Сделать» to merge, rework rounds.
 // No model: everything comes from GitHub. Usage: node factory-summary.mjs [days, default 7]
-import { repo, send, ghJson, rejectReasons } from './telegram.mjs';
+import { repo, send, ghJson, rejectReasons, card } from './telegram.mjs';
 
 const days = Number(process.argv[2]) || 7;
 const since = new Date(Date.now() - days * 864e5);
@@ -57,16 +57,21 @@ const join = (obj) => Object.entries(obj).map(([k, v]) => `${k} — ${v}`).join(
 const verdictRu = { pass: 'всё работает', issues: 'есть проблемы', blocked: 'не проверено' };
 const rejectedTotal = Object.values(rejected).reduce((a, b) => a + b, 0);
 
-const text = [
-  `📊 Фабрика за ${days} дн.`,
-  '',
-  `Предложено: ${created}`,
-  `Принято: ${accepted}`,
-  `Отклонено: ${rejectedTotal}${rejectedTotal ? ` (${join(rejected)})` : ''}`,
-  `Влито PR: ${merged}${closed ? `, закрыто без слияния: ${closed}` : ''}`,
-  `Вердикты QA: ${join(Object.fromEntries(Object.entries(verdicts).map(([k, v]) => [verdictRu[k] || k, v])))}`,
-  `От «Сделать» до слияния: ${hours.length ? `медиана ${duration(median(hours))}` : '—'}`,
-  `Круги доработки во влитых PR: ${rounds.length ? rounds.join(', ') : '—'}`,
-].join('\n');
+const lines = {
+  'Предложения': [
+    `Предложено: ${created}`,
+    `Принято: ${accepted}`,
+    `Отклонено: ${rejectedTotal}${rejectedTotal ? ` (${join(rejected)})` : ''}`,
+  ],
+  'PR фабрики': [
+    `Влито: ${merged}${closed ? `, закрыто без слияния: ${closed}` : ''}`,
+    `Вердикты QA: ${join(Object.fromEntries(Object.entries(verdicts).map(([k, v]) => [verdictRu[k] || k, v])))}`,
+    `От «Сделать» до слияния: ${hours.length ? `медиана ${duration(median(hours))}` : '—'}`,
+    `Круги доработки во влитых: ${rounds.length ? rounds.join(', ') : '—'}`,
+  ],
+};
+const text = Object.entries(lines).map(([title, items]) => `${title}\n${items.map((l) => `  ${l}`).join('\n')}`).join('\n\n');
 console.log(text);
-if (process.env.DRY_RUN !== '1') await send(text);
+if (process.env.DRY_RUN !== '1') {
+  await send(card({ title: '📊 Фабрика за неделю', subtitle: `${days} дн.`, sections: Object.entries(lines).map(([title, items]) => ({ title, lines: items })) }));
+}

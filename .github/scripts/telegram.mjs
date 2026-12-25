@@ -17,11 +17,27 @@ export async function tg(method, payload = {}) {
   return data.result;
 }
 
+// A structured message: a bold title, a muted subtitle, an optional paragraph, titled sections of bullet lines and
+// a link at the end. Every value is escaped, so model text cannot break the HTML. Empty parts are left out.
+export const esc = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const plain = (text) => String(text ?? '').replace(/\*\*|__|`/g, '').trim();
+export function card({ title, subtitle, text, sections = [], link, note }) {
+  const parts = [`<b>${esc(title)}</b>${subtitle ? `\n<i>${esc(subtitle)}</i>` : ''}`];
+  if (plain(text)) parts.push(esc(plain(text)));
+  for (const { title: heading, lines = [], numbered } of sections) {
+    const items = lines.map(plain).filter(Boolean);
+    if (items.length) parts.push(`${heading ? `<b>${esc(heading)}</b>\n` : ''}${items.map((line, i) => `${numbered ? `${i + 1}.` : '•'} ${esc(line)}`).join('\n')}`);
+  }
+  if (note) parts.push(esc(plain(note)));
+  if (link) parts.push(`<a href="${esc(link[1])}">${esc(link[0])}</a>`);
+  return { html: parts.join('\n\n').slice(0, 4000) };
+}
+
 export function send(text, buttons) {
   if (!hasTelegram()) return console.log('::warning::Telegram secrets are not set, message skipped');
   return tg('sendMessage', {
     chat_id: owner,
-    text,
+    ...(typeof text === 'object' ? { text: text.html, parse_mode: 'HTML' } : { text }),
     disable_web_page_preview: true,
     ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
   });

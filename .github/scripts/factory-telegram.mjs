@@ -163,6 +163,8 @@ for (const { callback_query: query } of updates) {
       chat_id: query.message.chat.id,
       message_id: query.message.message_id,
       text: `${query.message.text}\n\n${note}`,
+      // The original bold titles and links are kept: the note is appended after them, so their offsets stay valid.
+      ...(query.message.entities ? { entities: query.message.entities } : {}),
       disable_web_page_preview: true,
       // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
       ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
