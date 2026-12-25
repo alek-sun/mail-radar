@@ -53,3 +53,6 @@ export const ghJson = (...args) => JSON.parse(gh(...args));
 
 // Buttons under a proposal: implement it in the cloud or reject it.
 export const proposalButtons = (issue) => [['Сделать', `impl:${issue}`], ['Отклонить', `reject:${issue}`]];
+
+// Why a proposal was rejected: label `rejected:<key>`, read by the PM and the weekly summary.
+export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже есть', 'too-big': 'слишком большое', other: 'другое' };

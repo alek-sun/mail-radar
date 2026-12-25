@@ -2,9 +2,10 @@ name: Weekly code audit
 
 on:
   schedule:
-    # Sunday 10:00 Amsterdam: 08:00 UTC in summer, 09:00 UTC in winter.
+    # Sunday 10:00 Amsterdam: 08:00 UTC in summer, 09:00 UTC in winter. GitHub may start a scheduled run hours late
+    # or drop it, so later runs are spares; the gate keeps one audit a Sunday.
     - cron: '0 8 * * 0'
-    - cron: '0 9 * * 0'
+    - cron: '0 9,12,15,18 * * 0'
   workflow_dispatch:
 
 permissions: {}
@@ -18,6 +19,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
       audit: ${{ steps.qa.outputs.structured_output }}
@@ -36,12 +38,22 @@ jobs:
             api.github.com:443
             release-assets.githubusercontent.com:443
             registry.npmjs.org:443
-      - name: Gate on Amsterdam time
+      - name: Gate on Amsterdam time and today's audits
         id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           hour=$(TZ=Europe/Amsterdam date +%-H)
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$hour" = 10 ]; then run=true; else run=false; fi
-          echo "Amsterdam hour $hour, run=$run"
+          weekday=$(TZ=Europe/Amsterdam date +%u)
+          since=$(date -u -d "TZ=\"Europe/Amsterdam\" $(TZ=Europe/Amsterdam date +%F) 00:00" +%Y-%m-%dT%H:%M:%SZ)
+          # An audit already ran today if an earlier run of today got past the gate (its report job was not skipped).
+          done_today=0
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" -w qa-weekly.yml -L 20 --json databaseId,createdAt \
+              --jq ".[] | select(.createdAt >= \"$since\" and .databaseId != $GITHUB_RUN_ID) | .databaseId"); do
+            [ "$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select(.name == "report" and .conclusion != "skipped")] | length')" != 0 ] && done_today=1
+          done
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || { [ "$weekday" = 7 ] && [ "$hour" -ge 10 ] && [ "$done_today" = 0 ]; }; then run=true; else run=false; fi
+          echo "Amsterdam weekday $weekday hour $hour, audited today: $done_today, run=$run"
           echo run=$run >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -105,3 +117,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AUDIT_JSON: ${{ needs.audit.outputs.audit }}
         run: node .github/scripts/factory-publish.mjs audit
+
+  # No model: the week's numbers come from GitHub and go to Telegram.
+  summary:
+    needs: audit
+    if: always() && needs.audit.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Weekly factory summary to Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node .github/scripts/factory-summary.mjs
