@@ -2342,7 +2342,7 @@ async function updateStatus() {
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
   gmailModifyEnabled = canModifyGmail;
   $('#clear-new-cache').disabled = !gmailModifyEnabled || clearCachePending;
-  $('#clear-new-cache').title = gmailModifyEnabled ? 'Вернуть архивные письма в категории и пометить сохранённые непрочитанными' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
+  $('#clear-new-cache').title = gmailModifyEnabled ? '' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
   if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
   $('#refresh').disabled = !status.connected || !status.modelReady;
   if (!status.configured) setMessage('Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.');
@@ -2487,7 +2487,7 @@ function markUnsubscribed(id, method) {
   marketingMessages = mark(marketingMessages);
 }
 
-// Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like clearing the cache.
+// Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like «Вернуть из архива и пометить непрочитанными».
 // One at a time per letter: the card and the details both have the button, and a second click must not send twice.
 const unsubscribing = new Set();
 function unsubscribeMarketing(item) {
@@ -4590,23 +4590,23 @@ $('#shutdown-server').addEventListener('click', async () => {
     setMessage(error.message, 'error');
   }
 });
-// Clearing rewrites the whole list, so it cannot run inside a mail check; it waits for the check to end instead.
+// «Вернуть из архива и пометить непрочитанными» rewrites the whole list, so it cannot run inside a mail check; it waits for the check to end instead.
 function deferClearCache() {
-  if (!clearCachePending) showToast('Очищу кэш, как только закончится проверка почты.');
+  if (!clearCachePending) showToast('Верну письма из архива и помечу сохранённые непрочитанными, как только закончится проверка почты.');
   clearCachePending = true;
   $('#clear-new-cache').disabled = true;
 }
 
-// No confirmation: clearing changes Gmail itself, so it starts only after the undo toast has expired.
+// No confirmation: this changes Gmail itself, so it starts only after the undo toast has expired.
 let clearCacheTimer = 0;
 $('#clear-new-cache').addEventListener('click', () => {
   if (clearCacheTimer || clearCachePending) return;
   $('#clear-new-cache').disabled = true;
-  showToast('Очищаю кэш: письма вернутся из архива и станут непрочитанными в Gmail.', { actionLabel: 'Отменить', onAction: () => {
+  showToast('Возвращаю письма из архива и помечаю сохранённые непрочитанными в Gmail.', { actionLabel: 'Отменить', onAction: () => {
     clearTimeout(clearCacheTimer);
     clearCacheTimer = 0;
     $('#clear-new-cache').disabled = !gmailModifyEnabled;
-    showToast('Очистка кэша отменена.');
+    showToast('Отменено: письма не вернутся из архива и не станут непрочитанными.');
   } });
   clearCacheTimer = setTimeout(() => {
     clearCacheTimer = 0;

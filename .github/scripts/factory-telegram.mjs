@@ -113,6 +113,12 @@ async function sendUsage() {
 async function handle(action, number, extra) {
   const n = String(number);
   if (action === 'pm') return runPm(n === '1');
+  if (action === 'qa') {
+    const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state');
+    if (pr.state !== 'OPEN') return `PR #${n} уже закрыт.`;
+    dispatch('factory-qa.yml', '--repo', repo, '-f', `pr=${n}`);
+    return `▶ QA снова проверяет PR #${n} в браузере, итог придёт сюда же.`;
+  }
   if (action === 'resume') {
     const started = await resume({ force: true });
     return started ? `▶ Запущено снова: ${started.length}` : 'Паузы уже нет.';

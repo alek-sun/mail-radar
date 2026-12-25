@@ -227,7 +227,7 @@ if (mode === 'proposals') {
       : qa.verdict === 'pass' ? '✅ Проверки пройдены'
       : qa.verdict === 'skipped' ? '✅ Тесты пройдены'
       : qa.verdict === 'issues' ? '⚠️ QA нашёл проблемы'
-      : '❓ Тесты прошли, в браузере проверить не удалось';
+      : '⚠️ Тесты прошли, проверка в браузере не запустилась';
     const problems = (qa.problems_ru || []).slice(0, 3);
     const more = (qa.problems_ru || []).length > 3 ? [`и ещё ${(qa.problems_ru.length - 3)} — в PR`] : [];
     // One automatic rework round, a second one by the button, then the owner decides.
@@ -243,17 +243,19 @@ if (mode === 'proposals') {
       text: shorten(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
       sections: [
         { title: 'Проверки', lines: [
-          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '❓', skipped: '— не нужен, интерфейс не менялся' }[qa.verdict] || '❓'}`,
+          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '⚠️ не проверен', skipped: '— не нужен, интерфейс не менялся' }[qa.verdict] || '⚠️ не запустился'}`,
           ...(testsChanged.length ? [`⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
         ] },
         { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },
-        { title: 'Проверь на почте', lines: [shorten(qa.not_verified_ru || 'поведение на настоящих письмах', 160)] },
       ],
       note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1 из 2), пришлю новый итог.'
         : needsWork && rounds >= 2 ? 'Два круга доработки прошли — дальше решаешь ты.' : '',
       link: ['Подробности и скриншоты в PR', prUrl],
     });
+    // The browser check did not run or got stuck: run it again instead of asking the owner to check by hand.
+    const browserMissed = checksPassed && !['pass', 'issues', 'skipped'].includes(qa.verdict);
     const decisions = [
+      ...(browserMissed ? [['🔁 Проверить снова', `qa:${pr}`]] : []),
       ...(checksPassed && !autoRework ? [['Влить в master', `merge:${pr}`]] : []),
       ...(needsWork && !autoRework && rounds < 2 ? [['Доработать', `rework:${pr}`]] : []),
       ['Отклонить', `close:${pr}`],
