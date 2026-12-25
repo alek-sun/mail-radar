@@ -1,4 +1,5 @@
 name: Factory brief
+run-name: "${{ inputs.task != '' && 'New brief' || format('Brief #{0}', inputs.issue) }}"
 
 # A task from the owner (/task in Telegram): a job without the model opens a brief issue with the task; the PM studies the
 # code and either asks questions (the owner answers by replying in Telegram, the answer comes back as a comment) or writes

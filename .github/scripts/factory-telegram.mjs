@@ -1,11 +1,39 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons } from './telegram.mjs';
+import { collect, statusCard } from './factory-status.mjs';
+
+// gh prints the URL of the run it started; the pressed message links to it.
+let lastRunUrl;
+const dispatch = (...args) => {
+  const out = gh('workflow', 'run', ...args);
+  lastRunUrl = out.match(/https:\/\/\S+\/actions\/runs\/\d+/)?.[0];
+  return out;
+};
+const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
+// Buttons under the input field: they send these words, which work like the commands.
+const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
+const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
+const HELP = 'Команды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/pm — два новых предложения сейчас\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+
+// /list: everything that waits for the owner, each with its buttons.
+async function sendList() {
+  const s = collect();
+  const items = [
+    ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]]]),
+    ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
+    ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
+    ...s.proposals.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number}`, link: ['Подробно в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
+  ];
+  if (!items.length) return 'Ничего не ждёт решения.';
+  for (const [message, buttons] of items.slice(0, 15)) await send(message, buttons, { silent: true });
+  return items.length > 15 ? `Показаны 15 из ${items.length}.` : null;
+}
 
 const isBot = (author) => author?.is_bot && author.login === 'app/github-actions';
 
 const runDocs = () => {
-  gh('workflow', 'run', 'factory-docs.yml', '--repo', repo, '-f', 'reason=telegram');
+  dispatch('factory-docs.yml', '--repo', repo, '-f', 'reason=telegram');
   return '▶ Docs запущен: обновлю документы, скриншоты и гайды агентов и пришлю итог.';
 };
 
@@ -17,7 +45,7 @@ const hasPlan = (n) => ghJson('issue', 'view', n, '--repo', repo, '--json', 'com
 // A task for the PM: factory-brief.yml opens a brief issue and asks questions or writes requirements.
 const NEW_TASK = 'Новая задача для PM';
 const runBrief = (fields) => {
-  gh('workflow', 'run', 'factory-brief.yml', '--repo', repo, ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`]));
+  dispatch('factory-brief.yml', '--repo', repo, ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`]));
 };
 const isBrief = (n) => {
   const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author');
@@ -32,7 +60,7 @@ const answerBrief = (n, text) => {
 };
 
 const runPm = () => {
-  gh('workflow', 'run', 'pm-daily.yml', '--repo', repo);
+  dispatch('pm-daily.yml', '--repo', repo);
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
 };
 
@@ -73,22 +101,22 @@ async function handle(action, number, extra) {
     if (action === 'plan' || action === 'replan') {
       if (!labels.includes('accepted') || labels.includes('plan-approved')) return `#${n}: план здесь не нужен.`;
       if (action === 'replan') {
-        gh('workflow', 'run', 'factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
+        dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
         return '▶ Developer пишет план заново.';
       }
       if (!hasPlan(n)) return `#${n}: плана в issue нет.`;
       gh('label', 'create', 'plan-approved', '--repo', repo, '--color', '0e8a16', '--description', 'The owner approved the plan', '--force');
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'plan-approved');
-      gh('workflow', 'run', 'factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
+      dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
       return '▶ План одобрен, реализация по нему запущена, пришлю PR.';
     }
     if (labels.includes('accepted')) return `#${n}: уже в работе (чтобы запустить заново, сними метку accepted).`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted');
     if (effortOf(issue.body) === 'L') {
-      gh('workflow', 'run', 'factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
+      dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
       return '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.';
     }
-    gh('workflow', 'run', 'factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
+    dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
     return '▶ Реализация запущена, пришлю PR.';
   }
   if (action === 'merge' || action === 'resolve' || action === 'rework' || action === 'close') {
@@ -101,11 +129,11 @@ async function handle(action, number, extra) {
     }
     // factory-rework.yml itself refuses a third round.
     if (action === 'rework') {
-      gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${n}`);
+      dispatch('factory-rework.yml', '--repo', repo, '-f', `pr=${n}`);
       return '▶ Developer дорабатывает по замечаниям QA, затем QA проверит заново.';
     }
     // Merging and resolving run in factory-merge.yml: the branch is first updated with master and checked again.
-    gh('workflow', 'run', 'factory-merge.yml', '--repo', repo, '-f', `pr=${n}`, '-f', `action=${action}`);
+    dispatch('factory-merge.yml', '--repo', repo, '-f', `pr=${n}`, '-f', `action=${action}`);
     return action === 'merge' ? '⏳ Обновляю с master, проверяю и вливаю.' : '▶ Агент разбирает конфликт, пришлю итог.';
   }
   return 'Неизвестная кнопка.';
@@ -114,6 +142,8 @@ async function handle(action, number, extra) {
 // The bot's command menu (/pm); repeating it is harmless and keeps it in place.
 await tg('setMyCommands', { commands: [
   { command: 'task', description: 'Задача для PM: продумать и составить требования' },
+  { command: 'status', description: 'Что идёт сейчас и что ждёт решения' },
+  { command: 'list', description: 'Всё, что ждёт решения, с кнопками' },
   { command: 'pm', description: 'Запустить PM: два новых предложения' },
   { command: 'docs', description: 'Обновить документы, скриншоты и гайды агентов' },
 ] }).catch(() => {});
@@ -121,7 +151,8 @@ const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback
 // Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
 for (const { message } of updates) {
   if (!message || String(message.from?.id) !== owner) continue;
-  const text = String(message.text || '').trim();
+  const typed = String(message.text || '').trim();
+  const text = WORDS[typed] || typed;
   const command = text.split(/[\s@]/)[0];
   const replyTo = message.reply_to_message?.from?.is_bot ? String(message.reply_to_message.text || '') : '';
   const briefNumber = replyTo.match(new RegExp(`${BRIEF_MARK}(\\d+)`))?.[1];
@@ -136,12 +167,14 @@ for (const { message } of updates) {
     note = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
       : command === '/pm' ? runPm() : command === '/docs' ? runDocs()
-      : 'Команды:\n/task — задача для PM: продумает и составит требования\n/pm — запустить PM сейчас (два новых предложения)\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+      : command === '/status' ? (await send(statusCard(collect()), null, { silent: true }), null)
+      : command === '/list' ? await sendList()
+      : HELP;
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
   console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command}: ${note}`);
-  await tg('sendMessage', { chat_id: message.chat.id, text: note });
+  if (note) await tg('sendMessage', { chat_id: message.chat.id, text: note, disable_notification: true, ...(note === HELP ? { reply_markup: KEYBOARD } : {}) });
 }
 for (const { callback_query: query } of updates) {
   if (!query) continue;
@@ -149,6 +182,7 @@ for (const { callback_query: query } of updates) {
   const [action, number, extra] = String(query.data || '').split(':');
   let note;
   let buttons;
+  lastRunUrl = undefined;
   try {
     const result = mine ? await handle(action, Number(number), extra) : null;
     ({ note, buttons } = typeof result === 'object' && result ? result : { note: result });
@@ -159,12 +193,17 @@ for (const { callback_query: query } of updates) {
   // An old press can no longer be answered; the edited message is what matters.
   await tg('answerCallbackQuery', { callback_query_id: query.id, text: note ?? '' }).catch(() => {});
   if (mine && query.message) {
+    // «⏳ 13:47 · note · запуск»: when the press was taken, what happened, and a link to the started run.
+    const head = `${query.message.text}\n\n⏳ ${clock()} · ${note}`;
+    const link = lastRunUrl ? ' · запуск' : '';
+    const entities = [...(query.message.entities || []),
+      ...(lastRunUrl ? [{ type: 'text_link', offset: head.length + 3, length: 'запуск'.length, url: lastRunUrl }] : [])];
     await tg('editMessageText', {
       chat_id: query.message.chat.id,
       message_id: query.message.message_id,
-      text: `${query.message.text}\n\n${note}`,
+      text: head + link,
       // The original bold titles and links are kept: the note is appended after them, so their offsets stay valid.
-      ...(query.message.entities ? { entities: query.message.entities } : {}),
+      ...(entities.length ? { entities } : {}),
       disable_web_page_preview: true,
       // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
       ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
