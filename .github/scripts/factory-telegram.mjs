@@ -31,7 +31,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — два новых предложения сейчас, по коду\n/pmux — то же, но сначала PM пройдёт по интерфейсу на демо-письмах\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — два новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, each with its buttons.
 async function sendList() {
@@ -91,7 +91,7 @@ const askRework = (n, text) => {
 // /pm proposes from the code alone; /pmux first walks through the interface on demo mail (UX review).
 const runPm = (ux = false) => {
   dispatch('pm-daily.yml', '--repo', repo, ...(ux ? ['-f', 'ux=true'] : []));
-  return ux ? '▶ PM проходит по интерфейсу на демо-письмах: два предложения придут минут через 30–60.'
+  return ux ? '▶ PM проходит по интерфейсу на демо-письмах: три предложения и все замечания придут минут через 30–60.'
     : '▶ PM запущен: два новых предложения придут минут через 3–5.';
 };
 

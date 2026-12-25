@@ -27,7 +27,6 @@ const list = (items) => (items || []).map((item) => `- ${item}`).join('\n') || '
 const issueNumber = (url) => Number(url.split('/').pop());
 const PLAN_HEADING = '## Implementation plan';
 
-// Creates feature-proposal issues; `kind` is '' for the daily PM, 'cleanup' or 'brief' (with the brief's issue number).
 // A screenshot from today's UX review, if the PM cited one and it was published.
 function shotUrl(name) {
   const { SHOTS_DIR: dir, SHOTS_URL: url } = process.env;
@@ -35,7 +34,53 @@ function shotUrl(name) {
   return url && dir && /^[\w.-]+\.png$/.test(file) && fs.existsSync(`${dir}/${file}`) ? `${url}/${file}` : '';
 }
 
-function createProposals(proposals, reviews, { kind = '', brief } = {}) {
+// All findings of a UX review go into one issue (label ux-review): a backlog the PM proposes from on the next days.
+// Findings are F1, F2… in order; a finding taken into a proposal is ticked and linked to it.
+const UX_LABEL = 'ux-review';
+function uxBody(ux, taken = {}) {
+  const findings = (ux.findings || []).map((f, i) => {
+    const id = `F${i + 1}`;
+    const shot = shotUrl(f.shot);
+    return [
+      `- [${taken[id] ? 'x' : ' '}] **${id} · ${f.severity}** — ${f.problem}${taken[id] ? ` → #${taken[id]}` : ''}`,
+      `  - Where: ${f.where}`, `  - Principle: ${f.principle}`, `  - Suggestion: ${f.suggestion}`,
+      ...(shot ? [`  - Screenshot: ![${f.shot}](${shot})`] : []),
+    ].join('\n');
+  });
+  return [
+    `## Summary\n${ux.summary_en || '—'}`,
+    `## Findings\nA ticked finding is already taken into a proposal; the PM takes the unticked ones first.\n\n${findings.join('\n') || '—'}`,
+    `## Not covered\n${ux.not_covered_en || '—'}`,
+    `---\nWritten by the PM after a walk through the app on demo mail. A newer UX review replaces this one.`,
+  ].join('\n\n');
+}
+function createUxReview(ux) {
+  if (!ux.findings?.length) return null;
+  execFileSync('gh', ['label', 'create', UX_LABEL, '--repo', repo, '--force', '--color', '8ecbff', '--description', 'Findings of the PM\'s UX review']);
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' });
+  const number = issueNumber(createIssue(`UX review — ${day}`, uxBody(ux), UX_LABEL));
+  // Only the latest review is the backlog: older ones are closed.
+  const older = ghJson('issue', 'list', '--repo', repo, '--label', UX_LABEL, '--state', 'open', '--author', 'app/github-actions', '--json', 'number')
+    .map((i) => i.number).filter((n) => n !== number);
+  for (const n of older) gh('issue', 'close', n, '--repo', repo, '--comment', `Replaced by the newer UX review #${number}.`);
+  return number;
+}
+// Ticks the findings the new proposals took, in the review they came from (today's or the backlog).
+function tickFindings(review, ux, created) {
+  const taken = {};
+  for (const { issue, findings } of created) for (const id of findings || []) taken[id] = issue;
+  if (!review || !Object.keys(taken).length) return;
+  if (ux.findings) return gh('issue', 'edit', review, '--repo', repo, '--body', uxBody(ux, taken));
+  // A backlog review: tick its lines in place.
+  let body = ghJson('issue', 'view', review, '--repo', repo, '--json', 'body').body;
+  for (const [id, issue] of Object.entries(taken)) {
+    body = body.replace(new RegExp(`^- \\[ \\] \\*\\*${id} · ([a-z]+)\\*\\* — (.*)$`, 'm'), `- [x] **${id} · $1** — $2 → #${issue}`);
+  }
+  gh('issue', 'edit', review, '--repo', repo, '--body', body);
+}
+
+// Creates feature-proposal issues; `kind` is '' for the daily PM, 'cleanup' or 'brief' (with the brief's issue number).
+function createProposals(proposals, reviews, { kind = '', brief, review } = {}) {
   const author = { cleanup: 'monthly cleanup', brief: `PM agent from the owner's brief #${brief}` }[kind] || 'PM';
   const labels = { cleanup: ['feature-proposal', 'cleanup'], brief: ['feature-proposal', 'from-owner'] }[kind] || 'feature-proposal';
   let previous;
@@ -44,6 +89,7 @@ function createProposals(proposals, reviews, { kind = '', brief } = {}) {
     const after = p.after_previous && previous ? previous : undefined;
     const body = [
       ...(brief ? [`Part of the owner's brief #${brief}.${after ? ` Builds on #${after}: start it after #${after} is merged.` : ''}`] : []),
+      ...(review && p.findings?.length ? [`From the UX review #${review} (${p.findings.join(', ')}).`] : []),
       `## Problem\n${p.problem}`,
       `## Proposal\n${p.proposal}`,
       `## Value\n${p.value}`,
@@ -57,7 +103,7 @@ function createProposals(proposals, reviews, { kind = '', brief } = {}) {
     ].join('\n\n');
     const url = createIssue(p.title, body, labels);
     previous = issueNumber(url);
-    return { issue: issueNumber(url), text: card({
+    return { issue: issueNumber(url), findings: p.findings, text: card({
       title: p.title_ru || p.title,
       subtitle: [`#${issueNumber(url)}`, qa && effortRu[qa.effort], after && `после #${after}`].filter(Boolean).join(' · '),
       text: shorten(p.summary_ru, 140),
@@ -76,11 +122,15 @@ if (mode === 'proposals') {
     process.exit(0);
   }
   if (!proposals.length) throw new Error('PM returned no proposals');
-  const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '' });
   const ux = cleanup ? {} : parse('UX_JSON');
+  // Today's review, or else the open backlog review the PM may have proposed from.
+  const review = cleanup ? null : (createUxReview(ux) || Number(process.env.UX_BACKLOG) || null);
+  const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '', review });
+  try { tickFindings(review, ux, notes); } catch (error) { console.log(`::warning::Could not tick the UX findings: ${error.message}`); }
   await send(card({
     title: cleanup ? '🧹 Уборка кода за месяц' : '💡 Предложения на сегодня',
     subtitle: ux.findings ? `после обхода интерфейса · замечаний: ${ux.findings.length}` : 'Mail Radar · под каждым — «Сделать» или «Отклонить»',
+    ...(ux.findings ? { link: ['Все замечания', `https://github.com/${repo}/issues/${review}`] } : {}),
   }));
   for (const note of notes) await sendProposal(note.issue, note.text);
   if (!cleanup) await send(card({ title: 'Нужно больше идей?' }), [['Ещё идеи', 'pm:0'], ['С обходом интерфейса', 'pm:1']]);

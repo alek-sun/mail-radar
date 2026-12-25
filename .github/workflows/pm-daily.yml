@@ -151,6 +151,7 @@ jobs:
     outputs:
       pm: ${{ steps.pm.outputs.structured_output }}
       qa: ${{ steps.qa.outputs.structured_output }}
+      backlog: ${{ steps.context.outputs.backlog }}
     steps:
       - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
@@ -172,6 +173,7 @@ jobs:
           fetch-depth: 300
 
       - name: Collect context
+        id: context
         env:
           GH_TOKEN: ${{ github.token }}
           UX_JSON: ${{ needs.ux.outputs.ux }}
@@ -182,7 +184,17 @@ jobs:
             --limit 300 --json number,title,state,labels,createdAt \
             --jq '[.[] | {number, title, state, labels: [.labels[].name], createdAt}]' > .factory/proposals.json
           git log --since='30 days ago' --format='%h %ad %s' --date=short > .factory/recent-commits.txt
-          if [ -n "$UX_JSON" ]; then printf '%s' "$UX_JSON" > .factory/ux.json; fi
+          if [ -n "$UX_JSON" ]; then
+            # Findings get the ids F1, F2… that the UX review issue uses too.
+            printf '%s' "$UX_JSON" | jq '.findings |= (to_entries | map({id: "F\(.key + 1)"} + .value))' > .factory/ux.json
+          else
+            # No review today: the open UX review issue is the backlog of findings not yet proposed.
+            gh issue list -R "$GITHUB_REPOSITORY" --label ux-review --author app/github-actions --state open --limit 1 \
+              --json number,body --jq '.[0] // empty | "# UX review #\(.number)\n\n\(.body)"' > .factory/ux-backlog.md
+            if [ -s .factory/ux-backlog.md ]; then
+              echo "backlog=$(head -1 .factory/ux-backlog.md | grep -o '[0-9]*$')" >> "$GITHUB_OUTPUT"
+            else rm .factory/ux-backlog.md; fi
+          fi
 
       - name: PM proposes
         id: pm
@@ -193,8 +205,8 @@ jobs:
           # /pm and «Ещё предложения» in Telegram start this run as github-actions.
           allowed_bots: github-actions
           prompt: |
-            Прочитай `.claude/agents/pm.md` и действуй по нему: предложи ровно два улучшения Mail Radar на сегодня.
-            Если есть `.factory/ux.json` — сегодня был UX-разбор: действуй и по разделу «Предложения после UX-разбора».
+            Прочитай `.claude/agents/pm.md` и действуй по нему: предложи улучшения Mail Radar на сегодня — ровно два, а если есть `.factory/ux.json` (сегодня был UX-разбор), ровно три.
+            Если есть `.factory/ux.json` или `.factory/ux-backlog.md` — действуй и по разделу «Предложения после UX-разбора».
             `summary_ru` — суть каждого предложения по-русски одной фразой до 120 знаков, простым текстом, для Telegram: что появится у человека, без пояснений.
             Ответ — только структурированный результат.
           claude_args: |
@@ -202,7 +214,7 @@ jobs:
             --max-turns 40
             --allowedTools Read,Glob,Grep
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
-            --json-schema '{"type":"object","required":["proposals"],"properties":{"proposals":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"},"shot":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["proposals"],"properties":{"proposals":{"type":"array","minItems":2,"maxItems":3,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"},"shot":{"type":"string"},"findings":{"type":"array","items":{"type":"string"}}}}}}}'
       - name: Record usage and explain a refusal by Claude
         if: always() && steps.pm.conclusion != 'skipped'
         run: node .github/scripts/claude-error.mjs "${{ steps.pm.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" pm
@@ -221,8 +233,8 @@ jobs:
           # /pm and «Ещё предложения» in Telegram start this run as github-actions.
           allowed_bots: github-actions
           prompt: |
-            Прочитай `.claude/agents/qa.md` и оцени по разделу «Оценка предложений» оба предложения из `.factory/today.json`
-            (index 1 и 2 — по порядку в массиве). Ответ — только структурированный результат.
+            Прочитай `.claude/agents/qa.md` и оцени по разделу «Оценка предложений» все предложения из `.factory/today.json`
+            (index 1, 2, 3 — по порядку в массиве). Ответ — только структурированный результат.
           claude_args: |
             --model claude-haiku-5-5
             --max-turns 40
@@ -282,6 +294,7 @@ jobs:
           PM_JSON: ${{ needs.propose.outputs.pm }}
           QA_JSON: ${{ needs.propose.outputs.qa }}
           UX_JSON: ${{ needs.ux.outputs.ux }}
+          UX_BACKLOG: ${{ needs.propose.outputs.backlog }}
           SHOTS_DIR: /tmp/ux-shots
           SHOTS_URL: ${{ steps.shots.outputs.url }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
