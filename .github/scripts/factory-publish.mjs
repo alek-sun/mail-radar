@@ -10,8 +10,8 @@ import { repo, send, sendPhotos, gh, ghJson, proposalButtons } from './telegram.
 const mode = process.argv[2];
 const parse = (name) => JSON.parse(process.env[name] || '{}');
 
-function createIssue(title, body, label) {
-  return execFileSync('gh', ['issue', 'create', '--repo', repo, '--title', title, '--label', label, '--body-file', '-'],
+function createIssue(title, body, labels) {
+  return execFileSync('gh', ['issue', 'create', '--repo', repo, '--title', title, ...[labels].flat().flatMap((l) => ['--label', l]), '--body-file', '-'],
     { input: body, encoding: 'utf8' }).trim();
 }
 
@@ -22,8 +22,14 @@ const issueNumber = (url) => Number(url.split('/').pop());
 const PLAN_HEADING = '## Implementation plan';
 
 if (mode === 'proposals') {
+  // The monthly cleanup reuses this mode: KIND=cleanup adds its label and may return nothing.
+  const cleanup = process.env.KIND === 'cleanup';
   const proposals = parse('PM_JSON').proposals || [];
   const reviews = parse('QA_JSON').reviews || [];
+  if (!proposals.length && cleanup) {
+    await send('🧹 Уборка кода за месяц: ничего стоящего не нашлось.');
+    process.exit(0);
+  }
   if (!proposals.length) throw new Error('PM returned no proposals');
   const notes = proposals.map((p, i) => {
     const qa = reviews.find((r) => r.index === i + 1);
@@ -35,14 +41,14 @@ if (mode === 'proposals') {
       `## Privacy\n${p.privacy}`,
       qa ? `## QA review\nFeasible: **${qa.feasible}** · effort: **${qa.effort}** (S — up to a day, M — 2–3 days, L — more)\n\nRisks: ${qa.risks}\n\nHow to verify: ${qa.tests}`
         : '## QA review\nNo review.',
-      '---\nDecision: label `accepted` to take it into work; close with `rejected` so it is never proposed again. Written by the PM agent.',
+      `---\nDecision: label \`accepted\` to take it into work; close with \`rejected\` so it is never proposed again. Written by the ${cleanup ? 'monthly cleanup' : 'PM'} agent.`,
     ].join('\n\n');
-    const url = createIssue(p.title, body, 'feature-proposal');
+    const url = createIssue(p.title, body, cleanup ? ['feature-proposal', 'cleanup'] : 'feature-proposal');
     return { issue: issueNumber(url), text: `${i + 1}. ${p.title_ru || p.title}${qa ? `\n${feasibleRu[qa.feasible]}, ${effortRu[qa.effort]}` : ''}\n${url}` };
   });
-  await send('Mail Radar — предложения на сегодня');
+  await send(cleanup ? '🧹 Mail Radar — уборка кода за месяц' : 'Mail Radar — предложения на сегодня');
   for (const note of notes) await send(note.text, proposalButtons(note.issue));
-  await send('Нужно больше идей?', [['Ещё предложения', 'pm:0']]);
+  if (!cleanup) await send('Нужно больше идей?', [['Ещё предложения', 'pm:0']]);
 } else if (mode === 'resend') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
     const { title, url, state } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state');

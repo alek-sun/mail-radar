@@ -1,0 +1,130 @@
+name: Monthly cleanup
+
+# Once a month an agent looks for duplicated and stale code and proposes one cleanup as a feature-proposal issue with
+# the label cleanup. It then goes the usual way: «Сделать» in Telegram, implementation, QA, «Влить».
+on:
+  schedule:
+    # The 1st of the month 10:00 Amsterdam: 08:00 UTC in summer, 09:00 UTC in winter. GitHub may start a scheduled run
+    # hours late or drop it, so later runs are spares; the gate keeps one search a month.
+    - cron: '0 8 1 * *'
+    - cron: '0 9,12,15,18 1 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: factory-cleanup
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Read-only: the model never holds a token that can open issues or talk to Telegram. The publish job does that.
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      cleanup: ${{ steps.agent.outputs.structured_output }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          # Only what Claude Code, checkout and npm need: no Telegram, no other hosts.
+          egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
+          allowed-endpoints: >
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            registry.npmjs.org:443
+      - name: Gate on Amsterdam time and this month's cleanup
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          hour=$(TZ=Europe/Amsterdam date +%-H)
+          since=$(date -u -d "TZ=\"Europe/Amsterdam\" $(TZ=Europe/Amsterdam date +%Y-%m-01) 00:00" +%Y-%m-%dT%H:%M:%SZ)
+          # The search already ran this month if an earlier run got past the gate (its publish job was not skipped).
+          done_month=0
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" -w factory-cleanup.yml -L 20 --json databaseId,createdAt \
+              --jq ".[] | select(.createdAt >= \"$since\" and .databaseId != $GITHUB_RUN_ID) | .databaseId"); do
+            [ "$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select(.name == "publish" and .conclusion != "skipped")] | length')" != 0 ] && done_month=1
+          done
+          if [ "$hour" -ge 10 ] && [ "$done_month" = 0 ]; then echo run=true >> "$GITHUB_OUTPUT"
+          else echo "Skipped: Amsterdam hour $hour, searched this month: $done_month"; echo run=false >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: steps.gate.outputs.run == 'true'
+        with:
+          fetch-depth: 300
+          persist-credentials: false
+
+      - name: Collect context
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .factory
+          # Only issues the factory created itself: anyone can open issues in a public repository.
+          gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions --state all \
+            --limit 300 --json number,title,state,labels,createdAt \
+            --jq '[.[] | {number, title, state, labels: [.labels[].name], createdAt}]' > .factory/proposals.json
+          git log --since='30 days ago' --format='%h %ad %s' --date=short > .factory/recent-commits.txt
+
+      - name: Agent looks for cleanup
+        id: agent
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Прочитай `.claude/agents/qa.md` (общие правила) и `PROJECT_SUMMARY.md` в `outputs/mail-dashboard`.
+            Задача — ежемесячная уборка кода Mail Radar: найди одно самое полезное улучшение без изменения поведения —
+            повторяющийся код, который стоит вынести в общую функцию, мёртвый или устаревший код (не вызывается, остался
+            от старого поведения), устаревшие места в документах. Сверься с `.factory/proposals.json` (не повторяй
+            открытые, принятые и отклонённые) и `.factory/recent-commits.txt`. Каждое место — с файлом и функцией;
+            проверь поиском, что код действительно не используется или действительно повторяется.
+            Не трогай сгенерированную пиксельную сцену совы в `index.html` и `owl-prompt.txt`.
+            Если стоящего нет — верни пустой `proposals`. Иначе ровно одно предложение с оценкой: тексты по-английски
+            (они попадают в публичный issue), `title_ru` — по-русски. Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 80
+            --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
+            --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["proposals","reviews"],"properties":{"proposals":{"type":"array","maxItems":1,"items":{"type":"object","required":["title","title_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}},"reviews":{"type":"array","maxItems":1,"items":{"type":"object","required":["index","feasible","effort","risks","tests"],"properties":{"index":{"type":"integer"},"feasible":{"type":"string","enum":["yes","partly","no"]},"effort":{"type":"string","enum":["S","M","L"]},"risks":{"type":"string"},"tests":{"type":"string"}}}}}}'
+
+  # No model here: creates the issue and sends it to Telegram with the usual buttons.
+  publish:
+    needs: propose
+    if: needs.propose.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Create the issue and notify Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: cleanup
+          PM_JSON: ${{ needs.propose.outputs.cleanup }}
+          QA_JSON: ${{ needs.propose.outputs.cleanup }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          gh label create cleanup -R "$GITHUB_REPOSITORY" --color c5def5 --description 'Monthly code cleanup by the factory' --force
+          node .github/scripts/factory-publish.mjs proposals
