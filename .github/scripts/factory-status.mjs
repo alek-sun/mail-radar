@@ -39,7 +39,7 @@ export function collect() {
   const plans = issues.filter((i) => label(i, 'accepted') && !label(i, 'plan-approved')
     && i.comments.some((c) => c.author.login === 'github-actions' && c.body.startsWith('## Implementation plan')));
   const briefs = issues.filter((i) => label(i, 'brief'));
-  const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName')
+  const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName,labels')
     .filter((p) => /^factory\/issue-\d+$/.test(p.headRefName));
   // A PR waits for the owner once nothing runs on it.
   const busy = new Set(running.map((r) => r.label.match(/PR #(\d+)/)?.[1]).filter(Boolean));
@@ -51,13 +51,13 @@ export function collect() {
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i) })),
     plans: plans.map((i) => ({ number: i.number, title: ruTitle(i) })),
     briefs: briefs.map((i) => ({ number: i.number, title: i.title.replace(/^Brief:\s*/, '') })),
-    prs: prs.filter((p) => !busy.has(String(p.number))).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p) })),
+    prs: prs.filter((p) => !busy.has(String(p.number))).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview') })),
   };
 }
 
 export function statusCard(s, { at = new Date() } = {}) {
   const waiting = [
-    ...s.prs.map((p) => `PR #${p.number} «${p.title}» — Влить или Отклонить`),
+    ...s.prs.map((p) => `PR #${p.number} «${p.title}» — Влить или Отклонить${p.preview ? ' · 🖥 открыт на Mac' : ''}`),
     ...s.plans.map((p) => `План #${p.number} «${p.title}» — Одобрить план`),
     ...s.briefs.map((b) => `${BRIEF_MARK}${b.number} «${b.title}» — ответ на вопросы PM`),
     ...(s.proposals.length ? [`Предложения: ${s.proposals.length} — Сделать, Отложить или Отклонить (/list)`] : []),

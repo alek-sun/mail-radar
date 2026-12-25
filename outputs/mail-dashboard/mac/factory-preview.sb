@@ -1,0 +1,41 @@
+;; Sandbox for previewing a factory PR on the Mac (factory-preview.mjs). The PR's code was written by an agent and
+;; not yet reviewed by a person, so it may not read personal files or Gmail tokens, write outside its preview folder,
+;; or reach the network beyond this computer. Parameters: HOME, PREVIEW (the preview folder).
+(version 1)
+(allow default)
+
+;; Personal data: documents (the Mail Radar copy with .data and .env lives there), keys, browser and app data.
+(deny file-read* file-write*
+  (subpath (string-append (param "HOME") "/Documents"))
+  (subpath (string-append (param "HOME") "/Desktop"))
+  (subpath (string-append (param "HOME") "/Downloads"))
+  (subpath (string-append (param "HOME") "/Pictures"))
+  (subpath (string-append (param "HOME") "/Movies"))
+  (subpath (string-append (param "HOME") "/Music"))
+  (subpath (string-append (param "HOME") "/.ssh"))
+  (subpath (string-append (param "HOME") "/.gnupg"))
+  (subpath (string-append (param "HOME") "/.aws"))
+  (subpath (string-append (param "HOME") "/.config"))
+  (subpath (string-append (param "HOME") "/.claude"))
+  (subpath (string-append (param "HOME") "/.npmrc"))
+  (subpath (string-append (param "HOME") "/.netrc"))
+  (subpath (string-append (param "HOME") "/.git-credentials"))
+  (subpath (string-append (param "HOME") "/Library/Keychains"))
+  (subpath (string-append (param "HOME") "/Library/Application Support"))
+  (subpath (string-append (param "HOME") "/Library/Cookies"))
+  (subpath (string-append (param "HOME") "/Library/Mail"))
+  (subpath (string-append (param "HOME") "/Library/Messages"))
+  (subpath (string-append (param "HOME") "/Library/Containers"))
+  (subpath (string-append (param "HOME") "/Library/Group Containers"))
+  (subpath (string-append (param "HOME") "/Library/Safari")))
+
+;; Writing: only the preview folder and temporary folders.
+(deny file-write* (subpath (param "HOME")))
+(allow file-write*
+  (subpath (param "PREVIEW"))
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders"))
+
+;; Network: this computer only (the branch's server and the browser talking to it).
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*") (remote unix-socket))

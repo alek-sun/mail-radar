@@ -20,7 +20,7 @@ const HELP = 'Ответ (reply) на сообщение о PR — дорабо�
 async function sendList() {
   const s = collect();
   const items = [
-    ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]]]),
+    ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
     ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
     ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
     ...s.proposals.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number}`, link: ['Подробно в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
@@ -151,13 +151,19 @@ async function handle(action, number, extra) {
     dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
     return '▶ Реализация запущена, пришлю PR.';
   }
-  if (action === 'merge' || action === 'resolve' || action === 'rework' || action === 'close') {
+  if (action === 'merge' || action === 'resolve' || action === 'rework' || action === 'close' || action === 'preview') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state,headRefName,author');
     if (!isBot(pr.author) || !pr.headRefName.startsWith('factory/')) return `PR #${n}: не PR фабрики.`;
     if (pr.state !== 'OPEN') return `PR #${n}: уже ${pr.state === 'MERGED' ? 'влит' : 'закрыт'}.`;
     if (action === 'close') {
       gh('pr', 'close', n, '--repo', repo, '--delete-branch', '--comment', 'Rejected from Telegram.');
       return '✖ PR закрыт.';
+    }
+    // The Mac's launchd agent (mac/factory-preview.mjs) opens PRs with this label in a sandbox and removes the label after.
+    if (action === 'preview') {
+      gh('label', 'create', 'preview', '--repo', repo, '--color', 'd4c5f9', '--description', 'Open on the owner\'s Mac for a check', '--force');
+      gh('pr', 'edit', n, '--repo', repo, '--add-label', 'preview');
+      return { note: '🖥 Открою на Mac в течение минуты, если он включён (выдуманные письма, песочница). Закроешь окно — превью уберётся.', buttons: [['Влить в master', `merge:${n}`], ['Отклонить', `close:${n}`]] };
     }
     // factory-rework.yml itself refuses a third round.
     if (action === 'rework') {

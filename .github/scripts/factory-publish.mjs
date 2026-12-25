@@ -182,11 +182,13 @@ if (mode === 'proposals') {
         : needsWork && rounds >= 2 ? 'Два круга доработки прошли — дальше решаешь ты.' : '',
       link: ['Подробности и скриншоты в PR', prUrl],
     });
-    const buttons = [
+    const decisions = [
       ...(checksPassed && !autoRework ? [['Влить в master', `merge:${pr}`]] : []),
       ...(needsWork && !autoRework && rounds < 2 ? [['Доработать', `rework:${pr}`]] : []),
       ['Отклонить', `close:${pr}`],
     ];
+    // A second row: look at the PR on the Mac before deciding (mac/factory-preview.mjs).
+    const buttons = autoRework ? decisions : [decisions, [['🖥 Открыть на Mac', `preview:${pr}`]]];
     await send(message, buttons, { replyTo: task.root });
   }
 } else if (mode === 'merge-result') {
@@ -194,7 +196,7 @@ if (mode === 'proposals') {
   const pr = issueNumber(prUrl);
   const summary = parse('DEV_JSON').summary_ru;
   const fixButtons = [['Разрешить', `resolve:${pr}`], ['Отклонить', `close:${pr}`]];
-  const mergeButtons = [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]];
+  const mergeButtons = [[['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], [['🖥 Открыть на Mac', `preview:${pr}`]]];
   const notes = {
     merged: ['✔ Влито в master', summary && 'Developer поправил ветку перед слиянием, проверки прошли.'],
     'checks-failed': ['❌ Проверки не прошли', 'После обновления с master тесты или переводы не прошли, Developer не починил. «Разрешить» — ещё попытка.', fixButtons],
