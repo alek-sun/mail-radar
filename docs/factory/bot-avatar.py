@@ -1,12 +1,15 @@
 # Draws the Telegram bot avatar from the pixel owl (art/owl.px.js), a snowy owl, with a small envelope: three backgrounds and a
-# side-by-side preview in /tmp/bot-avatar-*.png. The chosen one is docs/factory/bot-avatar.png (navy).
+# side-by-side preview in /tmp/bot-avatar-*.png. The chosen scheme is copied to docs/factory/bot-avatar.png.
 import re, sys
 from PIL import Image, ImageDraw
 src = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../outputs/mail-dashboard/art/owl.px.js')).read()
 pal = dict(re.findall(r'(\w): "(#[0-9a-f]{6})"', src.split('\n')[1]))
-ACCENT = '#ef8133'
-# One orange for the owl's eyes and beak and for the envelope.
-pal.update({'r': ACCENT, 'y': ACCENT})
+# Accent schemes: eyes, beak and envelope (frame and flap). The first is the one in docs/factory/bot-avatar.png.
+SCHEMES = {
+  'night': {'r': '#f5b942', 'y': '#56606e', 'env': '#7aa8ff'},
+  'amber': {'r': '#f2c230', 'y': '#3b414b', 'env': '#f2c230'},
+  'mint':  {'r': '#ffd25e', 'y': '#3b414b', 'env': '#4fd1b0'},
+}
 # The snowy owl, as the app colours it (index.html, :root[data-owl-color="snowy"]); eyes and beak stay the accent.
 pal.update({'D': '#56606e', 'b': '#e6eaef', 'w': '#c3cad5', 'B': '#f5f7fa', 'l': '#ffffff', 'k': '#b7c0cc'})
 def sprite(name):
@@ -27,7 +30,9 @@ for half in (range(0, len(base[0]) // 2), range(len(base[0]) // 2, len(base[0]))
         if base[gy][gx] == 'p': base[gy][gx] = 'g'
 h, w = len(base), max(len(l) for l in base)
 print(w, h)
-def render(bg, size=640, badge=True):
+def render(bg, scheme, size=640, badge=True):
+    pal.update({'r': scheme['r'], 'y': scheme['y']})
+    ACCENT = scheme['env']
     img = Image.new('RGB', (size, size), bg)
     cell = int(size * 0.62 / max(w, h))
     ox = (size - w * cell) // 2
@@ -48,12 +53,13 @@ def render(bg, size=640, badge=True):
             d.rectangle([ex + (1+i)*c, ey + (1+i)*c, ex + (2+i)*c, ey + (2+i)*c], fill=ACCENT)
             d.rectangle([ex + (ew-2-i)*c, ey + (1+i)*c, ex + (ew-1-i)*c, ey + (2+i)*c], fill=ACCENT)
     return img
-for name, bg in [('navy', '#1d2433'), ('dark', '#11161f'), ('slate', '#2a3446')]:
-    render(bg).save(f'/tmp/bot-avatar-{name}.png')
-    # circle preview
-    im = render(bg); m = Image.new('L', im.size, 0); ImageDraw.Draw(m).ellipse([0,0,im.size[0]-1,im.size[1]-1], fill=255)
-    pv = Image.new('RGB', im.size, '#17212b'); pv.paste(im, (0,0), m); pv.save(f'/tmp/bot-avatar-{name}-circle.png')
-row = Image.new('RGB', (640*3+40, 640), '#17212b')
-for i, n in enumerate(['navy','dark','slate']):
-    row.paste(Image.open(f'/tmp/bot-avatar-{n}-circle.png'), (i*660, 0))
+bg = '#1d2433'
+for name, scheme in SCHEMES.items():
+    im = render(bg, scheme)
+    im.save(f'/tmp/bot-avatar-{name}.png')
+    m = Image.new('L', im.size, 0); ImageDraw.Draw(m).ellipse([0, 0, im.size[0] - 1, im.size[1] - 1], fill=255)
+    pv = Image.new('RGB', im.size, '#17212b'); pv.paste(im, (0, 0), m); pv.save(f'/tmp/bot-avatar-{name}-circle.png')
+row = Image.new('RGB', (640 * 3 + 40, 640), '#17212b')
+for i, name in enumerate(SCHEMES):
+    row.paste(Image.open(f'/tmp/bot-avatar-{name}-circle.png'), (i * 660, 0))
 row.save('/tmp/bot-avatar-compare.png')
