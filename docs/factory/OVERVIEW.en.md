@@ -33,7 +33,8 @@ flowchart TD
 
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
-| PM | `pm-daily.yml` | daily, 10:00 Amsterdam | Sonnet | read code, return 2 proposals as JSON |
+| PM (UX review) | `pm-daily.yml` | every other day and on `/pmux`, before the PM | Sonnet | walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 8 findings with screenshots |
+| PM | `pm-daily.yml` | daily, 10:00 Amsterdam | Sonnet | read code (and the UX findings), return 2 proposals as JSON; after a UX review at least one fixes the top finding and carries its screenshot |
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
@@ -86,7 +87,7 @@ flowchart LR
 | Failed run | Retry (re-runs the failed jobs) · a failed or empty implementation: Run again / Later / Reject · a failed plan: Plan again / Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
-| Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pm` two more proposals · `/docs` refresh the docs |
+| Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pm` two more proposals from the code · `/pmux` two proposals after a UI walk-through · `/docs` refresh the docs |
 
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. They are short, with details left to GitHub. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue; proposal cards show `#N · effort`, work reports label the numbers as proposal and PR.
 

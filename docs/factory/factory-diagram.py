@@ -5,7 +5,7 @@ BG, CARD, LINE, TXT, MUT = '#0d1626', '#152238', '#2a3b58', '#eef3fb', '#8b9bb6'
 AMB, BLU, MNT = '#f5b642', '#8ecbff', '#7fd8be'
 
 nodes = [
-  ('01', 'PM', ['Proposes 2 ideas', 'a day, turns your', '/task into specs'], 'Sonnet', 'agent'),
+  ('01', 'PM', ['Reviews the UI', 'every other day,', 'proposes 2 ideas'], 'Sonnet', 'agent'),
   ('02', 'QA review', ['Sizes each idea', 'S · M · L and', 'names the risks'], 'Haiku', 'agent'),
   ('03', 'You', ['Do · Defer · Reject', 'one tap in', 'Telegram'], None, 'gate'),
   ('04', 'Developer', ['Writes code and', 'tests; L tasks', 'get a plan first'], 'Opus', 'agent'),
@@ -121,7 +121,7 @@ open(sys.argv[1], 'w').write('\n'.join(o))
 if len(sys.argv) > 2:
     PWID, PHEI, M = 1080, 1350, 64
     rows = [
-      ('PM', 'Sonnet', 'Proposes 2 ideas a day or specs my /task', 'agent'),
+      ('PM', 'Sonnet', 'Walks the UI as a critic, proposes 2 ideas', 'agent'),
       ('QA review', 'Haiku', 'Sizes each idea: S · M · L, with risks', 'agent'),
       ('You', None, 'Do · Defer · Reject — one tap in Telegram', 'gate'),
       ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
