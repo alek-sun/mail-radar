@@ -193,6 +193,17 @@ await tg('setMyCommands', { commands: [
   { command: 'pm', description: 'Запустить PM: два новых предложения' },
   { command: 'docs', description: 'Обновить документы, скриншоты и гайды агентов' },
 ] }).catch(() => {});
+// The bot's name and texts in its profile and in an empty chat; set only when they differ, so polls stay cheap.
+const PROFILE = {
+  name: 'Фабрика Mail Radar',
+  short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
+  description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — два новых предложения\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+};
+for (const [field, value] of Object.entries(PROFILE)) {
+  const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
+  const current = await tg(`getMy${method}`).catch(() => ({}));
+  if (current[field] !== value) await tg(`setMy${method}`, { [field]: value }).catch((error) => console.log(`::warning::${method}: ${error.message}`));
+}
 const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback_query', 'message'] });
 // Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
 for (const { message } of updates) {
