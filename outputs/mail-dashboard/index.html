@@ -1290,8 +1290,8 @@
     .details-places li { padding-left: 16px; }
     .details-places a { color: var(--accent); font-weight: 600; text-decoration: none; }
     .details-places a:hover { text-decoration: underline; }
-    /* «Скрыть отправителя» with the address in it: a long one wraps inside the button. */
-    .details-mute { flex-wrap: wrap; gap: 0 6px; max-width: 100%; text-align: left; }
+    /* «Скрыть отправителя» with the address in it: a long one wraps inside the button, so the corners are not a pill's. */
+    .details-mute { flex-wrap: wrap; gap: 0 6px; max-width: 100%; padding-block: 5px; border-radius: var(--radius-sm); text-align: left; }
     .details-mute-address { min-width: 0; color: var(--text-muted); font-weight: 500; overflow-wrap: anywhere; }
     .details-link.is-danger:hover { color: var(--danger); background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
     .details-footer { flex-wrap: wrap; gap: 6px; display: flex; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-soft); }

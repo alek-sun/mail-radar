@@ -2376,11 +2376,15 @@ function renderMutedSenders() {
     button.addEventListener('click', async event => {
       // The row goes with the click: without this the menu would take it for a click outside and close.
       event.stopPropagation();
+      const index = [...list.children].indexOf(row);
       button.disabled = true;
       await unmuteSender(email);
       button.disabled = false;
-      // The keyboard stays in the menu.
-      if (!button.isConnected && moreMenu.open) (list.querySelector('button') || moreMenu.querySelector('[data-section="mail"] > summary')).focus({ preventScroll: true });
+      // The keyboard stays in the menu, on the row that took this one's place, scrolled into view: the next Enter must not bring back a sender out of sight.
+      if (!button.isConnected && moreMenu.open) {
+        const buttons = list.querySelectorAll('button');
+        (buttons[Math.min(index, buttons.length - 1)] || moreMenu.querySelector('[data-section="mail"] > summary')).focus();
+      }
     });
     row.append(sender, button);
     return row;
