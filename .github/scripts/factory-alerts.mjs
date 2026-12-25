@@ -16,7 +16,12 @@ const runs = ghJson('api', `repos/${repo}/actions/runs?status=failure&per_page=3
 
 // A job named like these sends its own Telegram note, also on failure.
 const reporters = /(^|\/ )report$|^publish$/;
+// A single failed poll is usually Telegram or GitHub being briefly unreachable, and the next poll catches up:
+// polls are reported only when the last three all failed.
+const pollsFailing = polls.filter((r) => r.status === 'completed').slice(0, 3);
+const pollsDown = pollsFailing.length === 3 && pollsFailing.every((r) => r.conclusion === 'failure');
 for (const run of runs) {
+  if (run.name === 'Factory Telegram buttons' && !pollsDown) continue;
   const jobs = ghJson('api', `repos/${repo}/actions/runs/${run.id}/jobs`).jobs;
   const reported = ['Factory plan', 'Factory brief', 'Factory implement', 'Factory rework', 'Factory merge', 'Factory docs'].includes(run.name)
     && jobs.some((j) => reporters.test(j.name) && j.conclusion === 'success');

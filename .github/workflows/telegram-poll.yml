@@ -48,6 +48,7 @@ jobs:
         run: node .github/scripts/factory-telegram.mjs
       # One live message per running task, in the task's thread.
       - name: Refresh task progress
+        if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,6 +57,7 @@ jobs:
         run: node .github/scripts/factory-progress.mjs
       # The pinned status message: what runs now and what waits for the owner.
       - name: Refresh the pinned status
+        if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,6 +66,7 @@ jobs:
         run: node .github/scripts/factory-pin.mjs
       # Every failed run since the previous poll goes to Telegram, unless its own report job already said so.
       - name: Report failed runs
+        if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
