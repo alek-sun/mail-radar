@@ -96,6 +96,7 @@ jobs:
             Прочитай `.claude/agents/developer.md`, раздел «В облаке», и `.claude/agents/tech-writer.md`.
             Реализуй предложение из `.factory/issue.md`, затем обнови документы. Если там есть раздел «Approved plan» —
             его одобрил владелец, реализуй строго по нему. Ответ — только структурированный результат.
+            `summary_ru` — для Telegram: 1–2 коротких предложения (до 200 знаков), что изменилось для человека; подробности — в `summary_en`.
           claude_args: |
             --model ${{ env.DEV_MODEL }}
             --max-turns 150

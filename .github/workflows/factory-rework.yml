@@ -133,6 +133,7 @@ jobs:
           prompt: |
             Прочитай `.claude/agents/developer.md`, разделы «В облаке» и «Доработка».
             Ветка PR — `${{ steps.prepare.outputs.branch }}`. Ответ — только структурированный результат.
+            `summary_ru` — для Telegram: 1–2 коротких предложения (до 200 знаков), что исправлено.
             ${{ steps.prepare.outputs.round == 'owner' && 'В начале `.factory/rework.md` — просьба владельца: выполни её в первую очередь, отчёт QA ниже — для справки. Просьба владельца важнее замечаний QA.' || '' }}
           claude_args: |
             --model ${{ env.DEV_MODEL }}
