@@ -8,9 +8,9 @@ const today = now.toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' });
 const hour = Number(now.toLocaleString('en-GB', { timeZone: 'Europe/Amsterdam', hour: '2-digit', hour12: false }));
 const { state } = readState();
 const dry = process.env.DRY_RUN === '1';
-if (!dry && (hour < 9 || state.digest === today)) process.exit(0);
-// Saved first: a failure below must not make every poll of the day try again.
-if (!dry) writeState({ ...state, digest: today });
+// After a failed try the next one waits half an hour, so a Telegram outage does not make every poll rebuild the note.
+if (!dry && (hour < 9 || state.digest === today || Date.now() - new Date(state.digestTry || 0) < 30 * 60 * 1000)) process.exit(0);
+if (!dry) writeState({ ...state, digestTry: now.toISOString() });
 
 const since = new Date(now - 864e5);
 const day = since.toISOString().slice(0, 19) + 'Z';
@@ -36,3 +36,4 @@ await send(card({
     { title: 'Расход агентов за сутки', lines: usageLines(usageSince(since)) },
   ],
 }), null, { silent: false });
+if (!dry) writeState({ ...readState().state, digest: today });

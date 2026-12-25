@@ -7,11 +7,13 @@ export const owner = process.env.TELEGRAM_CHAT_ID;
 export const hasTelegram = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && owner);
 
 export async function tg(method, payload = {}) {
-  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
+  const call = () => fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });
+  // GitHub's runners sometimes cannot reach Telegram for a moment: one more try after a pause.
+  const res = await call().catch(() => new Promise((resolve) => setTimeout(resolve, 5000)).then(call));
   const data = await res.json();
   if (!data.ok) throw new Error(`Telegram ${method}: ${data.description || res.status}`);
   return data.result;
