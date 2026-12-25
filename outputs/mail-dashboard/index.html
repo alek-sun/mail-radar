@@ -820,6 +820,9 @@
     .toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: #1f2a3d; color: #f1f5fb; font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px #17203340; opacity: 0; pointer-events: none; transform: translate(-50%, 16px) scale(.97); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
     .toast.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity var(--dur) var(--ease), transform var(--dur-slow) var(--ease-spring); }
     .toast.has-action { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; }
+    /* Without a width of its own the toast gets only the half of the screen right of `left: 50%`; a long address wraps. */
+    .toast { width: max-content; overflow-wrap: anywhere; }
+    .toast.has-action > span { min-width: 0; }
     .toast.has-action.is-visible { pointer-events: auto; }
     .toast-action { flex: 0 0 auto; min-height: 32px; padding: 5px 12px; border-radius: var(--radius-sm); background: #ffffff1f; color: #9dbdff; font-size: 14px; font-weight: 700; }
     .toast-action:hover { background: #ffffff33; }
