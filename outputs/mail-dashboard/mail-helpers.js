@@ -261,6 +261,12 @@ export function parseListUnsubscribe(header, postHeader = '') {
   return null;
 }
 
+// Whether a request comes from another site, by its Origin header: the server refuses it. The page itself opens on either
+// of the two local hosts; a request without the header is allowed.
+export function isForeignOrigin(origin, port) {
+  return Boolean(origin) && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`;
+}
+
 // Fun facts about the mail for the owl's speech bubble, in the owl's calm, slightly grumpy and ironic voice (she grumbles about the mail and the world, never at the user; gender-neutral): counted on the page from the loaded lists, nothing leaves the computer.
 const factWeekdays = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
 // «в мае»: the Russian month name takes its case ending; other languages keep the name as Intl gives it.

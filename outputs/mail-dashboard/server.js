@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { answeredInThread, busyEvents, latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { answeredInThread, busyEvents, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
@@ -2641,8 +2641,7 @@ async function route(req, res) {
     return send(res, 200, icon, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
   }
   if (req.method === 'POST' && url.pathname === '/api/app-icon') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Иконку меняет только эта локальная страница.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Иконку меняет только эта локальная страница.' });
     let body;
     try { body = await readJsonBody(req, 600_000); } catch { return json(res, 400, { error: 'Не удалось прочитать иконку.' }); }
     const png = value => {
@@ -2849,8 +2848,7 @@ async function accountRoute(req, res, url) {
     return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Обновление отметок разрешено только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Обновление отметок разрешено только с этой локальной страницы.' });
     if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
     try {
@@ -2921,8 +2919,7 @@ async function accountRoute(req, res, url) {
   }
   const readStatusMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/read-status$/);
   if (readStatusMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Смена статуса разрешена только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Смена статуса разрешена только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать новый статус письма.' }); }
@@ -2954,8 +2951,7 @@ async function accountRoute(req, res, url) {
     }
   }
   if (req.method === 'POST' && url.pathname === '/api/messages/archive-read') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Архивация разрешена только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Архивация разрешена только с этой локальной страницы.' });
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     let values;
     try { values = await readJsonBody(req); }
@@ -3030,8 +3026,7 @@ async function accountRoute(req, res, url) {
     return json(res, 200, { hidden: true, ...archived });
   }
   if (req.method === 'POST' && url.pathname === '/api/owl-facts') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только для этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
     let body;
     try { body = await readJsonBody(req, 20_000); } catch { body = {}; }
     const seen = (Array.isArray(body.seen) ? body.seen : []).slice(-40).map(fact => String(fact || '').slice(0, 200));
@@ -3058,8 +3053,7 @@ async function accountRoute(req, res, url) {
     } catch (error) { return json(res, 503, { error: error.message }); }
   }
   if (req.method === 'POST' && url.pathname === '/api/owl-line') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только для этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
     let body;
     try { body = await readJsonBody(req, 60_000); } catch { return json(res, 400, { error: 'Не удалось прочитать запрос.' }); }
     const clip = (value, max) => String(value || '').slice(0, max);
@@ -3083,8 +3077,7 @@ async function accountRoute(req, res, url) {
     return json(res, 200, await calendarMatches());
   }
   if (req.method === 'POST' && url.pathname === '/api/calendar/events') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Календарь меняется только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Календарь меняется только с этой локальной страницы.' });
     if (!hasCalendarScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы добавлять события в календарь.' });
     let values;
     try { values = await readJsonBody(req); }
@@ -3128,8 +3121,7 @@ async function accountRoute(req, res, url) {
     return json(res, 200, { customCategories: (await loadCustomCategories()).map(publicCustomCategory) });
   }
   if (req.method === 'POST' && url.pathname === '/api/custom-categories') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Категории меняются только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Категории меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать название категории.' }); }
@@ -3183,8 +3175,7 @@ async function accountRoute(req, res, url) {
   // The sorting starts over; the model's own hints (include/exclude) go when the description changes.
   const customUpdateMatch = req.method === 'POST' && url.pathname.match(/^\/api\/custom-categories\/([^/]+)\/update$/);
   if (customUpdateMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Категории меняются только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Категории меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось прочитать правило категории.' }); }
@@ -3212,8 +3203,7 @@ async function accountRoute(req, res, url) {
   // the local model. The letter text is fetched from Gmail for this answer only and never stored.
   const translateMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-translate$/);
   if (translateMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Перевод доступен только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Перевод доступен только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req, 120_000); }
     catch { return json(res, 400, { error: 'Не удалось прочитать текст ответа.' }); }
@@ -3227,8 +3217,7 @@ async function accountRoute(req, res, url) {
   }
   // The page tells which letters are on screen: they go first in the prefetch queue.
   if (req.method === 'POST' && url.pathname === '/api/prefetch') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать список писем.' }); }
     const ids = (Array.isArray(values?.ids) ? values.ids : []).filter(id => typeof id === 'string' && /^[\w-]{6,40}$/.test(id)).slice(0, 12);
@@ -3239,8 +3228,7 @@ async function accountRoute(req, res, url) {
   }
   const replyMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-(prompt|draft|send|enhance)$/);
   if (replyMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Ответ доступен только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Ответ доступен только с этой локальной страницы.' });
     const id = decodeURIComponent(replyMatch[1]);
     const saved = await loadImportantMail();
     if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
@@ -3299,8 +3287,7 @@ async function accountRoute(req, res, url) {
   }
   const detailsMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/details$/);
   if (detailsMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Подробности доступны только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Подробности доступны только с этой локальной страницы.' });
     const id = decodeURIComponent(detailsMatch[1]);
     const saved = await loadImportantMail();
     if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
@@ -3313,8 +3300,7 @@ async function accountRoute(req, res, url) {
   // The original text of a letter, opened from its details. Works without the model.
   const originalMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/original$/);
   if (originalMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Текст письма доступен только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Текст письма доступен только с этой локальной страницы.' });
     const id = decodeURIComponent(originalMatch[1]);
     const saved = await loadImportantMail();
     if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
@@ -3362,8 +3348,7 @@ async function accountRoute(req, res, url) {
   // «Отписаться» on any listed letter: reads its List-Unsubscribe headers and leaves the mailing on the user's click.
   const unsubscribeMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/unsubscribe$/);
   if (unsubscribeMatch) {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Отписка разрешена только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Отписка разрешена только с этой локальной страницы.' });
     const id = decodeURIComponent(unsubscribeMatch[1]);
     const saved = await loadImportantMail();
     if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
@@ -3399,8 +3384,7 @@ async function accountRoute(req, res, url) {
   }
   // «Удалить все» in «Маркетинг»: the listed mailings go to the Gmail Trash; «Отменить» untrashes them one by one.
   if (req.method === 'POST' && url.pathname === '/api/messages/trash-many') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Удаление разрешено только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Удаление разрешено только с этой локальной страницы.' });
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
     let values;
@@ -3545,8 +3529,7 @@ async function globalRoute(req, res, url) {
     return json(res, sent ? 200 : 503, sent ? { sent: true } : { error: 'Приложение Mail Radar для macOS не найдено: соберите его командой mac/build-app.sh.' });
   }
   if (req.method === 'POST' && url.pathname === '/api/shutdown') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Выключение разрешено только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Выключение разрешено только с этой локальной страницы.' });
     json(res, 202, { stopping: true });
     setTimeout(() => {
       server.close();
@@ -3556,8 +3539,7 @@ async function globalRoute(req, res, url) {
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/restart') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Перезапуск разрешён только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Перезапуск разрешён только с этой локальной страницы.' });
     if (restartScheduled) return json(res, 409, { error: 'Перезапуск уже выполняется.' });
     restartScheduled = true;
     json(res, 202, { restarting: true });
@@ -3591,8 +3573,7 @@ async function globalRoute(req, res, url) {
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/settings') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
     const requestChunks = [];
     let size = 0;
     for await (const chunk of req) {
@@ -3653,8 +3634,7 @@ async function globalRoute(req, res, url) {
     return json(res, 200, settingsResponse());
   }
   if (req.method === 'POST' && url.pathname === '/api/setup') {
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
