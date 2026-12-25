@@ -72,6 +72,14 @@ for (num, title, desc, model, kind), x in zip(nodes, xs):
         pw = 14 + len(model) * 9.4
         a(f'<rect x="{x+W-20-pw}" y="{Y+16}" width="{pw}" height="26" rx="13" fill="none" stroke="{col}" stroke-width="1.4" opacity=".85"/>')
         a(f'<text x="{x+W-20-pw/2}" y="{Y+34}" text-anchor="middle" class="m" font-size="14" fill="{col}">{model}</text>')
+# how each step is tuned: mint = credits, blue = safety, amber = recovery
+TAGS = {0: ('waits at 3 ideas', MNT), 1: ('cheapest model', MNT), 3: ('keeps WIP work', AMB),
+        4: ('secret scan', BLU), 5: ('skips if no UI', MNT), 7: ('shots on UI only', MNT)}
+for i, (text, col) in TAGS.items():
+    x = xs[i]
+    a(f'<line x1="{x+20}" y1="{Y+160}" x2="{x+W-20}" y2="{Y+160}" stroke="{LINE}" stroke-width="1"/>')
+    a(f'<circle cx="{x+25}" cy="{Y+178}" r="4" fill="{col}"/>')
+    a(f'<text x="{x+36}" y="{Y+183}" class="m" font-size="13.5" fill="{col}">{text}</text>')
 # telegram band
 BY, BH = 568, 104
 for i, (_, _, _, _, kind) in enumerate(nodes):
@@ -86,9 +94,9 @@ a(f'<text x="{X0+104}" y="{BY+44}" font-size="25" font-weight="700" fill="{TXT}"
 a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">A poll every minute (cron-job.org → GitHub Actions)  ·  live progress by stage  ·  pinned status  ·  /task  /status  /list  ·  morning digest</text>')
 # panels
 panels = [
-  ('Security', BLU, ['Agents get a read-only token', 'Network egress blocked, no sudo', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),
-  ('Resilience', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Transient errors retried once', 'Every failure explained + Retry', 'Watchdog on the Telegram poll']),
-  ('Economy', MNT, ['A model per role: Opus builds,', '  Sonnet checks, Haiku sizes', 'Browser QA only if the UI changed', 'PM waits while 3 ideas are open', 'Usage per role in /usage']),
+  ('Locked down', BLU, ['Agents get a read-only token', 'Network egress blocked, no sudo', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),
+  ('Self-healing', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Transient errors retried once', 'Every failure explained + Retry', 'Watchdog on the Telegram poll']),
+  ('Lean on credits', MNT, ['A model per role: Opus builds,', '  Sonnet checks, Haiku sizes', 'Browser QA only if the UI changed', 'PM waits while 3 ideas are open', 'Usage per role in /usage']),
 ]
 PY, PH, PG = 724, 268, 32
 PW = (xs[-1] + W - X0 - 2 * PG) / 3
@@ -145,6 +153,8 @@ svg{{display:block;font-family:-apple-system,"SF Pro Display","Helvetica Neue",s
 <text x="{M}" y="260" font-size="68" font-weight="800" fill="{TXT}" letter-spacing="-1">my app. I just tap</text>
 <text x="{M}" y="338" font-size="68" font-weight="800" fill="{AMB}" letter-spacing="-1">“Merge”.</text>
 """)
+    PTAGS = {0: ('waits at 3 open ideas', MNT), 1: ('cheapest model', MNT), 3: ('saves unfinished work', AMB),
+             4: ('scans for secrets', BLU), 5: ('skipped if no UI change', MNT), 7: ('reshoots on UI change only', MNT)}
     TY, RH, CX = 388, 84, M + 26
     a(f'<line x1="{CX}" y1="{TY+RH/2}" x2="{CX}" y2="{TY+RH*7.5}" stroke="{LINE}" stroke-width="3"/>')
     for i, (name, model, desc, kind) in enumerate(rows):
@@ -165,21 +175,26 @@ svg{{display:block;font-family:-apple-system,"SF Pro Display","Helvetica Neue",s
             a(f'<g class="pill" data-for="n{i}"><rect x="0" y="{cy-32}" width="{pw}" height="30" rx="15" fill="none" stroke="{col}" stroke-width="1.6"/>')
             a(f'<text x="{pw/2}" y="{cy-11}" text-anchor="middle" class="m" font-size="17" fill="{col}">{model}</text></g>')
         a(f'<text x="{tx}" y="{cy+28}" font-size="23" fill="{"#e9d3a6" if gate else MUT}">{desc}</text>')
+        if i in PTAGS:
+            text, col = PTAGS[i]
+            rx = PWID - M - (78 if 3 <= i <= 5 else 4)
+            a(f'<text x="{rx}" y="{cy-12}" text-anchor="end" class="m" font-size="17" font-weight="600" fill="{col}">{text}</text>')
+            a(f'<circle cx="{rx - len(text) * 10.25 - 12}" cy="{cy-18}" r="5" fill="{col}"/>')
     # rework loop on the right: QA browser (row 6) back to Developer (row 4)
     y4, y6, RX = TY + 3 * RH + RH / 2, TY + 5 * RH + RH / 2, PWID - M
     a(f'<path d="M{RX-30},{y6} C{RX+22},{y6} {RX+22},{y4} {RX-24},{y4}" fill="none" stroke="{AMB}" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#aa)"/>')
-    a(f'<text x="{RX-14}" y="{(y4+y6)/2+7}" text-anchor="end" class="m" font-size="18" fill="{AMB}">rework ×2</text>')
+    a(f'<text x="{RX-14}" y="{(y4+y6)/2+30}" text-anchor="end" class="m" font-size="18" fill="{AMB}">rework ×2</text>')
     tiles = [
-      ('Secure', BLU, 'Read-only agents,', 'locked-down network'),
-      ('Resilient', AMB, 'Pauses on limits,', 'keeps unfinished work'),
-      ('Frugal', MNT, 'Opus builds; Sonnet', 'and Haiku check'),
+      ('Lean', MNT, 'A model per role, no', 'run without a change'),
+      ('Locked down', BLU, 'Agents read-only; a', 'no-model job pushes'),
+      ('Self-healing', AMB, 'Pauses on limits,', 'retries and resumes'),
     ]
     TT, TH, TG = 1094, 132, 20
     TW = (PWID - 2 * M - 2 * TG) / 3
     for k, (title, col, l1, l2) in enumerate(tiles):
         x = M + k * (TW + TG)
         a(f'<rect x="{x}" y="{TT}" width="{TW}" height="{TH}" rx="18" fill="{CARD}" stroke="{LINE}" stroke-width="1.6"/>')
-        a(f'<rect x="{x+22}" y="{TT+24}" width="34" height="5" rx="2.5" fill="{col}"/>')
+        a(f'<circle cx="{x+30}" cy="{TT+28}" r="7" fill="{col}"/>')
         a(f'<text x="{x+22}" y="{TT+64}" font-size="28" font-weight="700" fill="{TXT}">{title}</text>')
         a(f'<text x="{x+22}" y="{TT+94}" font-size="19" fill="{MUT}">{l1}</text>')
         a(f'<text x="{x+22}" y="{TT+118}" font-size="19" fill="{MUT}">{l2}</text>')
