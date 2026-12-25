@@ -5,6 +5,7 @@ import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubsc
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { filterMail, senderOf } from './mail-helpers.js';
 import { isForeignOrigin } from './mail-helpers.js';
+import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
@@ -449,6 +450,39 @@ test('an archived, trashed or answered letter loses its unsent reply; undo bring
   letters.c.place = 'trash';
   settle();
   assert.ok(!left().includes('main:c'));
+});
+
+test('muted senders: the exact address, whatever the letter case', () => {
+  assert.equal(cleanAddress(' News@Shop.Example '), 'news@shop.example');
+  const isMuted = mutedFilter([{ email: 'News@Shop.example', name: 'Shop' }]);
+  assert.equal(isMuted({ id: 'a', senderEmail: 'news@shop.EXAMPLE', category: 'other' }), true);
+  assert.equal(isMuted({ id: 'b', senderEmail: 'sales@shop.example', category: 'other' }), false);
+  assert.equal(isMuted({ id: 'c', senderEmail: 'news@shop.example.org', category: 'other' }), false);
+  // The name alone says nothing: only the address is compared.
+  assert.equal(isMuted({ id: 'd', senderName: 'Shop', senderEmail: 'other@mail.example', category: 'other' }), false);
+  assert.equal(mutedFilter([])({ id: 'a', senderEmail: 'news@shop.example' }), false);
+});
+
+test('muted senders: security letters stay, offers in «Маркетинг» do not', () => {
+  const senders = [{ email: 'no-reply@bank.example' }];
+  const cache = { old: { senderEmail: 'no-reply@bank.example', category: 'security' }, ad: { category: 'security' } };
+  const isMuted = mutedFilter(senders, cache);
+  assert.equal(isMuted({ id: 'a', senderEmail: 'no-reply@bank.example', category: 'security' }), false);
+  assert.equal(isMuted({ id: 'b', senderEmail: 'no-reply@bank.example', category: 'finance' }), true);
+  // The category on the letter wins over the one in the cache; without its own the cached one counts.
+  assert.equal(isMuted({ id: 'old', category: 'finance' }), true);
+  assert.equal(isMuted({ id: 'old' }), false);
+  assert.equal(isMuted({ id: 'ad', senderEmail: 'no-reply@bank.example', marketing: true }), true);
+});
+
+test('muted senders: letters saved without an address', () => {
+  const senders = [{ email: 'news@shop.example' }];
+  const isMuted = mutedFilter(senders, { known: { senderEmail: 'News@shop.example', category: 'other' }, blank: { senderEmail: '' } });
+  assert.equal(isMuted({ id: 'known', category: 'other' }), true);
+  assert.equal(isMuted({ id: 'blank', category: 'other' }), false);
+  assert.equal(isMuted({ id: 'unknown', category: 'other' }), false);
+  // An empty entry in the list does not mute every letter without an address.
+  assert.equal(mutedFilter([{ email: '' }, {}])({ id: 'x', senderEmail: '' }), false);
 });
 
 test('undo does not replace a reply written after the move', () => {

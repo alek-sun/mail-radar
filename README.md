@@ -177,6 +177,7 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 - **See one sender's letters:** click the sender's name on a card. The open tab shows only their letters, and **From: name** appears above the list. **Archive these** archives all the letters shown, with one **Undo**. Press × or `Esc` to get the full list back. Senders with exactly the same name are shown together.
 - **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
 - **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
+- **Mute a sender:** **Mute sender** in a letter's details. Letters from that address no longer show in Mail Radar, now or later. Letters in **Security** still do, and nothing changes in Gmail. To bring a sender back, press **⋯** → **Mail** → **Muted senders**.
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
 - **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
 - **All shortcuts:** the keyboard button at the top.
@@ -211,6 +212,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - Your letters are read by the AI model in Ollama, on your computer.
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
 - It also counts how long you are active on its page, to show the time mail takes this week. Only seconds per day are saved, for the last 35 days.
+- The addresses of senders you mute are saved in the same folder.
 - Replies you have changed but not sent are kept in your browser on this computer for up to 14 days.
 - Some things leave your computer only when you ask for them:
   - **ChatGPT button:** the text of that one letter goes to ChatGPT.

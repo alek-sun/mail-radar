@@ -44,7 +44,7 @@ renderLanguageOptions();
 fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { awaitsReply, busyTimeText, calendarOverlaps, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 import { createActiveTime, formatMinutes } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
@@ -52,7 +52,7 @@ const $ = selector => document.querySelector(selector);
 
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender-name, .sender-chip-name, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {
@@ -105,6 +105,8 @@ let hiddenMessages = [];
 let marketingMessages = [];
 // «Удалённые»: letters moved to the Gmail Trash from Mail Radar in the last 30 days (`trashedFrom` says where «Вернуть» puts them).
 let trashedMessages = [];
+// Senders muted in the open account: [{ email, name }], newest first (the server keeps the list).
+let mutedSenders = [];
 // The model rates every mailing 0–3; the slider shows mailings from the chosen level up.
 const marketingLevelOptions = [
   { label: 'Все', hint: 'Все рассылки, даже без выгоды' },
@@ -991,7 +993,7 @@ function renderCalendarEvent(event) {
 // are taken from what the page already knows. «Replied» never goes back, so a late answer cannot undo it.
 function withKnownReadStatus(list) {
   const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages, ...trashedMessages].map(item => [item.id, item]));
-  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, replied: item.replied === true || known.get(item.id)?.replied === true }));
+  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, replied: item.replied === true || known.get(item.id)?.replied === true, senderEmail: item.senderEmail || known.get(item.id)?.senderEmail || '' }));
 }
 
 function findCard(id) {
@@ -1031,6 +1033,11 @@ function applyServerLists(result = {}) {
     ...(result.trashedMessages || trashedMessages).filter(mail => leavingIds.get(mail.id) !== 'restore'),
     ...trashedMessages.filter(mail => leavingIds.get(mail.id) === 'trash' && !trashedIds.has(mail.id))
   ].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
+  // The server leaves muted senders out by itself; an answer sent before the mute, or a letter still on its way, does not.
+  if (mutedSenders.length) {
+    const isMuted = mutedFilter(mutedSenders);
+    [allMessages, hiddenMessages, marketingMessages, trashedMessages] = [allMessages, hiddenMessages, marketingMessages, trashedMessages].map(list => list.filter(mail => !isMuted(mail)));
+  }
   settleReplies();
 }
 // A done move stays in leavingIds for a while: answers to earlier requests come back out of order and still show the
@@ -2317,6 +2324,76 @@ function unsubscribeMarketing(item) {
   showToast(`Отписываюсь от ${sender}…`, { actionLabel: 'Отменить', onAction: () => { cancelled = true; clearTimeout(timer); unsubscribing.delete(item.id); showToast('Отписка отменена.'); } });
 }
 
+// «Скрыть отправителя» in the details: letters from that exact address leave every tab, the calendar and the counters, now
+// and after later checks; security letters stay. Gmail and Google Calendar are not touched, so it can always be undone.
+const isMutedSender = item => mutedSenders.some(sender => cleanAddress(sender.email) === cleanAddress(item.senderEmail));
+const canMute = item => activeCategory !== 'trash' && Boolean(cleanAddress(item.senderEmail));
+function setMutedSenders(list) {
+  // Every poll brings the list: the menu is rebuilt only when it has changed.
+  if (JSON.stringify(list) === JSON.stringify(mutedSenders)) return;
+  mutedSenders = list;
+  renderMutedSenders();
+}
+const mutedRequest = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+async function muteSender(item) {
+  mailEpoch++;
+  const { email, mutedSenders: next } = await mutedRequest('/api/muted-senders', { id: item.id });
+  mailEpoch++;
+  const isMuted = mutedFilter(next);
+  await Promise.all([...allMessages, ...hiddenMessages, ...marketingMessages].filter(isMuted).map(mail => collapseCard(findCard(mail.id))));
+  setMutedSenders(next);
+  applyServerLists();
+  quietRender();
+  void loadCalendarSync();
+  showToast(isMuted(item) ? `Письма от ${email} скрыты. В Gmail ничего не изменилось.` : `Письма от ${email} скрыты, кроме «Безопасности». В Gmail ничего не изменилось.`, { actionLabel: 'Отменить', onAction: () => void unmuteSender(email) });
+}
+async function unmuteSender(email) {
+  try {
+    const result = await mutedRequest('/api/muted-senders/remove', { email });
+    mailEpoch++;
+    setMutedSenders(result.mutedSenders);
+    await loadSavedMessages();
+    quietRender();
+    showToast(`Письма от ${email} снова показываются.`);
+  } catch (error) { setMessage(error.message, 'error'); }
+}
+// «⋯ → Почта → Скрытые отправители».
+function renderMutedSenders() {
+  const list = $('#muted-list');
+  $('#muted-note').textContent = mutedSenders.length
+    ? 'Письма из «Безопасности» всё равно видны. В Gmail ничего не меняется, события в Google Календаре остаются.'
+    : 'Пока никого. Отправителя можно скрыть в подробностях письма.';
+  list.replaceChildren(...mutedSenders.map(({ email, name }) => {
+    const row = document.createElement('li');
+    const sender = document.createElement('span');
+    sender.className = 'muted-sender';
+    if (name && cleanAddress(name) !== cleanAddress(email)) sender.append(name);
+    const address = document.createElement('span');
+    address.className = 'muted-sender-address';
+    address.textContent = email;
+    sender.append(address);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Вернуть';
+    button.setAttribute('aria-label', `Снова показывать письма от ${email}`);
+    button.addEventListener('click', async event => {
+      // The row goes with the click: without this the menu would take it for a click outside and close.
+      event.stopPropagation();
+      const index = [...list.children].indexOf(row);
+      button.disabled = true;
+      await unmuteSender(email);
+      button.disabled = false;
+      // The keyboard stays in the menu, on the row that took this one's place, scrolled into view: the next Enter must not bring back a sender out of sight.
+      if (!button.isConnected && moreMenu.open) {
+        const buttons = list.querySelectorAll('button');
+        (buttons[Math.min(index, buttons.length - 1)] || moreMenu.querySelector('[data-section="mail"] > summary')).focus();
+      }
+    });
+    row.append(sender, button);
+    return row;
+  }));
+}
+
 // One short line per offer: sender, the gain, last day and promo code; a click opens the same details as on a letter.
 function renderMarketingCard(item, archived = false) {
   const card = document.createElement('article');
@@ -3013,6 +3090,15 @@ addEventListener('scroll', prefetchVisible, { passive: true });
 
 const mapsUrl = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 
+// The address stands in the button: the mute takes everyone who writes from it, so it has to be seen before the click.
+function muteButton(item) {
+  if (!canMute(item)) return '';
+  const address = `<span class="details-mute-address">${escapeText(cleanAddress(item.senderEmail))}</span>`;
+  return isMutedSender(item)
+    ? `<button type="button" class="details-link details-mute" data-details-action="unmute"><span>Снова показывать отправителя</span>${address}</button>`
+    : `<button type="button" class="details-link details-mute" data-details-action="mute" title="Не показывать в Mail Radar письма с этого адреса, кроме писем из «Безопасности». В Gmail ничего не меняется"><span>Скрыть отправителя</span>${address}</button>`;
+}
+
 // Quick navigation from a mail's details: every event with calendar, Google Calendar and map links, then the places.
 function renderDetailsNavigation(item) {
   const events = [...(item?.events || [])].sort((a, b) => a.date.localeCompare(b.date));
@@ -3037,6 +3123,7 @@ function renderDetailsNavigation(item) {
       ${item.canReply ? '<button type="button" class="details-link is-reply" data-details-action="reply">Ответить</button>' : ''}
       ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
       ${canUnsubscribe(item) ? '<button type="button" class="details-link" data-details-action="unsubscribe">Отписаться</button>' : ''}
+      ${muteButton(item)}
       ${hiddenMessages.some(mail => mail.id === item.id)
         ? '<button type="button" class="details-link" data-details-action="restore">Вернуть из архива</button>'
         : '<button type="button" class="details-link" data-details-action="archive">В архив</button>'}
@@ -3206,6 +3293,8 @@ async function runDetailsAction(card, button) {
   try {
     const action = button.dataset.detailsAction;
     if (action === 'trash') await trashMail(item);
+    else if (action === 'mute') await muteSender(item);
+    else if (action === 'unmute') { await unmuteSender(cleanAddress(item.senderEmail)); button.disabled = false; }
     else if (action === 'restore') { if (!await restoreMails([item.id])) button.disabled = false; }
     else await archiveMail(item);
   } catch (error) {
@@ -4084,7 +4173,10 @@ async function runRefresh(manual = false) {
       if (progress.phase === 'error') throw new Error(progress.error || progress.status || 'Не удалось обновить почту.');
       if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
     } while (progress.active);
+    const epoch = mailEpoch;
     const data = await api('/api/messages');
+    // Read across a mute: the page's own list of muted senders is the newer one.
+    if (epoch !== mailEpoch) delete data.mutedSenders;
     applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
     // A check that went through clears an error left over from an earlier check (no network after sleep, etc.), not others.
     if (message.classList.contains('loading') || (shownCheckError && messageText() === shownCheckError)) setMessage('');
@@ -5340,6 +5432,7 @@ scheduleClock();
 
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
+  if (data.mutedSenders) setMutedSenders(data.mutedSenders);
   const previousIds = knownMessageIds;
   applyServerLists({ messages: data.messages || [], hiddenMessages: data.hiddenMessages || [], marketingMessages: data.marketingMessages || [], trashedMessages: data.trashedMessages || [] });
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
