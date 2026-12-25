@@ -91,7 +91,7 @@ const askRework = (n, text) => {
 // /pm proposes from the code alone; /pmux first walks through the interface on demo mail (UX review).
 const runPm = (ux = false) => {
   dispatch('pm-daily.yml', '--repo', repo, ...(ux ? ['-f', 'ux=true'] : []));
-  return ux ? '▶ PM проходит по интерфейсу на демо-письмах: два предложения придут минут через 15–25.'
+  return ux ? '▶ PM проходит по интерфейсу на демо-письмах: два предложения придут минут через 30–60.'
     : '▶ PM запущен: два новых предложения придут минут через 3–5.';
 };
 

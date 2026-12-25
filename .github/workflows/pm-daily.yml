@@ -70,7 +70,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true' && needs.gate.outputs.ux == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     permissions:
       contents: read
     outputs:
@@ -123,10 +123,10 @@ jobs:
             Прочитай `.claude/agents/pm.md`, раздел «UX-разбор», и пройди по интерфейсу Mail Radar в браузере. Ответ — только структурированный результат.
           claude_args: |
             --model claude-sonnet-5-6
-            --max-turns 120
+            --max-turns 300
             --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
-            --json-schema '{"type":"object","required":["summary_en","findings"],"properties":{"summary_en":{"type":"string"},"findings":{"type":"array","maxItems":8,"items":{"type":"object","required":["severity","principle","where","problem","suggestion","shot"],"properties":{"severity":{"type":"string","enum":["high","medium","low"]},"principle":{"type":"string"},"where":{"type":"string"},"problem":{"type":"string"},"suggestion":{"type":"string"},"shot":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["summary_en","not_covered_en","findings"],"properties":{"summary_en":{"type":"string"},"not_covered_en":{"type":"string"},"findings":{"type":"array","maxItems":12,"items":{"type":"object","required":["severity","principle","where","problem","suggestion","shot"],"properties":{"severity":{"type":"string","enum":["high","medium","low"]},"principle":{"type":"string"},"where":{"type":"string"},"problem":{"type":"string"},"suggestion":{"type":"string"},"shot":{"type":"string"}}}}}}'
       - name: Record usage and explain a refusal by Claude
         if: always() && steps.ux.conclusion != 'skipped'
         run: node .github/scripts/claude-error.mjs "${{ steps.ux.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" pm-ux

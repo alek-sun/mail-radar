@@ -33,7 +33,7 @@ flowchart TD
 
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
-| PM (UX review) | `pm-daily.yml` | every other day and on `/pmux`, before the PM | Sonnet | walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 8 findings with screenshots |
+| PM (UX review) | `pm-daily.yml` | every other day and on `/pmux`, before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open |
 | PM | `pm-daily.yml` | daily, 10:00 Amsterdam | Sonnet | read code (and the UX findings), return 2 proposals as JSON; after a UX review at least one fixes the top finding and carries its screenshot |
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
