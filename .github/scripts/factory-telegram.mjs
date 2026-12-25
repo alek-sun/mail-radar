@@ -1,6 +1,6 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons } from './telegram.mjs';
 
 const isBot = (author) => author?.is_bot && author.login === 'app/github-actions';
 
@@ -14,9 +14,20 @@ const runPm = () => {
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
 };
 
-async function handle(action, number) {
+// Returns the note for the pressed message, or { note, buttons } when the message gets new buttons.
+async function handle(action, number, extra) {
   const n = String(number);
   if (action === 'pm') return runPm();
+  if (action === 'why') {
+    if (!rejectReasons[extra]) return 'Неизвестная причина.';
+    const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'labels,author');
+    if (!isBot(issue.author) || !issue.labels.some((l) => l.name === 'rejected')) return `#${n}: не отклонённое предложение фабрики.`;
+    const label = `rejected:${extra}`;
+    gh('label', 'create', label, '--repo', repo, '--color', 'cccccc', '--description', `Rejected: ${extra}`, '--force');
+    const old = issue.labels.map((l) => l.name).filter((name) => name.startsWith('rejected:') && name !== label);
+    gh('issue', 'edit', n, '--repo', repo, '--add-label', label, ...old.flatMap((name) => ['--remove-label', name]));
+    return `Причина: ${rejectReasons[extra]}.`;
+  }
   if (action === 'impl' || action === 'reject') {
     const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author');
     const labels = issue.labels.map((l) => l.name);
@@ -25,7 +36,8 @@ async function handle(action, number) {
     if (action === 'reject') {
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'rejected', '--remove-label', 'accepted');
       gh('issue', 'close', n, '--repo', repo, '--reason', 'not planned');
-      return '✖ Отклонено.';
+      // The reason is a label the PM reads in .factory/proposals.json and the weekly summary counts.
+      return { note: '✖ Отклонено. Почему?', buttons: Object.entries(rejectReasons).map(([key, label]) => [label, `why:${n}:${key}`]) };
     }
     if (labels.includes('accepted')) return `#${n}: уже в работе (чтобы запустить заново, сними метку accepted).`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted');
@@ -75,10 +87,12 @@ for (const { message } of updates) {
 for (const { callback_query: query } of updates) {
   if (!query) continue;
   const mine = String(query.from.id) === owner;
-  const [action, number] = String(query.data || '').split(':');
+  const [action, number, extra] = String(query.data || '').split(':');
   let note;
+  let buttons;
   try {
-    note = mine ? await handle(action, Number(number)) : null;
+    const result = mine ? await handle(action, Number(number), extra) : null;
+    ({ note, buttons } = typeof result === 'object' && result ? result : { note: result });
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
@@ -91,6 +105,8 @@ for (const { callback_query: query } of updates) {
       message_id: query.message.message_id,
       text: `${query.message.text}\n\n${note}`,
       disable_web_page_preview: true,
+      // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
+      ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
     }).catch((error) => console.log(`::warning::${error.message}`));
   }
 }
