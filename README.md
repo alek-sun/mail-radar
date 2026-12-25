@@ -202,6 +202,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - **Settings:** press **⋯**. The menu has the look (theme, language, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
 - **Language:** **⋯** → **View** → **Language**. The page reloads in the new language at once; the model then translates the cards you already have, which takes a few minutes, and a notice tells you when it is done. The **On this day** sheet (click the clock) shows the holidays of that language's country.
 - **Another Gmail account:** press **+** next to your address at the top.
+- **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
 - **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
 
 ## Your privacy
@@ -209,6 +210,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - Everything runs on your computer. Only your own computer can open the page (`localhost`).
 - Your letters are read by the AI model in Ollama, on your computer.
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
+- It also counts how long you are active on its page, to show the time mail takes this week. Only seconds per day are saved, for the last 35 days.
 - Replies you have changed but not sent are kept in your browser on this computer for up to 14 days.
 - Some things leave your computer only when you ask for them:
   - **ChatGPT button:** the text of that one letter goes to ChatGPT.
