@@ -239,6 +239,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -253,6 +255,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PR_URL: ${{ needs.merge.outputs.url }}
+          GH_TOKEN: ${{ github.token }}
           STATUS: ${{ needs.publish.result == 'failure' && 'failed' || needs.publish.outputs.status || needs.merge.result == 'success' && needs.merge.outputs.status || 'failed' }}
           DEV_JSON: ${{ needs.merge.outputs.dev }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

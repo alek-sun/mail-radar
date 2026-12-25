@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers } from './telegram.mjs';
 
 const mode = process.argv[2];
 const parse = (name) => JSON.parse(process.env[name] || '{}');
@@ -38,12 +38,14 @@ function createProposals(proposals, reviews, { kind = '', brief } = {}) {
       qa ? `## QA review\nFeasible: **${qa.feasible}** · effort: **${qa.effort}** (S — up to a day, M — 2–3 days, L — more)\n\nRisks: ${qa.risks}\n\nHow to verify: ${qa.tests}`
         : '## QA review\nNo review.',
       `---\nDecision: label \`accepted\` to take it into work; close with \`rejected\` so it is never proposed again. Written by the ${author}.`,
+      ruBlock(p.title_ru || p.title, p.summary_ru || ''),
     ].join('\n\n');
     const url = createIssue(p.title, body, labels);
     return { issue: issueNumber(url), text: card({
       title: `${i + 1}. ${p.title_ru || p.title}`,
-      subtitle: qa ? `${feasibleRu[qa.feasible]} · ${effortRu[qa.effort]} · #${issueNumber(url)}` : `#${issueNumber(url)}`,
-      link: [`Открыть #${issueNumber(url)}`, url],
+      subtitle: [`предложение #${issueNumber(url)}`, qa && `${feasibleRu[qa.feasible]}, ${effortRu[qa.effort]}`].filter(Boolean).join(' · '),
+      text: p.summary_ru,
+      link: ['Подробно в GitHub', url],
     }) };
   });
 }
@@ -103,8 +105,9 @@ if (mode === 'proposals') {
   for (const note of notes) await send(note.text, proposalButtons(note.issue));
 } else if (mode === 'resend') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
-    const { title, url, state } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state');
-    if (state === 'OPEN') await send(card({ title, subtitle: `#${issue}`, link: [`Открыть #${issue}`, url] }), proposalButtons(issue));
+    const { title, url, state, body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state,body');
+    const ru = parseRu(body);
+    if (state === 'OPEN') await send(card({ title: ru.title || title, subtitle: `предложение #${issue}`, text: ru.summary, link: ['Подробно в GitHub', url] }), proposalButtons(issue));
   }
 } else if (mode === 'audit') {
   const audit = parse('AUDIT_JSON');
@@ -127,7 +130,8 @@ if (mode === 'proposals') {
   const testsChanged = String(process.env.TESTS_CHANGED || '').split(/\s+/).filter(Boolean);
   const rounds = Number(process.env.ROUNDS || 0);
   if (changed !== 'true') {
-    await send(card({ title: `🤷 #${issue}: агент ничего не изменил`, text: dev.summary_ru, link: ['Журнал запуска', runUrl] }));
+    const task = taskOf({ issue });
+    await send(card({ title: `🤷 Агент ничего не изменил: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), text: dev.summary_ru, link: ['Журнал запуска', runUrl] }));
   } else {
     const pr = issueNumber(prUrl);
     const qa = parse('QA_JSON');
@@ -155,9 +159,10 @@ if (mode === 'proposals') {
       try { gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`); autoRework = true; }
       catch (error) { console.log(`::warning::Rework: ${error.message}`); }
     }
+    const task = taskOf({ issue });
     const message = card({
-      title: `${head} · PR #${pr}`,
-      subtitle: `задача #${issue}${rounds ? ` · после доработки ${rounds}` : ''}`,
+      title: task.title ? `${head}: ${task.title}` : `${head} · PR #${pr}`,
+      subtitle: `${taskNumbers(issue, pr)}${rounds ? ` · после доработки ${rounds}` : ''}`,
       text: process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE,
       sections: [
         { title: 'Проверки', lines: [
@@ -171,7 +176,7 @@ if (mode === 'proposals') {
       ],
       note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1 из 2), пришлю новый итог.'
         : needsWork && rounds >= 2 ? 'Два круга доработки прошли — дальше решаешь ты.' : '',
-      link: [`PR #${pr}: подробности и скриншоты`, prUrl],
+      link: ['Подробности и скриншоты в PR', prUrl],
     });
     const buttons = [
       ...(checksPassed && !autoRework ? [['Влить в master', `merge:${pr}`]] : []),
@@ -195,11 +200,13 @@ if (mode === 'proposals') {
     failed: ['❌ Слияние сорвалось', ''],
   };
   const [title, text, buttons] = notes[status] || notes.failed;
+  const task = taskOf({ pr });
   await send(card({
-    title: `${title} · PR #${pr || '?'}`,
+    title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
+    subtitle: taskNumbers(task.issue, pr),
     text,
     sections: [{ title: 'Что сделал Developer', lines: summary ? [summary] : [] }],
-    link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : [`PR #${pr}`, prUrl],
+    link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons);
 } else if (mode === 'docs') {
   const { STATUS: status, CHANGED: changed, PRIVACY: privacy, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
@@ -223,30 +230,34 @@ if (mode === 'proposals') {
   };
   const [title, text] = notes[status] || notes.failed;
   // «Влить» is safe here: factory-merge.yml runs the checks again and merges only when they pass.
+  const task = taskOf({ pr });
   await send(card({
-    title: `${title} · PR #${pr}`,
-    subtitle: round ? `круг ${round}` : '',
+    title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr}`,
+    subtitle: [taskNumbers(task.issue, pr), round && `круг ${round}`].filter(Boolean).join(' · '),
     text,
-    link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : [`PR #${pr}`, `https://github.com/${repo}/pull/${pr}`],
+    link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
   }), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]);
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');
   if (status !== 'success' || !plan.plan_en) {
-    await send(card({ title: `📋 #${issue}: план не получился`, link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]]);
+    const task = taskOf({ issue });
+    await send(card({ title: `📋 План не получился: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]]);
   } else {
     // factory-implement.yml finds the plan by this heading in the bot's own comments.
     const body = `${PLAN_HEADING}\n\n${plan.plan_en}\n\n---\nApprove with «Одобрить план» in Telegram. Generated-by: factory developer (${model})`;
     execFileSync('gh', ['issue', 'comment', issue, '--repo', repo, '--body-file', '-'], { input: body, encoding: 'utf8' });
+    const task = taskOf({ issue });
     await send(card({
-      title: `📋 #${issue}: план реализации`,
-      subtitle: 'задача большая — сначала план, код после одобрения',
+      title: `📋 План: ${task.title || `#${issue}`}`,
+      subtitle: `${taskNumbers(issue)} · задача большая — сначала план, код после одобрения`,
       text: String(plan.plan_ru || '').slice(0, 3300),
       link: ['План полностью', `https://github.com/${repo}/issues/${issue}`],
     }), [['Одобрить план', `plan:${issue}`], ['Отклонить', `reject:${issue}`]]);
   }
 } else if (mode === 'failed') {
-  await send(card({ title: `❌ #${process.env.ISSUE}: реализация сорвалась`, link: ['Журнал запуска', process.env.RUN_URL] }));
+  const task = taskOf({ issue: process.env.ISSUE });
+  await send(card({ title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`, subtitle: taskNumbers(process.env.ISSUE), link: ['Журнал запуска', process.env.RUN_URL] }));
 } else {
   throw new Error(`Unknown mode: ${mode}`);
 }

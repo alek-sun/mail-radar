@@ -219,6 +219,7 @@ jobs:
       - name: Report a failure to Telegram
         if: needs.qa.result != 'success'
         env:
+          GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ISSUE: ${{ needs.qa.outputs.issue }}
