@@ -127,6 +127,14 @@ async function handle(action, number, extra) {
     const run = ghJson('run', 'view', n, '--repo', repo, '--json', 'status,conclusion,name,url');
     if (run.status !== 'completed') return '⏳ Этот запуск уже идёт.';
     if (run.conclusion === 'success') return '✅ Этот запуск уже прошёл.';
+    // Docs commits straight to master: re-running its failed publish job replays the old diff and hits the same
+    // conflict, so a new run starts on the current master with the same reason.
+    const { path: workflow, display_title: title } = ghJson('api', `repos/${repo}/actions/runs/${n}`);
+    if (workflow.endsWith('/factory-docs.yml')) {
+      const reason = title.replace(/^Docs\s*/, '');
+      dispatch('factory-docs.yml', '--repo', repo, ...(reason && reason !== 'on schedule' ? ['-f', `reason=${reason}`] : []));
+      return `▶ Docs запущен заново на свежем master${reason && reason !== 'on schedule' ? `: ${reason}` : ''}.`;
+    }
     gh('run', 'rerun', n, '--failed', '--repo', repo);
     lastRunUrl = run.url;
     return `▶ Перезапущено: ${run.name}`;
