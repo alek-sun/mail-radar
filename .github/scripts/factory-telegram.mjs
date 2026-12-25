@@ -31,7 +31,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — два новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, each with its buttons.
 async function sendList() {
@@ -92,7 +92,7 @@ const askRework = (n, text) => {
 const runPm = (ux = false) => {
   dispatch('pm-daily.yml', '--repo', repo, ...(ux ? ['-f', 'ux=true'] : []));
   return ux ? '▶ PM проходит по интерфейсу на демо-письмах: три предложения и все замечания придут минут через 30–60.'
-    : '▶ PM запущен: два новых предложения придут минут через 3–5.';
+    : '▶ PM запущен: три новых предложения придут минут через 3–5.';
 };
 
 // What the agents used today and in the last 7 days, by role (from the runs' «Usage» notices).
@@ -240,7 +240,7 @@ await tg('setMyCommands', { commands: [
 const PROFILE = {
   name: 'Фабрика Mail Radar',
   short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
-  description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — два новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+  description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
 };
 for (const [field, value] of Object.entries(PROFILE)) {
   const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
