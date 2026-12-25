@@ -1,6 +1,6 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it.
@@ -14,7 +14,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Команды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/pm — два новых предложения сейчас\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/pm — два новых предложения сейчас\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, each with its buttons.
 async function sendList() {
@@ -24,6 +24,7 @@ async function sendList() {
     ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
     ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
     ...s.proposals.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number}`, link: ['Подробно в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
+    ...s.deferred.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · ⏸ отложено`, link: ['Подробно в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
   ];
   if (!items.length) return 'Ничего не ждёт решения.';
   for (const [message, buttons] of items.slice(0, 15)) await send(message, buttons, { silent: true });
@@ -59,6 +60,17 @@ const answerBrief = (n, text) => {
   return `▶ Ответ записан в ${BRIEF_MARK}${n}, PM продолжает.`;
 };
 
+// The owner's request goes to the PR as a comment of the bot (the Developer reads only the bot's comments), then a
+// rework round follows it; such rounds are not limited.
+const askRework = (n, text) => {
+  const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state,headRefName,author');
+  if (!isBot(pr.author) || !pr.headRefName.startsWith('factory/')) return `PR #${n}: не PR фабрики.`;
+  if (pr.state !== 'OPEN') return `PR #${n} уже ${pr.state === 'MERGED' ? 'влит' : 'закрыт'}.`;
+  gh('pr', 'comment', n, '--repo', repo, '--body', `## Owner's request\n\n${text}`);
+  dispatch('factory-rework.yml', '--repo', repo, '-f', `pr=${n}`, '-f', 'request=true');
+  return `▶ Developer дорабатывает PR #${n} по твоему комментарию, потом QA проверит заново.`;
+};
+
 const runPm = () => {
   dispatch('pm-daily.yml', '--repo', repo);
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
@@ -77,6 +89,21 @@ async function handle(action, number, extra) {
     runBrief({ issue: n, decide: 'true' });
     return '▶ PM выбирает разумное по открытым вопросам и пишет требования.';
   }
+  if (action === 'stop') {
+    const run = ghJson('api', `repos/${repo}/actions/runs/${n}`);
+    if (!/^Factory /.test(run.name)) return 'Это не запуск фабрики.';
+    if (run.status === 'completed') return 'Запуск уже закончился.';
+    gh('run', 'cancel', n, '--repo', repo);
+    return '⏹ Останавливаю запуск: ветка и PR остаются как есть, задачу можно запустить снова.';
+  }
+  if (action === 'reopen') {
+    const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'labels,author,state');
+    if (!isBot(issue.author) || !issue.labels.some((l) => l.name === 'feature-proposal')) return `#${n}: не предложение фабрики.`;
+    const drop = issue.labels.map((l) => l.name).filter((name) => name === 'rejected' || name.startsWith('rejected:'));
+    if (issue.state !== 'OPEN') gh('issue', 'reopen', n, '--repo', repo);
+    if (drop.length) gh('issue', 'edit', n, '--repo', repo, ...drop.flatMap((name) => ['--remove-label', name]));
+    return { note: '↩ Предложение снова открыто.', buttons: proposalButtons(n) };
+  }
   if (action === 'why') {
     if (!rejectReasons[extra]) return 'Неизвестная причина.';
     const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'labels,author');
@@ -85,9 +112,9 @@ async function handle(action, number, extra) {
     gh('label', 'create', label, '--repo', repo, '--color', 'cccccc', '--description', `Rejected: ${extra}`, '--force');
     const old = issue.labels.map((l) => l.name).filter((name) => name.startsWith('rejected:') && name !== label);
     gh('issue', 'edit', n, '--repo', repo, '--add-label', label, ...old.flatMap((name) => ['--remove-label', name]));
-    return `Причина: ${rejectReasons[extra]}.`;
+    return { note: `Причина: ${rejectReasons[extra]}.`, buttons: [['Вернуть', `reopen:${n}`]] };
   }
-  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan') {
+  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan' || action === 'later') {
     const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author,body');
     const labels = issue.labels.map((l) => l.name);
     if (!isBot(issue.author) || !labels.includes('feature-proposal')) return `#${n}: не предложение фабрики.`;
@@ -96,7 +123,7 @@ async function handle(action, number, extra) {
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'rejected', '--remove-label', 'accepted');
       gh('issue', 'close', n, '--repo', repo, '--reason', 'not planned');
       // The reason is a label the PM reads in .factory/proposals.json and the weekly summary counts.
-      return { note: '✖ Отклонено. Почему?', buttons: Object.entries(rejectReasons).map(([key, label]) => [label, `why:${n}:${key}`]) };
+      return { note: '✖ Отклонено. Почему?', buttons: [Object.entries(rejectReasons).map(([key, label]) => [label, `why:${n}:${key}`]), [['Вернуть', `reopen:${n}`]]] };
     }
     if (action === 'plan' || action === 'replan') {
       if (!labels.includes('accepted') || labels.includes('plan-approved')) return `#${n}: план здесь не нужен.`;
@@ -111,7 +138,12 @@ async function handle(action, number, extra) {
       return '▶ План одобрен, реализация по нему запущена, пришлю PR.';
     }
     if (labels.includes('accepted')) return `#${n}: уже в работе (чтобы запустить заново, сними метку accepted).`;
-    gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted');
+    if (action === 'later') {
+      gh('label', 'create', 'deferred', '--repo', repo, '--color', 'bfd4f2', '--description', 'Postponed by the owner', '--force');
+      gh('issue', 'edit', n, '--repo', repo, '--add-label', 'deferred');
+      return '⏸ Отложено: предложение в /list → «Отложено», оттуда его можно сделать или отклонить.';
+    }
+    gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []));
     if (effortOf(issue.body) === 'L') {
       dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
       return '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.';
@@ -156,6 +188,8 @@ for (const { message } of updates) {
   const command = text.split(/[\s@]/)[0];
   const replyTo = message.reply_to_message?.from?.is_bot ? String(message.reply_to_message.text || '') : '';
   const briefNumber = replyTo.match(new RegExp(`${BRIEF_MARK}(\\d+)`))?.[1];
+  // A reply to a message about a PR: the owner's own request for a rework.
+  const prNumber = !briefNumber && replyTo.match(/PR #(\d+)/)?.[1];
   const task = command === '/task' ? text.replace(/^\/task(@\S+)?\s*/, '') : replyTo.startsWith(NEW_TASK) ? text : null;
   let note;
   try {
@@ -166,6 +200,7 @@ for (const { message } of updates) {
     }
     note = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
+      : prNumber && !text.startsWith('/') ? askRework(prNumber, text)
       : command === '/pm' ? runPm() : command === '/docs' ? runDocs()
       : command === '/status' ? (await send(statusCard(collect()), null, { silent: true }), null)
       : command === '/list' ? await sendList()
@@ -213,7 +248,7 @@ for (const { callback_query: query } of updates) {
       ...(entities.length ? { entities } : {}),
       disable_web_page_preview: true,
       // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
-      ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
+      ...(buttons ? { reply_markup: inlineKeyboard(buttons) } : {}),
     }).catch((error) => console.log(`::warning::${error.message}`));
   }
 }

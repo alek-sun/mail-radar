@@ -43,8 +43,14 @@ export function send(text, buttons, { silent = !buttons, replyTo } = {}) {
     // Only what waits for a decision makes a sound.
     disable_notification: silent,
     ...(replyTo ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: true } } : {}),
-    ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
+    ...(buttons ? { reply_markup: inlineKeyboard(buttons) } : {}),
   });
+}
+
+// Buttons: [[label, data], …] for one row, or [[[label, data], …], …] for several rows.
+export function inlineKeyboard(buttons) {
+  const rows = Array.isArray(buttons[0]?.[0]) ? buttons : [buttons];
+  return { inline_keyboard: rows.map((row) => row.map(([label, data]) => ({ text: label, callback_data: data }))) };
 }
 
 // Sends up to 10 local pictures as one album; each item is { file, caption }.
@@ -74,7 +80,7 @@ export const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).tr
 export const ghJson = (...args) => JSON.parse(gh(...args));
 
 // Buttons under a proposal: implement it in the cloud or reject it.
-export const proposalButtons = (issue) => [['Сделать', `impl:${issue}`], ['Отклонить', `reject:${issue}`]];
+export const proposalButtons = (issue) => [['Сделать', `impl:${issue}`], ['Отложить', `later:${issue}`], ['Отклонить', `reject:${issue}`]];
 
 // Why a proposal was rejected: label `rejected:<key>`, read by the PM and the weekly summary.
 export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже есть', 'too-big': 'слишком большое', other: 'другое' };

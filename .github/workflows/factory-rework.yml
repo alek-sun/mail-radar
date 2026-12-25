@@ -1,8 +1,10 @@
 name: Factory rework
-run-name: "Rework PR #${{ inputs.pr }}"
+run-name: "Rework PR #${{ inputs.pr }}${{ inputs.request == 'true' && ' (owner)' || '' }}"
 
 # The Developer fixes a factory PR by the last browser QA report and the failing checks, then QA runs again.
 # Started by factory-qa.yml after the first «issues» verdict or failed checks, then by «Доработать» in Telegram; two rounds at most.
+# With request=true it follows the owner's request instead (a reply to the PR's message in Telegram, posted on the PR by
+# the bot as «## Owner's request»); such rounds have no limit and do not count towards the two.
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +12,10 @@ on:
         description: 'Factory PR number'
         required: true
         type: number
+      request:
+        description: 'Follow the owner''s latest request on the PR instead of the QA report'
+        required: false
+        default: 'false'
 
 permissions: {}
 
@@ -67,6 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TZ: Europe/Amsterdam
+          REQUEST: ${{ inputs.request }}
         run: |
           gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,comments > /tmp/pr.json
           # Only the factory's own PRs, and only the bot's QA comments: anyone can comment on a public PR.
@@ -74,8 +81,11 @@ jobs:
             const fs = require("fs");
             const p = JSON.parse(fs.readFileSync("/tmp/pr.json", "utf8"));
             if (p.state !== "OPEN" || p.author.login !== "app/github-actions" || !/^factory\/issue-\d+$/.test(p.headRefName)) process.exit(1);
-            const qa = p.comments.filter((c) => c.author?.login === "github-actions" && c.body.startsWith("## Browser QA")).at(-1);
+            const own = p.comments.filter((c) => c.author?.login === "github-actions");
+            const qa = own.filter((c) => c.body.startsWith("## Browser QA")).at(-1);
             fs.writeFileSync("/tmp/qa.md", qa ? qa.body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, "") : "No browser QA report.\n");
+            const ask = own.filter((c) => c.body.startsWith("## Owner\u0027s request")).at(-1);
+            fs.writeFileSync("/tmp/request.md", ask ? ask.body : "");
             fs.writeFileSync("/tmp/branch", p.headRefName);
           ' || { echo "Not an open factory PR"; exit 1; }
           branch=$(cat /tmp/branch)
@@ -84,8 +94,12 @@ jobs:
           echo head=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"
           done=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true)
           round=$((done + 1))
+          if [ "$REQUEST" = true ]; then
+            [ -s /tmp/request.md ] || { echo "No owner's request on the PR"; exit 1; }
+            round=owner
+          fi
           echo round=$round >> "$GITHUB_OUTPUT"
-          if [ "$round" -gt 2 ]; then echo status=limit >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$round" != owner ] && [ "$round" -gt 2 ]; then echo status=limit >> "$GITHUB_OUTPUT"; exit 0; fi
           echo status=run >> "$GITHUB_OUTPUT"
           issue=${branch##*-}
           mkdir -p .factory
@@ -94,7 +108,13 @@ jobs:
           (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) && tests=passed || tests=failed
           (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) && i18n=passed || i18n=failed
           {
-            echo "# Rework round $round of 2"; echo
+            if [ "$round" = owner ]; then
+              echo "# The owner's request — do this first"; echo
+              sed '1d' /tmp/request.md; echo
+              echo "## Last browser QA report, for context"; echo
+            else
+              echo "# Rework round $round of 2"; echo
+            fi
             cat /tmp/qa.md; echo
             echo "## node --test: $tests"; echo '```'; tail -60 /tmp/tests.txt; echo '```'; echo
             echo "## i18n-check: $i18n"; echo '```'; tail -20 /tmp/i18n.txt; echo '```'
@@ -113,6 +133,7 @@ jobs:
           prompt: |
             Прочитай `.claude/agents/developer.md`, разделы «В облаке» и «Доработка».
             Ветка PR — `${{ steps.prepare.outputs.branch }}`. Ответ — только структурированный результат.
+            ${{ steps.prepare.outputs.round == 'owner' && 'В начале `.factory/rework.md` — просьба владельца: выполни её в первую очередь, отчёт QA ниже — для справки. Просьба владельца важнее замечаний QA.' || '' }}
           claude_args: |
             --model ${{ env.DEV_MODEL }}
             --max-turns 120
@@ -168,8 +189,9 @@ jobs:
           ROUND: ${{ needs.rework.outputs.round }}
         run: |
           title=$(node -e 'console.log(JSON.parse(process.env.DEV_JSON).commit_message.split("\n")[0])')
-          # The trailer counts the rounds: the third one is refused.
-          printf '%s\n\nFactory-rework: %s\nGenerated-by: factory developer (%s)\n' "$title" "$ROUND" "$DEV_MODEL" > /tmp/message.txt
+          # The trailer counts the QA rounds: the third one is refused. The owner's requests are counted apart.
+          if [ "$ROUND" = owner ]; then trailer='Factory-owner-request: 1'; else trailer="Factory-rework: $ROUND"; fi
+          printf '%s\n\n%s\nGenerated-by: factory developer (%s)\n' "$title" "$trailer" "$DEV_MODEL" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA")
           if ! git diff --quiet "$HEAD_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is published"; exit 1; fi
           # A push without --force fails if the branch moved since the rework started.

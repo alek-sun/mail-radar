@@ -34,7 +34,8 @@ export function collect() {
   const issues = ghJson('issue', 'list', '--repo', repo, '--state', 'open', '--author', 'github-actions[bot]', '--limit', '50',
     '--json', 'number,title,body,labels,comments');
   const label = (i, name) => i.labels.some((l) => l.name === name);
-  const proposals = issues.filter((i) => label(i, 'feature-proposal') && !label(i, 'accepted'));
+  const proposals = issues.filter((i) => label(i, 'feature-proposal') && !label(i, 'accepted') && !label(i, 'deferred'));
+  const deferred = issues.filter((i) => label(i, 'feature-proposal') && !label(i, 'accepted') && label(i, 'deferred'));
   const plans = issues.filter((i) => label(i, 'accepted') && !label(i, 'plan-approved')
     && i.comments.some((c) => c.author.login === 'github-actions' && c.body.startsWith('## Implementation plan')));
   const briefs = issues.filter((i) => label(i, 'brief'));
@@ -47,6 +48,7 @@ export function collect() {
   return {
     running,
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i) })),
+    deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i) })),
     plans: plans.map((i) => ({ number: i.number, title: ruTitle(i) })),
     briefs: briefs.map((i) => ({ number: i.number, title: i.title.replace(/^Brief:\s*/, '') })),
     prs: prs.filter((p) => !busy.has(String(p.number))).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p) })),
@@ -58,7 +60,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     ...s.prs.map((p) => `PR #${p.number} «${p.title}» — Влить или Отклонить`),
     ...s.plans.map((p) => `План #${p.number} «${p.title}» — Одобрить план`),
     ...s.briefs.map((b) => `${BRIEF_MARK}${b.number} «${b.title}» — ответ на вопросы PM`),
-    ...(s.proposals.length ? [`Предложения: ${s.proposals.length} — Сделать или Отклонить (/list)`] : []),
+    ...(s.proposals.length ? [`Предложения: ${s.proposals.length} — Сделать, Отложить или Отклонить (/list)`] : []),
   ];
   return card({
     title: STATUS_TITLE,
@@ -66,6 +68,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     sections: [
       { title: `Идёт сейчас${s.running.length ? `: ${s.running.length}` : ''}`, lines: s.running.length ? s.running.map((r) => `${r.label} — ${r.queued ? 'в очереди' : `${r.min} мин`}`) : ['ничего'] },
       { title: `Ждёт тебя${waiting.length ? `: ${waiting.length}` : ''}`, lines: waiting.length ? waiting : ['ничего'] },
+      { title: '', lines: s.deferred.length ? [`⏸ Отложено: ${s.deferred.length} (/list)`] : [] },
     ],
   });
 }

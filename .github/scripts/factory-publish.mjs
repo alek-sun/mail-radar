@@ -231,7 +231,7 @@ if (mode === 'proposals') {
   const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;
   const notes = {
     limit: ['🛑 Лимит доработки', 'Два круга доработки уже были — дальше решаешь ты.'],
-    unchanged: [`🤷 Доработка ничего не изменила`, parse('DEV_JSON').summary_ru],
+    unchanged: ['🤷 Доработка ничего не изменила', parse('DEV_JSON').summary_ru],
     failed: ['❌ Доработка сорвалась', ''],
   };
   const [title, text] = notes[status] || notes.failed;
@@ -239,7 +239,7 @@ if (mode === 'proposals') {
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr}`,
-    subtitle: [taskNumbers(task.issue, pr), round && `круг ${round}`].filter(Boolean).join(' · '),
+    subtitle: [taskNumbers(task.issue, pr), round && (round === 'owner' ? 'по твоему комментарию' : `круг ${round}`)].filter(Boolean).join(' · '),
     text,
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
   }), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], { replyTo: task.root });
