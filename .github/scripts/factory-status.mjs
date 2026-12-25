@@ -3,7 +3,9 @@
 // /status and /list.
 import { repo, ghJson, card, parseRu, BRIEF_MARK, readState, amsterdamTime } from './telegram.mjs';
 
-export const STATUS_TITLE = '🏭 Фабрика';
+// The pinned status is found by this footer line; its first line is the short summary that the pin preview shows.
+export const STATUS_MARK = '🏭 Статус фабрики';
+export const LEGACY_TITLE = '🏭 Фабрика';
 const clock = (date) => new Date(date).toLocaleTimeString('ru-RU', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
 const minutes = (from) => Math.max(0, Math.round((Date.now() - new Date(from)) / 60000));
 const ruTitle = (issue) => parseRu(issue.body).title || issue.title;
@@ -12,22 +14,22 @@ const ruTitle = (issue) => parseRu(issue.body).title || issue.title;
 const runLabel = (run) => {
   const t = run.display_title || run.name;
   const rules = [
-    [/^Implement proposal #(\d+)/, (n) => ({ icon: '🔨', kind: 'Реализация', issue: n })],
-    [/^Plan for proposal #(\d+)/, (n) => ({ icon: '📝', kind: 'План', issue: n })],
-    [/^Rework PR #(\d+)/, (n) => ({ icon: '🔧', kind: 'Доработка', pr: n })],
-    [/^Merge PR #(\d+)/, (n) => ({ icon: '🔀', kind: 'Слияние', pr: n })],
-    [/^Resolve PR #(\d+)/, (n) => ({ icon: '🧩', kind: 'Разбор конфликта', pr: n })],
-    [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', pr: n })],
-    [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу' })],
-    [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает` })],
-    [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы' })],
-    [/^PM proposals with a UI review/, () => ({ icon: '🔍', kind: 'PM обходит интерфейс и готовит предложения' })],
-    [/^PM proposals/, () => ({ icon: '💡', kind: 'PM готовит предложения' })],
+    [/^Implement proposal #(\d+)/, (n) => ({ icon: '🔨', kind: 'Реализация', short: `Реализация #${n}`, issue: n })],
+    [/^Plan for proposal #(\d+)/, (n) => ({ icon: '📝', kind: 'План', short: `План #${n}`, issue: n })],
+    [/^Rework PR #(\d+)/, (n) => ({ icon: '🔧', kind: 'Доработка', short: `Доработка PR #${n}`, pr: n })],
+    [/^Merge PR #(\d+)/, (n) => ({ icon: '🔀', kind: 'Слияние', short: `Слияние PR #${n}`, pr: n })],
+    [/^Resolve PR #(\d+)/, (n) => ({ icon: '🧩', kind: 'Разбор конфликта', short: `Конфликт PR #${n}`, pr: n })],
+    [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', short: `QA PR #${n}`, pr: n })],
+    [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу', short: 'Бриф' })],
+    [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает`, short: `Бриф #${n}` })],
+    [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы', short: 'Docs' })],
+    [/^PM proposals with a UI review/, () => ({ icon: '🔍', kind: 'PM обходит интерфейс и готовит предложения', short: 'PM: обход интерфейса' })],
+    [/^PM proposals/, () => ({ icon: '💡', kind: 'PM готовит предложения', short: 'PM' })],
   ];
   for (const [re, fn] of rules) { const m = t.match(re); if (m) return fn(m[1]); }
   // A run-name replaces run.name in the API, so workflows without a matching rule are told apart by their file.
-  return { 'pm-daily.yml': { icon: '💡', kind: 'PM готовит предложения' }, 'qa-weekly.yml': { icon: '🔎', kind: 'Аудит кода' },
-    'factory-cleanup.yml': { icon: '🧹', kind: 'Уборка кода' } }[String(run.path || '').split('/').pop()] || null;
+  return { 'pm-daily.yml': { icon: '💡', kind: 'PM готовит предложения', short: 'PM' }, 'qa-weekly.yml': { icon: '🔎', kind: 'Аудит кода', short: 'Аудит' },
+    'factory-cleanup.yml': { icon: '🧹', kind: 'Уборка кода', short: 'Уборка' } }[String(run.path || '').split('/').pop()] || null;
 };
 
 export function collect() {
@@ -87,9 +89,16 @@ export function statusCard(s, { at = new Date() } = {}) {
     ...shown.map((p) => `💡 Предложение #${p.number}${under(p.title)}`),
     ...(s.proposals.length > shown.length ? [`💡 и ещё ${s.proposals.length - shown.length}`] : []),
   ];
+  // One line for the pin preview: what runs (by name when it is one), how long, and how much waits.
+  const head = [
+    s.pause ? `⏸ пауза до ${amsterdamTime(s.pause.until)}` : '',
+    active.length === 1 ? `${active[0].icon} ${active[0].short || active[0].kind} ${active[0].min} мин`
+      : active.length ? `⚙️ ${active.length} в работе ${active.map((r) => r.icon).join('')}` : '',
+    queued.length ? `⏳ ${queued.length} в очереди` : '',
+    total ? `🙋 ждут тебя: ${total}` : '',
+  ].filter(Boolean);
   return card({
-    title: STATUS_TITLE,
-    subtitle: `обновлено ${clock(at)}`,
+    title: head.length ? head.join('  ·  ') : '✅ Всё спокойно',
     sections: [
       ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
       { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
@@ -101,6 +110,7 @@ export function statusCard(s, { at = new Date() } = {}) {
       s.proposals.length ? 'Предложения: «Сделать», «Отложить» или «Отклонить» — в /list.' : '',
       s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
       'Кнопки срабатывают в течение минуты.',
+      `${STATUS_MARK} · обновлено ${clock(at)}`,
     ].filter(Boolean).join('\n'),
   });
 }
