@@ -1,4 +1,4 @@
-name: PM daily proposals
+name: Factory PM (daily proposals)
 
 on:
   schedule:

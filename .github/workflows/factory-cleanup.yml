@@ -1,4 +1,4 @@
-name: Monthly cleanup
+name: Factory cleanup (monthly)
 
 # Once a month an agent looks for duplicated and stale code and proposes one cleanup as a feature-proposal issue with
 # the label cleanup. It then goes the usual way: «Сделать» in Telegram, implementation, QA, «Влить».

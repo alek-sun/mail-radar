@@ -1,4 +1,4 @@
-name: Weekly code audit
+name: Factory QA (weekly audit)
 
 on:
   schedule:
