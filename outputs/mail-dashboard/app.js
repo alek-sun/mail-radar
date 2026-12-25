@@ -955,41 +955,15 @@ function renderCalendarEvent(event) {
   }
   if (links.childElementCount) body.append(links);
   const hideButton = document.createElement('button');
-  hideButton.className = 'calendar-event-remove calendar-event-hide';
+  hideButton.className = 'calendar-event-button calendar-event-hide';
   hideButton.type = 'button';
   hideButton.title = 'Скрыть из календаря';
   hideButton.setAttribute('aria-label', hideButton.title);
   hideButton.innerHTML = hideEventIcon;
   hideButton.addEventListener('click', clickEvent => void hideCalendarEvent(hideButton, event.mail, event, { byKeyboard: !clickEvent.detail }));
-  const removeButton = document.createElement('button');
-  removeButton.className = 'calendar-event-remove';
-  removeButton.type = 'button';
-  removeButton.setAttribute('aria-label', 'Переместить письмо в архив');
-  removeButton.title = 'Переместить письмо в архив';
-  removeButton.textContent = '×';
-  removeButton.addEventListener('click', async () => {
-    removeButton.disabled = true;
-    try {
-      await archiveMail(event.mail, 'Письмо и его события перемещены в архив Gmail.');
-    } catch (error) {
-      removeButton.disabled = false;
-      setMessage(error.message, 'error');
-    }
-  });
-  const trashButton = document.createElement('button');
-  trashButton.className = 'calendar-event-remove calendar-event-trash';
-  trashButton.type = 'button';
-  trashButton.setAttribute('aria-label', 'Удалить письмо в корзину Gmail');
-  trashButton.title = 'Удалить письмо в корзину Gmail';
-  trashButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
-  trashButton.addEventListener('click', async () => {
-    trashButton.disabled = true;
-    try { await trashMail(event.mail); }
-    catch (error) { trashButton.disabled = false; setMessage(error.message, 'error'); }
-  });
   const actions = document.createElement('div');
   actions.className = 'calendar-event-actions';
-  actions.append(hideButton, removeButton, trashButton);
+  actions.append(hideButton, eventMenuButton(event.mail, event));
   row.append(dateBlock, body, actions);
   // The whole row leads to the mail; its own links and buttons keep their actions.
   row.addEventListener('click', clickEvent => {
@@ -1772,11 +1746,112 @@ function openCalendarForm(anchor, mail, event) {
   form.elements.title.focus();
 }
 
-// Quick actions for one day: each event of the day with «Добавить» or «Удалить» for Google Calendar, no form.
+// «⋯» at an event: what can be done with its whole letter, in words. One menu for «Ближайшие события» and the day popover.
+const archiveMailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
+const trashMailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
+const eventMenu = $('#event-menu');
+eventMenu.innerHTML = `<button class="menu-item" type="button" role="menuitem" tabindex="-1" data-action="archive">${archiveMailIcon}<span>Переместить письмо в архив</span></button>
+  <button class="menu-item is-danger" type="button" role="menuitem" tabindex="-1" data-action="trash">${trashMailIcon}<span>Удалить письмо в корзину Gmail</span></button>`;
+let openedEventMenu = null; // { mail, key, inPopover, anchor }
+function eventMenuButton(mail, event, { inPopover = false } = {}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `${inPopover ? 'day-popover-button' : 'calendar-event-button'} event-more`;
+  button.title = 'Действия с письмом';
+  button.setAttribute('aria-label', button.title);
+  button.setAttribute('aria-haspopup', 'menu');
+  button.setAttribute('aria-expanded', 'false');
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>';
+  button.addEventListener('click', () => {
+    if (openedEventMenu?.anchor === button) return closeEventMenu();
+    closeEventMenu();
+    openedEventMenu = { mail, key: eventRowKey(mail, event), inPopover, anchor: button };
+    button.setAttribute('aria-expanded', 'true');
+    eventMenu.classList.remove('hidden');
+    placeEventMenu();
+    eventMenu.querySelector('.menu-item').focus({ preventScroll: true });
+  });
+  return button;
+}
+function placeEventMenu() {
+  const rect = openedEventMenu.anchor.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = eventMenu;
+  const below = rect.bottom + 6 + height <= innerHeight - 8;
+  eventMenu.style.left = `${Math.max(8, Math.min(rect.right - width, innerWidth - width - 8))}px`;
+  eventMenu.style.top = `${below ? rect.bottom + 6 : Math.max(8, rect.top - 6 - height)}px`;
+}
+// The focus goes back to «⋯», unless a click has already taken it elsewhere.
+function closeEventMenu() {
+  if (!openedEventMenu) return;
+  const { anchor } = openedEventMenu;
+  const focused = eventMenu.contains(document.activeElement);
+  openedEventMenu = null;
+  eventMenu.classList.add('hidden');
+  anchor.setAttribute('aria-expanded', 'false');
+  if (focused) anchor.focus({ preventScroll: true });
+}
+// The calendar is drawn again after a check: an open menu moves to the new button of its event, or closes without one.
+function syncEventMenu() {
+  if (!openedEventMenu) return;
+  const { key, inPopover, anchor } = openedEventMenu;
+  if (!anchor.isConnected) {
+    const row = inPopover ? [...(dayPopover?.querySelectorAll('.day-popover-event') || [])].find(item => item.dataset.eventKey === key) : findEventRow(key);
+    const button = row?.querySelector('.event-more');
+    if (!button) return closeEventMenu();
+    button.setAttribute('aria-expanded', 'true');
+    openedEventMenu.anchor = button;
+  }
+  placeEventMenu();
+}
+eventMenu.addEventListener('click', async event => {
+  event.stopPropagation(); // The day popover under the menu stays open.
+  const action = event.target.closest('.menu-item')?.dataset.action;
+  if (!action || !openedEventMenu) return;
+  const { mail, inPopover, anchor } = openedEventMenu;
+  closeEventMenu();
+  anchor.disabled = true;
+  try {
+    if (action === 'trash') await trashMail(mail);
+    else await archiveMail(mail, 'Письмо и его события перемещены в архив Gmail.');
+    if (inPopover) renderDayPopover();
+  } catch (error) {
+    anchor.disabled = false;
+    setMessage(error.message, 'error');
+  }
+});
+// In the capture phase: clicks inside the day popover do not bubble, and Escape must close only the menu, not the popover.
+document.addEventListener('click', event => {
+  if (openedEventMenu && !eventMenu.contains(event.target) && !openedEventMenu.anchor.contains(event.target)) closeEventMenu();
+}, true);
+document.addEventListener('keydown', event => {
+  if (!openedEventMenu) return;
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    const { anchor } = openedEventMenu;
+    closeEventMenu();
+    anchor.focus({ preventScroll: true });
+    return;
+  }
+  if (event.key === 'Tab') return closeEventMenu(); // Tab goes on from «⋯».
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const items = [...eventMenu.querySelectorAll('.menu-item')];
+  const index = items.indexOf(document.activeElement);
+  const next = { ArrowDown: (index + 1) % items.length, ArrowUp: index > 0 ? index - 1 : items.length - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  event.stopPropagation();
+  items[next].focus();
+}, true);
+addEventListener('resize', closeEventMenu);
+// Capture: the event list and the day popover scroll inside the page.
+addEventListener('scroll', event => { if (openedEventMenu && event.target.contains?.(openedEventMenu.anchor)) closeEventMenu(); }, { capture: true, passive: true });
+
+// Quick actions for one day: each event of the day with «Добавить в календарь» (no form), the eye and «⋯».
 let dayPopover = null;
 function closeDayPopover() {
   dayPopover?.remove();
   dayPopover = null;
+  syncEventMenu();
 }
 
 function dayEvents(date) {
@@ -1811,7 +1886,7 @@ function renderDayPopover() {
     const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
     row.className = `day-popover-event${inGoogle ? ' in-calendar' : ''}`;
     row.dataset.eventKey = eventRowKey(mail, event);
-    // Layout: the title with the eye and the trash on top, then one line of controls: time, «Весь день», «Добавить».
+    // Layout: the title with the eye and «⋯» on top, then the controls: time, «Весь день», «Добавить в календарь».
     const name = document.createElement('strong');
     name.className = 'day-popover-name';
     name.textContent = event.title;
@@ -1863,7 +1938,7 @@ function renderDayPopover() {
       const action = document.createElement('button');
       action.type = 'button';
       action.className = 'day-popover-add';
-      action.textContent = 'Добавить';
+      action.textContent = 'Добавить в календарь';
       action.title = 'Добавить в Google Календарь';
       action.addEventListener('click', async () => {
         action.disabled = true;
@@ -1879,34 +1954,19 @@ function renderDayPopover() {
     }
     const hide = document.createElement('button');
     hide.type = 'button';
-    hide.className = 'day-popover-hide';
+    hide.className = 'day-popover-button day-popover-hide';
     hide.title = 'Скрыть из календаря';
     hide.setAttribute('aria-label', hide.title);
     hide.innerHTML = hideEventIcon;
     hide.addEventListener('click', clickEvent => void hideCalendarEvent(hide, mail, event, { byKeyboard: !clickEvent.detail }));
-    const trash = document.createElement('button');
-    trash.type = 'button';
-    trash.className = 'day-popover-trash';
-    trash.title = 'Удалить письмо в корзину Gmail вместе с его событиями';
-    trash.setAttribute('aria-label', trash.title);
-    trash.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
-    trash.addEventListener('click', async () => {
-      trash.disabled = true;
-      try {
-        await trashMail(mail);
-        renderDayPopover();
-      } catch (error) {
-        setMessage(error.message, 'error');
-        trash.disabled = false;
-      }
-    });
     const actions = document.createElement('div');
     actions.className = 'day-popover-actions';
-    actions.append(hide, trash);
+    actions.append(hide, eventMenuButton(mail, event, { inPopover: true }));
     row.append(name, actions, controls, overlap);
     dayPopover.append(row);
   }
   placeDayPopover();
+  syncEventMenu();
 }
 
 // «Этот день» (today only): Dutch and world holidays and a few facts (/api/day-facts), kept for the session.
@@ -2101,6 +2161,7 @@ function renderCalendar() {
   container.classList.toggle('is-multi', monthCount > 1);
   container.replaceChildren(...months.map(date => renderCalendarMonth(date, eventsByDate, todayDate)));
   renderCalendarEvents(eventsByDate, hidden, todayDate);
+  syncEventMenu();
 }
 
 function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
@@ -2588,7 +2649,7 @@ function renderMailCard(item, archived = false) {
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   const archiveIcon = archived
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
+    : archiveMailIcon;
   const category = categoryOf(item);
   const viewUrl = escapeText(gmailUrl(item.viewUrl) || '#');
   card.dataset.category = category;
@@ -2609,7 +2670,7 @@ function renderMailCard(item, archived = false) {
     ? `<button type="button" class="mail-sender" title="Показать только письма этого отправителя">${senderIcon}${senderName}</button>`
     : `<span class="mail-sender">${senderIcon}${senderName}</span>`;
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
+    <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
     <p class="mail-meta">${sender}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
@@ -3555,7 +3616,7 @@ $('#archive-sender').addEventListener('click', event => {
 // their own handlers run (the capture phase of the window), while they are still open.
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.repeat || !openSender() || isTypingTarget(event.target)) return;
-  if (dayPopover || replyPopover || todaySheet || mailTimeOpen || accountMenuAnchor || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
+  if (dayPopover || replyPopover || todaySheet || mailTimeOpen || accountMenuAnchor || openedEventMenu || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
   if (!owlDebug.classList.contains('is-collapsed') && owlDebug.contains(event.target)) return;
   clearSender();
 }, true);
