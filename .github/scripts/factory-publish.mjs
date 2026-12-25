@@ -85,9 +85,9 @@ if (mode === 'proposals') {
       subtitle: `раунд ${round}`,
       text: pm.summary_ru,
       sections: [{ title: 'Вопросы PM', lines: questions, numbered: true }],
-      note: 'Ответь на это сообщение (свайп влево или «Ответить») — на все вопросы сразу, своими словами. Или «Решай сам»: PM выберет разумное и запишет допущения.',
+      note: 'Ответь на это сообщение (свайп влево или «Ответить») — на все вопросы сразу, своими словами. Или «На усмотрение PM»: PM выберет разумное и запишет допущения.',
       link: ['Бриф и черновик требований', issueUrl],
-    }), [['Решай сам', `brief:${brief}`], closeButton]);
+    }), [['На усмотрение PM', `brief:${brief}`], closeButton]);
     process.exit(0);
   }
   const notes = createProposals(pm.proposals || [], parse('QA_JSON').reviews || [], { kind: 'brief', brief });
@@ -167,7 +167,7 @@ if (mode === 'proposals') {
           ...(qa.headline_ru ? [qa.headline_ru] : []),
         ] },
         { title: 'Проблемы', lines: [...problems, ...more] },
-        { title: 'Проверь сам на почте', lines: [qa.not_verified_ru || 'поведение на настоящих письмах'] },
+        { title: 'Проверь на почте', lines: [qa.not_verified_ru || 'поведение на настоящих письмах'] },
       ],
       note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1 из 2), пришлю новый итог.'
         : needsWork && rounds >= 2 ? 'Два круга доработки прошли — дальше решаешь ты.' : '',

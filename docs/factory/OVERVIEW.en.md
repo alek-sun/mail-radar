@@ -80,7 +80,7 @@ flowchart LR
 | Plan (effort L) | Approve plan · Reject · Plan again |
 | PR after QA | Merge · Rework (up to 2 rounds) · Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
-| Brief | reply to the PM's questions · Decide yourself · Cancel brief |
+| Brief | reply to the PM's questions · Up to the PM · Cancel brief |
 | Commands | `/task` give the PM a task · `/pm` two more proposals · `/docs` refresh the docs |
 
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped.
