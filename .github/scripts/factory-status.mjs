@@ -21,9 +21,12 @@ const runLabel = (run) => {
     [/^New brief/, () => 'бриф: PM изучает новую задачу'],
     [/^Brief #(\d+)/, (n) => `бриф #${n}: PM продолжает`],
     [/^Docs/, () => 'Docs обновляет документы'],
+    [/^PM proposals with a UI review/, () => 'PM проходит по интерфейсу и готовит предложения'],
+    [/^PM proposals/, () => 'PM готовит предложения'],
   ];
   for (const [re, fn] of rules) { const m = t.match(re); if (m) return fn(m[1]); }
-  return { 'Factory PM (daily proposals)': 'PM готовит предложения', 'Factory QA (weekly audit)': 'аудит кода', 'Factory cleanup (monthly)': 'уборка кода' }[run.name] || null;
+  // A run-name replaces run.name in the API, so workflows without a matching rule are told apart by their file.
+  return { 'pm-daily.yml': 'PM готовит предложения', 'qa-weekly.yml': 'аудит кода', 'factory-cleanup.yml': 'уборка кода' }[String(run.path || '').split('/').pop()] || null;
 };
 
 export function collect() {
