@@ -103,7 +103,7 @@ jobs:
             Ответ — только структурированный результат.
           claude_args: |
             --model ${{ env.WRITER_MODEL }}
-            --max-turns 120
+            --max-turns 200
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["summary_en","summary_ru"],"properties":{"summary_en":{"type":"string"},"summary_ru":{"type":"string"}}}'

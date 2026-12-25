@@ -8,6 +8,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten } from './telegram.mjs';
 
+// Why a run failed, in Russian: the failed step and the first error annotation of its job. Never throws.
+const STEP_WHY = { 'Developer implements': 'Developer писал код', 'Run checks': 'проверки', 'Check the issue and prepare': 'подготовка задачи', 'Commit and open a PR': 'создание PR' };
+function failureOf(runId) {
+  try {
+    const jobs = ghJson('api', `repos/${repo}/actions/runs/${runId}/jobs`).jobs.filter((j) => j.conclusion === 'failure');
+    return jobs.slice(0, 2).map((j) => {
+      const step = j.steps?.find((s) => s.conclusion === 'failure')?.name;
+      // «Process completed with exit code 1» says nothing: the annotation before it has the reason.
+      const note = (ghJson('api', `repos/${repo}/check-runs/${j.id}/annotations`)
+        .map((a) => a.annotation_level === 'failure' && a.message.replace(/^Action failed with error:\s*/, ''))
+        .find((m) => m && !/^Process completed with exit code/.test(m))) || '';
+      const turns = note.match(/after (\d+) turns, exceeding the configured maximum of (\d+)/);
+      const reason = turns ? `агенту не хватило шагов: ${turns[1]} при лимите ${turns[2]}` : note.split('\n')[0].slice(0, 160);
+      return `${STEP_WHY[step] || step || j.name}${reason ? ` — ${reason}` : ''}`;
+    });
+  } catch (error) {
+    console.log(`::warning::Failure of run ${runId}: ${error.message}`);
+    return [];
+  }
+}
+
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
   const sent = await send(message, proposalButtons(issue));
@@ -271,7 +292,14 @@ if (mode === 'proposals') {
   }
 } else if (mode === 'failed') {
   const task = taskOf({ issue: process.env.ISSUE });
-  await send(card({ title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`, subtitle: taskNumbers(process.env.ISSUE), link: ['Журнал запуска', process.env.RUN_URL] }), null, { replyTo: task.root, silent: false });
+  const why = failureOf(process.env.GITHUB_RUN_ID);
+  await send(card({
+    title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`,
+    subtitle: taskNumbers(process.env.ISSUE),
+    sections: [{ title: 'Почему', lines: why }],
+    note: 'Что дальше: «Запустить снова» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.',
+    link: ['Журнал запуска', process.env.RUN_URL],
+  }), [['Запустить снова', `retry:${process.env.ISSUE}`], ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root });
 } else {
   throw new Error(`Unknown mode: ${mode}`);
 }

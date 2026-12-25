@@ -87,7 +87,7 @@ jobs:
             `plan_ru` — тот же план по-русски очень коротко: 3–5 шагов одной строкой каждый, до 600 знаков, без Markdown, для Telegram.
           claude_args: |
             --model ${{ env.DEV_MODEL }}
-            --max-turns 80
+            --max-turns 150
             --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["plan_en","plan_ru"],"properties":{"plan_en":{"type":"string"},"plan_ru":{"type":"string"}}}'

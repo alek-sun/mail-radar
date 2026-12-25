@@ -99,7 +99,7 @@ jobs:
             `summary_ru` — для Telegram: 1–2 коротких предложения (до 200 знаков), что изменилось для человека; подробности — в `summary_en`.
           claude_args: |
             --model ${{ env.DEV_MODEL }}
-            --max-turns 150
+            --max-turns 300
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["commit_message","summary_en","summary_ru","not_verified"],"properties":{"commit_message":{"type":"string"},"summary_en":{"type":"string"},"summary_ru":{"type":"string"},"not_verified":{"type":"string"}}}'
@@ -206,6 +206,8 @@ jobs:
     permissions:
       contents: read
       issues: read
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -230,6 +232,7 @@ jobs:
     needs: publish
     permissions:
       actions: write
+      checks: read
       contents: write
       issues: read
       pull-requests: write

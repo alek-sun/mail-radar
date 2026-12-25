@@ -137,7 +137,7 @@ jobs:
             ${{ steps.prepare.outputs.round == 'owner' && 'В начале `.factory/rework.md` — просьба владельца: выполни её в первую очередь, отчёт QA ниже — для справки. Просьба владельца важнее замечаний QA.' || '' }}
           claude_args: |
             --model ${{ env.DEV_MODEL }}
-            --max-turns 120
+            --max-turns 250
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git checkout:*),Bash(git reset:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["commit_message","summary_ru"],"properties":{"commit_message":{"type":"string"},"summary_ru":{"type":"string"}}}'
@@ -202,6 +202,7 @@ jobs:
     needs: [rework, publish]
     permissions:
       actions: write
+      checks: read
       contents: write
       issues: read
       pull-requests: write

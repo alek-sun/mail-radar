@@ -135,7 +135,7 @@ jobs:
             Прочитай `.claude/agents/qa.md`, раздел «Смоук в браузере», и проверь PR в браузере. Ответ — только структурированный результат.
           claude_args: |
             --model claude-sonnet-5-6
-            --max-turns 80
+            --max-turns 150
             --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["verdict","findings_en","headline_ru","problems_ru","not_verified_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"headline_ru":{"type":"string"},"problems_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"not_verified_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
@@ -156,6 +156,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      checks: read
       actions: write
       contents: write
       pull-requests: write
