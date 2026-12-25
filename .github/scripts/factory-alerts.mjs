@@ -1,7 +1,7 @@
 // Reports failed GitHub Actions runs to Telegram. Runs inside each Telegram poll and covers the runs that finished since
 // the previous poll started, so every failure is reported once without any stored state.
 // Runs whose own report job already told the owner about the failure are skipped.
-import { repo, send, ghJson, card } from './telegram.mjs';
+import { repo, send, ghJson, card, failureOf, failureNote, rerunButton } from './telegram.mjs';
 
 const runId = Number(process.env.GITHUB_RUN_ID);
 const polls = ghJson('api', `repos/${repo}/actions/workflows/telegram-poll.yml/runs?per_page=5`).workflow_runs;
@@ -31,10 +31,12 @@ for (const run of runs) {
     return `${j.name}${step ? ` → ${step.name}` : ''}`;
   });
   console.log(`failure: ${run.name} ${run.html_url}`);
+  const failure = run.name === 'Factory Telegram buttons' ? { lines: [], claude: '' } : failureOf(run.id);
   await send(card({
     title: `❌ Сбой: ${run.name}`,
     subtitle: `${{ schedule: 'по расписанию', workflow_dispatch: 'запуск вручную или ботом', push: 'после push' }[run.event] || run.event} · ${new Date(run.updated_at).toLocaleTimeString('ru-RU', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' })}`,
-    sections: [{ title: 'Что упало', lines: failed.length ? failed : ['весь запуск'] }],
+    sections: [{ title: 'Почему', lines: failure.lines.length ? failure.lines : failed.length ? failed : ['весь запуск'] }],
+    note: run.name === 'Factory Telegram buttons' ? 'Бот не видит нажатий: проверь задачу на cron-job.org и токен GitHub в ней.' : failureNote(failure),
     link: ['Журнал запуска', run.html_url],
-  }));
+  }), run.name === 'Factory Telegram buttons' ? undefined : [rerunButton(run.id)]);
 }

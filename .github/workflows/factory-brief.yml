@@ -129,6 +129,9 @@ jobs:
             --allowedTools Read,Glob,Grep
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
             --json-schema '{"type":"object","required":["summary_ru","requirements_en","questions_ru","questions_en","assumptions_ru","proposals"],"properties":{"summary_ru":{"type":"string"},"requirements_en":{"type":"string"},"questions_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"questions_en":{"type":"array","maxItems":5,"items":{"type":"string"}},"assumptions_ru":{"type":"array","items":{"type":"string"}},"proposals":{"type":"array","maxItems":3,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}}}}'
+      - name: Explain a refusal by Claude
+        if: failure()
+        run: node .github/scripts/claude-error.mjs "${{ steps.pm.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
 
       - name: Save proposals for QA
         id: save
@@ -155,6 +158,9 @@ jobs:
             --allowedTools Read,Glob,Grep
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
             --json-schema '{"type":"object","required":["reviews"],"properties":{"reviews":{"type":"array","items":{"type":"object","required":["index","feasible","effort","risks","tests"],"properties":{"index":{"type":"integer"},"feasible":{"type":"string","enum":["yes","partly","no"]},"effort":{"type":"string","enum":["S","M","L"]},"risks":{"type":"string"},"tests":{"type":"string"}}}}}}'
+      - name: Explain a refusal by Claude
+        if: failure()
+        run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
 
   # No model here: posts the round on the brief, creates the proposals and talks to Telegram.
   publish:

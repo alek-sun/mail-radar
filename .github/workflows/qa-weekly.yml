@@ -96,6 +96,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch
             --json-schema '{"type":"object","required":["summary","problems"],"properties":{"summary":{"type":"string"},"problems":{"type":"array","items":{"type":"object","required":["title","severity","where","details","suggestion"],"properties":{"title":{"type":"string"},"severity":{"type":"string","enum":["high","medium","low"]},"where":{"type":"string"},"details":{"type":"string"},"suggestion":{"type":"string"}}}}}}'
+      - name: Explain a refusal by Claude
+        if: failure()
+        run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
 
   report:
     needs: audit

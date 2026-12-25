@@ -6,28 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten } from './telegram.mjs';
-
-// Why a run failed, in Russian: the failed step and the first error annotation of its job. Never throws.
-const STEP_WHY = { 'Developer implements': 'Developer писал код', 'Run checks': 'проверки', 'Check the issue and prepare': 'подготовка задачи', 'Commit and open a PR': 'создание PR' };
-function failureOf(runId) {
-  try {
-    const jobs = ghJson('api', `repos/${repo}/actions/runs/${runId}/jobs`).jobs.filter((j) => j.conclusion === 'failure');
-    return jobs.slice(0, 2).map((j) => {
-      const step = j.steps?.find((s) => s.conclusion === 'failure')?.name;
-      // «Process completed with exit code 1» says nothing: the annotation before it has the reason.
-      const note = (ghJson('api', `repos/${repo}/check-runs/${j.id}/annotations`)
-        .map((a) => a.annotation_level === 'failure' && a.message.replace(/^Action failed with error:\s*/, ''))
-        .find((m) => m && !/^Process completed with exit code/.test(m))) || '';
-      const turns = note.match(/after (\d+) turns, exceeding the configured maximum of (\d+)/);
-      const reason = turns ? `агенту не хватило шагов: ${turns[1]} при лимите ${turns[2]}` : note.split('\n')[0].slice(0, 160);
-      return `${STEP_WHY[step] || step || j.name}${reason ? ` — ${reason}` : ''}`;
-    });
-  } catch (error) {
-    console.log(`::warning::Failure of run ${runId}: ${error.message}`);
-    return [];
-  }
-}
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton } from './telegram.mjs';
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
@@ -234,20 +213,32 @@ if (mode === 'proposals') {
     'merge-failed': ['⚠️ GitHub не дал влить', 'Проверки прошли, но слияние отклонено.', mergeButtons],
     failed: ['❌ Слияние сорвалось', ''],
   };
-  const [title, text, buttons] = notes[status] || notes.failed;
+  let [title, text, buttons] = notes[status] || notes.failed;
+  const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
+  if (failure) buttons = [[rerunButton(process.env.GITHUB_RUN_ID), ['Отклонить', `close:${pr}`]]];
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
     subtitle: taskNumbers(task.issue, pr),
     text,
-    sections: [{ title: 'Что сделал Developer', lines: summary ? [shorten(summary)] : [] }],
+    sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [{ title: 'Что сделал Developer', lines: summary ? [shorten(summary)] : [] }],
+    note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : '',
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons, { replyTo: task.root, silent: !buttons });
 } else if (mode === 'docs') {
   const { STATUS: status, CHANGED: changed, PRIVACY: privacy, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
   const writer = parse('WRITER_JSON');
   const why = reason === 'schedule' ? 'по расписанию' : reason === 'manual' || reason === 'telegram' ? 'по запросу' : `после ${reason}`;
-  if (status !== 'success') await send(card({ title: '📝 Docs: не получилось', subtitle: why, link: ['Журнал запуска', runUrl] }));
+  if (status !== 'success') {
+    const failure = failureOf(process.env.GITHUB_RUN_ID);
+    await send(card({
+      title: '📝 Docs: документы не обновлены',
+      subtitle: why,
+      sections: [{ title: 'Почему', lines: failure.lines.length ? failure.lines : ['причина не найдена — смотри журнал'] }],
+      note: failureNote(failure, '«Повторить» — запустить Docs ещё раз; код уже в master, документы догонят.'),
+      link: ['Журнал запуска', runUrl],
+    }), [rerunButton(process.env.GITHUB_RUN_ID)]);
+  }
   else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: 'Документы и скриншоты уже соответствуют коду.' }));
   else await send(card({
     title: '📝 Документы обновлены',
@@ -264,20 +255,26 @@ if (mode === 'proposals') {
     failed: ['❌ Доработка сорвалась', ''],
   };
   const [title, text] = notes[status] || notes.failed;
+  const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
   // «Влить» is safe here: factory-merge.yml runs the checks again and merges only when they pass.
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr}`,
     subtitle: [taskNumbers(task.issue, pr), round && (round === 'owner' ? 'по твоему комментарию' : `круг ${round}`)].filter(Boolean).join(' · '),
     text,
+    sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [],
+    note: failure ? failureNote(failure) : '',
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
-  }), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], { replyTo: task.root });
+  }), failure ? [[rerunButton(process.env.GITHUB_RUN_ID)], [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]]
+    : [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], { replyTo: task.root });
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');
   if (status !== 'success' || !plan.plan_en) {
     const task = taskOf({ issue });
-    await send(card({ title: `📋 План не получился: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
+    const failure = failureOf(process.env.GITHUB_RUN_ID);
+    await send(card({ title: `📋 План не получился: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue),
+      sections: [{ title: 'Почему', lines: failure.lines }], note: failureNote(failure, '«Сделать план заново» — ещё раз.'), link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   } else {
     // factory-implement.yml finds the plan by this heading in the bot's own comments.
     const body = `${PLAN_HEADING}\n\n${plan.plan_en}\n\n---\nApprove with «Одобрить план» in Telegram. Generated-by: factory developer (${model})`;
@@ -292,12 +289,12 @@ if (mode === 'proposals') {
   }
 } else if (mode === 'failed') {
   const task = taskOf({ issue: process.env.ISSUE });
-  const why = failureOf(process.env.GITHUB_RUN_ID);
+  const failure = failureOf(process.env.GITHUB_RUN_ID);
   await send(card({
     title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`,
     subtitle: taskNumbers(process.env.ISSUE),
-    sections: [{ title: 'Почему', lines: why }],
-    note: 'Что дальше: «Запустить снова» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.',
+    sections: [{ title: 'Почему', lines: failure.lines }],
+    note: failureNote(failure, '«Запустить снова» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.'),
     link: ['Журнал запуска', process.env.RUN_URL],
   }), [['Запустить снова', `retry:${process.env.ISSUE}`], ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root });
 } else {

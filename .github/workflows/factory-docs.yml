@@ -107,6 +107,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["summary_en","summary_ru"],"properties":{"summary_en":{"type":"string"},"summary_ru":{"type":"string"}}}'
+      - name: Explain a refusal by Claude
+        if: failure()
+        run: node .github/scripts/claude-error.mjs "${{ steps.writer.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
 
       - name: Bundle the docs
         id: commit
@@ -189,6 +192,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -200,6 +205,7 @@ jobs:
           node-version: 24
       - name: Report to Telegram
         env:
+          GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STATUS: ${{ needs.docs.result == 'success' && needs.publish.result != 'failure' && 'success' || 'failure' }}

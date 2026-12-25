@@ -80,6 +80,14 @@ const runPm = () => {
 async function handle(action, number, extra) {
   const n = String(number);
   if (action === 'pm') return runPm();
+  if (action === 'rerun') {
+    const run = ghJson('run', 'view', n, '--repo', repo, '--json', 'status,conclusion,name,url');
+    if (run.status !== 'completed') return '⏳ Этот запуск уже идёт.';
+    if (run.conclusion === 'success') return '✅ Этот запуск уже прошёл.';
+    gh('run', 'rerun', n, '--failed', '--repo', repo);
+    lastRunUrl = run.url;
+    return `▶ Перезапущено: ${run.name}`;
+  }
   if (action === 'brief' || action === 'briefclose') {
     if (!isBrief(n)) return `${BRIEF_MARK}${n} уже закрыт.`;
     if (action === 'briefclose') {

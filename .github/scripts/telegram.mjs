@@ -138,3 +138,46 @@ export function saveTg(issue, patch) {
   execFileSync('gh', ['issue', 'edit', String(issue), '--repo', repo, '--body-file', '-'], { input: next, encoding: 'utf8' });
   return state;
 }
+
+// Why a run failed, in Russian: per failed job, the failed step and the first error annotation. `claude` is set when
+// Claude itself refused (usage limit, credits, token, overload: see claude-error.mjs). Never throws.
+const STEP_WHY = {
+  'Developer implements': 'Developer писал код', 'Developer reworks': 'Developer дорабатывал', 'Developer resolves': 'Developer разбирал конфликт',
+  'Developer plans': 'Developer писал план', 'Tech Writer updates the docs': 'Tech Writer обновлял документы', 'PM proposes': 'PM придумывал предложения',
+  'PM works out the requirements': 'PM писал требования', 'QA reviews feasibility': 'QA оценивал предложения', 'QA audits': 'QA проверял код',
+  'Run checks': 'проверки', 'Check the issue and prepare': 'подготовка задачи', 'Commit and open a PR': 'создание PR',
+};
+export function failureOf(runId) {
+  const out = { lines: [], claude: '' };
+  try {
+    const jobs = ghJson('api', `repos/${repo}/actions/runs/${runId}/jobs`).jobs.filter((j) => j.conclusion === 'failure');
+    out.lines = jobs.slice(0, 2).map((j) => {
+      const step = j.steps?.find((s) => s.conclusion === 'failure')?.name;
+      const notes = ghJson('api', `repos/${repo}/check-runs/${j.id}/annotations`)
+        .filter((a) => a.annotation_level === 'failure').map((a) => a.message.replace(/^Action failed with error:\s*/, ''));
+      const claude = notes.find((m) => m.startsWith('Claude: '))?.slice(8);
+      if (claude) out.claude ||= claude;
+      // «Process completed with exit code 1» says nothing: the annotation before it has the reason.
+      const note = claude || notes.find((m) => !/^Process completed with exit code|did not return structured_output/.test(m)) || '';
+      const turns = note.match(/after (\d+) turns, exceeding the configured maximum of (\d+)/);
+      // No answer at all, and claude-error.mjs found no reason: the usual cause is the usage limit.
+      const silent = !note && notes.some((m) => /did not return structured_output/.test(m));
+      if (silent) out.claude ||= 'агент не ответил — похоже, закончился лимит подписки Claude';
+      const reason = turns ? `агенту не хватило шагов: ${turns[1]} при лимите ${turns[2]}` : silent ? out.claude : note.split('\n')[0].slice(0, 160);
+      return `${STEP_WHY[step] || step || j.name}${reason ? ` — ${reason}` : ''}`;
+    });
+  } catch (error) {
+    console.log(`::warning::Failure of run ${runId}: ${error.message}`);
+  }
+  return out;
+}
+
+// What to do after a failure, for the card's note.
+export function failureNote(failure, retry = '«Повторить» — запустить ещё раз (обычно сбой разовый).') {
+  if (/лимит|кредиты/.test(failure.claude)) return '⏸ Пока лимит Claude не сбросится, агенты не работают. Остаток и время сброса — claude.ai → Settings → Usage. После сброса нажми «Повторить».';
+  if (/токен/.test(failure.claude)) return '🔑 Токен Claude недействителен: на Mac выполни «claude setup-token» и положи новый токен в секрет CLAUDE_CODE_OAUTH_TOKEN репозитория, потом «Повторить».';
+  return `Что дальше: ${retry}`;
+}
+
+// Re-runs the failed jobs of the same run, with the same inputs.
+export const rerunButton = (runId) => ['Повторить', `rerun:${runId}`];

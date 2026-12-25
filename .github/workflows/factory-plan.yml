@@ -91,6 +91,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["plan_en","plan_ru"],"properties":{"plan_en":{"type":"string"},"plan_ru":{"type":"string"}}}'
+      - name: Explain a refusal by Claude
+        if: failure()
+        run: node .github/scripts/claude-error.mjs "${{ steps.dev.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
 
   # No model here: posts the plan on the issue and sends it to Telegram with the approval button.
   publish:
@@ -101,6 +104,8 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
