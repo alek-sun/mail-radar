@@ -22,7 +22,6 @@ function createIssue(title, body, labels) {
     { input: body, encoding: 'utf8' }).trim();
 }
 
-const feasibleRu = { yes: 'реализуемо', partly: 'реализуемо частично', no: 'не реализуемо' };
 const effortRu = { S: 'до дня', M: '2–3 дня', L: 'больше 3 дней' };
 const list = (items) => (items || []).map((item) => `- ${item}`).join('\n') || '—';
 const issueNumber = (url) => Number(url.split('/').pop());
@@ -48,10 +47,10 @@ function createProposals(proposals, reviews, { kind = '', brief } = {}) {
     ].join('\n\n');
     const url = createIssue(p.title, body, labels);
     return { issue: issueNumber(url), text: card({
-      title: `${i + 1}. ${p.title_ru || p.title}`,
-      subtitle: [`предложение #${issueNumber(url)}`, qa && `${feasibleRu[qa.feasible]}, ${effortRu[qa.effort]}`].filter(Boolean).join(' · '),
-      text: p.summary_ru,
-      link: ['Подробно в GitHub', url],
+      title: p.title_ru || p.title,
+      subtitle: [`#${issueNumber(url)}`, qa && effortRu[qa.effort]].filter(Boolean).join(' · '),
+      text: shorten(p.summary_ru, 140),
+      link: ['GitHub', url],
     }) };
   });
 }
@@ -113,7 +112,7 @@ if (mode === 'proposals') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
     const { title, url, state, body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state,body');
     const ru = parseRu(body);
-    if (state === 'OPEN') await sendProposal(issue, card({ title: ru.title || title, subtitle: `предложение #${issue}`, text: ru.summary, link: ['Подробно в GitHub', url] }));
+    if (state === 'OPEN') await sendProposal(issue, card({ title: ru.title || title, subtitle: `#${issue}`, text: shorten(ru.summary, 140), link: ['GitHub', url] }));
   }
 } else if (mode === 'audit') {
   const audit = parse('AUDIT_JSON');

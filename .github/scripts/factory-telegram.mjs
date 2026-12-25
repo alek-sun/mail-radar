@@ -23,8 +23,8 @@ async function sendList() {
     ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
     ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
     ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
-    ...s.proposals.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number}`, link: ['Подробно в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
-    ...s.deferred.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · ⏸ отложено`, link: ['Подробно в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
+    ...s.proposals.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
+    ...s.deferred.map((p) => [card({ title: p.title, subtitle: `#${p.number} · ⏸ отложено`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
   ];
   if (!items.length) return 'Ничего не ждёт решения.';
   for (const [message, buttons] of items.slice(0, 15)) await send(message, buttons, { silent: true });
