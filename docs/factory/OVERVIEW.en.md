@@ -7,7 +7,7 @@ implement, test and document changes. The owner only makes decisions, with butto
 
 ```mermaid
 flowchart TD
-    PM["PM: 3 proposals a day<br/>pm-daily.yml"] --> P
+    PM["PM: keeps 3 proposals waiting<br/>pm-daily.yml"] --> P
     Brief["/task from the owner<br/>factory-brief.yml"] -->|questions answered by reply| Brief
     Brief --> P
     Cleanup["Monthly cleanup<br/>factory-cleanup.yml"] --> P
@@ -33,8 +33,8 @@ flowchart TD
 
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
-| PM (UX review) | `pm-daily.yml` | every third day and on `/pmux`, before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open; all findings are kept in a `ux-review` issue |
-| PM | `pm-daily.yml` | daily, 10:00 Amsterdam; skipped while 6 proposals wait for a decision | Sonnet | read code (and the UX findings), return 3 proposals as JSON (after a UX review all from its findings, with screenshots; on other days at least one from the open review's unticked findings) |
+| PM (UX review) | `pm-daily.yml` | only on `/pmux`, before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open; all findings are kept in a `ux-review` issue |
+| PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/pm` and `/pmux` always bring 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |

@@ -5,7 +5,7 @@ BG, CARD, LINE, TXT, MUT = '#0d1626', '#152238', '#2a3b58', '#eef3fb', '#8b9bb6'
 AMB, BLU, MNT = '#f5b642', '#8ecbff', '#7fd8be'
 
 nodes = [
-  ('01', 'PM', ['Proposes 3 ideas', 'a day; every 3rd', 'day reviews the UI'], 'Sonnet', 'agent'),
+  ('01', 'PM', ['Keeps 3 ideas', 'waiting; reviews', 'the UI on /pmux'], 'Sonnet', 'agent'),
   ('02', 'QA review', ['Sizes each idea', 'S · M · L and', 'names the risks'], 'Haiku', 'agent'),
   ('03', 'You', ['Do · Defer · Reject', 'one tap in', 'Telegram'], None, 'gate'),
   ('04', 'Developer', ['Writes code and', 'tests; L tasks', 'get a plan first'], 'Opus', 'agent'),
@@ -73,7 +73,7 @@ for (num, title, desc, model, kind), x in zip(nodes, xs):
         a(f'<rect x="{x+W-20-pw}" y="{Y+16}" width="{pw}" height="26" rx="13" fill="none" stroke="{col}" stroke-width="1.4" opacity=".85"/>')
         a(f'<text x="{x+W-20-pw/2}" y="{Y+34}" text-anchor="middle" class="m" font-size="14" fill="{col}">{model}</text>')
 # how each step is tuned: mint = credits, blue = safety, amber = recovery
-TAGS = {0: ('waits at 6 ideas', MNT), 1: ('cheapest model', MNT), 3: ('keeps WIP work', AMB),
+TAGS = {0: ('tops up to 3', MNT), 1: ('cheapest model', MNT), 3: ('keeps WIP work', AMB),
         4: ('secret scan', BLU), 5: ('skips if no UI', MNT), 7: ('shots on UI only', MNT)}
 for i, (text, col) in TAGS.items():
     x = xs[i]
@@ -96,7 +96,7 @@ a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">A poll every minu
 panels = [
   ('Locked down', BLU, ['Agents get a read-only token', 'Network egress blocked, no sudo', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),
   ('Self-healing', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Transient errors retried once', 'Every failure explained + Retry', 'Watchdog on the Telegram poll']),
-  ('Lean on credits', MNT, ['A model per role: Opus builds,', '  Sonnet checks, Haiku sizes', 'Browser QA only if the UI changed', 'PM waits while 6 ideas are open', 'Usage per role in /usage']),
+  ('Lean on credits', MNT, ['A model per role: Opus builds,', '  Sonnet checks, Haiku sizes', 'Browser QA only if the UI changed', 'PM only tops ideas up to 3', 'Usage per role in /usage']),
 ]
 PY, PH, PG = 724, 268, 32
 PW = (xs[-1] + W - X0 - 2 * PG) / 3
@@ -121,7 +121,7 @@ open(sys.argv[1], 'w').write('\n'.join(o))
 if len(sys.argv) > 2:
     PWID, PHEI, M = 1080, 1350, 64
     rows = [
-      ('PM', 'Sonnet', 'Proposes 3 ideas a day, reviews the UI too', 'agent'),
+      ('PM', 'Sonnet', 'Keeps 3 ideas waiting, reviews the UI on /pmux', 'agent'),
       ('QA review', 'Haiku', 'Sizes each idea: S · M · L, with risks', 'agent'),
       ('You', None, 'Do · Defer · Reject — one tap in Telegram', 'gate'),
       ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
@@ -153,7 +153,7 @@ svg{{display:block;font-family:-apple-system,"SF Pro Display","Helvetica Neue",s
 <text x="{M}" y="260" font-size="68" font-weight="800" fill="{TXT}" letter-spacing="-1">my app. I just tap</text>
 <text x="{M}" y="338" font-size="68" font-weight="800" fill="{AMB}" letter-spacing="-1">“Merge”.</text>
 """)
-    PTAGS = {0: ('waits at 6 open ideas', MNT), 1: ('cheapest model', MNT), 3: ('saves unfinished work', AMB),
+    PTAGS = {0: ('tops ideas up to 3', MNT), 1: ('cheapest model', MNT), 3: ('saves unfinished work', AMB),
              4: ('scans for secrets', BLU), 5: ('skipped if no UI change', MNT), 7: ('reshoots on UI change only', MNT)}
     TY, RH, CX = 388, 84, M + 26
     a(f'<line x1="{CX}" y1="{TY+RH/2}" x2="{CX}" y2="{TY+RH*7.5}" stroke="{LINE}" stroke-width="3"/>')
