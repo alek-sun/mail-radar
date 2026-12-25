@@ -33,12 +33,14 @@ export function card({ title, subtitle, text, sections = [], link, note }) {
   return { html: parts.join('\n\n').slice(0, 4000) };
 }
 
-export function send(text, buttons) {
+export function send(text, buttons, { silent = !buttons } = {}) {
   if (!hasTelegram()) return console.log('::warning::Telegram secrets are not set, message skipped');
   return tg('sendMessage', {
     chat_id: owner,
     ...(typeof text === 'object' ? { text: text.html, parse_mode: 'HTML' } : { text }),
     disable_web_page_preview: true,
+    // Only what waits for a decision makes a sound.
+    disable_notification: silent,
     ...(buttons ? { reply_markup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}),
   });
 }

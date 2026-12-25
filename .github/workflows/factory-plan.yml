@@ -1,4 +1,5 @@
 name: Factory plan
+run-name: "Plan for proposal #${{ inputs.issue }}"
 
 # For a proposal of effort L the Developer first writes a plan in a read-only job; the publish job posts it on the issue
 # and sends it to Telegram with «Одобрить план». The approval starts factory-implement.yml, which follows the plan.

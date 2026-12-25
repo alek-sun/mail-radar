@@ -1,4 +1,5 @@
 name: Factory docs
+run-name: "Docs ${{ inputs.reason || 'on schedule' }}"
 
 # The Docs worker: brings the docs, README screenshots and agent guides in line with the code and commits to master.
 # Runs after each merged factory PR (factory-merge.yml), every 12 hours when code changed since its last pass, and on /docs in Telegram.

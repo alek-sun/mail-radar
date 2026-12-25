@@ -1,4 +1,5 @@
 name: Factory rework
+run-name: "Rework PR #${{ inputs.pr }}"
 
 # The Developer fixes a factory PR by the last browser QA report and the failing checks, then QA runs again.
 # Started by factory-qa.yml after the first «issues» verdict or failed checks, then by «Доработать» in Telegram; two rounds at most.
