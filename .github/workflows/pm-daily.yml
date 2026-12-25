@@ -56,7 +56,7 @@ jobs:
           # Proposals still waiting for a decision (not taken, not deferred): new ones would only pile up and spend the limit.
           waiting=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions --state open \
             --json labels --jq '[.[] | select([.labels[].name] | (index("accepted") or index("deferred")) | not)] | length')
-          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ] && [ "$waiting" -lt 3 ]; then
+          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ] && [ "$waiting" -lt 6 ]; then
             echo run=true >> "$GITHUB_OUTPUT"
           else
             echo "Skipped: Amsterdam hour $hour, proposals today: $recent, waiting for a decision: $waiting"
