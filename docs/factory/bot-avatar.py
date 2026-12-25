@@ -1,4 +1,4 @@
-# Draws the Telegram bot avatar from the pixel owl (art/owl.px.js) with a small envelope: three backgrounds and a
+# Draws the Telegram bot avatar from the pixel owl (art/owl.px.js), a snowy owl, with a small envelope: three backgrounds and a
 # side-by-side preview in /tmp/bot-avatar-*.png. The chosen one is docs/factory/bot-avatar.png (navy).
 import re, sys
 from PIL import Image, ImageDraw
@@ -7,10 +7,13 @@ pal = dict(re.findall(r'(\w): "(#[0-9a-f]{6})"', src.split('\n')[1]))
 ACCENT = '#ef8133'
 # One orange for the owl's eyes and beak and for the envelope.
 pal.update({'r': ACCENT, 'y': ACCENT})
+# The snowy owl, as the app colours it (index.html, :root[data-owl-color="snowy"]); eyes and beak stay the accent.
+pal.update({'D': '#56606e', 'b': '#e6eaef', 'w': '#c3cad5', 'B': '#f5f7fa', 'l': '#ffffff', 'k': '#b7c0cc'})
 def sprite(name):
     m = re.search(r'sprite\("%s", `\n(.*?)`' % name, src, re.S)
     return [l.strip() for l in m.group(1).strip('\n').split('\n')]
-base = [list(row) for row in sprite('base')]
+# The round head without ear tufts, as the snowy owl has in the app.
+base = [list(row) for row in sprite('base_round')]
 # Pupils and glints as the app draws them (art/tools/gen.py): a dark disc of radius 3.6 around each eye's centre.
 import math
 for half in (range(0, len(base[0]) // 2), range(len(base[0]) // 2, len(base[0]))):
