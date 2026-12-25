@@ -193,13 +193,11 @@ async function handle(action, number, extra) {
   return 'Неизвестная кнопка.';
 }
 
-// The bot's command menu (/pm); repeating it is harmless and keeps it in place.
+// The bot's command menu; /pm and /docs still work when typed. Repeating it is harmless and keeps it in place.
 await tg('setMyCommands', { commands: [
   { command: 'task', description: 'Задача для PM: продумать и составить требования' },
   { command: 'status', description: 'Что идёт сейчас и что ждёт решения' },
   { command: 'list', description: 'Всё, что ждёт решения, с кнопками' },
-  { command: 'pm', description: 'Запустить PM: два новых предложения' },
-  { command: 'docs', description: 'Обновить документы, скриншоты и гайды агентов' },
 ] }).catch(() => {});
 // The bot's name and texts in its profile and in an empty chat; set only when they differ, so polls stay cheap.
 const PROFILE = {
