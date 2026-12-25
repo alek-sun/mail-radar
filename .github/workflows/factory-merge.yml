@@ -210,7 +210,14 @@ jobs:
             if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$head"; then
               # «Closes #N» does not fire for a merge made with the workflow token: close the issue here.
               [[ "$BRANCH" =~ ^factory/issue-[0-9]+$ ]] && gh issue close "${BRANCH##*-}" -R "$GITHUB_REPOSITORY" --reason completed -c "Implemented in #$PR." || true
-              gh workflow run factory-docs.yml -R "$GITHUB_REPOSITORY" -f reason="PR #$PR" || true
+              # In a series of merges only the last one runs Docs, so its commit does not conflict with the next PRs.
+              newer=$(gh run list -w factory-merge.yml -R "$GITHUB_REPOSITORY" -L 20 --json databaseId,status \
+                --jq "[.[] | select(.databaseId > $GITHUB_RUN_ID and .status != \"completed\")] | length" || echo 0)
+              if [ "$newer" = 0 ]; then
+                gh workflow run factory-docs.yml -R "$GITHUB_REPOSITORY" -f reason="PR #$PR" || true
+              else
+                echo "Docs left to the next merge: $newer more in the queue"
+              fi
               echo status=merged >> "$GITHUB_OUTPUT"; exit 0
             fi
             sleep 10
