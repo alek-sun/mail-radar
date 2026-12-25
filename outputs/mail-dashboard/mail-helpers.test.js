@@ -6,6 +6,7 @@ import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, set
 import { filterMail, senderOf } from './mail-helpers.js';
 import { isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
+import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -491,4 +492,98 @@ test('undo does not replace a reply written after the move', () => {
   settleReplyDrafts(store, 'main', removed, () => ({ place: 'list', replied: false }), 2_000);
   assert.equal(readReplyDraft(store, 'main', 'a', 2_000).text, 'New');
   assert.equal(removed.size, 0);
+});
+
+const minute = 60_000;
+const spent = active => active.batch().reduce((sum, item) => sum + item.to - item.from, 0);
+test('active time: inputs up to 2 minutes apart are one window, longer gaps are cut', () => {
+  const active = createActiveTime();
+  active.touch(0);
+  active.touch(2 * minute);
+  active.flush(3 * minute);
+  assert.deepEqual(active.batch(), [{ from: 0, to: 3 * minute }]);
+  // The next input comes 5 minutes after the last one: the window ended at 4 minutes.
+  active.touch(7 * minute);
+  active.flush(7 * minute + 1_000);
+  assert.deepEqual(active.batch(), [{ from: 0, to: 4 * minute }, { from: 7 * minute, to: 7 * minute + 1_000 }]);
+});
+
+test('active time: an untouched page and sleep add no more than 2 minutes', () => {
+  const idle = createActiveTime();
+  idle.touch(0);
+  for (let time = minute; time <= 60 * minute; time += minute) idle.flush(time);
+  assert.equal(spent(idle), 2 * minute);
+  // Asleep: no timer runs for hours, then the first report or the first input comes.
+  const slept = createActiveTime();
+  slept.touch(0);
+  slept.flush(8 * 60 * minute);
+  assert.equal(spent(slept), 2 * minute);
+  const woken = createActiveTime();
+  woken.touch(0);
+  woken.touch(8 * 60 * minute);
+  woken.flush(8 * 60 * minute);
+  assert.deepEqual(woken.batch(), [{ from: 0, to: 2 * minute }]);
+});
+
+test('active time: hiding or closing the page cuts the window', () => {
+  const active = createActiveTime();
+  active.touch(0);
+  active.close(30_000);
+  active.flush(5 * minute);
+  assert.deepEqual(active.batch(), [{ from: 0, to: 30_000 }]);
+  active.close(6 * minute);
+  assert.equal(spent(active), 30_000);
+});
+
+test('active time: a clock set back gives no reversed intervals', () => {
+  const active = createActiveTime();
+  active.touch(10 * minute);
+  active.flush(11 * minute);
+  active.flush(5 * minute);
+  active.touch(5 * minute);
+  active.flush(6 * minute);
+  assert.deepEqual(active.batch(), [{ from: 10 * minute, to: 11 * minute }, { from: 5 * minute, to: 6 * minute }]);
+});
+
+test('active time: long windows are split, a backlog goes in batches and old intervals are dropped', () => {
+  const long = createActiveTime();
+  for (let time = 0; time <= 25 * minute; time += minute) long.touch(time);
+  long.flush(25 * minute);
+  assert.deepEqual(long.batch().map(item => (item.to - item.from) / minute), [10, 10, 5]);
+  // Reported every minute without an answer: the parts are joined, still up to 10 minutes each.
+  const joined = createActiveTime();
+  for (let time = 0; time <= 25 * minute; time += minute) { joined.touch(time); joined.flush(time); }
+  assert.deepEqual(joined.batch().map(item => (item.to - item.from) / minute), [10, 10, 5]);
+
+  const backlog = createActiveTime();
+  for (let index = 0; index < 130; index++) { backlog.touch(index * 5 * minute); backlog.close(index * 5 * minute + minute); }
+  const sizes = [];
+  for (let batch = backlog.batch(); batch.length; batch = backlog.batch()) { sizes.push(batch.length); backlog.confirm(batch); }
+  assert.deepEqual(sizes, [60, 60, 10]);
+
+  const old = createActiveTime();
+  old.touch(0);
+  old.close(minute);
+  old.flush(mailTimeLimits.ageMs);
+  assert.equal(old.batch().length, 1);
+  old.flush(mailTimeLimits.ageMs + 1);
+  assert.equal(old.batch().length, 0);
+});
+
+test('active time: a part made longer while it was being sent is sent again', () => {
+  const active = createActiveTime();
+  active.touch(0);
+  active.flush(minute);
+  const sending = active.batch();
+  active.touch(minute);
+  active.flush(2 * minute);
+  active.confirm(sending);
+  assert.deepEqual(active.batch(), [{ from: 0, to: 2 * minute }]);
+  active.confirm(active.batch());
+  active.flush(2 * minute + 1_000);
+  assert.deepEqual(active.batch(), [{ from: 2 * minute, to: 2 * minute + 1_000 }]);
+});
+
+test('minutes as hours and minutes', () => {
+  assert.deepEqual([0, 1, 59, 60, 160].map(formatMinutes), ['0 мин', '1 мин', '59 мин', '1 ч', '2 ч 40 мин']);
 });

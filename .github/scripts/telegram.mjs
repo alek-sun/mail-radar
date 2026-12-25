@@ -75,3 +75,27 @@ export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже 
 
 // Bot messages about a brief start with this mark and the issue number; a reply to such a message is the owner's answer.
 export const BRIEF_MARK = 'Бриф #';
+
+// Russian title and summary of a proposal, kept by the publish step in a hidden block at the end of the issue body.
+export const RU_MARK = 'factory-ru';
+export const ruBlock = (title, summary) => `<!-- ${RU_MARK} ${JSON.stringify({ title, summary }).replace(/--/g, '\\u002d\\u002d')} -->`;
+export function parseRu(body) {
+  const json = String(body || '').match(new RegExp(`<!-- ${RU_MARK} (\\{.*\\}) -->`))?.[1];
+  try { return json ? JSON.parse(json) : {}; } catch { return {}; }
+}
+// The task behind a message: its proposal number and Russian title (English title for issues made before the block).
+// Never throws: a message is still sent with the numbers alone.
+export function taskOf({ issue, pr } = {}) {
+  try {
+    if (!issue && pr) issue = ghJson('pr', 'view', String(pr), '--repo', repo, '--json', 'headRefName').headRefName.match(/^factory\/issue-(\d+)$/)?.[1];
+    if (!issue) return {};
+    const { title, body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,body');
+    const ru = parseRu(body);
+    return { issue: String(issue), title: ru.title || title, summary: ru.summary };
+  } catch (error) {
+    console.log(`::warning::Task of ${issue || `PR #${pr}`}: ${String(error.message).split('\n')[0]}`);
+    return { issue: issue ? String(issue) : undefined };
+  }
+}
+// «предложение #22 · PR #24» under a task's title.
+export const taskNumbers = (issue, pr) => [issue && `предложение #${issue}`, pr && `PR #${pr}`].filter(Boolean).join(' · ');

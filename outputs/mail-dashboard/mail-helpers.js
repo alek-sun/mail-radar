@@ -531,3 +531,59 @@ export function plainFact(text) {
   if (fact && !/[.!?…]$/.test(fact)) fact += '.';
   return fact;
 }
+
+// Active time on the page («Почта на этой неделе»). What one report may hold; the server checks the same limits.
+export const mailTimeLimits = { intervalMs: 10 * 60_000, perReport: 60, ageMs: 24 * 60 * 60_000 };
+// Each input opens a window or extends it; the window ends 2 minutes after the last input, however late that is noticed
+// (sleep, a throttled timer). Times are Date.now() values.
+export function createActiveTime({ idleMs = 120_000 } = {}) {
+  const { intervalMs, perReport, ageMs } = mailTimeLimits;
+  let open = null; // { from: start of the part not taken yet, last: the last input }
+  let unsent = [];
+  // A part that continues the previous one makes it longer, so a long time without the server stays a short list.
+  // The previous one is replaced, not changed: if it is being sent right now, confirm() must not drop the longer one.
+  const keep = (from, to) => {
+    if (to <= from) return;
+    const previous = unsent.at(-1);
+    if (previous?.to === from && to - previous.from <= intervalMs) {
+      unsent = [...unsent.slice(0, -1), { from: previous.from, to }];
+      return;
+    }
+    for (let start = from; start < to; start += intervalMs) unsent.push({ from: start, to: Math.min(start + intervalMs, to) });
+  };
+  const cut = now => {
+    if (!open) return;
+    const to = Math.min(now, open.last + idleMs);
+    keep(open.from, to);
+    // The clock may have been set back: then the window goes on from the new time.
+    open = to === now ? { from: now, last: Math.min(open.last, now) } : null;
+  };
+  return {
+    touch(now) {
+      if (open && (now < open.last || now > open.last + idleMs)) cut(now);
+      open ??= { from: now, last: now };
+      open.last = now;
+    },
+    // Takes the time up to now into the unsent list; the window stays open.
+    flush(now) {
+      cut(now);
+      unsent = unsent.filter(item => item.from >= now - ageMs);
+    },
+    // The page is hidden or closed.
+    close(now) {
+      cut(now);
+      open = null;
+    },
+    // The newest first: a page that is being closed may manage only one report.
+    batch: () => unsent.slice(-perReport),
+    confirm(sent) { unsent = unsent.filter(item => !sent.includes(item)); }
+  };
+}
+
+// «2 ч 40 мин», «2 ч», «40 мин».
+export function formatMinutes(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} мин`;
+  return rest ? `${hours} ч ${rest} мин` : `${hours} ч`;
+}

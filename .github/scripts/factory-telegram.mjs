@@ -47,7 +47,7 @@ async function handle(action, number, extra) {
       return '✖ Бриф отменён.';
     }
     runBrief({ issue: n, decide: 'true' });
-    return '▶ PM решает сам и пишет требования.';
+    return '▶ PM выбирает разумное по открытым вопросам и пишет требования.';
   }
   if (action === 'why') {
     if (!rejectReasons[extra]) return 'Неизвестная причина.';

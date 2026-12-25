@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { filterExcludedEvents, normalizeCalendarEvents, normalizeSummaryDateYear, restoreExcludedEvents } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
 import { answeredInThread, busyEvents, cleanAddress, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
@@ -2780,7 +2781,7 @@ async function route(req, res) {
     setTimeout(() => runBackgroundRefresh([id]), 0);
     return send(res, 302, '', { Location: `/?account=${encodeURIComponent(id)}`, 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
-  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown'].includes(url.pathname)) return globalRoute(req, res, url);
+  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown', '/api/mail-time'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
   return withAccount(accountId, async () => {
@@ -3614,7 +3615,42 @@ async function restoreArchivedMessage(res, id, calendar) {
   return jsonLists(res, 200, { messages, hiddenMessages, marketingMessages, calendar });
 }
 
+// Active time on the page (mail-time.js): one file for all accounts. The exact intervals stay in memory for 24 hours,
+// so a report repeated after a restart is counted again.
+const mailTimePath = path.join(dataDir, 'mail-time.json');
+let countedMailTime = [];
+let mailTimeQueue = Promise.resolve();
+async function loadMailTime() {
+  try { return mailTimeStore(JSON.parse(await fs.readFile(mailTimePath, 'utf8'))); }
+  catch (error) {
+    // No file yet, or a damaged one: the counting starts again.
+    if (error.code === 'ENOENT' || error instanceof SyntaxError) return mailTimeStore(null);
+    throw error;
+  }
+}
+// One writer at a time; the file is replaced whole, so a crash leaves the previous one.
+function recordMailTime(intervals) {
+  const run = mailTimeQueue.then(async () => {
+    const next = addMailTime(await loadMailTime(), countedMailTime, intervals);
+    await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    await fs.writeFile(`${mailTimePath}.tmp`, JSON.stringify(next.store), { mode: 0o600 });
+    await fs.rename(`${mailTimePath}.tmp`, mailTimePath);
+    countedMailTime = next.counted;
+    return next.store;
+  });
+  mailTimeQueue = run.catch(() => {});
+  return run;
+}
+
 async function globalRoute(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/mail-time') return json(res, 200, mailTimeWeek(await loadMailTime()));
+  if (req.method === 'POST' && url.pathname === '/api/mail-time') {
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
+    let intervals;
+    try { intervals = (await readJsonBody(req))?.intervals; } catch { }
+    if (!isMailTimeReport(intervals)) return json(res, 400, { error: 'Не удалось прочитать.' });
+    return json(res, 200, mailTimeWeek(await recordMailTime(intervals)));
+  }
   if (req.method === 'GET' && url.pathname === '/api/models') {
     try { return json(res, 200, { current: modelName, models: await ollamaModels() }); }
     catch { return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama.', current: modelName, models: [] }); }

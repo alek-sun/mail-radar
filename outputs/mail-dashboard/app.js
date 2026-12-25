@@ -45,6 +45,7 @@ fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
 import { awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { createActiveTime, formatMinutes } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
@@ -410,6 +411,8 @@ function scheduleClock() {
     clockDate = isoDate(now);
     renderCalendar();
     if (messagesLoaded) render();
+    // A new day, and on Monday a new week.
+    void askMailTime();
   } else updateCurrentDateTime();
   showLastUpdated();
   setTimeout(scheduleClock, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
@@ -3418,7 +3421,7 @@ $('#archive-sender').addEventListener('click', event => {
 // their own handlers run (the capture phase of the window), while they are still open.
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.repeat || !openSender() || isTypingTarget(event.target)) return;
-  if (dayPopover || replyPopover || todaySheet || accountMenuAnchor || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
+  if (dayPopover || replyPopover || todaySheet || mailTimeOpen || accountMenuAnchor || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
   if (!owlDebug.classList.contains('is-collapsed') && owlDebug.contains(event.target)) return;
   clearSender();
 }, true);
@@ -6287,6 +6290,105 @@ function flushVisibleTime() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushVisibleTime(); else visibleSince = Date.now(); });
 addEventListener('pagehide', flushVisibleTime);
 setInterval(flushVisibleTime, 300_000);
+
+// «Почта на этой неделе» under the clock: only active time, up to 2 minutes after each input (createActiveTime()); the
+// server adds the windows up (POST /api/mail-time). An input only says «active»: no key, text or position is sent.
+const activeTime = createActiveTime();
+let pointerSpot = '';
+function noteInput(event) {
+  if (document.hidden) return;
+  if (event.type.startsWith('pointer')) {
+    // The browser repeats a move at the same spot when the page scrolls under a still mouse; the first spot is not a move yet.
+    const spot = `${event.screenX}:${event.screenY}`;
+    const moved = Boolean(pointerSpot) && spot !== pointerSpot;
+    pointerSpot = spot;
+    if (event.type === 'pointermove' && (!moved || !document.hasFocus())) return;
+  }
+  activeTime.touch(Date.now());
+}
+// No «scroll»: the page scrolls itself.
+for (const type of ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove', 'keydown']) addEventListener(type, noteInput, { capture: true, passive: true });
+
+// Without `intervals` it only reads the week. An answer older than the one shown is left out; a report may be answered
+// without the week (the request mocks of tools/), and only a failed reading hides the line.
+let mailTimeAsked = 0;
+let mailTimeShown = 0;
+async function askMailTime(intervals = null) {
+  const turn = ++mailTimeAsked;
+  let ok = false;
+  let week = null;
+  try {
+    const response = await fetch('/api/mail-time', intervals ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intervals }), keepalive: true } : undefined);
+    ok = response.ok;
+    if (ok) week = await response.json();
+  } catch { }
+  if (!Array.isArray(week?.days)) week = null;
+  if ((week || !intervals) && turn > mailTimeShown) { mailTimeShown = turn; showMailTime(week); }
+  return ok;
+}
+async function reportMailTime() {
+  activeTime.flush(Date.now());
+  for (let batch = activeTime.batch(); batch.length; batch = activeTime.batch()) {
+    // Not taken: it stays for the next report.
+    if (!await askMailTime(batch)) return;
+    activeTime.confirm(batch);
+  }
+}
+function leaveMailTime() {
+  activeTime.close(Date.now());
+  void reportMailTime();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return leaveMailTime();
+  activeTime.touch(Date.now());
+  void askMailTime();
+});
+addEventListener('pagehide', leaveMailTime);
+setInterval(reportMailTime, 60_000);
+
+let mailTimeOpen = false;
+function setMailTimeOpen(open) {
+  mailTimeOpen = open;
+  $('#mail-time-line').setAttribute('aria-expanded', String(open));
+  $('#mail-time-week').classList.toggle('hidden', !open);
+}
+function showMailTime(week) {
+  $('#mail-time').classList.toggle('hidden', !week);
+  if (!week) return setMailTimeOpen(false);
+  $('#mail-time-text').textContent = `Почта на этой неделе: ${week.total ? formatMinutes(week.total) : 'меньше минуты'}`;
+  const longest = Math.max(1, ...week.days.map(day => day.minutes || 0));
+  $('#mail-time-days').replaceChildren(...week.days.map(({ date, minutes }) => {
+    const row = document.createElement('li');
+    row.classList.toggle('is-today', date === week.today);
+    row.classList.toggle('is-future', date > week.today);
+    const name = document.createElement('span');
+    name.textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { weekday: 'short' }).format(new Date(`${date}T12:00:00`)));
+    row.append(name);
+    if (date > week.today) return row;
+    const value = document.createElement('span');
+    value.className = 'mail-time-value';
+    if (minutes === null) {
+      value.textContent = '—';
+      value.title = 'Время ещё не считалось';
+    } else {
+      value.textContent = formatMinutes(minutes);
+      const bar = document.createElement('span');
+      bar.className = 'mail-time-bar';
+      bar.append(document.createElement('span'));
+      bar.firstChild.style.width = `${minutes / longest * 100}%`;
+      row.append(bar);
+    }
+    row.append(value);
+    return row;
+  }));
+}
+$('#mail-time-line').addEventListener('click', () => setMailTimeOpen(!mailTimeOpen));
+// In the capture phase: the clock block and some others stop their clicks.
+document.addEventListener('click', event => { if (mailTimeOpen && !$('#mail-time').contains(event.target)) setMailTimeOpen(false); }, true);
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && mailTimeOpen) setMailTimeOpen(false); });
+
+if (!document.hidden) activeTime.touch(Date.now());
+void askMailTime();
 // How long new unread mail waits: from the moment the page shows unread mail to the moment it is all read.
 let unreadSince = 0;
 setInterval(() => {

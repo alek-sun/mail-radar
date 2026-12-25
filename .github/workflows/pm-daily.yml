@@ -1,4 +1,4 @@
-name: PM daily proposals
+name: Factory PM (daily proposals)
 
 on:
   schedule:
@@ -80,15 +80,18 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # /pm and «Ещё предложения» in Telegram start this run as github-actions.
+          allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/pm.md` и действуй по нему: предложи ровно два улучшения Mail Radar на сегодня.
+            `summary_ru` — суть каждого предложения по-русски в 1–2 предложениях, простым текстом, для Telegram.
             Ответ — только структурированный результат.
           claude_args: |
             --model claude-sonnet-5-6
             --max-turns 40
             --allowedTools Read,Glob,Grep
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
-            --json-schema '{"type":"object","required":["proposals"],"properties":{"proposals":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"object","required":["title","title_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["proposals"],"properties":{"proposals":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}}}}'
 
       - name: Save proposals for QA
         if: steps.gate.outputs.run == 'true'
@@ -103,6 +106,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # /pm and «Ещё предложения» in Telegram start this run as github-actions.
+          allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/qa.md` и оцени по разделу «Оценка предложений» оба предложения из `.factory/today.json`
             (index 1 и 2 — по порядку в массиве). Ответ — только структурированный результат.

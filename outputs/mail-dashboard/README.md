@@ -28,6 +28,10 @@ The local model marks appointments, meetings, invitations, reminders, tasks, dea
 
 **Mute sender** in a letter's details hides every letter from that exact address, except letters in Security. The addresses are stored per account in `.data/accounts/<id>/muted-senders.json`. Letters are filtered when the lists are read, not deleted, so unmuting (**⋯ → Mail → Muted senders**) shows them again at once. Gmail labels and Google Calendar events do not change, and bulk actions skip muted letters.
 
+## Time spent on mail
+
+The line **Mail this week** under the clock counts active time only: each input on the page keeps the count going for up to 2 minutes. The page reports intervals to `POST /api/mail-time`; the server stores seconds per day for the last 35 days in `.data/mail-time.json`, shared by all accounts.
+
 ## Languages
 
 The interface is available in Russian (the source), English, German, Spanish, French and Dutch (`i18n.js`, dictionaries in `i18n/`). The page translates its own texts by dictionary; the model writes summaries, facts and owl lines in the chosen language. After adding Russian text to the code, run `tools/i18n-extract.mjs` (from a folder with `acorn` installed), translate the new keys and check with `node tools/i18n-check.mjs`.

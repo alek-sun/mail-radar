@@ -1,4 +1,4 @@
-name: Factory PR check
+name: Factory QA (browser check)
 
 # Browser QA of a factory PR on demo mail: findings and screenshots go to a PR comment and to Telegram with the merge buttons.
 # Called by factory-implement.yml after it opens a PR and by factory-rework.yml after each rework round; can be run by hand for any open factory PR.
@@ -219,6 +219,7 @@ jobs:
       - name: Report a failure to Telegram
         if: needs.qa.result != 'success'
         env:
+          GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ISSUE: ${{ needs.qa.outputs.issue }}
