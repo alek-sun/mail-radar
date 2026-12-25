@@ -12,6 +12,10 @@ on:
 
 permissions: {}
 
+# One place for the model: the agent runs it and the commits name it in «Generated-by».
+env:
+  DEV_MODEL: claude-opus-5-6
+
 concurrency:
   group: factory-rework-${{ inputs.pr }}
 
@@ -109,7 +113,7 @@ jobs:
             Прочитай `.claude/agents/developer.md`, разделы «В облаке» и «Доработка».
             Ветка PR — `${{ steps.prepare.outputs.branch }}`. Ответ — только структурированный результат.
           claude_args: |
-            --model claude-opus-5-6
+            --model ${{ env.DEV_MODEL }}
             --max-turns 120
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git checkout:*),Bash(git reset:*),Bash(gh:*),Bash(curl:*)
@@ -164,7 +168,7 @@ jobs:
         run: |
           title=$(node -e 'console.log(JSON.parse(process.env.DEV_JSON).commit_message.split("\n")[0])')
           # The trailer counts the rounds: the third one is refused.
-          printf '%s\n\nFactory-rework: %s\n' "$title" "$ROUND" > /tmp/message.txt
+          printf '%s\n\nFactory-rework: %s\nGenerated-by: factory developer (%s)\n' "$title" "$ROUND" "$DEV_MODEL" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA")
           if ! git diff --quiet "$HEAD_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is published"; exit 1; fi
           # A push without --force fails if the branch moved since the rework started.

@@ -15,6 +15,10 @@ on:
 
 permissions: {}
 
+# One place for the model: the agent runs it and the commits name it in «Generated-by».
+env:
+  DEV_MODEL: claude-opus-5-6
+
 concurrency:
   group: factory-merge-${{ inputs.pr }}
 
@@ -113,7 +117,7 @@ jobs:
             Ветка PR — `${{ steps.update.outputs.branch }}`, конфликт при слиянии с master: ${{ steps.update.outputs.conflict }}.
             Ответ — только структурированный результат.
           claude_args: |
-            --model claude-opus-5-6
+            --model ${{ env.DEV_MODEL }}
             --max-turns 100
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(git merge:*),Bash(git reset:*),Bash(git checkout:*),Bash(gh:*),Bash(curl:*)
@@ -187,14 +191,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CHANGED: ${{ needs.merge.outputs.changed }}
+          DEV: ${{ needs.merge.outputs.dev }}
         run: |
           head=$HEAD_SHA
           if [ "$CHANGED" = true ]; then
             if git merge-base --is-ancestor "$MASTER_SHA" "$HEAD_SHA"; then
               echo 'Mail Radar: fix the factory branch after updating with master' > /tmp/message.txt
+              [ -n "$DEV" ] && printf '\nGenerated-by: factory developer (%s)\n' "$DEV_MODEL" >> /tmp/message.txt
               head=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA")
             else
               echo "Merge master into $BRANCH" > /tmp/message.txt
+              [ -n "$DEV" ] && printf '\nGenerated-by: factory developer (%s)\n' "$DEV_MODEL" >> /tmp/message.txt
               head=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$HEAD_SHA" "$MASTER_SHA")
             fi
             # Workflows may only come unchanged from master or from the branch.

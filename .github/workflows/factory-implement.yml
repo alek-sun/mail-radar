@@ -13,6 +13,10 @@ on:
 
 permissions: {}
 
+# One place for the model: the agent runs it and the commits name it in «Generated-by».
+env:
+  DEV_MODEL: claude-opus-5-6
+
 concurrency:
   group: factory-implement-${{ inputs.issue }}
 
@@ -88,7 +92,7 @@ jobs:
             Прочитай `.claude/agents/developer.md`, раздел «В облаке», и `.claude/agents/tech-writer.md`.
             Реализуй предложение из `.factory/issue.md`, затем обнови документы. Ответ — только структурированный результат.
           claude_args: |
-            --model claude-opus-5-6
+            --model ${{ env.DEV_MODEL }}
             --max-turns 150
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
@@ -157,7 +161,7 @@ jobs:
         run: |
           field() { node -e 'console.log(JSON.parse(process.env.DEV_JSON)[process.argv[1]])' "$1"; }
           title=$(field commit_message | head -1)
-          printf '%s\n\nCloses #%s\n' "$title" "$ISSUE" > /tmp/message.txt
+          printf '%s\n\nCloses #%s\nGenerated-by: factory developer (%s)\n' "$title" "$ISSUE" "$DEV_MODEL" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$GITHUB_SHA")
           if ! git diff --quiet "$GITHUB_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is published"; exit 1; fi
           git switch -q -c "$BRANCH" "$commit"
@@ -179,7 +183,8 @@ jobs:
             echo '## Checks'; echo "$checks"; echo
             if [ -n "$tests" ]; then echo "⚠️ **Existing tests changed:** $tests"; echo; fi
             echo '## Not verified'; field not_verified; echo
-            echo "Implemented by the factory Developer agent: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Implemented by the factory Developer agent: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; echo
+            echo "Generated-by: factory developer ($DEV_MODEL)"
           } > /tmp/pr.md
           url=$(gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$BRANCH" --title "$title" --body-file /tmp/pr.md)
           echo url=$url >> "$GITHUB_OUTPUT"
