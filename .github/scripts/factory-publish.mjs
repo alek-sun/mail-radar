@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten } from './telegram.mjs';
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
@@ -137,7 +137,7 @@ if (mode === 'proposals') {
   const rounds = Number(process.env.ROUNDS || 0);
   if (changed !== 'true') {
     const task = taskOf({ issue });
-    await send(card({ title: `🤷 Агент ничего не изменил: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), text: dev.summary_ru, link: ['Журнал запуска', runUrl] }), null, { replyTo: task.root });
+    await send(card({ title: `🤷 Агент ничего не изменил: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue), text: shorten(dev.summary_ru), link: ['Журнал запуска', runUrl] }), null, { replyTo: task.root });
   } else {
     const pr = issueNumber(prUrl);
     const qa = parse('QA_JSON');
@@ -169,16 +169,14 @@ if (mode === 'proposals') {
     const message = card({
       title: task.title ? `${head}: ${task.title}` : `${head} · PR #${pr}`,
       subtitle: `${taskNumbers(issue, pr)}${rounds ? ` · после доработки ${rounds}` : ''}`,
-      text: process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE,
+      text: shorten(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
       sections: [
         { title: 'Проверки', lines: [
-          `Тесты и переводы: ${checksPassed ? '✅' : '❌'}`,
-          `Браузер: ${{ pass: '✅ работает', issues: '⚠️ есть проблемы', blocked: '❓ не проверено' }[qa.verdict] || '❓ не запускался'}`,
+          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '❓' }[qa.verdict] || '❓'}`,
           ...(testsChanged.length ? [`⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
-          ...(qa.headline_ru ? [qa.headline_ru] : []),
         ] },
-        { title: 'Проблемы', lines: [...problems, ...more] },
-        { title: 'Проверь на почте', lines: [qa.not_verified_ru || 'поведение на настоящих письмах'] },
+        { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },
+        { title: 'Проверь на почте', lines: [shorten(qa.not_verified_ru || 'поведение на настоящих письмах', 160)] },
       ],
       note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1 из 2), пришлю новый итог.'
         : needsWork && rounds >= 2 ? 'Два круга доработки прошли — дальше решаешь ты.' : '',
@@ -211,7 +209,7 @@ if (mode === 'proposals') {
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
     subtitle: taskNumbers(task.issue, pr),
     text,
-    sections: [{ title: 'Что сделал Developer', lines: summary ? [summary] : [] }],
+    sections: [{ title: 'Что сделал Developer', lines: summary ? [shorten(summary)] : [] }],
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons, { replyTo: task.root, silent: !buttons });
 } else if (mode === 'docs') {
@@ -223,7 +221,7 @@ if (mode === 'proposals') {
   else await send(card({
     title: '📝 Документы обновлены',
     subtitle: why,
-    text: writer.summary_ru,
+    text: shorten(writer.summary_ru),
     note: privacy === 'true' ? '⚠️ Изменился PRIVACY.md — обнови Gist (скажи Claude «обнови Gist»).' : '',
     link: [`Коммит ${String(sha).slice(0, 7)}`, `https://github.com/${repo}/commit/${sha}`],
   }));
@@ -231,7 +229,7 @@ if (mode === 'proposals') {
   const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;
   const notes = {
     limit: ['🛑 Лимит доработки', 'Два круга доработки уже были — дальше решаешь ты.'],
-    unchanged: ['🤷 Доработка ничего не изменила', parse('DEV_JSON').summary_ru],
+    unchanged: ['🤷 Доработка ничего не изменила', shorten(parse('DEV_JSON').summary_ru)],
     failed: ['❌ Доработка сорвалась', ''],
   };
   const [title, text] = notes[status] || notes.failed;
@@ -257,7 +255,7 @@ if (mode === 'proposals') {
     await send(card({
       title: `📋 План: ${task.title || `#${issue}`}`,
       subtitle: `${taskNumbers(issue)} · задача большая — сначала план, код после одобрения`,
-      text: String(plan.plan_ru || '').slice(0, 3300),
+      text: shorten(plan.plan_ru, 700),
       link: ['План полностью', `https://github.com/${repo}/issues/${issue}`],
     }), [['Одобрить план', `plan:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   }

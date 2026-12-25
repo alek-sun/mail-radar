@@ -21,6 +21,15 @@ export async function tg(method, payload = {}) {
 // a link at the end. Every value is escaped, so model text cannot break the HTML. Empty parts are left out.
 export const esc = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const plain = (text) => String(text ?? '').replace(/\*\*|__|`/g, '').trim();
+// The first sentences of a text, at most `max` characters: Telegram notes stay short, details live in GitHub.
+export function shorten(text, max = 220) {
+  const t = String(text ?? '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const sentences = t.match(/[^.!?…]+[.!?…]+(\s|$)/g) || [];
+  let out = '';
+  for (const s of sentences) { if ((out + s).length > max) break; out += s; }
+  return (out.trim() || `${t.slice(0, max - 1).replace(/\s+\S*$/, '')}…`);
+}
 export function card({ title, subtitle, text, sections = [], link, note }) {
   const parts = [`<b>${esc(title)}</b>${subtitle ? `\n<i>${esc(subtitle)}</i>` : ''}`];
   if (plain(text)) parts.push(esc(plain(text)));
