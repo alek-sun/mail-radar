@@ -7,6 +7,13 @@ on:
     - cron: '0 8 * * *'
     - cron: '0 9,12,15,18 * * *'
   workflow_dispatch:
+    inputs:
+      ux:
+        description: Walk through the interface on demo mail first (UX review)
+        type: boolean
+        default: false
+
+run-name: ${{ inputs.ux && 'PM proposals with a UI review' || 'PM proposals' }}
 
 permissions: {}
 
@@ -14,14 +21,134 @@ concurrency:
   group: pm-daily
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      ux: ${{ steps.gate.outputs.ux }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          disable-sudo: true
+          allowed-endpoints: >
+            api.github.com:443
+      - name: Gate on Amsterdam time and today's proposals
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UX_INPUT: ${{ inputs.ux }}
+        run: |
+          # The UX review (a walk through the interface on demo mail) runs on /pmux and on every other day's schedule.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "ux=$UX_INPUT" >> "$GITHUB_OUTPUT"
+          else
+            echo "ux=$([ $(( $(date +%s) / 86400 % 2 )) = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          hour=$(TZ=Europe/Amsterdam date +%-H)
+          since=$(date -u -d "TZ=\"Europe/Amsterdam\" $(TZ=Europe/Amsterdam date +%F) 00:00" +%Y-%m-%dT%H:%M:%SZ)
+          recent=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions \
+            --state all --search "created:>=$since" --json number --jq length)
+          # Proposals still waiting for a decision (not taken, not deferred): new ones would only pile up and spend the limit.
+          waiting=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions --state open \
+            --json labels --jq '[.[] | select([.labels[].name] | (index("accepted") or index("deferred")) | not)] | length')
+          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ] && [ "$waiting" -lt 3 ]; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipped: Amsterdam hour $hour, proposals today: $recent, waiting for a decision: $waiting"
+            echo run=false >> "$GITHUB_OUTPUT"
+          fi
+
+
+  # The PM walks through the app in a browser on made-up mail and writes down UX findings. Playwright needs apt and so
+  # sudo: this job only returns text and screenshots, and the proposals are written in the locked-down job below.
+  ux:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.ux == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      ux: ${{ steps.ux.outputs.structured_output }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          # Only what Claude Code, checkout, npm and Playwright with its apt packages and the screenshot artifact need: no Telegram, no other hosts.
+          egress-policy: block
+          allowed-endpoints: >
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            registry.npmjs.org:443
+            cdn.playwright.dev:443
+            playwright.download.prss.microsoft.com:443
+            storage.googleapis.com:443
+            azure.archive.ubuntu.com:80
+            azure.archive.ubuntu.com:443
+            esm.ubuntu.com:443
+            packages.microsoft.com:443
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Start the server and Playwright
+        id: env
+        run: |
+          echo .factory-ux >> .git/info/exclude
+          mkdir -p .factory-ux/shots /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium > /tmp/pw-install.log 2>&1)
+          echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
+          (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8765/ > /dev/null || { tail -30 /tmp/server.log; exit 1; }
+      - name: PM reviews the interface
+        id: ux
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.claude/agents/pm.md`, раздел «UX-разбор», и пройди по интерфейсу Mail Radar в браузере. Ответ — только структурированный результат.
+          claude_args: |
+            --model claude-sonnet-5-6
+            --max-turns 120
+            --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(ls:*)
+            --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["summary_en","findings"],"properties":{"summary_en":{"type":"string"},"findings":{"type":"array","maxItems":8,"items":{"type":"object","required":["severity","principle","where","problem","suggestion","shot"],"properties":{"severity":{"type":"string","enum":["high","medium","low"]},"principle":{"type":"string"},"where":{"type":"string"},"problem":{"type":"string"},"suggestion":{"type":"string"},"shot":{"type":"string"}}}}}}'
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.ux.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.ux.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" pm-ux
+      - name: Keep the screenshots for the proposals
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ux-shots
+          path: .factory-ux/shots/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
   propose:
+    needs: [gate, ux]
+    # Runs without the UX review too: when it is not due or failed, the PM proposes from the code alone.
+    if: always() && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       issues: read
     outputs:
-      run: ${{ steps.gate.outputs.run }}
       pm: ${{ steps.pm.outputs.structured_output }}
       qa: ${{ steps.qa.outputs.structured_output }}
     steps:
@@ -39,36 +166,15 @@ jobs:
             api.github.com:443
             release-assets.githubusercontent.com:443
             registry.npmjs.org:443
-      - name: Gate on Amsterdam time and today's proposals
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          hour=$(TZ=Europe/Amsterdam date +%-H)
-          since=$(date -u -d "TZ=\"Europe/Amsterdam\" $(TZ=Europe/Amsterdam date +%F) 00:00" +%Y-%m-%dT%H:%M:%SZ)
-          recent=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions \
-            --state all --search "created:>=$since" --json number --jq length)
-          # Proposals still waiting for a decision (not taken, not deferred): new ones would only pile up and spend the limit.
-          waiting=$(gh issue list -R "$GITHUB_REPOSITORY" --label feature-proposal --author app/github-actions --state open \
-            --json labels --jq '[.[] | select([.labels[].name] | (index("accepted") or index("deferred")) | not)] | length')
-          if [ "$hour" -ge 10 ] && [ "$recent" = 0 ] && [ "$waiting" -lt 3 ]; then
-            echo run=true >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipped: Amsterdam hour $hour, proposals today: $recent, waiting for a decision: $waiting"
-            echo run=false >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        if: steps.gate.outputs.run == 'true'
         with:
           persist-credentials: false
           fetch-depth: 300
 
       - name: Collect context
-        if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          UX_JSON: ${{ needs.ux.outputs.ux }}
         run: |
           mkdir -p .factory
           # Only issues the factory created itself: anyone can open issues in a public repository.
@@ -76,10 +182,10 @@ jobs:
             --limit 300 --json number,title,state,labels,createdAt \
             --jq '[.[] | {number, title, state, labels: [.labels[].name], createdAt}]' > .factory/proposals.json
           git log --since='30 days ago' --format='%h %ad %s' --date=short > .factory/recent-commits.txt
+          if [ -n "$UX_JSON" ]; then printf '%s' "$UX_JSON" > .factory/ux.json; fi
 
       - name: PM proposes
         id: pm
-        if: steps.gate.outputs.run == 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -88,6 +194,7 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/pm.md` и действуй по нему: предложи ровно два улучшения Mail Radar на сегодня.
+            Если есть `.factory/ux.json` — сегодня был UX-разбор: действуй и по разделу «Предложения после UX-разбора».
             `summary_ru` — суть каждого предложения по-русски одной фразой до 120 знаков, простым текстом, для Telegram: что появится у человека, без пояснений.
             Ответ — только структурированный результат.
           claude_args: |
@@ -95,20 +202,18 @@ jobs:
             --max-turns 40
             --allowedTools Read,Glob,Grep
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
-            --json-schema '{"type":"object","required":["proposals"],"properties":{"proposals":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["proposals"],"properties":{"proposals":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"},"shot":{"type":"string"}}}}}}'
       - name: Record usage and explain a refusal by Claude
         if: always() && steps.pm.conclusion != 'skipped'
         run: node .github/scripts/claude-error.mjs "${{ steps.pm.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" pm
 
       - name: Save proposals for QA
-        if: steps.gate.outputs.run == 'true'
         env:
           PM_JSON: ${{ steps.pm.outputs.structured_output }}
         run: printf '%s' "$PM_JSON" > .factory/today.json
 
       - name: QA reviews feasibility
         id: qa
-        if: steps.gate.outputs.run == 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -129,12 +234,13 @@ jobs:
         run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" qa-review
 
   publish:
-    needs: propose
-    if: needs.propose.outputs.run == 'true'
+    needs: [gate, ux, propose]
+    if: always() && needs.gate.outputs.run == 'true' && needs.propose.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
+      # contents: write only for the UX screenshots on the factory-shots branch.
+      contents: write
       issues: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -144,11 +250,40 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.ux.result == 'success'
+        continue-on-error: true
+        with:
+          name: ux-shots
+          path: /tmp/ux-shots
+      - name: Publish the UX screenshots
+        id: shots
+        if: needs.ux.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          ls /tmp/ux-shots/*.png > /dev/null 2>&1 || exit 0
+          if grep -qF -e "$SECRET" /tmp/ux-shots/*.png; then echo "::error::A screenshot contains the Claude token"; rm -f /tmp/ux-shots/*.png; exit 1; fi
+          folder="ux-run-$GITHUB_RUN_ID"
+          # The same branch as the QA screenshots: they hold only made-up mail.
+          dir=$(mktemp -d) && cd "$dir" && git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin factory-shots; then git checkout -q -b factory-shots FETCH_HEAD; else git checkout -q --orphan factory-shots; fi
+          mkdir -p "$folder" && cp /tmp/ux-shots/*.png "$folder/"
+          git add . && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "UX review screenshots, run $GITHUB_RUN_ID"
+          git push -q origin HEAD:refs/heads/factory-shots
+          echo url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/factory-shots/$folder >> "$GITHUB_OUTPUT"
       - name: Create issues and notify Telegram
         env:
           GH_TOKEN: ${{ github.token }}
           PM_JSON: ${{ needs.propose.outputs.pm }}
           QA_JSON: ${{ needs.propose.outputs.qa }}
+          UX_JSON: ${{ needs.ux.outputs.ux }}
+          SHOTS_DIR: /tmp/ux-shots
+          SHOTS_URL: ${{ steps.shots.outputs.url }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node .github/scripts/factory-publish.mjs proposals

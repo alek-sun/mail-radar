@@ -225,7 +225,7 @@ export function resetTime(failure, now = new Date()) {
 export const AGENT_WORKFLOWS = ['factory-implement.yml', 'factory-rework.yml', 'factory-merge.yml', 'factory-plan.yml', 'factory-qa.yml',
   'factory-docs.yml', 'factory-brief.yml', 'factory-cleanup.yml', 'pm-daily.yml', 'qa-weekly.yml'];
 export const ROLE_RU = { developer: 'Developer', rework: 'доработка', resolver: 'конфликты', planner: 'планы', 'qa-browser': 'QA в браузере',
-  writer: 'Docs', 'pm-brief': 'брифы', pm: 'PM', 'qa-review': 'оценка предложений', audit: 'аудит', cleanup: 'уборка' };
+  writer: 'Docs', 'pm-brief': 'брифы', pm: 'PM', 'pm-ux': 'PM: обход интерфейса', 'qa-review': 'оценка предложений', audit: 'аудит', cleanup: 'уборка' };
 export function usageSince(since) {
   const roles = {};
   try {

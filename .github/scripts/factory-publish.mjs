@@ -28,6 +28,13 @@ const issueNumber = (url) => Number(url.split('/').pop());
 const PLAN_HEADING = '## Implementation plan';
 
 // Creates feature-proposal issues; `kind` is '' for the daily PM, 'cleanup' or 'brief' (with the brief's issue number).
+// A screenshot from today's UX review, if the PM cited one and it was published.
+function shotUrl(name) {
+  const { SHOTS_DIR: dir, SHOTS_URL: url } = process.env;
+  const file = String(name || '').split('/').pop();
+  return url && dir && /^[\w.-]+\.png$/.test(file) && fs.existsSync(`${dir}/${file}`) ? `${url}/${file}` : '';
+}
+
 function createProposals(proposals, reviews, { kind = '', brief } = {}) {
   const author = { cleanup: 'monthly cleanup', brief: `PM agent from the owner's brief #${brief}` }[kind] || 'PM';
   const labels = { cleanup: ['feature-proposal', 'cleanup'], brief: ['feature-proposal', 'from-owner'] }[kind] || 'feature-proposal';
@@ -42,6 +49,7 @@ function createProposals(proposals, reviews, { kind = '', brief } = {}) {
       `## Value\n${p.value}`,
       `## Scope and files\n${p.scope}\n\n${list(p.files.map((f) => `\`${f}\``))}`,
       `## Privacy\n${p.privacy}`,
+      ...(shotUrl(p.shot) ? [`## Seen in the UX review\n![${p.shot}](${shotUrl(p.shot)})`] : []),
       qa ? `## QA review\nFeasible: **${qa.feasible}** · effort: **${qa.effort}** (S — up to a day, M — 2–3 days, L — more)\n\nRisks: ${qa.risks}\n\nHow to verify: ${qa.tests}`
         : '## QA review\nNo review.',
       `---\nDecision: label \`accepted\` to take it into work; close with \`rejected\` so it is never proposed again. Written by the ${author}.`,
@@ -69,9 +77,13 @@ if (mode === 'proposals') {
   }
   if (!proposals.length) throw new Error('PM returned no proposals');
   const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '' });
-  await send(card({ title: cleanup ? '🧹 Уборка кода за месяц' : '💡 Предложения на сегодня', subtitle: 'Mail Radar · под каждым — «Сделать» или «Отклонить»' }));
+  const ux = cleanup ? {} : parse('UX_JSON');
+  await send(card({
+    title: cleanup ? '🧹 Уборка кода за месяц' : '💡 Предложения на сегодня',
+    subtitle: ux.findings ? `после обхода интерфейса · замечаний: ${ux.findings.length}` : 'Mail Radar · под каждым — «Сделать» или «Отклонить»',
+  }));
   for (const note of notes) await sendProposal(note.issue, note.text);
-  if (!cleanup) await send(card({ title: 'Нужно больше идей?' }), [['Ещё предложения', 'pm:0']]);
+  if (!cleanup) await send(card({ title: 'Нужно больше идей?' }), [['Ещё идеи', 'pm:0'], ['С обходом интерфейса', 'pm:1']]);
 } else if (mode === 'brief') {
   // A task from the owner: the PM either asks questions (the owner answers by replying to the message) or writes
   // the requirements and splits them into proposals; the brief issue keeps the whole conversation.

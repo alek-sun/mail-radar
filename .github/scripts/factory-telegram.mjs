@@ -31,7 +31,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — два новых предложения сейчас\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — два новых предложения сейчас, по коду\n/pmux — то же, но сначала PM пройдёт по интерфейсу на демо-письмах\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, each with its buttons.
 async function sendList() {
@@ -88,9 +88,11 @@ const askRework = (n, text) => {
   return `▶ Developer дорабатывает PR #${n} по твоему комментарию, потом QA проверит заново.`;
 };
 
-const runPm = () => {
-  dispatch('pm-daily.yml', '--repo', repo);
-  return '▶ PM запущен: два новых предложения придут минут через 3–5.';
+// /pm proposes from the code alone; /pmux first walks through the interface on demo mail (UX review).
+const runPm = (ux = false) => {
+  dispatch('pm-daily.yml', '--repo', repo, ...(ux ? ['-f', 'ux=true'] : []));
+  return ux ? '▶ PM проходит по интерфейсу на демо-письмах: два предложения придут минут через 15–25.'
+    : '▶ PM запущен: два новых предложения придут минут через 3–5.';
 };
 
 // What the agents used today and in the last 7 days, by role (from the runs' «Usage» notices).
@@ -110,7 +112,7 @@ async function sendUsage() {
 // Returns the note for the pressed message, or { note, buttons } when the message gets new buttons.
 async function handle(action, number, extra) {
   const n = String(number);
-  if (action === 'pm') return runPm();
+  if (action === 'pm') return runPm(n === '1');
   if (action === 'resume') {
     const started = await resume({ force: true });
     return started ? `▶ Запущено снова: ${started.length}` : 'Паузы уже нет.';
@@ -238,7 +240,7 @@ await tg('setMyCommands', { commands: [
 const PROFILE = {
   name: 'Фабрика Mail Radar',
   short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
-  description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — два новых предложения\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+  description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — два новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
 };
 for (const [field, value] of Object.entries(PROFILE)) {
   const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
@@ -267,7 +269,7 @@ for (const { message } of updates) {
     note = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
       : prNumber && !text.startsWith('/') ? askRework(prNumber, text)
-      : command === '/pm' ? runPm() : command === '/docs' ? runDocs()
+      : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
       : command === '/status' ? (await send(statusCard(collect()), null, { silent: true }), null)
       : command === '/list' ? await sendList()
       : command === '/usage' ? await sendUsage()
