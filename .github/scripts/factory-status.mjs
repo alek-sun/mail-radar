@@ -8,32 +8,33 @@ const clock = (date) => new Date(date).toLocaleTimeString('ru-RU', { timeZone: '
 const minutes = (from) => Math.max(0, Math.round((Date.now() - new Date(from)) / 60000));
 const ruTitle = (issue) => parseRu(issue.body).title || issue.title;
 
-// Russian names for the run-name of each factory workflow.
+// What each factory run is, from its run-name: an icon, a Russian name and the issue or PR it works on.
 const runLabel = (run) => {
   const t = run.display_title || run.name;
   const rules = [
-    [/^Implement proposal #(\d+)/, (n) => `реализация, предложение #${n}`],
-    [/^Plan for proposal #(\d+)/, (n) => `план, предложение #${n}`],
-    [/^Rework PR #(\d+)/, (n) => `доработка, PR #${n}`],
-    [/^Merge PR #(\d+)/, (n) => `слияние, PR #${n}`],
-    [/^Resolve PR #(\d+)/, (n) => `разбор конфликта, PR #${n}`],
-    [/^QA PR #(\d+)/, (n) => `QA в браузере, PR #${n}`],
-    [/^New brief/, () => 'бриф: PM изучает новую задачу'],
-    [/^Brief #(\d+)/, (n) => `бриф #${n}: PM продолжает`],
-    [/^Docs/, () => 'Docs обновляет документы'],
-    [/^PM proposals with a UI review/, () => 'PM проходит по интерфейсу и готовит предложения'],
-    [/^PM proposals/, () => 'PM готовит предложения'],
+    [/^Implement proposal #(\d+)/, (n) => ({ icon: '🔨', kind: 'Реализация', issue: n })],
+    [/^Plan for proposal #(\d+)/, (n) => ({ icon: '📝', kind: 'План', issue: n })],
+    [/^Rework PR #(\d+)/, (n) => ({ icon: '🔧', kind: 'Доработка', pr: n })],
+    [/^Merge PR #(\d+)/, (n) => ({ icon: '🔀', kind: 'Слияние', pr: n })],
+    [/^Resolve PR #(\d+)/, (n) => ({ icon: '🧩', kind: 'Разбор конфликта', pr: n })],
+    [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', pr: n })],
+    [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу' })],
+    [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает` })],
+    [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы' })],
+    [/^PM proposals with a UI review/, () => ({ icon: '🔍', kind: 'PM обходит интерфейс и готовит предложения' })],
+    [/^PM proposals/, () => ({ icon: '💡', kind: 'PM готовит предложения' })],
   ];
   for (const [re, fn] of rules) { const m = t.match(re); if (m) return fn(m[1]); }
   // A run-name replaces run.name in the API, so workflows without a matching rule are told apart by their file.
-  return { 'pm-daily.yml': 'PM готовит предложения', 'qa-weekly.yml': 'аудит кода', 'factory-cleanup.yml': 'уборка кода' }[String(run.path || '').split('/').pop()] || null;
+  return { 'pm-daily.yml': { icon: '💡', kind: 'PM готовит предложения' }, 'qa-weekly.yml': { icon: '🔎', kind: 'Аудит кода' },
+    'factory-cleanup.yml': { icon: '🧹', kind: 'Уборка кода' } }[String(run.path || '').split('/').pop()] || null;
 };
 
 export function collect() {
   const runs = ['in_progress', 'queued'].flatMap((status) =>
     ghJson('api', `repos/${repo}/actions/runs?status=${status}&per_page=30`).workflow_runs);
-  const running = runs.map((r) => ({ label: runLabel(r), min: minutes(r.run_started_at || r.created_at), queued: r.status === 'queued' }))
-    .filter((r) => r.label);
+  const running = runs.map((r) => ({ ...runLabel(r), min: minutes(r.run_started_at || r.created_at), queued: r.status === 'queued' }))
+    .filter((r) => r.kind);
   const issues = ghJson('issue', 'list', '--repo', repo, '--state', 'open', '--author', 'github-actions[bot]', '--limit', '50',
     '--json', 'number,title,body,labels,comments');
   const label = (i, name) => i.labels.some((l) => l.name === name);
@@ -45,7 +46,7 @@ export function collect() {
   const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName,labels')
     .filter((p) => /^factory\/issue-\d+$/.test(p.headRefName));
   // A PR waits for the owner once nothing runs on it.
-  const busy = new Set(running.map((r) => r.label.match(/PR #(\d+)/)?.[1]).filter(Boolean));
+  const busy = new Set(running.map((r) => r.pr).filter(Boolean));
   const issueOf = (pr) => pr.headRefName.split('-').pop();
   const titleOf = (pr) => { const i = issues.find((x) => String(x.number) === issueOf(pr)); return i ? ruTitle(i) : pr.title; };
   // The pause on a Claude usage limit (factory-pause.mjs), if it lasts.
@@ -54,6 +55,13 @@ export function collect() {
     const { state } = readState();
     if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
   } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
+  // The task each run works on, by its Russian title.
+  for (const r of running) {
+    const pr = r.pr && prs.find((p) => String(p.number) === r.pr);
+    const issue = issues.find((i) => String(i.number) === (r.issue || (pr && issueOf(pr))));
+    r.title = issue ? ruTitle(issue) : pr?.title;
+    r.ref = r.pr ? `PR #${r.pr}` : r.issue ? `#${r.issue}` : '';
+  }
   return { pause,
     running,
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i) })),
@@ -64,21 +72,35 @@ export function collect() {
   };
 }
 
+// The task's title goes on its own indented line under the run or item.
+const under = (title) => (title ? `\n      ${title}` : '');
 export function statusCard(s, { at = new Date() } = {}) {
+  const line = (r) => `${[`${r.icon} ${r.kind}${r.ref ? ` ${r.ref}` : ''}`, r.queued ? '' : `${r.min} мин`].filter(Boolean).join(' · ')}${under(r.title)}`;
+  const active = s.running.filter((r) => !r.queued);
+  const queued = s.running.filter((r) => r.queued);
+  const shown = s.proposals.slice(0, 3);
+  const total = s.prs.length + s.plans.length + s.briefs.length + s.proposals.length;
   const waiting = [
-    ...s.prs.map((p) => `PR #${p.number} «${p.title}» — Влить или Отклонить${p.preview ? ' · 🖥 открыт на Mac' : ''}`),
-    ...s.plans.map((p) => `План #${p.number} «${p.title}» — Одобрить план`),
-    ...s.briefs.map((b) => `${BRIEF_MARK}${b.number} «${b.title}» — ответ на вопросы PM`),
-    ...(s.proposals.length ? [`Предложения: ${s.proposals.length} — Сделать, Отложить или Отклонить (/list)`] : []),
+    ...s.prs.map((p) => `🔀 PR #${p.number} · влить или доработать${p.preview ? ' · 🖥 открыт на Mac' : ''}${under(p.title)}`),
+    ...s.plans.map((p) => `📝 План #${p.number} · одобрить${under(p.title)}`),
+    ...s.briefs.map((b) => `🧭 ${BRIEF_MARK}${b.number} · ответить на вопросы PM${under(b.title)}`),
+    ...shown.map((p) => `💡 Предложение #${p.number}${under(p.title)}`),
+    ...(s.proposals.length > shown.length ? [`💡 и ещё ${s.proposals.length - shown.length}`] : []),
   ];
   return card({
     title: STATUS_TITLE,
-    subtitle: `обновлено ${clock(at)} · кнопки обрабатываются в течение минуты`,
+    subtitle: `обновлено ${clock(at)}`,
     sections: [
-      ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`отложено: ${s.pause.queued} — запустится само после сброса`] }] : []),
-      { title: `Идёт сейчас${s.running.length ? `: ${s.running.length}` : ''}`, lines: s.running.length ? s.running.map((r) => `${r.label} — ${r.queued ? 'в очереди' : `${r.min} мин`}`) : ['ничего'] },
-      { title: `Ждёт тебя${waiting.length ? `: ${waiting.length}` : ''}`, lines: waiting.length ? waiting : ['ничего'] },
-      { title: '', lines: s.deferred.length ? [`⏸ Отложено: ${s.deferred.length} (/list)`] : [] },
+      ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
+      { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
+      ...(queued.length ? [{ title: `⏳ В очереди — ${queued.length}`, lines: queued.map(line) }] : []),
+      { title: `🙋 Ждёт тебя${total ? ` — ${total}` : ''}`,
+        lines: waiting.length ? waiting : ['ничего'] },
     ],
+    note: [
+      s.proposals.length ? 'Предложения: «Сделать», «Отложить» или «Отклонить» — в /list.' : '',
+      s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
+      'Кнопки срабатывают в течение минуты.',
+    ].filter(Boolean).join('\n'),
   });
 }
