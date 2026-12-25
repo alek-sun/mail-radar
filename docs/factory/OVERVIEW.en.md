@@ -1,0 +1,110 @@
+# Agent factory
+
+Mail Radar is developed by a small factory of Claude Code agents running in GitHub Actions. The agents propose, plan,
+implement, test and document changes. The owner only makes decisions, with buttons in a Telegram bot.
+
+## Lifecycle
+
+```mermaid
+flowchart TD
+    PM["PM: 2 proposals a day<br/>pm-daily.yml"] --> P
+    Brief["/task from the owner<br/>factory-brief.yml"] -->|questions answered by reply| Brief
+    Brief --> P
+    Cleanup["Monthly cleanup<br/>factory-cleanup.yml"] --> P
+    P["feature-proposal issue<br/>+ QA feasibility review"] --> D1{"Owner: Do / Reject"}
+    D1 -->|Reject + reason| X1["closed, rejected:reason"]
+    D1 -->|Do, effort L| Plan["Developer writes a plan<br/>factory-plan.yml"]
+    Plan --> D2{"Owner: Approve plan"}
+    D2 --> Impl
+    D1 -->|Do, effort S/M| Impl["Developer implements<br/>factory-implement.yml"]
+    Impl --> QA["Checks + browser QA<br/>factory-qa.yml"]
+    QA -->|issues or failed checks, round 1| Rework["Developer reworks<br/>factory-rework.yml"]
+    Rework --> QA
+    QA --> D3{"Owner: Merge / Rework / Reject"}
+    D3 -->|Rework, round 2| Rework
+    D3 -->|Merge| Merge["Update with master, fix conflicts,<br/>check, squash-merge<br/>factory-merge.yml"]
+    Merge --> Docs["Tech Writer updates docs<br/>factory-docs.yml"]
+```
+
+## Agents
+
+| Role | Workflow | Trigger | Model | Can do |
+|---|---|---|---|---|
+| PM | `pm-daily.yml` | daily, 10:00 Amsterdam | Sonnet | read code, return 2 proposals as JSON |
+| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Opus | read code, ask up to 5 questions or write requirements and 1–3 proposals |
+| QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Sonnet | rate feasibility, effort S/M/L, risks, how to test |
+| Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
+| Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
+| QA (browser) | `factory-qa.yml` | every implementation and rework round | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
+| QA (audit) | `qa-weekly.yml` | Sundays | Opus | review the week's diff; problems become one `qa-report` issue |
+| Cleanup | `factory-cleanup.yml` | 1st of the month | Opus | propose one removal of duplicated or stale code |
+| Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
+| Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
+| Telegram buttons | `telegram-poll.yml` | schedule (best effort) | — | read the owner's presses and commands, start workflows |
+
+Agent instructions live in `.claude/agents/*.md`; shared rules in `docs/factory/RULES.md`.
+
+## How a job with a model is isolated
+
+```mermaid
+flowchart LR
+    subgraph A["Agent job (model)"]
+        direction TB
+        A1["harden-runner: egress block,<br/>allow-list, no sudo"] --> A2["GITHUB_TOKEN: read-only"]
+        A2 --> A3["Claude Code: limited tools,<br/>JSON schema output"]
+        A3 --> A4["git bundle of the change"]
+    end
+    subgraph B["Publish job (no model)"]
+        direction TB
+        B1["scripts from master"] --> B2["factory-take.sh:<br/>tree only, new commit"]
+        B2 --> B3["refuse: Claude token in diff,<br/>changes to .github/"]
+        B3 --> B4["push, PR, comments,<br/>issues, Telegram"]
+    end
+    A -- "artifact (git bundle)" --> B
+```
+
+- **Network**: `step-security/harden-runner` with `egress-policy: block`; each workflow lists the hosts it needs (Anthropic, GitHub, npm, artifact storage; Playwright and apt only where a browser is installed). Telegram is never reachable from an agent job.
+- **Tokens**: agent jobs get a read-only `GITHUB_TOKEN` and no Telegram token. Push, PRs, comments, merges and messages happen in separate jobs without a model.
+- **Handover**: the change travels as a git bundle; the publish job takes only the file tree and makes its own commit, so the agent's commits, authors and history are not trusted.
+- **Guards before publishing**: no Claude token in the diff or screenshots; no changes to `.github/`; Docs may change documents only; a merge may keep `.github/` only as in `master` or in the branch.
+- **Supply chain**: every action is pinned to a commit SHA.
+- **Input**: agents read only issues and comments written by the factory's own bot; buttons and commands work only for the owner's chat id. Agents never react to `@claude` or to other people's issues in the public repository.
+- **Data**: CI has no mail, Gmail tokens or `.env`. Browser QA runs on made-up letters (`tools/demo-mail.mjs`), and real data cannot reach screenshots.
+- **Authorship**: factory commits and PRs carry `Generated-by: factory <role> (<model>)`.
+
+## Owner's controls (Telegram)
+
+| Where | Buttons and commands |
+|---|---|
+| Proposal | Do · Reject → reason: not needed / exists / too big / other |
+| Plan (effort L) | Approve plan · Reject · Plan again |
+| PR after QA | Merge · Rework (up to 2 rounds) · Reject |
+| Merge failed | Resolve (Developer tries again) · Reject |
+| Brief | reply to the PM's questions · Decide yourself · Cancel brief |
+| Commands | `/task` give the PM a task · `/pm` two more proposals · `/docs` refresh the docs |
+
+Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped.
+
+## Feedback loops
+
+- **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
+- **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
+- **Test tampering**: a PR that deletes existing `*.test.js` files or removes lines from them is flagged in the PR, the QA comment and Telegram.
+- **Decision log**: issue labels (`accepted`, `rejected:<reason>`, `plan-approved`, `from-owner`, `cleanup`) are read by the PM, so nothing rejected is proposed again.
+- **Weekly summary** (Sundays, no model, `factory-summary.mjs`): proposed, accepted, rejected with reasons, merged, QA verdicts, median time from «Do» to merge, rework rounds.
+
+## Schedules
+
+GitHub runs scheduled workflows on a best-effort basis: runs may start hours late or be dropped. The PM, the audit and the cleanup therefore have spare schedules, and a first step without a model skips the extra runs (one batch a day, one audit a Sunday, one cleanup a month). Button presses are handled when `telegram-poll.yml` runs; a trigger from outside GitHub (`workflow_dispatch`) would make them near-instant.
+
+## Files
+
+| Path | What |
+|---|---|
+| `.github/workflows/factory-*.yml`, `pm-daily.yml`, `qa-weekly.yml`, `qa-push.yml`, `telegram-poll.yml` | the workflows |
+| `.github/scripts/factory-publish.mjs` | issues, PR comments and Telegram reports from agent JSON |
+| `.github/scripts/factory-telegram.mjs` | owner's buttons and commands |
+| `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
+| `.github/scripts/factory-summary.mjs` | weekly numbers |
+| `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |
+| `outputs/mail-dashboard/tools/rules-check.mjs` | colour tokens and «Mono» style rules as a test |
