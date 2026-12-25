@@ -1696,9 +1696,13 @@
     .menu-muted-list:empty { display: none; }
     .menu-muted-list li { display: flex; align-items: center; gap: 8px; }
     .muted-sender { display: grid; flex: 1; min-width: 0; color: var(--text-2); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-    .muted-sender-address, .menu-muted-note { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+    .muted-sender-address, .menu-muted-note, .menu-restore-note { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
     .menu-muted-list button { flex: none; min-height: 32px; padding: 4px 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 12px; }
     .menu-muted-list button:hover:not(:disabled) { color: var(--accent); border-color: var(--border-strong); }
+    /* The restore button and its note at the end of «⋯ → Почта»: both wrap in the menu's width instead of widening it. */
+    .menu-restore, .menu-restore-note { width: 0; min-width: 100%; }
+    .menu-restore { white-space: normal; }
+    .menu-restore-note { margin: 0; padding: 0 10px 8px; }
     /* With several sections open the «⋯» menu is taller than the window: it stops at the bottom and scrolls inside. */
     #more-menu > .menu-list { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
     .menu-section + .menu-section { border-top: 1px solid var(--border-soft); }
@@ -2038,6 +2042,8 @@
               <ul class="menu-muted-list" id="muted-list"></ul>
               <p class="menu-muted-note" id="muted-note">Пока никого. Отправителя можно скрыть в подробностях письма.</p>
             </div>
+            <button class="menu-item menu-restore" id="clear-new-cache" type="button" role="menuitem" aria-describedby="clear-new-cache-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Вернуть из архива и пометить непрочитанными</span></button>
+            <p class="menu-restore-note" id="clear-new-cache-note">Возвращает архивные письма в списки и помечает сохранённые письма непрочитанными в Gmail.</p>
             </details>
             <details class="menu-section" data-section="look">
               <summary class="menu-section-title">Вид</summary>
@@ -2062,7 +2068,6 @@
             <details class="menu-section menu-dev" data-section="dev">
               <summary class="menu-section-title">Инструменты разработчика</summary>
             <div class="menu-theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4h8v2"/><rect x="6" y="6" width="12" height="14" rx="5"/><path d="M12 10v6M3 12h3M18 12h3M4 7l2 2M20 7l-2 2M4 18l2-2M20 18l-2-2"/></svg><span>Отладка совы</span><span class="menu-theme-options"><button type="button" data-owl-pref="debug" data-value="on">Вкл</button><button type="button" data-owl-pref="debug" data-value="off">Выкл</button></span></div>
-            <button class="menu-item" id="clear-new-cache" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 5 5-9 9H4v-5Z"/><path d="m11 9 5 5M19 4v3m-1.5-1.5h3"/></svg><span>Очистить кэш</span></button>
             </details>
             <details class="menu-section" data-section="more">
               <summary class="menu-section-title">Ещё</summary>
