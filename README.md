@@ -57,7 +57,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
     <td width="50%" valign="top">
       Meetings, appointments, deadlines and tickets from your letters appear in the calendar and in the list of upcoming events.<br><br>
       <b>Add to calendar</b> opens a short form. If the letter offers several times, they are ready to pick. If the time overlaps something in your calendar, you see what and when. The event goes to Google Calendar only after you confirm.<br><br>
-      The <b>eye</b> button hides an event you do not need. The letter stays, and so does the event in Google Calendar if you have added it. To bring it back, open <b>Hidden events</b> under the list.
+      The <b>eye</b> button hides an event you do not need. The letter stays, and so does the event in Google Calendar if you have added it. To bring it back, open <b>Hidden events</b> under the list. The <b>⋯</b> button next to the eye moves the whole letter to the archive or the Gmail bin.
     </td>
     <td align="center"><img width="380" src="docs/screenshots/calendar.png" alt="Upcoming events with the form that adds an event to Google Calendar, with the times from the letter"></td>
   </tr>
