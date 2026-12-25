@@ -27,6 +27,7 @@
 ## Код и проверка
 
 - Тесты: `node --test` в `outputs/mail-dashboard` — все должны проходить.
+- Стили: после правок CSS в `index.html` — `node tools/rules-check.mjs`, новых проблем быть не должно. Эта проверка идёт только в тестах на push в `master`: workflow фабрики перед PR и слиянием её не запускают.
 - Вёрстка: `tools/ui-check.mjs`; синхронизация списка: `tools/sync-fuzz.mjs` (после правок вокруг `leavingIds`, `sendOff()`, `flushOut()`, `applyServerLists()`, `archiveMails()`, `mailRequestsInTurn()`; большие пачки — с `BATCH=36`).
 - Комментарии в коде — по-английски и коротко.
 
