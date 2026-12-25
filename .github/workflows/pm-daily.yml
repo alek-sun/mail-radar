@@ -189,8 +189,10 @@ jobs:
             printf '%s' "$UX_JSON" | jq '.findings |= (to_entries | map({id: "F\(.key + 1)"} + .value))' > .factory/ux.json
           else
             # No review today: the open UX review issue is the backlog of findings not yet proposed.
-            gh issue list -R "$GITHUB_REPOSITORY" --label ux-review --author app/github-actions --state open --limit 1 \
-              --json number,body --jq '.[0] // empty | "# UX review #\(.number)\n\n\(.body)"' > .factory/ux-backlog.md
+            # Written by the factory or by the repository owner; nobody else's issue text reaches the PM.
+            gh issue list -R "$GITHUB_REPOSITORY" --label ux-review --state open --limit 5 --json number,body,author \
+              --jq "[.[] | select(.author.login == \"app/github-actions\" or .author.login == \"$GITHUB_REPOSITORY_OWNER\")][0] // empty
+                | \"# UX review #\\(.number)\\n\\n\\(.body)\"" > .factory/ux-backlog.md
             if [ -s .factory/ux-backlog.md ]; then
               echo "backlog=$(head -1 .factory/ux-backlog.md | grep -o '[0-9]*$')" >> "$GITHUB_OUTPUT"
             else rm .factory/ux-backlog.md; fi

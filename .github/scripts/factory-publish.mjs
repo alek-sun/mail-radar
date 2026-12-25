@@ -60,7 +60,7 @@ function createUxReview(ux) {
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' });
   const number = issueNumber(createIssue(`UX review — ${day}`, uxBody(ux), UX_LABEL));
   // Only the latest review is the backlog: older ones are closed.
-  const older = ghJson('issue', 'list', '--repo', repo, '--label', UX_LABEL, '--state', 'open', '--author', 'app/github-actions', '--json', 'number')
+  const older = ghJson('issue', 'list', '--repo', repo, '--label', UX_LABEL, '--state', 'open', '--json', 'number')
     .map((i) => i.number).filter((n) => n !== number);
   for (const n of older) gh('issue', 'close', n, '--repo', repo, '--comment', `Replaced by the newer UX review #${number}.`);
   return number;
