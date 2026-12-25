@@ -1,0 +1,37 @@
+name: Workflow lint
+# Static checks of the factory's workflows on every push that changes them: actionlint (syntax, expressions, shell)
+# and zizmor (security: template injection, credentials left in artifacts, secrets passed too widely, vulnerable actions).
+
+on:
+  push:
+    branches: [master]
+    paths: ['.github/**']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: workflow-lint
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 /tmp
+          # Shellcheck style notes (quoting, grouped redirects) are not errors here.
+          /tmp/actionlint -ignore 'SC2086' -ignore 'SC2129' -ignore 'SC2016' -ignore 'SC2046' -ignore 'SC2034' -ignore 'SC2337' -ignore 'SC2001' -ignore 'SC2002' -ignore 'SC2012'
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install --quiet --disable-pip-version-check zizmor==1.33.1
+          zizmor --min-severity medium .github/workflows

@@ -179,6 +179,7 @@ jobs:
     permissions:
       contents: write
     env:
+      ISSUE: ${{ inputs.issue }}
       WIP: factory/issue-${{ inputs.issue }}-wip
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -194,7 +195,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          printf 'Unfinished work on #%s, kept for a retry\n\nRun: %s\n' "${{ inputs.issue }}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /tmp/message.txt
+          printf 'Unfinished work on #%s, kept for a retry\n\nRun: %s\n' "$ISSUE" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/wip/wip.bundle /tmp/message.txt "$GITHUB_SHA")
           if ! git diff --quiet "$GITHUB_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is kept"; exit 1; fi
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$WIP"
@@ -309,4 +310,8 @@ jobs:
     with:
       pr: ${{ fromJSON(needs.publish.outputs.pr) }}
       summary_ru: ${{ needs.publish.outputs.summary_ru }}
-    secrets: inherit
+    # Only what the browser QA needs, not every secret of the repository.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

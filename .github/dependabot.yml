@@ -1,0 +1,12 @@
+# Keeps the actions pinned by SHA in .github/workflows up to date (security fixes): one weekly PR for all of them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'Mail Radar:'
