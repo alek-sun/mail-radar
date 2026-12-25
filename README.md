@@ -242,3 +242,7 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 - How the app works: [PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and the [technical README](outputs/mail-dashboard/README.md).
 - The pixel owl: [OWL.md](outputs/mail-dashboard/OWL.md).
 - The screenshots above are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) on demo data.
+
+## License
+
+[MIT](LICENSE) © 2026 Irina Fediaeva. The bundled fonts keep their own licenses ([`fonts/*-LICENSE.txt`](outputs/mail-dashboard/fonts)), and the sound sources are listed in [`sounds/CREDITS*.txt`](outputs/mail-dashboard/sounds).
