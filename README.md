@@ -241,6 +241,15 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 2. Remove its access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 3. If you like, delete the AI model with `ollama rm qwen3.5:4b` and uninstall Ollama.
 
+## Agent factory
+
+Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM agent proposes ideas, a developer agent builds them, a QA agent checks them in a browser on demo mail, and a writer agent updates the docs. The owner makes every decision with one tap in Telegram.
+
+![The Mail Radar agent factory](docs/factory/factory-diagram.png)
+
+- How it works, with diagrams: [docs/factory/OVERVIEW.en.md](docs/factory/OVERVIEW.en.md).
+- Full description and setup (in Russian): [docs/factory/README.md](docs/factory/README.md).
+
 ## For developers
 
 - How the app works: [PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and the [technical README](outputs/mail-dashboard/README.md).
