@@ -73,6 +73,9 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
     return route.fulfill({ json: { email, mutedSenders } });
   });
   await page.route('**/api/mail-time', route => route.fulfill({ json: mailTime }));
+  // The model menu lists the installed Ollama models; there is no Ollama in the demo.
+  await page.route('**/api/models', route => route.fulfill({ json: { current: 'qwen3.5:4b', models: [
+    { name: 'qwen3.5:4b', parameterSize: '4.7B', size: 3.4e9 }, { name: 'gemma3:12b', parameterSize: '12.2B', size: 8.1e9 }] } }));
   await page.route('**/api/calendar/match', route => route.fulfill({ json: calendar }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: owlFacts, day: day(0) } }));
   await page.route('**/api/progress', route => route.fulfill({ json: busy
