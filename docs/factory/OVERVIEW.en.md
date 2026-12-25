@@ -81,7 +81,7 @@ flowchart LR
 |---|---|
 | Proposal | Do · Later · Reject → reason: not needed / exists / too big / other · Bring back |
 | Plan (effort L) | Approve plan · Reject · Plan again |
-| PR after QA | Merge · Rework (up to 2 rounds) · Reject · reply with your own request (no limit) |
+| PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · a text reply = rework by the owner's words |
 | Running task | Stop |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
