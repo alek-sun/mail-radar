@@ -31,6 +31,10 @@ export const demoStatus = { configured: true, connected: true, canModifyGmail: t
 export const draft = { draft: 'Здравствуйте!\n\nЛучше подожду дубовый стол, замена на орех не нужна.', translation: 'Guten Tag,\n\nich warte lieber auf den Eichentisch, ein Nussbaum-Ersatz ist nicht nötig.', language: 'немецкий', to: 'Möbelhaus Eiche <info@moebel.example>', subject: 'Re: Ihre Bestellung', suggestions: ['Можно ли доставить стол сразу 3 февраля?', 'Нужна ли предоплата за ожидание?'], suggestionsTranslation: ['Kann der Tisch direkt am 3. Februar geliefert werden?', 'Ist für die Wartezeit eine Anzahlung nötig?'] };
 export const details = { summary: 'The clinic reminds you of your GP appointment on Thursday at 10:30 in room 214. If plans change, you can move it by phone or by replying to this email.', points: ['The visit takes about 20 minutes.', 'The doctor will go through your test results on the spot.'], actions: ['Bring your ID and insurance card', 'Come 10 minutes before the appointment'], places: ['Room 214'], attachments: [{ id: 'a1', name: 'Patient leaflet.pdf', type: 'application/pdf', size: 184_000 }] };
 export const original = { text: 'Dear Anna,\n\nPlease confirm your appointment: \u0001Confirm appointment\u0002https://clinic.example/confirm?id=1\u0003 or \u0001cancel\u0002https://clinic.example/cancel\u0003. Website: www.clinic.example.\n\nThis is a reminder of your GP appointment on Thursday at 10:30, room 214.\nPlease bring your ID and insurance card and arrive 10 minutes early.\n\nIf your plans change, call us or reply to this email.\n\nRiverside Clinic', truncated: false };
+// «Почта на этой неделе»: the days of the current week up to today.
+const monday = -((new Date(now).getDay() + 6) % 7);
+const mailMinutes = [42, 31, 55, 18, 27, 0, 9];
+export const mailTime = { today: day(0), total: mailMinutes.slice(0, 1 - monday).reduce((sum, value) => sum + value, 0), days: mailMinutes.map((minutes, index) => ({ date: day(monday + index), minutes: index <= -monday ? minutes : null })) };
 export const owlFacts = ['Most mail arrives on Mondays between 9 and 11.', '34 emails this week, 9 of them important.', 'City Energy writes most often: 6 emails this month.'];
 
 // Answers every /api request of the page with demo data; nothing real is read or changed (settings: GET only).
@@ -41,6 +45,7 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
   await page.route('**/api/settings', async route => { if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } }); const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
   await page.route('**/api/status', route => route.fulfill({ json: status }));
   await page.route('**/api/messages', route => route.fulfill({ json: mail }));
+  await page.route('**/api/mail-time', route => route.fulfill({ json: mailTime }));
   await page.route('**/api/calendar/match', route => route.fulfill({ json: calendar }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: owlFacts, day: day(0) } }));
   await page.route('**/api/progress', route => route.fulfill({ json: busy
