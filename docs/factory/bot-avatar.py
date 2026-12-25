@@ -28,15 +28,19 @@ for half in (range(0, len(base[0]) // 2), range(len(base[0]) // 2, len(base[0]))
     cx, cy = round(ex), round(ey)
     for gx, gy in [(cx-2, cy-2), (cx-1, cy-2), (cx-2, cy-1), (cx-1, cy-1), (cx+2, cy+1)]:
         if base[gy][gx] == 'p': base[gy][gx] = 'g'
-h, w = len(base), max(len(l) for l in base)
+# The visible owl without the sprite's empty margins: the scale and the centring go by it.
+drawn = [(x, y) for y, row in enumerate(base) for x, ch in enumerate(row) if ch in pal]
+x0, y0 = min(x for x, _ in drawn), min(y for _, y in drawn)
+w, h = max(x for x, _ in drawn) - x0 + 1, max(y for _, y in drawn) - y0 + 1
 print(w, h)
 def render(bg, scheme, size=640, badge=True):
     pal.update({'r': scheme['r'], 'y': scheme['y']})
     ACCENT = scheme['env']
     img = Image.new('RGB', (size, size), bg)
-    cell = int(size * 0.62 / max(w, h))
-    ox = (size - w * cell) // 2
-    oy = (size - h * cell) // 2 + int(size*0.02)
+    cell = int(size * 0.77 / max(w, h))
+    # A little up and left, so that the envelope covers the owl's whole corner and still fits the circle crop.
+    ox = (size - w * cell) // 2 - x0 * cell - int(size*0.025)
+    oy = (size - h * cell) // 2 - y0 * cell - int(size*0.025)
     d = ImageDraw.Draw(img)
     for y, row in enumerate(base):
         for x, ch in enumerate(row):
@@ -44,8 +48,8 @@ def render(bg, scheme, size=640, badge=True):
                 d.rectangle([ox + x*cell, oy + y*cell, ox + (x+1)*cell - 1, oy + (y+1)*cell - 1], fill=pal[ch])
     if badge:
         # pixel envelope badge bottom-right inside the circle crop
-        c = cell * 2
-        ex, ey, ew, eh = int(size*0.60), int(size*0.62), 10, 7
+        c, ew, eh = cell * 3 // 2, 10, 7
+        ex, ey = int(size*0.86) - ew*c, int(size*0.845) - eh*c
         d.rectangle([ex - c//2, ey - c//2, ex + ew*c + c//2, ey + eh*c + c//2], fill=bg)
         d.rectangle([ex, ey, ex + ew*c, ey + eh*c], fill=ACCENT)
         d.rectangle([ex + c, ey + c, ex + (ew-1)*c, ey + (eh-1)*c], fill=bg)
