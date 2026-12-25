@@ -3,6 +3,7 @@
 //   import { openDemo, letter, demoMail } from '<repo>/outputs/mail-dashboard/tools/demo-mail.mjs';
 //   const page = await openDemo(browser, { width: 1440, mail: { ...demoMail, trashedMessages: [letter({ … })] } });
 
+import { hideEvent, showEvent } from '../calendar-events.js';
 import { cleanAddress, mutedFilter } from '../mail-helpers.js';
 
 const now = Date.now();
@@ -48,10 +49,17 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
   await page.route('**/api/status', route => route.fulfill({ json: status }));
   // Muting works for the page's lifetime: the lists come without the muted senders, as from the server.
   let mutedSenders = mail.mutedSenders || [];
+  // So do the events hidden from the calendar.
+  let hiddenEvents = mail.hiddenEvents || {};
   await page.route('**/api/messages', route => {
     const isMuted = mutedFilter(mutedSenders);
     const lists = Object.fromEntries(['messages', 'hiddenMessages', 'marketingMessages', 'trashedMessages'].map(key => [key, (mail[key] || []).filter(item => !isMuted(item))]));
-    return route.fulfill({ json: { ...mail, ...lists, mutedSenders } });
+    return route.fulfill({ json: { ...mail, ...lists, mutedSenders, hiddenEvents } });
+  });
+  await page.route('**/api/hidden-events', route => {
+    const { id, event, hidden } = route.request().postDataJSON();
+    hiddenEvents = (hidden ? hideEvent : showEvent)(hiddenEvents, id, event);
+    return route.fulfill({ json: { hiddenEvents } });
   });
   await page.route('**/api/muted-senders', route => {
     const item = [...mail.messages, ...(mail.hiddenMessages || []), ...(mail.marketingMessages || [])].find(entry => entry.id === route.request().postDataJSON().id);

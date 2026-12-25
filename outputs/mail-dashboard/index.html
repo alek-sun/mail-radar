@@ -899,6 +899,17 @@
     .link-button { padding: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; }
     .link-button:hover { text-decoration: underline; }
     .calendar-events-empty { margin: 4px 0; color: var(--text-muted); font-size: 13px; }
+    /* «Скрытые события: N» under the list: quiet, opens on a press. */
+    .hidden-events-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; background: none; color: var(--text-muted); font-size: 12.5px; font-weight: 500; }
+    .hidden-events-toggle:hover { color: var(--accent); }
+    .hidden-events-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease); }
+    .hidden-events-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+    .hidden-events-list { display: grid; margin: 0; padding: 0; list-style: none; }
+    .hidden-events-list[hidden] { display: none; }
+    .hidden-event { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--border-soft); }
+    .hidden-event-text { flex: 1 1 160px; min-width: 0; color: var(--text-2); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+    .hidden-event-meta { display: block; color: var(--text-muted); font-size: 12px; }
+    .hidden-event .link-button { min-height: 28px; }
     .calendar-event { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 10px; border: 1px solid transparent; border-radius: 12px; background: var(--surface-2); }
     .calendar-event:hover { border-color: var(--border); background: var(--surface); box-shadow: var(--shadow); }
     .calendar-event-day { display: grid; justify-items: center; padding: 4px 0; border-radius: 9px; background: var(--success-soft); color: var(--success); line-height: 1.1; }
@@ -1287,9 +1298,11 @@
     .day-popover-allday:hover { border-color: var(--border-strong); color: var(--text-2); }
     .day-popover-allday[aria-pressed="true"] { border-color: var(--info-line); background: var(--accent-soft); color: var(--accent); }
     .day-popover-add { height: 28px; margin-left: auto; padding: 0 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
-    .day-popover-trash { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: transparent; color: var(--text-muted); }
+    .day-popover-actions { display: flex; gap: 2px; }
+    .day-popover-hide, .day-popover-trash { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; background: transparent; color: var(--text-muted); }
+    .day-popover-hide:hover:not(:disabled) { background: var(--surface-3); color: var(--accent); }
     .day-popover-trash:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
-    .day-popover-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .day-popover-hide svg, .day-popover-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .details-loading { display: grid; gap: 9px; }
     .details-events, .details-places { margin-top: 16px; }
     .details-event { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-soft); cursor: pointer; }
@@ -1342,8 +1355,11 @@
     /* The reply pair sits apart from archive and trash, just before the details arrow at the right edge. */
     .mail-title-actions .mail-reply-gpt { margin-left: 6px; }
     .mail-title-actions .mkt-unsub:hover { background: var(--danger-soft); color: var(--danger); }
-    .calendar-event-actions { display: grid; gap: 2px; align-content: start; }
-    .calendar-event-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    /* No gap: three buttons in a column must not make the row much taller. */
+    .calendar-event-actions { display: grid; align-content: start; }
+    /* Hiding deletes nothing: no red on hover. */
+    .calendar-event-hide:hover { background: var(--surface-3); color: var(--accent); }
+    .calendar-event-hide svg, .calendar-event-trash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .mail-title-actions .mail-expand svg { width: 18px; height: 18px; stroke-width: 2; }
     .mail-title-actions button:disabled { opacity: .5; cursor: wait; }
     .mail-title-actions svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -1502,7 +1518,8 @@
       .calendar-nav .calendar-today-button { padding: 0 8px; }
       .calendar-day { width: 40px; height: 40px; }
       .calendar-nav button { min-width: 40px; height: 40px; }
-      .calendar-event-remove { width: 36px; height: 36px; opacity: 1; }
+      .calendar-event-remove { width: 36px; height: 32px; opacity: 1; }
+      .hidden-events-toggle, .hidden-event .link-button { min-height: 36px; }
       .toast { bottom: 16px; }
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }
@@ -1597,7 +1614,7 @@
     :root[data-style="mono"] .today-date strong { font-size: var(--ui-size); font-weight: var(--title-weight); }
     :root[data-style="mono"] .day-group-title { font-size: var(--ui-size); font-weight: var(--title-weight); letter-spacing: .04em; }
     /* Bigger icons in «Моно»: tabs, menus and the calendar 20 px, header and mail actions 22 px. */
-    :root[data-style="mono"] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .menu-colors > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-trash svg, .day-popover-trash svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
+    :root[data-style="mono"] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .menu-colors > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-hide svg, .calendar-event-trash svg, .day-popover-hide svg, .day-popover-trash svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
     :root[data-style="mono"] :is(.header-button svg, .mail-title-actions svg) { width: 22px !important; height: 22px !important; }
     :root[data-style="mono"] .account-tab { max-width: 320px; }
     /* «Моно»: JetBrains Mono for the whole page, mail text included; monospace runs wide, so reading text is a touch smaller. */

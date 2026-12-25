@@ -46,13 +46,14 @@ fetch('/api/settings').then(response => response.json()).then(settings => {
 }).catch(() => {});
 import { awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 import { createActiveTime, formatMinutes } from './mail-helpers.js';
+import { calendarEventKey, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
 
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .hidden-event-text, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-body, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {
@@ -107,6 +108,8 @@ let marketingMessages = [];
 let trashedMessages = [];
 // Senders muted in the open account: [{ email, name }], newest first (the server keeps the list).
 let mutedSenders = [];
+// Events hidden from the calendar, as the server keeps them (hideEvent() in calendar-events.js).
+let hiddenEvents = {};
 // The model rates every mailing 0–3; the slider shows mailings from the chosen level up.
 const marketingLevelOptions = [
   { label: 'Все', hint: 'Все рассылки, даже без выгоды' },
@@ -894,6 +897,7 @@ function renderCalendarEvent(event) {
   const row = document.createElement('article');
   row.className = `calendar-event${inGoogle ? ' in-calendar' : ''}${countdown?.soon ? ' is-soon' : ''}`;
   row.dataset.category = categoryOf(event.mail);
+  row.dataset.eventKey = eventRowKey(event.mail, event);
   const dateBlock = document.createElement('div');
   dateBlock.className = 'calendar-event-day';
   const dayNumber = document.createElement('strong');
@@ -950,6 +954,13 @@ function renderCalendarEvent(event) {
     links.append(mapLink);
   }
   if (links.childElementCount) body.append(links);
+  const hideButton = document.createElement('button');
+  hideButton.className = 'calendar-event-remove calendar-event-hide';
+  hideButton.type = 'button';
+  hideButton.title = 'Скрыть из календаря';
+  hideButton.setAttribute('aria-label', hideButton.title);
+  hideButton.innerHTML = hideEventIcon;
+  hideButton.addEventListener('click', clickEvent => void hideCalendarEvent(hideButton, event.mail, event, { byKeyboard: !clickEvent.detail }));
   const removeButton = document.createElement('button');
   removeButton.className = 'calendar-event-remove';
   removeButton.type = 'button';
@@ -978,7 +989,7 @@ function renderCalendarEvent(event) {
   });
   const actions = document.createElement('div');
   actions.className = 'calendar-event-actions';
-  actions.append(removeButton, trashButton);
+  actions.append(hideButton, removeButton, trashButton);
   row.append(dateBlock, body, actions);
   // The whole row leads to the mail; its own links and buttons keep their actions.
   row.addEventListener('click', clickEvent => {
@@ -1426,6 +1437,121 @@ async function restoreMails(ids, { silent = false } = {}) {
   return returnMails(entries, 'restore', { silent });
 }
 
+// «Скрыть из календаря»: one event leaves the grid, the list and the day popover. The letter, Gmail and Google Calendar
+// stay as they are, so it can always come back: «Отменить» or «Скрытые события» under the list.
+const hideEventIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 19.5l15-15"/></svg>';
+const eventRowKey = (mail, event) => `${mail.id}|${calendarEventKey(event)}`;
+const findEventRow = key => [...document.querySelectorAll('#calendar-events .calendar-event')].find(row => row.dataset.eventKey === key);
+let hiddenEventsOpen = false;
+function setHiddenEvents(marks) {
+  const changed = JSON.stringify(marks) !== JSON.stringify(hiddenEvents);
+  hiddenEvents = marks;
+  return changed;
+}
+// Draws the calendar again; a form open on another event stays, with what was typed in it.
+function redrawCalendar() {
+  const form = document.querySelector('#calendar-events .calendar-form');
+  const key = form?.closest('.calendar-event')?.dataset.eventKey;
+  const focused = form?.contains(document.activeElement) ? document.activeElement : null;
+  renderCalendar();
+  if (!key) return;
+  findEventRow(key)?.querySelector('.calendar-event-body').append(form);
+  if (form.isConnected) focused?.focus({ preventScroll: true });
+}
+// One request at a time: each answer carries all the marks, and a late one would bring back older ones.
+let hiddenEventsQueue = Promise.resolve();
+async function saveEventHidden(mail, { date, title, kind, location }, hidden) {
+  const run = hiddenEventsQueue.then(async () => {
+    mailEpoch++;
+    try {
+      const result = await api('/api/hidden-events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mail.id, event: { date, title, kind, location }, hidden }), signal: AbortSignal.timeout(15_000) });
+      setHiddenEvents(result.hiddenEvents);
+    } finally { mailEpoch++; }
+  });
+  hiddenEventsQueue = run.catch(() => {});
+  await run;
+  redrawCalendar();
+}
+async function hideCalendarEvent(button, mail, event, { byKeyboard = false } = {}) {
+  const popoverDate = button.closest('.day-popover')?.dataset.date;
+  const eyes = () => [...document.querySelectorAll(popoverDate ? '.day-popover-hide' : '.calendar-event-hide')];
+  const index = eyes().indexOf(button);
+  button.disabled = true;
+  try { await saveEventHidden(mail, event, true); }
+  catch (error) {
+    button.disabled = false;
+    if (byKeyboard) button.focus();
+    setMessage(error.message, 'error');
+    return;
+  }
+  // Only the row goes: the times typed for the other events of the day stay.
+  if (dayPopover) {
+    for (const row of dayPopover.querySelectorAll('.day-popover-event')) if (row.dataset.eventKey === eventRowKey(mail, event)) row.remove();
+    if (dayPopover.querySelector('.day-popover-event')) placeDayPopover();
+    else closeDayPopover();
+  }
+  const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
+  showToast(sentences('Событие скрыто из календаря, письмо осталось в списке.', inGoogle ? 'В Google Календаре событие остаётся.' : ''), { actionLabel: 'Отменить', onAction: () => void returnCalendarEvent(mail, event) });
+  // The pressed button is gone: the keyboard goes on from the next event.
+  if (!byKeyboard || (document.activeElement && document.activeElement !== document.body)) return;
+  const next = eyes()[index] || eyes().at(-1) || document.querySelector(popoverDate ? `.calendar-day[data-date="${popoverDate}"]` : '.hidden-events-toggle');
+  next?.focus({ preventScroll: true });
+}
+async function returnCalendarEvent(mail, event, { button = null, byKeyboard = false } = {}) {
+  if (button) button.disabled = true;
+  try { await saveEventHidden(mail, event, false); }
+  catch (error) {
+    if (button) button.disabled = false;
+    if (byKeyboard) button?.focus();
+    setMessage(error.message, 'error');
+    return;
+  }
+  showToast('Событие снова в календаре.');
+  if (byKeyboard) (document.querySelector('.hidden-events-toggle') || findEventRow(eventRowKey(mail, event))?.querySelector('.calendar-event-hide'))?.focus({ preventScroll: true });
+}
+// «Скрытые события: N» under the list, for the same category and days as the list; a press opens them.
+function renderHiddenEvents(hidden) {
+  const section = document.createElement('div');
+  section.className = 'hidden-events';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'hidden-events-toggle';
+  toggle.setAttribute('aria-controls', 'hidden-events-list');
+  toggle.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+  toggle.querySelector('span').textContent = `Скрытые события: ${hidden.length}`;
+  const list = document.createElement('ul');
+  list.id = 'hidden-events-list';
+  list.className = 'hidden-events-list';
+  const setOpen = open => {
+    hiddenEventsOpen = open;
+    toggle.setAttribute('aria-expanded', String(open));
+    list.hidden = !open;
+  };
+  setOpen(hiddenEventsOpen);
+  toggle.addEventListener('click', () => setOpen(!hiddenEventsOpen));
+  for (const { mail, event } of hidden) {
+    const row = document.createElement('li');
+    row.className = 'hidden-event';
+    // The letter's own words: left untranslated (see `untranslated`).
+    const text = document.createElement('span');
+    text.className = 'hidden-event-text';
+    const meta = document.createElement('span');
+    meta.className = 'hidden-event-meta';
+    meta.textContent = [new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${event.date}T12:00:00`)), mail.senderName].filter(Boolean).join(' · ');
+    text.append(event.title, meta);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'link-button';
+    button.textContent = 'Показать в календаре';
+    button.setAttribute('aria-label', `Показать в календаре: ${event.title}`);
+    button.addEventListener('click', clickEvent => void returnCalendarEvent(mail, event, { button, byKeyboard: !clickEvent.detail }));
+    row.append(text, button);
+    list.append(row);
+  }
+  section.append(toggle, list);
+  return section;
+}
+
 // Google Calendar sync: which events from mail are already in the primary calendar, and quick adding.
 let calendarSync = { status: 'unknown', matches: {}, busy: [] };
 const calendarKey = (mail, event) => `${mail.id}|${event.date}|${event.title}`;
@@ -1654,7 +1780,7 @@ function closeDayPopover() {
 }
 
 function dayEvents(date) {
-  return calendarMessages().flatMap(mail => (mail.events || []).filter(event => event.date === date).map(event => ({ mail, event })));
+  return splitHiddenEvents(calendarMessages(), hiddenEvents).shown.filter(({ event }) => event.date === date);
 }
 
 function placeDayPopover() {
@@ -1684,7 +1810,8 @@ function renderDayPopover() {
     const row = document.createElement('div');
     const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
     row.className = `day-popover-event${inGoogle ? ' in-calendar' : ''}`;
-    // Layout: the title with the trash on top, then one line of controls: time, «Весь день», «Добавить».
+    row.dataset.eventKey = eventRowKey(mail, event);
+    // Layout: the title with the eye and the trash on top, then one line of controls: time, «Весь день», «Добавить».
     const name = document.createElement('strong');
     name.className = 'day-popover-name';
     name.textContent = event.title;
@@ -1750,6 +1877,13 @@ function renderDayPopover() {
       });
       controls.append(action);
     }
+    const hide = document.createElement('button');
+    hide.type = 'button';
+    hide.className = 'day-popover-hide';
+    hide.title = 'Скрыть из календаря';
+    hide.setAttribute('aria-label', hide.title);
+    hide.innerHTML = hideEventIcon;
+    hide.addEventListener('click', clickEvent => void hideCalendarEvent(hide, mail, event, { byKeyboard: !clickEvent.detail }));
     const trash = document.createElement('button');
     trash.type = 'button';
     trash.className = 'day-popover-trash';
@@ -1766,7 +1900,10 @@ function renderDayPopover() {
         trash.disabled = false;
       }
     });
-    row.append(name, trash, controls, overlap);
+    const actions = document.createElement('div');
+    actions.className = 'day-popover-actions';
+    actions.append(hide, trash);
+    row.append(name, actions, controls, overlap);
     dayPopover.append(row);
   }
   placeDayPopover();
@@ -1942,11 +2079,10 @@ function calendarMessages() {
 function renderCalendar() {
   updateCurrentDateTime();
   const eventsByDate = new Map();
-  for (const mail of calendarMessages()) {
-    for (const event of mail.events || []) {
-      if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
-      eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
-    }
+  const { shown, hidden } = splitHiddenEvents(calendarMessages(), hiddenEvents);
+  for (const { mail, event } of shown) {
+    if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
+    eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
   }
   const monthCount = calendarExpanded ? 3 : 1;
   const months = Array.from({ length: monthCount }, (_, index) => new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + index, 1));
@@ -1964,7 +2100,7 @@ function renderCalendar() {
   const container = $('#calendar-days');
   container.classList.toggle('is-multi', monthCount > 1);
   container.replaceChildren(...months.map(date => renderCalendarMonth(date, eventsByDate, todayDate)));
-  renderCalendarEvents(eventsByDate, todayDate);
+  renderCalendarEvents(eventsByDate, hidden, todayDate);
 }
 
 function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
@@ -2021,7 +2157,7 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
   return block;
 }
 
-function renderCalendarEvents(eventsByDate, todayDate) {
+function renderCalendarEvents(eventsByDate, hidden, todayDate) {
   const detail = $('#calendar-events');
   detail.replaceChildren();
   const head = document.createElement('div');
@@ -2051,11 +2187,7 @@ function renderCalendarEvents(eventsByDate, todayDate) {
       chip.title = 'Показаны события писем этой категории';
       heading.append(chip);
     }
-    list = [...eventsByDate.entries()]
-      .filter(([date]) => date >= todayDate)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .flatMap(([, events]) => events)
-      .slice(0, 8);
+    list = upcomingEvents([...eventsByDate.values()].flat(), todayDate);
   }
   if (!list.length) {
     const empty = document.createElement('p');
@@ -2063,9 +2195,11 @@ function renderCalendarEvents(eventsByDate, todayDate) {
     empty.textContent = selectedCalendarDate ? 'В этот день событий нет.'
       : calendarFilterLabel() ? `В категории «${calendarFilterLabel()}» ближайших событий нет.` : 'Ближайших событий из писем нет.';
     detail.append(empty);
-    return;
   }
   for (const event of list) detail.append(renderCalendarEvent(event));
+  const hiddenHere = hidden.filter(({ event }) => (selectedCalendarDate ? event.date === selectedCalendarDate : event.date >= todayDate))
+    .sort((a, b) => a.event.date.localeCompare(b.event.date));
+  if (hiddenHere.length) detail.append(renderHiddenEvents(hiddenHere));
 }
 
 async function api(url, options) {
@@ -4175,8 +4309,8 @@ async function runRefresh(manual = false) {
     } while (progress.active);
     const epoch = mailEpoch;
     const data = await api('/api/messages');
-    // Read across a mute: the page's own list of muted senders is the newer one.
-    if (epoch !== mailEpoch) delete data.mutedSenders;
+    // Read across a mute or a hidden event: the page's own muted senders and hidden events are the newer ones.
+    if (epoch !== mailEpoch) { delete data.mutedSenders; delete data.hiddenEvents; }
     applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
     // A check that went through clears an error left over from an earlier check (no network after sleep, etc.), not others.
     if (message.classList.contains('loading') || (shownCheckError && messageText() === shownCheckError)) setMessage('');
@@ -5418,6 +5552,7 @@ async function disconnectAccount(account) {
     allMessages = [];
     hiddenMessages = [];
     newMessageIds = new Set();
+    hiddenEvents = {};
     render();
     await updateStatus();
     setMessage('Локальное подключение Gmail удалено.');
@@ -5433,6 +5568,7 @@ scheduleClock();
 function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   if (data.mutedSenders) setMutedSenders(data.mutedSenders);
+  const marksChanged = Boolean(data.hiddenEvents) && setHiddenEvents(data.hiddenEvents);
   const previousIds = knownMessageIds;
   applyServerLists({ messages: data.messages || [], hiddenMessages: data.hiddenMessages || [], marketingMessages: data.marketingMessages || [], trashedMessages: data.trashedMessages || [] });
   pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
@@ -5441,6 +5577,8 @@ function applyMailData(data) {
   messagesLoaded = true;
   showLastUpdated(data.lastRefreshAt);
   syncList();
+  // Hidden in another window, or the titles were translated: the list of letters knows nothing of it.
+  if (marksChanged) redrawCalendar();
   void loadCalendarSync();
 }
 
