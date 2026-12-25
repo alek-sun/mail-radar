@@ -109,12 +109,22 @@ a(f'<text x="{xs[-1]+W}" y="1040" text-anchor="end" class="m" font-size="16" fil
 a('</svg></body></html>')
 open(sys.argv[1], 'w').write('\n'.join(o))
 
-# Portrait 4:5 version for LinkedIn (1080x1350): the same steps as a snake, 4 per row.
+# Portrait 4:5 version for LinkedIn (1080x1350): a big hook, a vertical timeline, three tiles.
 if len(sys.argv) > 2:
-    PWID, PHEI, M = 1080, 1350, 60
+    PWID, PHEI, M = 1080, 1350, 64
+    rows = [
+      ('PM', 'Sonnet', 'Proposes 2 ideas a day or specs my /task', 'agent'),
+      ('QA review', 'Haiku', 'Sizes each idea: S · M · L, with risks', 'agent'),
+      ('You', None, 'Do · Defer · Reject — one tap in Telegram', 'gate'),
+      ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
+      ('Publisher', 'no model', 'Scans the diff and opens the PR', 'plain'),
+      ('QA browser', 'Sonnet', 'Clicks through the UI, sends screenshots', 'agent'),
+      ('You', None, 'Merge · Rework · Open on Mac', 'gate'),
+      ('Writer', 'Sonnet', 'Updates the docs in master', 'agent'),
+    ]
     o = []
     a = o.append
-    a(f'''<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    a(f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 @font-face{{font-family:JBM;src:url({F}jetbrains-mono-latin-400-normal.woff2)}}
 @font-face{{font-family:JBM;font-weight:600;src:url({F}jetbrains-mono-latin-600-normal.woff2)}}
 html,body{{margin:0;background:{BG}}}
@@ -123,81 +133,60 @@ svg{{display:block;font-family:-apple-system,"SF Pro Display","Helvetica Neue",s
 </style></head><body>
 <svg xmlns="http://www.w3.org/2000/svg" width="{PWID}" height="{PHEI}" viewBox="0 0 {PWID} {PHEI}">
 <defs>
- <radialGradient id="glow" cx="90%" cy="0%" r="80%"><stop offset="0" stop-color="#1d3358"/><stop offset="1" stop-color="{BG}"/></radialGradient>
- <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{MUT}"/></marker>
- <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{AMB}"/></marker>
+ <radialGradient id="glow" cx="90%" cy="0%" r="85%"><stop offset="0" stop-color="#1f385f"/><stop offset="1" stop-color="{BG}"/></radialGradient>
+ <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{AMB}"/></marker>
  <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#1c2b45"/></pattern>
- <clipPath id="av"><circle cx="958" cy="112" r="56"/></clipPath>
+ <clipPath id="av"><circle cx="{M+30}" cy="1296" r="30"/></clipPath>
 </defs>
 <rect width="{PWID}" height="{PHEI}" fill="url(#glow)"/>
 <rect width="{PWID}" height="{PHEI}" fill="url(#dots)" opacity=".7"/>
-<text x="{M}" y="86" class="m" font-size="18" fill="{AMB}" letter-spacing="3">MAIL RADAR · AGENT FACTORY</text>
-<text x="{M}" y="148" font-size="52" font-weight="700" fill="{TXT}">A team of Claude agents</text>
-<text x="{M}" y="206" font-size="52" font-weight="700" fill="{TXT}">builds my app</text>
-<text x="{M}" y="252" font-size="22" fill="{MUT}">Agents propose, build, test and document on GitHub Actions.</text>
-<text x="{M}" y="282" font-size="22" fill="{MUT}">I decide with one tap in Telegram.</text>
-<circle cx="958" cy="112" r="60" fill="none" stroke="{AMB}" stroke-width="2" opacity=".6"/>
-<image href="bot-avatar.png" x="902" y="56" width="112" height="112" clip-path="url(#av)" style="image-rendering:pixelated"/>
-''')
-    CW, CH, CG, RG, Y1 = 216, 192, 32, 84, 330
-    Y2 = Y1 + CH + RG
-    pos = [(M + c * (CW + CG), Y1) for c in range(4)] + [(M + c * (CW + CG), Y2) for c in (3, 2, 1, 0)]
-    # snake arrows
-    for i in range(7):
-        (x1, y1), (x2, y2) = pos[i], pos[i + 1]
-        if y1 == y2 and x2 > x1:
-            a(f'<line x1="{x1+CW+4}" y1="{y1+CH/2}" x2="{x2-4}" y2="{y2+CH/2}" stroke="{MUT}" stroke-width="2" marker-end="url(#ar)"/>')
-        elif y1 == y2:
-            a(f'<line x1="{x1-4}" y1="{y1+CH/2}" x2="{x2+CW+4}" y2="{y2+CH/2}" stroke="{MUT}" stroke-width="2" marker-end="url(#ar)"/>')
-        else:
-            a(f'<line x1="{x1+CW-40}" y1="{y1+CH+4}" x2="{x2+CW-40}" y2="{y2-4}" stroke="{MUT}" stroke-width="2" marker-end="url(#ar)"/>')
-    # rework loop: QA browser (row 2, col 3) back to Developer (row 1, col 4)
-    qx, dx = pos[5][0] + CW / 2, pos[3][0] + 50
-    a(f'<path d="M{qx},{Y2-4} C{qx},{Y2-52} {dx},{Y1+CH+40} {dx},{Y1+CH+6}" fill="none" stroke="{AMB}" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#aa)"/>')
-    a(f'<rect x="{qx-150}" y="{Y1+CH+28}" width="200" height="26" rx="13" fill="{BG}" stroke="{AMB}" stroke-width="1.4"/>')
-    a(f'<text x="{qx-50}" y="{Y1+CH+46}" text-anchor="middle" class="m" font-size="13.5" fill="{AMB}">rework · up to 2 rounds</text>')
-    for (num, title, desc, model, kind), (x, y) in zip(nodes, pos):
-        if kind == 'gate':
-            fill, stroke, dash, tcol = '#2a2210', AMB, '', AMB
-        elif kind == 'plain':
-            fill, stroke, dash, tcol = '#111c2f', '#4a5b78', ' stroke-dasharray="6 5"', TXT
-        else:
-            fill, stroke, dash, tcol = CARD, LINE, '', TXT
-        a(f'<rect x="{x}" y="{y}" width="{CW}" height="{CH}" rx="18" fill="{fill}" stroke="{stroke}" stroke-width="1.8"{dash}/>')
-        a(f'<text x="{x+18}" y="{y+32}" class="m" font-size="13" fill="{MUT}">{num}</text>')
-        a(f'<text x="{x+18}" y="{y+68}" font-size="25" font-weight="700" fill="{tcol}">{title}</text>')
-        for k, line in enumerate(desc):
-            a(f'<text x="{x+18}" y="{y+100+k*23}" font-size="17" fill="{MUT}">{line}</text>')
+<text x="{M}" y="96" class="m" font-size="21" font-weight="600" fill="{AMB}" letter-spacing="3">MAIL RADAR · AGENT FACTORY</text>
+<text x="{M}" y="182" font-size="68" font-weight="800" fill="{TXT}" letter-spacing="-1">Claude agents build</text>
+<text x="{M}" y="260" font-size="68" font-weight="800" fill="{TXT}" letter-spacing="-1">my app. I just tap</text>
+<text x="{M}" y="338" font-size="68" font-weight="800" fill="{AMB}" letter-spacing="-1">“Merge”.</text>
+""")
+    TY, RH, CX = 388, 84, M + 26
+    a(f'<line x1="{CX}" y1="{TY+RH/2}" x2="{CX}" y2="{TY+RH*7.5}" stroke="{LINE}" stroke-width="3"/>')
+    for i, (name, model, desc, kind) in enumerate(rows):
+        y = TY + i * RH
+        cy = y + RH / 2
+        gate = kind == 'gate'
+        if gate:
+            a(f'<rect x="{M-12}" y="{y+6}" width="{PWID-2*M+24}" height="{RH-12}" rx="18" fill="#2a2210" stroke="{AMB}" stroke-width="2"/>')
+        ring = AMB if gate else ('#4a5b78' if kind == 'plain' else BLU)
+        a(f'<circle cx="{CX}" cy="{cy}" r="21" fill="{BG if not gate else "#2a2210"}" stroke="{ring}" stroke-width="2.5"/>')
+        a(f'<text x="{CX}" y="{cy+6}" text-anchor="middle" class="m" font-size="16" font-weight="600" fill="{ring}">{i+1}</text>')
+        tx = CX + 48
+        a(f'<text id="n{i}" x="{tx}" y="{cy-6}" font-size="31" font-weight="700" fill="{AMB if gate else TXT}">{name}</text>')
         if model:
             col = MUT if model == 'no model' else BLU
-            pw = 14 + len(model) * 8.8
-            a(f'<rect x="{x+CW-18-pw}" y="{y+14}" width="{pw}" height="25" rx="12.5" fill="none" stroke="{col}" stroke-width="1.4" opacity=".85"/>')
-            a(f'<text x="{x+CW-18-pw/2}" y="{y+31}" text-anchor="middle" class="m" font-size="13" fill="{col}">{model}</text>')
-    BY, BH = Y2 + CH + 44, 126
-    a(f'<rect x="{M}" y="{BY}" width="{PWID-2*M}" height="{BH}" rx="22" fill="#12233b" stroke="#2c4a72" stroke-width="1.8"/>')
-    cx, cy = M + 54, BY + BH / 2
-    a(f'<circle cx="{cx}" cy="{cy}" r="28" fill="#2aabee"/>')
-    a(f'<path d="M{cx-14},{cy+1} L{cx+14},{cy-11} L{cx+8},{cy+14} L{cx},{cy+5} L{cx-4},{cy+12} L{cx-5},{cy+3} z" fill="#fff"/>')
-    a(f'<text x="{M+102}" y="{BY+42}" font-size="24" font-weight="700" fill="{TXT}">Telegram is the control room</text>')
-    a(f'<text x="{M+102}" y="{BY+74}" font-size="18" fill="{MUT}">A poll every minute · live progress by stage · pinned status</text>')
-    a(f'<text x="{M+102}" y="{BY+102}" font-size="18" fill="{MUT}">/task  /status  /list · morning digest · Retry on any failure</text>')
-    short = [
-      ('Security', BLU, ['Read-only token for agents', 'Egress blocked, no sudo', 'Only a no-model job pushes', 'Every diff scanned for tokens', 'actionlint + zizmor']),
-      ('Resilience', AMB, ['Limit → pause, auto-resume', 'WIP branch keeps the work', 'Transient errors retried', 'Every failure explained', 'Watchdog on the poll']),
-      ('Economy', MNT, ['Opus builds', 'Sonnet checks', 'Haiku sizes ideas', 'Browser QA only on UI', 'PM waits at 3 ideas']),
+            pw = 18 + len(model) * 10.2
+            # the script below moves the pill right after the measured name
+            a(f'<g class="pill" data-for="n{i}"><rect x="0" y="{cy-32}" width="{pw}" height="30" rx="15" fill="none" stroke="{col}" stroke-width="1.6"/>')
+            a(f'<text x="{pw/2}" y="{cy-11}" text-anchor="middle" class="m" font-size="17" fill="{col}">{model}</text></g>')
+        a(f'<text x="{tx}" y="{cy+28}" font-size="23" fill="{"#e9d3a6" if gate else MUT}">{desc}</text>')
+    # rework loop on the right: QA browser (row 6) back to Developer (row 4)
+    y4, y6, RX = TY + 3 * RH + RH / 2, TY + 5 * RH + RH / 2, PWID - M
+    a(f'<path d="M{RX-30},{y6} C{RX+22},{y6} {RX+22},{y4} {RX-24},{y4}" fill="none" stroke="{AMB}" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#aa)"/>')
+    a(f'<text x="{RX-14}" y="{(y4+y6)/2+7}" text-anchor="end" class="m" font-size="18" fill="{AMB}">rework ×2</text>')
+    tiles = [
+      ('Secure', BLU, 'Read-only agents,', 'locked-down network'),
+      ('Resilient', AMB, 'Pauses on limits,', 'keeps unfinished work'),
+      ('Frugal', MNT, 'Opus builds; Sonnet', 'and Haiku check'),
     ]
-    PY, PG2 = BY + BH + 36, 24
-    PW2, PH2 = (PWID - 2 * M - 2 * PG2) / 3, 262
-    for k, (title, col, lines) in enumerate(short):
-        x = M + k * (PW2 + PG2)
-        a(f'<rect x="{x}" y="{PY}" width="{PW2}" height="{PH2}" rx="18" fill="{CARD}" stroke="{LINE}" stroke-width="1.6"/>')
-        a(f'<rect x="{x}" y="{PY+22}" width="5" height="30" rx="2" fill="{col}"/>')
-        a(f'<text x="{x+22}" y="{PY+46}" font-size="24" font-weight="700" fill="{TXT}">{title}</text>')
-        for j, line in enumerate(lines):
-            yy = PY + 88 + j * 34
-            a(f'<circle cx="{x+26}" cy="{yy-5}" r="3.5" fill="{col}"/>')
-            a(f'<text x="{x+40}" y="{yy}" font-size="16.5" fill="#c9d4e6">{line}</text>')
-    a(f'<text x="{M}" y="{PHEI-34}" class="m" font-size="15" fill="{MUT}">github.com/alek-sun/mail-radar</text>')
-    a(f'<text x="{PWID-M}" y="{PHEI-34}" text-anchor="end" class="m" font-size="15" fill="{MUT}">built with Claude Code</text>')
-    a('</svg></body></html>')
+    TT, TH, TG = 1094, 132, 20
+    TW = (PWID - 2 * M - 2 * TG) / 3
+    for k, (title, col, l1, l2) in enumerate(tiles):
+        x = M + k * (TW + TG)
+        a(f'<rect x="{x}" y="{TT}" width="{TW}" height="{TH}" rx="18" fill="{CARD}" stroke="{LINE}" stroke-width="1.6"/>')
+        a(f'<rect x="{x+22}" y="{TT+24}" width="34" height="5" rx="2.5" fill="{col}"/>')
+        a(f'<text x="{x+22}" y="{TT+64}" font-size="28" font-weight="700" fill="{TXT}">{title}</text>')
+        a(f'<text x="{x+22}" y="{TT+94}" font-size="19" fill="{MUT}">{l1}</text>')
+        a(f'<text x="{x+22}" y="{TT+118}" font-size="19" fill="{MUT}">{l2}</text>')
+    a(f'<circle cx="{M+30}" cy="1296" r="32" fill="none" stroke="{AMB}" stroke-width="1.6" opacity=".6"/>')
+    a(f'<image href="bot-avatar.png" x="{M}" y="1266" width="60" height="60" clip-path="url(#av)" style="image-rendering:pixelated"/>')
+    a(f'<text x="{M+78}" y="1290" font-size="20" font-weight="700" fill="{TXT}">Run from Telegram on GitHub Actions</text>')
+    a(f'<text x="{M+78}" y="1316" class="m" font-size="16" fill="{MUT}">github.com/alek-sun/mail-radar</text>')
+    a(f'<text x="{PWID-M}" y="1316" text-anchor="end" class="m" font-size="16" fill="{MUT}">built with Claude Code</text>')
+    a('</svg><script>document.fonts.ready.then(()=>{for(const g of document.querySelectorAll(".pill")){const b=document.getElementById(g.dataset.for).getBBox();g.setAttribute("transform",`translate(${b.x+b.width+16},0)`)}})</script></body></html>')
     open(sys.argv[2], 'w').write('\n'.join(o))
