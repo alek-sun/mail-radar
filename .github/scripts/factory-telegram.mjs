@@ -1,20 +1,37 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, parseRu } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, parseRu, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
+import { pausedUntil, pause, resume } from './factory-pause.mjs';
 
-// gh prints the URL of the run it started; the pressed message links to it.
+// gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
+// the start waits in the queue instead (factory-pause.mjs), and the press gets a note about it.
 let lastRunUrl;
+let deferred = [];
+const WORKFLOW_RU = { 'factory-implement.yml': 'реализация', 'factory-plan.yml': 'план', 'factory-rework.yml': 'доработка', 'factory-merge.yml': 'слияние',
+  'factory-docs.yml': 'Docs', 'factory-brief.yml': 'бриф', 'pm-daily.yml': 'PM' };
 const dispatch = (...args) => {
+  if (pausedUntil()) {
+    const number = args.join(' ').match(/(?:issue|pr|brief)=(\d+)/)?.[1];
+    deferred.push({ dispatch: args, name: `${WORKFLOW_RU[args[0]] || args[0]}${number ? ` #${number}` : ''}` });
+    return '';
+  }
   const out = gh('workflow', 'run', ...args);
   lastRunUrl = out.match(/https:\/\/\S+\/actions\/runs\/\d+/)?.[0];
   return out;
 };
+// The note for a press or command whose start went to the queue.
+async function flushDeferred(note) {
+  if (!deferred.length) return note;
+  await pause(deferred);
+  deferred = [];
+  return `⏸ Лимит Claude: запущу после ≈${amsterdamTime(pausedUntil() || new Date())}, когда он сбросится.`;
+}
 const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/pm — два новых предложения сейчас\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — два новых предложения сейчас\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, each with its buttons.
 async function sendList() {
@@ -76,10 +93,28 @@ const runPm = () => {
   return '▶ PM запущен: два новых предложения придут минут через 3–5.';
 };
 
+// What the agents used today and in the last 7 days, by role (from the runs' «Usage» notices).
+async function sendUsage() {
+  const now = new Date();
+  const today = new Date(now.toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' }) + 'T00:00:00+01:00');
+  const until = pausedUntil();
+  await send(card({
+    title: '📈 Расход агентов',
+    subtitle: until ? `⏸ пауза по лимиту до ≈${amsterdamTime(until)}` : 'по ценам API: подписка не списывает за токены, но так видно, кто тратит лимит',
+    sections: [{ title: 'Сегодня', lines: usageLines(usageSince(today)) }, { title: '7 дней', lines: usageLines(usageSince(new Date(now - 7 * 864e5))) }],
+    note: 'Остаток лимита подписки и время сброса — claude.ai → Settings → Usage.',
+  }), null, { silent: true });
+  return null;
+}
+
 // Returns the note for the pressed message, or { note, buttons } when the message gets new buttons.
 async function handle(action, number, extra) {
   const n = String(number);
   if (action === 'pm') return runPm();
+  if (action === 'resume') {
+    const started = await resume({ force: true });
+    return started ? `▶ Запущено снова: ${started.length}` : 'Паузы уже нет.';
+  }
   if (action === 'rerun') {
     const run = ghJson('run', 'view', n, '--repo', repo, '--json', 'status,conclusion,name,url');
     if (run.status !== 'completed') return '⏳ Этот запуск уже идёт.';
@@ -235,10 +270,12 @@ for (const { message } of updates) {
       : command === '/pm' ? runPm() : command === '/docs' ? runDocs()
       : command === '/status' ? (await send(statusCard(collect()), null, { silent: true }), null)
       : command === '/list' ? await sendList()
+      : command === '/usage' ? await sendUsage()
       : HELP;
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
+  note = await flushDeferred(note);
   console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command}: ${note}`);
   if (note) await tg('sendMessage', { chat_id: message.chat.id, text: note, disable_notification: true, ...(note === HELP ? { reply_markup: KEYBOARD } : {}) });
 }
@@ -252,6 +289,7 @@ for (const { callback_query: query } of updates) {
   try {
     const result = mine ? await handle(action, Number(number), extra) : null;
     ({ note, buttons } = typeof result === 'object' && result ? result : { note: result });
+    note = await flushDeferred(note);
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }

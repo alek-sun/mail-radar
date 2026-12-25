@@ -107,9 +107,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["summary_en","summary_ru"],"properties":{"summary_en":{"type":"string"},"summary_ru":{"type":"string"}}}'
-      - name: Explain a refusal by Claude
-        if: failure()
-        run: node .github/scripts/claude-error.mjs "${{ steps.writer.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.writer.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.writer.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" writer
 
       - name: Bundle the docs
         id: commit

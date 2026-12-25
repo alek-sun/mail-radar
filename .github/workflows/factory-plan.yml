@@ -91,9 +91,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["plan_en","plan_ru"],"properties":{"plan_en":{"type":"string"},"plan_ru":{"type":"string"}}}'
-      - name: Explain a refusal by Claude
-        if: failure()
-        run: node .github/scripts/claude-error.mjs "${{ steps.dev.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.dev.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.dev.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" planner
 
   # No model here: posts the plan on the issue and sends it to Telegram with the approval button.
   publish:

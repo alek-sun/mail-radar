@@ -139,9 +139,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Write,Edit,Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(ls:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["verdict","findings_en","headline_ru","problems_ru","not_verified_ru","shots"],"properties":{"verdict":{"type":"string","enum":["pass","issues","blocked"]},"findings_en":{"type":"string"},"headline_ru":{"type":"string"},"problems_ru":{"type":"array","maxItems":5,"items":{"type":"string"}},"not_verified_ru":{"type":"string"},"shots":{"type":"array","maxItems":6,"items":{"type":"object","required":["file","caption_en","caption_ru"],"properties":{"file":{"type":"string"},"caption_en":{"type":"string"},"caption_ru":{"type":"string"}}}}}}'
-      - name: Explain a refusal by Claude
-        if: failure()
-        run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.qa.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" qa-browser
 
       - name: Keep the screenshots for the report
         if: always()

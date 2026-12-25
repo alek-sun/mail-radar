@@ -1,6 +1,6 @@
 // Weekly factory summary for Telegram: proposals, decisions, QA verdicts, time from «Сделать» to merge, rework rounds.
 // No model: everything comes from GitHub. Usage: node factory-summary.mjs [days, default 7]
-import { repo, send, ghJson, rejectReasons, card } from './telegram.mjs';
+import { repo, send, ghJson, rejectReasons, card, usageSince, usageLines } from './telegram.mjs';
 
 const days = Number(process.argv[2]) || 7;
 const since = new Date(Date.now() - days * 864e5);
@@ -69,6 +69,8 @@ const lines = {
     `От «Сделать» до слияния: ${hours.length ? `медиана ${duration(median(hours))}` : '—'}`,
     `Круги доработки во влитых: ${rounds.length ? rounds.join(', ') : '—'}`,
   ],
+  // At API prices: the subscription is not charged per token, but this shows which roles spend the limit.
+  'Расход агентов': usageLines(usageSince(since)),
 };
 const text = Object.entries(lines).map(([title, items]) => `${title}\n${items.map((l) => `  ${l}`).join('\n')}`).join('\n\n');
 console.log(text);

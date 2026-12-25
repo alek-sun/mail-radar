@@ -32,6 +32,8 @@ jobs:
     outputs:
       changed: ${{ steps.bundle.outputs.changed }}
       checks: ${{ steps.checks.outputs.ok }}
+      wip: ${{ steps.wip.outputs.saved }}
+      wip_files: ${{ steps.wip.outputs.files }}
       dev: ${{ steps.dev.outputs.structured_output }}
     env:
       ISSUE: ${{ inputs.issue }}
@@ -81,6 +83,15 @@ jobs:
             require("fs").writeFileSync("/tmp/issue.md", text);
           '
           git switch -c "$BRANCH"
+          # A previous run that stopped before finishing (out of turns, usage limit) left its work in $BRANCH-wip: continue from it.
+          if git fetch -q origin "refs/heads/$BRANCH-wip" 2>/dev/null; then
+            if git cherry-pick --no-commit FETCH_HEAD; then
+              echo "::notice::Continuing the unfinished work of a previous run"
+            else
+              git reset -q --hard HEAD; git cherry-pick --quit 2>/dev/null || true
+              echo "::warning::The unfinished work of a previous run conflicts with master: starting over"
+            fi
+          fi
           mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
           echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
 
@@ -96,6 +107,9 @@ jobs:
             Прочитай `.claude/agents/developer.md`, раздел «В облаке», и `.claude/agents/tech-writer.md`.
             Реализуй предложение из `.factory/issue.md`, затем обнови документы. Если там есть раздел «Approved plan» —
             его одобрил владелец, реализуй строго по нему. Ответ — только структурированный результат.
+            Веди в корне файл `.factory-progress.md`: что уже сделано и что осталось (обновляй после каждого крупного шага).
+            Если он уже есть — прошлый запуск не успел закончить, его правки уже в рабочей копии (`git status`, `git diff`):
+            продолжай с того места, не начинай заново. Workflow уберёт этот файл из PR.
             `summary_ru` — для Telegram: 1–2 коротких предложения (до 200 знаков), что изменилось для человека; подробности — в `summary_en`.
           claude_args: |
             --model ${{ env.DEV_MODEL }}
@@ -103,9 +117,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Edit,Write,Bash(node:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["commit_message","summary_en","summary_ru","not_verified"],"properties":{"commit_message":{"type":"string"},"summary_en":{"type":"string"},"summary_ru":{"type":"string"},"not_verified":{"type":"string"}}}'
-      - name: Explain a refusal by Claude
-        if: failure()
-        run: node .github/scripts/claude-error.mjs "${{ steps.dev.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.dev.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.dev.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" developer
 
       - name: Run checks
         id: checks
@@ -123,7 +137,7 @@ jobs:
         env:
           DEV_JSON: ${{ steps.dev.outputs.structured_output }}
         run: |
-          rm -rf .factory
+          rm -rf .factory .factory-progress.md
           git add -A
           if git diff --cached --quiet; then echo changed=false >> "$GITHUB_OUTPUT"; exit 0; fi
           echo changed=true >> "$GITHUB_OUTPUT"
@@ -135,6 +149,54 @@ jobs:
           name: change
           path: /tmp/change/change.bundle
           retention-days: 3
+
+      # The Developer stopped before finishing: its edits so far go to $BRANCH-wip, so a retry continues instead of starting over.
+      - name: Keep the unfinished work
+        id: wip
+        if: failure() && steps.dev.conclusion == 'failure'
+        run: |
+          rm -rf .factory
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          echo files=$(git diff --cached --name-only | grep -cv '^.factory-progress.md$') >> "$GITHUB_OUTPUT"
+          git -c user.name=factory -c user.email=factory@localhost commit -q -m wip
+          mkdir -p /tmp/wip && git bundle create /tmp/wip/wip.bundle HEAD "^$GITHUB_SHA"
+          echo saved=true >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure() && steps.wip.outputs.saved == 'true'
+        with:
+          name: wip
+          path: /tmp/wip/wip.bundle
+          retention-days: 3
+
+  # No model here: the unfinished work becomes one commit on top of the run's master, pushed to $BRANCH-wip.
+  save-wip:
+    needs: implement
+    if: always() && needs.implement.outputs.wip == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      WIP: factory/issue-${{ inputs.issue }}-wip
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wip
+          path: /tmp/wip
+      - name: Push the unfinished work
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          printf 'Unfinished work on #%s, kept for a retry\n\nRun: %s\n' "${{ inputs.issue }}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /tmp/message.txt
+          commit=$(.github/scripts/factory-take.sh /tmp/wip/wip.bundle /tmp/message.txt "$GITHUB_SHA")
+          if ! git diff --quiet "$GITHUB_SHA" "$commit" -- .github; then echo "::error::The agent changed .github/: nothing is kept"; exit 1; fi
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$WIP"
 
   # No model here: takes the files from the bundle, commits them on top of master and opens the PR.
   publish:
@@ -198,11 +260,13 @@ jobs:
           url=$(gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$BRANCH" --title "$title" --body-file /tmp/pr.md)
           echo url=$url >> "$GITHUB_OUTPUT"
           echo number=${url##*/} >> "$GITHUB_OUTPUT"
+          # The finished PR replaces any unfinished work kept by an earlier run.
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --delete "refs/heads/$BRANCH-wip" 2>/dev/null || true
           { echo 'summary_ru<<SUMMARY_EOF'; field summary_ru; echo SUMMARY_EOF; } >> "$GITHUB_OUTPUT"
 
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
-    needs: [implement, publish]
+    needs: [implement, publish, save-wip]
     if: always() && (needs.implement.result == 'failure' || needs.publish.result == 'failure' || needs.implement.outputs.changed == 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -228,6 +292,7 @@ jobs:
           ISSUE: ${{ inputs.issue }}
           DEV_JSON: ${{ needs.implement.outputs.dev }}
           CHANGED: 'false'
+          WIP_FILES: ${{ needs.save-wip.result == 'success' && needs.implement.outputs.wip_files || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/factory-publish.mjs ${{ needs.implement.outputs.changed == 'false' && needs.implement.result == 'success' && 'implemented' || 'failed' }}
 

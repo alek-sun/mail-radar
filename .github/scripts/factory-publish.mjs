@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure } from './telegram.mjs';
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
@@ -216,6 +216,7 @@ if (mode === 'proposals') {
   let [title, text, buttons] = notes[status] || notes.failed;
   const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
   if (failure) buttons = [[rerunButton(process.env.GITHUB_RUN_ID), ['Отклонить', `close:${pr}`]]];
+  if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
@@ -231,6 +232,7 @@ if (mode === 'proposals') {
   const why = reason === 'schedule' ? 'по расписанию' : reason === 'manual' || reason === 'telegram' ? 'по запросу' : `после ${reason}`;
   if (status !== 'success') {
     const failure = failureOf(process.env.GITHUB_RUN_ID);
+    if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
     await send(card({
       title: '📝 Docs: документы не обновлены',
       subtitle: why,
@@ -256,6 +258,7 @@ if (mode === 'proposals') {
   };
   const [title, text] = notes[status] || notes.failed;
   const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
+  if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
   // «Влить» is safe here: factory-merge.yml runs the checks again and merges only when they pass.
   const task = taskOf({ pr });
   await send(card({
@@ -273,6 +276,7 @@ if (mode === 'proposals') {
   if (status !== 'success' || !plan.plan_en) {
     const task = taskOf({ issue });
     const failure = failureOf(process.env.GITHUB_RUN_ID);
+    if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
     await send(card({ title: `📋 План не получился: ${task.title || `#${issue}`}`, subtitle: taskNumbers(issue),
       sections: [{ title: 'Почему', lines: failure.lines }], note: failureNote(failure, '«Сделать план заново» — ещё раз.'), link: ['Журнал запуска', runUrl] }), [['Сделать план заново', `replan:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   } else {
@@ -290,10 +294,12 @@ if (mode === 'proposals') {
 } else if (mode === 'failed') {
   const task = taskOf({ issue: process.env.ISSUE });
   const failure = failureOf(process.env.GITHUB_RUN_ID);
+  if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
   await send(card({
     title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`,
     subtitle: taskNumbers(process.env.ISSUE),
-    sections: [{ title: 'Почему', lines: failure.lines }],
+    sections: [{ title: 'Почему', lines: failure.lines },
+      ...(process.env.WIP_FILES ? [{ title: 'Сделанное сохранено', lines: [`файлов: ${process.env.WIP_FILES} — «Запустить снова» продолжит с этого места, а не с нуля`] }] : [])],
     note: failureNote(failure, '«Запустить снова» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.'),
     link: ['Журнал запуска', process.env.RUN_URL],
   }), [['Запустить снова', `retry:${process.env.ISSUE}`], ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root });

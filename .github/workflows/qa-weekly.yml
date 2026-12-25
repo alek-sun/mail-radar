@@ -96,9 +96,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch
             --json-schema '{"type":"object","required":["summary","problems"],"properties":{"summary":{"type":"string"},"problems":{"type":"array","items":{"type":"object","required":["title","severity","where","details","suggestion"],"properties":{"title":{"type":"string"},"severity":{"type":"string","enum":["high","medium","low"]},"where":{"type":"string"},"details":{"type":"string"},"suggestion":{"type":"string"}}}}}}'
-      - name: Explain a refusal by Claude
-        if: failure()
-        run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.qa.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.qa.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" audit
 
   report:
     needs: audit
@@ -131,6 +131,8 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

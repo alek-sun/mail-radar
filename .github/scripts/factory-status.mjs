@@ -1,7 +1,7 @@
 // What the factory is doing now and what waits for the owner, from GitHub alone: running runs (their run-name tells the
 // task), open proposals, plans to approve, briefs with questions and PRs to merge. Used by the pinned status message,
 // /status and /list.
-import { repo, ghJson, card, parseRu, BRIEF_MARK } from './telegram.mjs';
+import { repo, ghJson, card, parseRu, BRIEF_MARK, readState, amsterdamTime } from './telegram.mjs';
 
 export const STATUS_TITLE = '🏭 Фабрика';
 const clock = (date) => new Date(date).toLocaleTimeString('ru-RU', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
@@ -45,7 +45,13 @@ export function collect() {
   const busy = new Set(running.map((r) => r.label.match(/PR #(\d+)/)?.[1]).filter(Boolean));
   const issueOf = (pr) => pr.headRefName.split('-').pop();
   const titleOf = (pr) => { const i = issues.find((x) => String(x.number) === issueOf(pr)); return i ? ruTitle(i) : pr.title; };
-  return {
+  // The pause on a Claude usage limit (factory-pause.mjs), if it lasts.
+  let pause = null;
+  try {
+    const { state } = readState();
+    if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
+  } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
+  return { pause,
     running,
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i) })),
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i) })),
@@ -66,6 +72,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     title: STATUS_TITLE,
     subtitle: `обновлено ${clock(at)} · кнопки обрабатываются в течение минуты`,
     sections: [
+      ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`отложено: ${s.pause.queued} — запустится само после сброса`] }] : []),
       { title: `Идёт сейчас${s.running.length ? `: ${s.running.length}` : ''}`, lines: s.running.length ? s.running.map((r) => `${r.label} — ${r.queued ? 'в очереди' : `${r.min} мин`}`) : ['ничего'] },
       { title: `Ждёт тебя${waiting.length ? `: ${waiting.length}` : ''}`, lines: waiting.length ? waiting : ['ничего'] },
       { title: '', lines: s.deferred.length ? [`⏸ Отложено: ${s.deferred.length} (/list)`] : [] },

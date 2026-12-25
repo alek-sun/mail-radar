@@ -99,9 +99,9 @@ jobs:
             --allowedTools Read,Glob,Grep,Bash(git log:*),Bash(git show:*)
             --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(gh:*),Bash(curl:*)
             --json-schema '{"type":"object","required":["proposals","reviews"],"properties":{"proposals":{"type":"array","maxItems":1,"items":{"type":"object","required":["title","title_ru","summary_ru","problem","proposal","value","scope","files","privacy"],"properties":{"title":{"type":"string"},"title_ru":{"type":"string"},"summary_ru":{"type":"string"},"problem":{"type":"string"},"proposal":{"type":"string"},"value":{"type":"string"},"scope":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"privacy":{"type":"string"}}}},"reviews":{"type":"array","maxItems":1,"items":{"type":"object","required":["index","feasible","effort","risks","tests"],"properties":{"index":{"type":"integer"},"feasible":{"type":"string","enum":["yes","partly","no"]},"effort":{"type":"string","enum":["S","M","L"]},"risks":{"type":"string"},"tests":{"type":"string"}}}}}}'
-      - name: Explain a refusal by Claude
-        if: failure()
-        run: node .github/scripts/claude-error.mjs "${{ steps.agent.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}"
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.agent.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.agent.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" cleanup
 
   # No model here: creates the issue and sends it to Telegram with the usual buttons.
   publish:

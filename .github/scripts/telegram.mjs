@@ -181,3 +181,80 @@ export function failureNote(failure, retry = '«Повторить» — зап�
 
 // Re-runs the failed jobs of the same run, with the same inputs.
 export const rerunButton = (runId) => ['Повторить', `rerun:${runId}`];
+
+export const isLimit = (failure) => /лимит подписки|кредиты/.test(failure?.claude || '');
+// A failure that usually passes on the next try: Claude overloaded, the runner or the network dropped.
+const TRANSIENT = /перегружены|lost communication|shutdown signal|ECONNRESET|ETIMEDOUT|EAI_AGAIN|503 Service Unavailable|502 Bad Gateway/i;
+export const isTransient = (failure) => TRANSIENT.test(`${failure?.claude || ''}\n${(failure?.lines || []).join('\n')}`);
+// A report job skips its note for these: the poll pauses the factory on a limit (one note for all) and re-runs a
+// transient failure once by itself.
+export const quietFailure = (failure) => isLimit(failure) || (isTransient(failure) && Number(process.env.GITHUB_RUN_ATTEMPT || 1) === 1);
+
+// The factory's own state (the pause on a usage limit and what waits for it) lives in a hidden block of one open issue.
+const STATE_MARK = 'factory-state';
+export function readState() {
+  const [issue] = ghJson('issue', 'list', '--repo', repo, '--label', STATE_MARK, '--state', 'open', '--json', 'number,body', '--limit', '1');
+  const json = issue?.body.match(new RegExp(`<!-- ${STATE_MARK} (.*?) -->`, 's'))?.[1];
+  return { issue: issue?.number, state: json ? JSON.parse(json) : {} };
+}
+export function writeState(state) {
+  const { issue } = readState();
+  const body = `Managed by the factory's Telegram bot: the pause on a Claude usage limit and the runs that wait for it. Do not edit or close.\n\n<!-- ${STATE_MARK} ${JSON.stringify(state).replace(/--/g, '\\u002d\\u002d')} -->`;
+  if (issue) execFileSync('gh', ['issue', 'edit', String(issue), '--repo', repo, '--body-file', '-'], { input: body, encoding: 'utf8' });
+  else {
+    try { gh('label', 'create', STATE_MARK, '--repo', repo, '--color', 'ededed', '--description', 'Factory state, managed by the bot'); } catch { /* exists */ }
+    execFileSync('gh', ['issue', 'create', '--repo', repo, '--title', 'Factory state', '--label', STATE_MARK, '--body-file', '-'], { input: body, encoding: 'utf8' });
+  }
+}
+export const amsterdamTime = (date) => new Date(date).toLocaleTimeString('ru-RU', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
+// «…сбросится в 19:00» → the next such moment in Amsterdam; without a time, an hour from now.
+export function resetTime(failure, now = new Date()) {
+  const m = failure?.claude?.match(/в (\d\d):(\d\d)/);
+  if (!m) return new Date(now.getTime() + 60 * 60 * 1000);
+  for (let add = 0; add < 48 * 60; add += 1) {
+    const t = new Date(now.getTime() + add * 60 * 1000);
+    if (amsterdamTime(t) === `${m[1]}:${m[2]}`) return t;
+  }
+  return new Date(now.getTime() + 60 * 60 * 1000);
+}
+
+// What the agents used since `since`: per role, runs, turns, tokens and the cost at API prices. Read from the «Usage»
+// notices of the agent workflows' runs (claude-error.mjs). Never throws.
+export const AGENT_WORKFLOWS = ['factory-implement.yml', 'factory-rework.yml', 'factory-merge.yml', 'factory-plan.yml', 'factory-qa.yml',
+  'factory-docs.yml', 'factory-brief.yml', 'factory-cleanup.yml', 'pm-daily.yml', 'qa-weekly.yml'];
+export const ROLE_RU = { developer: 'Developer', rework: 'доработка', resolver: 'конфликты', planner: 'планы', 'qa-browser': 'QA в браузере',
+  writer: 'Docs', 'pm-brief': 'брифы', pm: 'PM', 'qa-review': 'оценка предложений', audit: 'аудит', cleanup: 'уборка' };
+export function usageSince(since) {
+  const roles = {};
+  try {
+    const day = since.toISOString().slice(0, 10);
+    for (const file of AGENT_WORKFLOWS) {
+      const runs = ghJson('api', `repos/${repo}/actions/workflows/${file}/runs?created=>=${day}&per_page=100`).workflow_runs
+        .filter((r) => new Date(r.created_at) >= since && r.status === 'completed');
+      for (const run of runs) {
+        for (const job of ghJson('api', `repos/${repo}/actions/runs/${run.id}/jobs`).jobs) {
+          if (job.conclusion === 'skipped') continue;
+          for (const a of ghJson('api', `repos/${repo}/check-runs/${job.id}/annotations`)) {
+            if (a.title !== 'Usage') continue;
+            const u = JSON.parse(a.message);
+            const r = roles[u.role] ||= { runs: 0, turns: 0, tokens: 0, cost: 0 };
+            r.runs += 1; r.turns += u.turns; r.cost += u.cost;
+            r.tokens += u.models.reduce((sum, m) => sum + m.in + m.cached + m.out, 0);
+          }
+        }
+      }
+    }
+  } catch (error) {
+    console.log(`::warning::Usage: ${error.message}`);
+  }
+  return roles;
+}
+const mln = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} млн` : `${Math.round(n / 1e3)} тыс`);
+// Lines for a card: «Developer: 3 запуска, 4.2 млн токенов, ≈$18» per role, most expensive first, and the total.
+export function usageLines(roles) {
+  const list = Object.entries(roles).sort((a, b) => b[1].cost - a[1].cost);
+  if (!list.length) return ['запусков агентов не было'];
+  const total = list.reduce((t, [, r]) => ({ runs: t.runs + r.runs, tokens: t.tokens + r.tokens, cost: t.cost + r.cost }), { runs: 0, tokens: 0, cost: 0 });
+  return [...list.map(([role, r]) => `${ROLE_RU[role] || role}: ${r.runs} зап., ${mln(r.tokens)} токенов, ≈$${r.cost.toFixed(1)}`),
+    `Всего: ${total.runs} зап., ${mln(total.tokens)} токенов, ≈$${total.cost.toFixed(1)} по ценам API`];
+}

@@ -1,9 +1,10 @@
-// After a failed claude-code-action step: reads its execution file and, when Claude itself refused (usage limit,
-// billing, token, overload), writes one error annotation «Claude: <reason in Russian>». Telegram notes show it as the reason.
-// Never fails the job.
+// After a claude-code-action step: reads its execution file, writes a notice «Usage» with the role, model, turns and tokens
+// (the weekly summary and /usage add them up), and, when Claude itself refused (usage limit, billing, token, overload),
+// one error annotation «Claude: <reason in Russian>» that Telegram notes show as the reason. Never fails the job.
+// Usage: claude-error.mjs <execution file> <role>
 import fs from 'node:fs';
 
-const file = process.argv[2];
+const [file, role = 'agent'] = process.argv.slice(2);
 let messages = [];
 try {
   const raw = fs.readFileSync(file, 'utf8').trim();
@@ -46,3 +47,13 @@ if (errors.includes('rate_limit') || /usage limit|hit your limit|limit reached|o
   reason = 'Claude не начал работу — скорее всего закончился лимит подписки Claude';
 }
 if (reason) console.log(`::error title=Claude::Claude: ${reason}`);
+
+// Tokens of every model the run used; cost is what the run would cost at API prices (the subscription is not charged
+// per token, but the number shows who spends the limit).
+const usage = Object.entries(result.modelUsage || {}).map(([model, u]) => ({
+  model, in: (u.inputTokens || 0) + (u.cacheCreationInputTokens || 0), cached: u.cacheReadInputTokens || 0, out: u.outputTokens || 0,
+}));
+if (result.type) {
+  const record = { role, turns: result.num_turns || 0, cost: Math.round((result.total_cost_usd || 0) * 100) / 100, models: usage };
+  console.log(`::notice title=Usage::${JSON.stringify(record)}`);
+}
