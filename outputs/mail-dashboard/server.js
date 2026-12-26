@@ -234,7 +234,28 @@ const send = (res, status, body, headers = {}) => {
   res.end(body);
 };
 const json = (res, status, body) => send(res, status, JSON.stringify(body), { 'Content-Type': 'application/json; charset=utf-8' });
-const htmlError = (res, status, message) => send(res, status, `<!doctype html><meta charset="utf-8"><p>${escapeHtml(message)}</p><p><a href="/">Вернуться на страницу</a></p>`, { 'Content-Type': 'text/html; charset=utf-8' });
+// A sign-in error opens as a page of its own: in the interface language (`uiLanguage`, which the page keeps up to date),
+// with the page's theme and style. Colours are the tokens of index.html. Details from Google stay as they came, escaped.
+const errorPageDark = 'color-scheme: dark; --bg: #0c121c; --surface: #1a2332; --border: #2f3b50; --text: #e8edf7; --accent-bg: #3b6fd8; --focus: #76a3f4;';
+const errorPageHead = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mail Radar</title><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<script>try { const theme = localStorage.getItem('mailRadar.theme'); if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; if (localStorage.getItem('mailRadar.styleVariant') !== 'classic') document.documentElement.dataset.style = 'mono'; } catch { }</script>
+<style>
+  :root { color-scheme: light; --bg: #f3f5f9; --surface: #ffffff; --border: #e1e6ef; --text: #172033; --accent-bg: #2457c5; --focus: #4f83e4; --radius: 10px; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${errorPageDark} } }
+  :root[data-theme="dark"] { ${errorPageDark} }
+  :root[data-style="mono"] { --radius: 0; font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 14px; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-cyrillic-400-normal.woff2") format("woff2"); unicode-range: U+0400-045F; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0152-0153, U+2000-206F; }
+  body { margin: 0; padding: 32px 18px; background: var(--bg); color: var(--text); }
+  main { box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  p { margin: 0 0 16px; overflow-wrap: anywhere; }
+  a { display: inline-block; padding: 10px 15px; border-radius: var(--radius); background: var(--accent-bg); color: #fff; text-decoration: none; }
+  a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>`;
+async function htmlError(res, status, message) {
+  const [text, back] = [await serverTr(message), await serverTr('Вернуться на страницу')];
+  send(res, status, `<!doctype html><html lang="${serverTranslator.lang}"><head>${errorPageHead}</head><body><main><p>${escapeHtml(text)}</p><a href="/">${escapeHtml(back)}</a></main></body></html>`, { 'Content-Type': 'text/html; charset=utf-8' });
+}
 const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const configured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 const isMailCategory = category => mailCategories.includes(category);
@@ -605,7 +626,7 @@ async function sendMacNotification(title, subtitle, body) {
   return true;
 }
 
-// macOS notifications speak the interface language (the server's own texts stay Russian elsewhere: the page translates them).
+// macOS notifications and the sign-in error pages speak the interface language (the server's own texts stay Russian elsewhere: the page translates them).
 let serverTranslator = createTranslator('ru');
 async function serverTr(text) {
   if (serverTranslator.lang !== uiLanguage) {

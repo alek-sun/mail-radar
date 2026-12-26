@@ -283,6 +283,15 @@ export function isForeignOrigin(origin, port) {
   return Boolean(origin) && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`;
 }
 
+// A date without its day number, for a line where the day rolls on its own: `mark` is what sticks to the day («.» in
+// German), `month` is the rest as the language writes it («декабря», «de diciembre», «December 2024»).
+export function dayAndMonth(date, { withYear = false, locale = uiLocale() } = {}) {
+  const parts = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }).formatToParts(date);
+  const rest = parts.slice(parts.findIndex(part => part.type === 'day') + 1).map(part => part.value).join('');
+  const [mark] = rest.match(/^\S*/);
+  return { mark, month: rest.slice(mark.length).trim() };
+}
+
 // Fun facts about the mail for the owl's speech bubble, in the owl's calm, slightly grumpy and ironic voice (she grumbles about the mail and the world, never at the user; gender-neutral): counted on the page from the loaded lists, nothing leaves the computer.
 const factWeekdays = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
 // «в мае»: the Russian month name takes its case ending; other languages keep the name as Intl gives it.
