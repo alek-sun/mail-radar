@@ -231,6 +231,7 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 
 ## If something doesn't work
 
+- **The page says "Couldn't load your mail":** check that Mail Radar is still running on your computer, then press **Try again**. The page also tries again by itself every minute.
 - **"Ollama is not running", or there are no summaries:** open the Ollama app. Check that the llama icon is in the menu bar.
 - **Google asks you to connect again after a week:** while your Google Cloud app is in *Testing* mode, Google keeps access for only 7 days. Press the reconnect button on the page. To stop this, publish the app on the **Audience** page in Google Cloud.
 - **"Address already in use":** Mail Radar is already running. Open [http://localhost:8765](http://localhost:8765), or close the other Terminal window first.
