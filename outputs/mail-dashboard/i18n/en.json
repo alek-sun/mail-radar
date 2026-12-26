@@ -50,7 +50,6 @@
  "{0}: доступ Google истёк, нужно войти заново": "{0}: Google access has expired, please sign in again",
  "{0}: меню аккаунта": "{0}: account menu",
  "{0}. Открыть Google Cloud Console": "{0}. Open Google Cloud Console",
- "{0}Удалить письмо не получилось: {1}": "{0}Couldn't delete the email: {1}",
  "1 д": "1 d",
  "1 ч": "1 h",
  "12 ч": "12 h",
@@ -182,7 +181,6 @@
  "во вторник": "on Tuesday",
  "Возвращает архивные письма в списки и помечает сохранённые письма непрочитанными в Gmail.": "Returns archived emails to the lists and marks saved emails unread in Gmail.",
  "Возвращаю письма из архива и помечаю сохранённые непрочитанными в Gmail.": "Restoring archived emails and marking saved ones unread in Gmail.",
- "Возвращено из корзины: {0}.": "Restored from the bin: {0}.",
  "Возвращено писем: {0}.": "Emails restored: {0}.",
  "Возобновить отбор": "Resume picking",
  "Войти заново": "Sign in again",
@@ -749,7 +747,7 @@
  "По запросу «{0}» ничего не найдено.": "Nothing found for “{0}”.",
  "По слову «{0}»": "For the word “{0}”",
  "по теме": "by subject",
- "Повторить": "Retry",
+ "Повторить": "Try again",
  "Погода меняется — перья топорщатся. Верная примета.": "Weather's changing, my feathers are puffing up. A sure sign.",
  "Погода хорошая. Можно погулять, а почту я посторожу.": "Nice weather. Go for a stroll, I'll mind the mail.",
  "Под клювом у неё тёмное пятно — «борода».": "It has a dark patch under its beak: the “beard”.",
@@ -1203,5 +1201,21 @@
  "Не удалось перенести в архив писем: {0}. {1}": {
   "one": "{0} email could not be archived. {1}",
   "other": "Emails that could not be archived: {0}. {1}"
+ },
+ "Не удалось перенести письмо в архив: {0}": "Couldn't archive the email: {0}",
+ "Не удалось удалить письмо в корзину: {0}": "Couldn't move the email to the bin: {0}",
+ "Не удалось вернуть письмо: {0}": "Couldn't bring the email back: {0}",
+ "Не удалось архивировать прочитанные письма: {0}": "Couldn't archive the read emails: {0}",
+ "Не удалось удалить в корзину писем: {0}. {1}": {
+  "one": "{0} email could not be moved to the bin. {1}",
+  "other": "Emails that could not be moved to the bin: {0}. {1}"
+ },
+ "Не удалось вернуть писем: {0}. {1}": {
+  "one": "{0} email could not be brought back. {1}",
+  "other": "Emails that could not be brought back: {0}. {1}"
+ },
+ "Не удалось переместить писем: {0}. {1}": {
+  "one": "{0} email could not be moved. {1}",
+  "other": "Emails that could not be moved: {0}. {1}"
  }
 }

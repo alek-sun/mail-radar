@@ -50,7 +50,6 @@
  "{0}: доступ Google истёк, нужно войти заново": "{0}: Google-Zugriff abgelaufen, bitte neu anmelden",
  "{0}: меню аккаунта": "{0}: Kontomenü",
  "{0}. Открыть Google Cloud Console": "{0}. Google Cloud Console öffnen",
- "{0}Удалить письмо не получилось: {1}": "{0}E-Mail konnte nicht gelöscht werden: {1}",
  "1 д": "1 T.",
  "1 ч": "1 Std.",
  "12 ч": "12 Std.",
@@ -179,7 +178,6 @@
  "во вторник": "am Dienstag",
  "Возвращает архивные письма в списки и помечает сохранённые письма непрочитанными в Gmail.": "Holt archivierte E-Mails in die Listen zurück und markiert gespeicherte E-Mails in Gmail als ungelesen.",
  "Возвращаю письма из архива и помечаю сохранённые непрочитанными в Gmail.": "Ich hole archivierte E-Mails zurück und markiere gespeicherte in Gmail als ungelesen.",
- "Возвращено из корзины: {0}.": "Aus dem Papierkorb wiederhergestellt: {0}.",
  "Возвращено писем: {0}.": "Zurückgeholte E-Mails: {0}.",
  "Возобновить отбор": "Filtern fortsetzen",
  "Войти заново": "Neu anmelden",
@@ -1203,5 +1201,21 @@
  "Не удалось перенести в архив писем: {0}. {1}": {
   "one": "{0} E-Mail konnte nicht archiviert werden. {1}",
   "other": "Nicht archivierte E-Mails: {0}. {1}"
+ },
+ "Не удалось перенести письмо в архив: {0}": "E-Mail konnte nicht archiviert werden: {0}",
+ "Не удалось удалить письмо в корзину: {0}": "E-Mail konnte nicht in den Papierkorb verschoben werden: {0}",
+ "Не удалось вернуть письмо: {0}": "E-Mail konnte nicht zurückgeholt werden: {0}",
+ "Не удалось архивировать прочитанные письма: {0}": "Gelesene E-Mails konnten nicht archiviert werden: {0}",
+ "Не удалось удалить в корзину писем: {0}. {1}": {
+  "one": "{0} E-Mail konnte nicht in den Papierkorb verschoben werden. {1}",
+  "other": "Nicht in den Papierkorb verschobene E-Mails: {0}. {1}"
+ },
+ "Не удалось вернуть писем: {0}. {1}": {
+  "one": "{0} E-Mail konnte nicht zurückgeholt werden. {1}",
+  "other": "Nicht zurückgeholte E-Mails: {0}. {1}"
+ },
+ "Не удалось переместить писем: {0}. {1}": {
+  "one": "{0} E-Mail konnte nicht verschoben werden. {1}",
+  "other": "Nicht verschobene E-Mails: {0}. {1}"
  }
 }

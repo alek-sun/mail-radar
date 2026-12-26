@@ -434,30 +434,51 @@ function showLastUpdated(value = lastRefreshAtValue) {
   element.title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 
-let toastTimer;
+// The toast has two lines, each with its own button and time: a failed move of letters («Повторить») above the ordinary
+// notice («Отменить»), so neither takes the other away. The notice stays at the bottom edge, where its button was.
+const toastLines = { failure: { live: false }, notice: { live: false } };
 let toastSeq = 0;
-function showToast(text, { actionLabel = '', onAction, ms = 0 } = {}) {
-  toastSeq++;
-  const toast = $('#toast');
+function showToast(text, { actionLabel = '', onAction, ms = 0, line = 'notice' } = {}) {
+  if (line === 'notice') toastSeq++;
+  const own = toastLines[line];
+  const element = document.createElement('div');
+  element.className = 'toast-line';
   const textElement = document.createElement('span');
   textElement.textContent = text;
-  toast.replaceChildren(textElement);
-  toast.classList.toggle('has-action', Boolean(actionLabel && onAction));
+  element.append(textElement);
   if (actionLabel && onAction) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'toast-action';
     button.textContent = actionLabel;
     button.addEventListener('click', () => {
-      clearTimeout(toastTimer);
-      toast.classList.remove('is-visible', 'has-action');
+      hideToastLine(line);
       onAction();
     }, { once: true });
-    toast.append(button);
+    element.append(button);
   }
-  toast.classList.add('is-visible');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('is-visible', 'has-action'), ms || (actionLabel ? 6_000 : 4_500));
+  own.element?.remove();
+  own.element = element;
+  own.live = true;
+  clearTimeout(own.timer);
+  own.timer = setTimeout(() => hideToastLine(line), ms || (actionLabel ? 6_000 : 4_500));
+  drawToast();
+}
+function hideToastLine(line) {
+  clearTimeout(toastLines[line].timer);
+  toastLines[line].live = false;
+  drawToast();
+}
+function drawToast() {
+  const toast = $('#toast');
+  const { failure, notice } = toastLines;
+  const live = [failure, notice].filter(own => own.live);
+  // The last line stays in place while the toast fades out. A line that stays is not touched: its button may hold the focus.
+  if (live.length) for (const own of [failure, notice]) if (!own.live) own.element?.remove();
+  if (failure.live && !failure.element.isConnected) toast.prepend(failure.element);
+  if (notice.live && !notice.element.isConnected) toast.append(notice.element);
+  toast.classList.toggle('is-visible', live.length > 0);
+  toast.classList.toggle('has-action', live.some(own => own.element.querySelector('.toast-action')));
 }
 
 // The open account carries a caret: clicking it opens the account menu.
@@ -506,7 +527,7 @@ function setMessage(text, kind = '') {
 const messageText = () => message.dataset.raw ?? message.textContent;
 function clearConnectionNotice() {
   const text = messageText();
-  if (text === 'Failed to fetch' || text.startsWith('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
+  if (text === 'Failed to fetch' || text.includes('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
 }
 
 // Progress numbers in a bold monospace face: readable, and the digits keep their width while counting.
@@ -1030,6 +1051,7 @@ function applyServerLists(result = {}) {
 // Each move marks the letter with its own token, so the timer of an earlier move never clears a later one of the same kind.
 const leavingTokens = new Map();
 function setLeaving(id, kind) {
+  forgetFailedMove(id);
   const token = Symbol(kind);
   leavingIds.set(id, kind);
   leavingTokens.set(id, token);
@@ -1242,6 +1264,7 @@ function calendarNote(calendar) {
 // Like Apple Mail, the card leaves at once and the ones below move up while the request runs.
 // Where each trashed letter came from: «Отменить» and «Вернуть» in «Удалённые» put it back there.
 const trashOrigins = new Map();
+// trashMail(), archiveMail() and the returns report a failure themselves and answer whether the letter has moved.
 async function trashMail(item, { lead = '' } = {}) {
   const from = hiddenMessages.some(mail => mail.id === item.id) ? 'hidden' : marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
   trashOrigins.set(item.id, from);
@@ -1250,36 +1273,41 @@ async function trashMail(item, { lead = '' } = {}) {
   mailEpoch++;
   const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  if (!error) releaseLeaving(item.id, token);
-  else if (ownsLeaving(item.id, token)) leavingIds.delete(item.id);
+  if (error) { await failMoves('trash', [{ item, home: from, token }], error.message); return false; }
+  releaseLeaving(item.id, token);
   mailEpoch++;
-  if (error) { await loadSavedMessages(); throw error; }
   applyServerLists(result);
   syncRender();
   // Not when the letter has been moved again meanwhile: «Отменить» would undo the wrong move.
   if (ownsLeaving(item.id, token)) announceMove('trash', { item, target: from }, { lead, note: calendarNote(result.calendar) });
+  return true;
 }
 
+const archiveHome = item => marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
 async function archiveMail(item, text = '') {
+  const home = archiveHome(item);
   forgetMoveNotice(item.id);
   const token = setLeaving(item.id, 'archive');
   mailEpoch++;
   const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  if (!error) releaseLeaving(item.id, token);
-  else if (ownsLeaving(item.id, token)) leavingIds.delete(item.id);
+  if (error) { await failMoves('archive', [{ item, home, token }], error.message); return false; }
+  releaseLeaving(item.id, token);
   mailEpoch++;
-  if (error) { await loadSavedMessages(); throw error; }
   applyServerLists(result);
   syncRender();
   if (ownsLeaving(item.id, token)) announceMove('archive', { item, target: restoreTarget(item) }, { text, note: calendarNote(result.calendar) });
+  return true;
 }
 
 // «Архивировать эти»: every letter is archived as by hand (with its calendar events), but the cards fold away together and
-// one notice with one «Отменить» covers the batch. Letters the server refused come back to the list.
+// one notice with one «Отменить» covers the batch. Letters the server refused come back to the list, and «Повторить»
+// archives only them.
 async function archiveMails(items) {
   const tokens = new Map();
+  const homes = new Map();
   for (const item of items) {
+    homes.set(item.id, archiveHome(item));
     forgetMoveNotice(item.id);
     tokens.set(item.id, setLeaving(item.id, 'archive'));
   }
@@ -1289,7 +1317,7 @@ async function archiveMails(items) {
   const entries = [];
   let removed = 0;
   let calendarError = '';
-  let failed = 0;
+  const failed = [];
   let reason = '';
   for (const [index, item] of items.entries()) {
     const token = tokens.get(item.id);
@@ -1301,19 +1329,17 @@ async function archiveMails(items) {
       calendarError ||= result.calendar?.error || '';
       entries.push({ item, target: restoreTarget(item) });
     } catch (error) {
-      if (ownsLeaving(item.id, token)) leavingIds.delete(item.id);
-      failed++;
+      failed.push({ item, home: homes.get(item.id), token });
       reason = error.message;
     }
   }
   mailEpoch++;
-  if (failed) await loadSavedMessages();
   syncRender();
   const note = calendarNote({ removed, error: calendarError });
   // A letter moved again meanwhile is not in the notice: «Отменить» would undo the wrong move.
   const moved = entries.filter(({ item }) => ownsLeaving(item.id, tokens.get(item.id)));
   if (moved.length) announceMove('archive', moved, { note });
-  if (failed) setMessage(`Не удалось перенести в архив писем: ${failed}. ${reason}`, 'error');
+  if (failed.length) await failMoves('archive', failed, reason);
 }
 
 // One letter returned from the «Архив» tab goes the way of archive and trash: it dims at once, the selection moves on,
@@ -1325,13 +1351,11 @@ async function restoreFromArchive(item, { endpoint = 'restore', target = restore
   mailEpoch++;
   const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/${endpoint}`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
-  mailEpoch++;
   if (error) {
-    if (ownsLeaving(item.id, token)) { leavingIds.delete(item.id); restoringItems.delete(item.id); }
-    await loadSavedMessages();
-    setMessage(error.message, 'error');
+    await failMoves(endpoint, [{ item, target, home: returnHome(endpoint), token }], error.message);
     return 0;
   }
+  mailEpoch++;
   releaseLeaving(item.id, token);
   applyServerLists(result);
   syncRender();
@@ -1345,7 +1369,7 @@ async function restoreFromArchive(item, { endpoint = 'restore', target = restore
 // five back (each letter used to replace the notice, so only the last one could be undone).
 let moveNotice = null;
 function announceMove(kind, moved, { text = '', lead = '', note = '' } = {}) {
-  if (!moveNotice || moveNotice.kind !== kind || moveNotice.toast !== toastSeq || !$('#toast').classList.contains('is-visible')) moveNotice = { kind, entries: [] };
+  if (!moveNotice || moveNotice.kind !== kind || moveNotice.toast !== toastSeq || !toastLines.notice.live) moveNotice = { kind, entries: [] };
   moveNotice.entries.push(...[moved].flat());
   const notice = moveNotice;
   const n = notice.entries.length;
@@ -1363,6 +1387,96 @@ function announceMove(kind, moved, { text = '', lead = '', note = '' } = {}) {
 function forgetMoveNotice(id) {
   if (moveNotice) moveNotice.entries = moveNotice.entries.filter(entry => entry.item.id !== id);
 }
+
+// Moves the server refused: the letters are back where they were, the reason is in the message bar and, as that may be
+// scrolled away, in the toast with «Повторить». Failures that come while it is on screen are added to it.
+// kind: 'archive' | 'trash' | 'restore' | 'untrash'; home: the list the letter was leaving; target: where a return puts it.
+let failedMoves = null; // { entries: [{ kind, item, home, target }], reason, text }, or { entries: [], text } of «Архивировать прочитанные»
+const returnHome = endpoint => endpoint === 'untrash' ? 'trash' : 'hidden';
+const homeLists = { messages: () => allMessages, marketing: () => marketingMessages, hidden: () => hiddenMessages, trash: () => trashedMessages };
+const atHome = ({ item, home }) => homeLists[home]().find(mail => mail.id === item.id);
+async function failMoves(kind, moves, reason) {
+  // A letter moved again meanwhile stays with its newer move, which reports for itself.
+  const own = () => moves.filter(({ item, token }) => ownsLeaving(item.id, token));
+  for (const { item, home, target } of own()) {
+    leavingIds.delete(item.id);
+    restoringItems.delete(item.id);
+    putBack(item, home, target);
+  }
+  mailEpoch++;
+  syncRender();
+  await loadSavedMessages();
+  reportFailedMoves(kind, own(), reason);
+}
+// Without waiting for the server's lists: it may be the server that cannot be reached.
+function putBack(item, home, target = 'messages') {
+  const back = list => [item, ...list].sort(byDateDesc);
+  const without = list => list.filter(mail => mail.id !== item.id);
+  allMessages = home === 'messages' ? back(without(allMessages)) : without(allMessages);
+  marketingMessages = home === 'marketing' ? back(without(marketingMessages)) : without(marketingMessages);
+  hiddenMessages = home === 'hidden' ? back(without(hiddenMessages)) : without(hiddenMessages);
+  trashedMessages = without(trashedMessages);
+  if (home === 'trash') trashedMessages = [{ ...item, trashedAt: item.trashedAt || new Date().toISOString(), trashedFrom: target }, ...trashedMessages].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
+}
+function reportFailedMoves(kind, moves, reason) {
+  if (!moves.length) return setMessage(reason, 'error');
+  if (!failedMoves?.entries.length || !toastLines.failure.live) failedMoves = { entries: [] };
+  failedMoves.entries.push(...moves.map(({ item, home, target }) => ({ kind, item, home, target })));
+  failedMoves.reason = reason || failedMoves.reason || '';
+  // A letter that is no longer where it was cannot be moved again: then there is nothing to repeat.
+  showFailure(failedMovesText(failedMoves), failedMoves.entries.some(atHome) ? retryFailedMoves : null);
+}
+function failedMovesText({ entries, reason }) {
+  const n = entries.length;
+  const kinds = new Set(entries.map(({ kind }) => kind === 'untrash' ? 'restore' : kind));
+  const kind = kinds.size === 1 ? [...kinds][0] : '';
+  if (kind === 'trash' && !reason) return `Не удалось удалить писем: ${n}.`;
+  if (n === 1) return kind === 'archive' ? `Не удалось перенести письмо в архив: ${reason}` : kind === 'trash' ? `Не удалось удалить письмо в корзину: ${reason}` : `Не удалось вернуть письмо: ${reason}`;
+  return kind === 'archive' ? `Не удалось перенести в архив писем: ${n}. ${reason}`
+    : kind === 'trash' ? `Не удалось удалить в корзину писем: ${n}. ${reason}`
+    : kind ? `Не удалось вернуть писем: ${n}. ${reason}` : `Не удалось переместить писем: ${n}. ${reason}`;
+}
+function showFailure(text, retry) {
+  failedMoves.text = text;
+  setMessage(text, 'error');
+  showToast(text, { line: 'failure', ms: 10_000, ...(retry ? { actionLabel: 'Повторить', onAction: retry } : {}) });
+}
+// «Архивировать прочитанные» failed: the server picks the letters itself, so «Повторить» repeats the whole request.
+function reportFailedAction(text, retry) {
+  failedMoves = { entries: [] };
+  showFailure(text, () => { dropFailure(); retry(); });
+}
+function dropFailure() {
+  if (!failedMoves) return;
+  if (messageText() === failedMoves.text) setMessage('');
+  failedMoves = null;
+  if (toastLines.failure.live) hideToastLine('failure');
+}
+// A new move of the letter replaces its failed one.
+function forgetFailedMove(id) {
+  if (!failedMoves?.entries.some(({ item }) => item.id === id)) return;
+  failedMoves.entries = failedMoves.entries.filter(({ item }) => item.id !== id);
+  if (!failedMoves.entries.length) return dropFailure();
+  const text = failedMovesText(failedMoves);
+  if (messageText() === failedMoves.text) setMessage(text, 'error');
+  failedMoves.text = text;
+  toastLines.failure.element.querySelector('span').textContent = text;
+}
+// The same moves of the same letters; one that has left its list meanwhile is left alone.
+function retryFailedMoves() {
+  const moves = (failedMoves?.entries || []).map(entry => ({ ...entry, item: atHome(entry) })).filter(({ item }) => item);
+  dropFailure();
+  const of = kind => moves.filter(entry => entry.kind === kind);
+  const archive = of('archive').map(({ item }) => item);
+  if (archive.length > 1) void archiveMails(archive);
+  else if (archive.length) void archiveMail(archive[0]);
+  // «Удалить все» in «Маркетинг» is one request; other letters go one by one, as they did.
+  const mailings = of('trash').filter(({ home }) => home === 'marketing').map(({ item }) => item.id);
+  if (mailings.length > 1) void trashAllMarketing(mailings);
+  for (const { item, home } of of('trash')) if (home !== 'marketing' || mailings.length === 1) void trashMail(item);
+  for (const endpoint of ['restore', 'untrash']) if (of(endpoint).length) void returnMails(of(endpoint), endpoint);
+}
+
 // «Отменить» after archive or trash: every letter is back on screen at once, the server is told one letter at a time.
 async function returnMails(entries, endpoint, { silent = false } = {}) {
   const tokens = new Map();
@@ -1375,11 +1489,12 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
   syncList();
   let returned = 0;
   let calendarBack = 0;
-  let failed = false;
+  const failed = [];
+  let reason = '';
   // Every request takes its place in its letter's queue right now: an archive or trash of the same letter done
   // meanwhile must reach the server after its return, not before.
   const requests = mailRequestsInTurn(entries.map(({ item }) => item), endpoint);
-  for (const [index, { item }] of entries.entries()) {
+  for (const [index, { item, target }] of entries.entries()) {
     try {
       const result = await requests[index];
       releaseLeaving(item.id, tokens.get(item.id));
@@ -1388,16 +1503,15 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
       calendarBack += result.calendar?.restored || 0;
       returned++;
     } catch (error) {
-      if (ownsLeaving(item.id, tokens.get(item.id))) { leavingIds.delete(item.id); restoringItems.delete(item.id); }
-      failed = true;
-      setMessage(error.message, 'error');
+      failed.push({ item, target, home: returnHome(endpoint), token: tokens.get(item.id) });
+      reason = error.message;
     }
   }
   mailEpoch++;
-  if (failed) await loadSavedMessages();
   syncRender();
   if (calendarBack) void loadCalendarSync();
   if (returned && !silent) showToast(sentences(returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`, calendarNote({ restored: calendarBack })));
+  if (failed.length) await failMoves(endpoint, failed, reason);
   return returned;
 }
 
@@ -1810,14 +1924,9 @@ eventMenu.addEventListener('click', async event => {
   const { mail, inPopover, anchor } = openedEventMenu;
   closeEventMenu();
   anchor.disabled = true;
-  try {
-    if (action === 'trash') await trashMail(mail);
-    else await archiveMail(mail, 'Письмо и его события перемещены в архив Gmail.');
-    if (inPopover) renderDayPopover();
-  } catch (error) {
-    anchor.disabled = false;
-    setMessage(error.message, 'error');
-  }
+  const done = action === 'trash' ? await trashMail(mail) : await archiveMail(mail, 'Письмо и его события перемещены в архив Gmail.');
+  if (!done) anchor.disabled = false;
+  else if (inPopover) renderDayPopover();
 });
 // In the capture phase: clicks inside the day popover do not bubble, and Escape must close only the menu, not the popover.
 document.addEventListener('click', event => {
@@ -2508,8 +2617,7 @@ function unsubscribeMarketing(item) {
         render();
         return void showToast(lead.trim());
       }
-      try { await trashMail(item, { lead }); }
-      catch (error) { render(); showToast(`${lead}Удалить письмо не получилось: ${error.message}`); }
+      if (!await trashMail(item, { lead })) { render(); showToast(lead.trim()); }
     } catch (error) {
       // The message bar may be scrolled away; the toast is always in view.
       setMessage(error.message, 'error');
@@ -2619,19 +2727,12 @@ function renderMarketingCard(item, archived = false) {
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
     trashButton.disabled = true;
-    try { await trashMail(item); }
-    catch (error) { setMessage(error.message, 'error'); trashButton.disabled = false; }
+    if (!await trashMail(item)) trashButton.disabled = false;
   });
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
-    try {
-      if (archived) { if (!await restoreMails([item.id])) actionButton.disabled = false; }
-      else await archiveMail(item);
-    } catch (error) {
-      setMessage(error.message, 'error');
-      actionButton.disabled = false;
-    }
+    if (!(archived ? await restoreMails([item.id]) : await archiveMail(item))) actionButton.disabled = false;
   });
   return card;
 }
@@ -2680,8 +2781,7 @@ function renderMailCard(item, archived = false) {
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
     trashButton.disabled = true;
-    try { await trashMail(item); }
-    catch (error) { setMessage(error.message, 'error'); trashButton.disabled = false; }
+    if (!await trashMail(item)) trashButton.disabled = false;
   });
   // Reply buttons only on letters that can take a reply (`canReply` from the server: no no-reply senders, lists, robots).
   card.querySelector('.mail-reply-gpt')?.addEventListener('click', () => void openReplyInChatGpt(item));
@@ -2692,14 +2792,7 @@ function renderMailCard(item, archived = false) {
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
-    try {
-      if (archived) {
-        if (!await restoreMails([item.id])) actionButton.disabled = false;
-      } else await archiveMail(item);
-    } catch (error) {
-      setMessage(error.message, 'error');
-      actionButton.disabled = false;
-    }
+    if (!(archived ? await restoreMails([item.id]) : await archiveMail(item))) actionButton.disabled = false;
   });
   return card;
 }
@@ -3513,11 +3606,11 @@ async function runDetailsAction(card, button) {
   button.disabled = true;
   try {
     const action = button.dataset.detailsAction;
-    if (action === 'trash') await trashMail(item);
+    if (action === 'trash') button.disabled = await trashMail(item);
     else if (action === 'mute') await muteSender(item);
     else if (action === 'unmute') { await unmuteSender(cleanAddress(item.senderEmail)); button.disabled = false; }
     else if (action === 'restore') { if (!await restoreMails([item.id])) button.disabled = false; }
-    else await archiveMail(item);
+    else button.disabled = await archiveMail(item);
   } catch (error) {
     setMessage(error.message, 'error');
     button.disabled = false;
@@ -4302,30 +4395,27 @@ function createMarketingControls(visible) {
   return [group, remove, pause];
 }
 
-async function trashAllMarketing(ids, button) {
+async function trashAllMarketing(ids, button = null) {
   if (!ids.length) return;
-  button.disabled = true;
+  if (button) button.disabled = true;
+  const items = marketingMessages.filter(item => ids.includes(item.id));
+  const fail = (list, reason) => reportFailedMoves('trash', list.map(item => ({ item, home: 'marketing' })), reason);
+  for (const { id } of items) forgetFailedMove(id);
   try {
     const result = await apiWhenIdle('/api/messages/trash-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
-    marketingMessages = withKnownReadStatus(result.marketingMessages || marketingMessages.filter(item => !result.trashed.includes(item.id)));
-    render();
-    if (result.failed) setMessage(`Не удалось удалить писем: ${result.failed}.`, 'error');
     const trashed = result.trashed || [];
-    showToast(`В корзину Gmail: ${trashed.length} ${plural(trashed.length, 'письмо', 'письма', 'писем')}.`, { actionLabel: 'Отменить', onAction: async () => {
-      let restored = 0;
-      for (const id of trashed) {
-        try {
-          const back = await mailRequest(id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/untrash`, { method: 'POST' }));
-          if (back.marketingMessages) marketingMessages = withKnownReadStatus(back.marketingMessages);
-          restored++;
-        } catch (error) { setMessage(error.message, 'error'); break; }
-      }
-      render();
-      showToast(`Возвращено из корзины: ${restored}.`);
-    } });
+    marketingMessages = marketingMessages.filter(item => !trashed.includes(item.id));
+    // Marked as gone, like a letter trashed by hand: the mark of an earlier return must not bring it back.
+    for (const id of trashed) releaseLeaving(id, setLeaving(id, 'trash'));
+    mailEpoch++;
+    applyServerLists(result);
+    render();
+    const gone = items.filter(item => trashed.includes(item.id));
+    if (gone.length) showToast(`В корзину Gmail: ${gone.length} ${plural(gone.length, 'письмо', 'письма', 'писем')}.`, { actionLabel: 'Отменить', onAction: () => void returnMails(gone.map(item => ({ item, target: 'marketing' })), 'untrash') });
+    if (result.failed) fail(items.filter(item => marketingMessages.some(mail => mail.id === item.id)), '');
   } catch (error) {
-    setMessage(error.message, 'error');
-    button.disabled = false;
+    fail(items, error.message);
+    if (button) button.disabled = false;
   }
 }
 
@@ -4334,18 +4424,19 @@ function createArchiveReadButton() {
   button.className = 'bulk-archive-button';
   button.type = 'button';
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span>Архивировать прочитанные</span>';
-  button.addEventListener('click', archiveReadMessages);
+  button.addEventListener('click', () => void archiveReadMessages());
   return button;
 }
 
-async function archiveReadMessages() {
+async function archiveReadMessages(category = activeCategory) {
+  if (failedMoves && !failedMoves.entries.length) dropFailure();
   const buttons = [...document.querySelectorAll('.bulk-archive-button')];
   buttons.forEach(button => { button.disabled = true; });
   try {
     const result = await apiWhenIdle('/api/messages/archive-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category: activeCategory })
+      body: JSON.stringify({ category })
     });
     const nextMessages = result.messages || allMessages;
     const remainingIds = new Set(nextMessages.map(item => item.id));
@@ -4363,7 +4454,7 @@ async function archiveReadMessages() {
       ? `В архив Mail Radar перемещено прочитанных писем: ${result.archivedCount}.`
       : 'Прочитанных писем в этой категории нет.', 'success');
   } catch (error) {
-    setMessage(error.message, 'error');
+    reportFailedAction(`Не удалось архивировать прочитанные письма: ${error.message}`, () => void archiveReadMessages(category));
   } finally {
     buttons.forEach(button => { button.disabled = false; });
   }
@@ -5969,12 +6060,7 @@ document.addEventListener('keydown', event => {
   // Trash, archive and restoring from the archive move the selection to the next letter at once (sendOff()).
   const restoring = !toTrash && (activeCategory === 'archive' || activeCategory === 'trash');
   const action = toTrash ? trashMail(item) : restoring ? restoreMails([item.id]) : archiveMail(item);
-  action
-    .then(() => { if (restoring && findCard(item.id)) button.disabled = false; })
-    .catch(error => {
-      setMessage(error.message, 'error');
-      button.disabled = false;
-    });
+  void action.then(done => { if (!done || (restoring && findCard(item.id))) button.disabled = false; });
 });
 
 // Клавиши определяются по event.code, поэтому работают и в русской раскладке.

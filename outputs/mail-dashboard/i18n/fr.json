@@ -50,7 +50,6 @@
  "{0}: доступ Google истёк, нужно войти заново": "{0} : l'accès Google a expiré, il faut te reconnecter",
  "{0}: меню аккаунта": "{0} : menu du compte",
  "{0}. Открыть Google Cloud Console": "{0}. Ouvrir Google Cloud Console",
- "{0}Удалить письмо не получилось: {1}": "{0}Impossible de supprimer l'e-mail : {1}",
  "1 д": "1 j",
  "1 ч": "1 h",
  "12 ч": "12 h",
@@ -179,7 +178,6 @@
  "во вторник": "le mardi",
  "Возвращает архивные письма в списки и помечает сохранённые письма непрочитанными в Gmail.": "Remet les e-mails archivés dans les listes et marque les e-mails enregistrés comme non lus dans Gmail.",
  "Возвращаю письма из архива и помечаю сохранённые непрочитанными в Gmail.": "Désarchivage des e-mails et marquage des enregistrés comme non lus dans Gmail.",
- "Возвращено из корзины: {0}.": "Sortis de la corbeille : {0}.",
  "Возвращено писем: {0}.": "E-mails restaurés : {0}.",
  "Возобновить отбор": "Reprendre le tri",
  "Войти заново": "Se reconnecter",
@@ -1206,5 +1204,21 @@
  "Не удалось перенести в архив писем: {0}. {1}": {
   "one": "{0} e-mail n’a pas pu être archivé. {1}",
   "other": "E-mails non archivés : {0}. {1}"
+ },
+ "Не удалось перенести письмо в архив: {0}": "Impossible d'archiver l'e-mail : {0}",
+ "Не удалось удалить письмо в корзину: {0}": "Impossible de mettre l'e-mail à la corbeille : {0}",
+ "Не удалось вернуть письмо: {0}": "Impossible de remettre l'e-mail en place : {0}",
+ "Не удалось архивировать прочитанные письма: {0}": "Impossible d'archiver les e-mails lus : {0}",
+ "Не удалось удалить в корзину писем: {0}. {1}": {
+  "one": "{0} e-mail n'a pas pu être mis à la corbeille. {1}",
+  "other": "E-mails qui n'ont pas pu être mis à la corbeille : {0}. {1}"
+ },
+ "Не удалось вернуть писем: {0}. {1}": {
+  "one": "{0} e-mail n'a pas pu être remis en place. {1}",
+  "other": "E-mails qui n'ont pas pu être remis en place : {0}. {1}"
+ },
+ "Не удалось переместить писем: {0}. {1}": {
+  "one": "{0} e-mail n'a pas pu être déplacé. {1}",
+  "other": "E-mails qui n'ont pas pu être déplacés : {0}. {1}"
  }
 }
