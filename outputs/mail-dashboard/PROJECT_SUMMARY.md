@@ -57,7 +57,7 @@ Mail Radar — локальное веб-приложение, которое п
 
 - Требуется Node.js 22 или новее. В `package.json` нет внешних npm-зависимостей.
 - Запуск из этой папки: `npm start`; адрес по умолчанию — `http://localhost:8765`.
-- Тесты: `node --test` в этой папке (`calendar-events.test.js`, `mail-helpers.test.js`, `mail-stats.test.js`, `mail-time.test.js`, `owl-lines.test.js`, `i18n.test.js`; сейчас 74 теста).
+- Тесты: `node --test` в этой папке (`calendar-events.test.js`, `mail-helpers.test.js`, `mail-stats.test.js`, `mail-time.test.js`, `owl-lines.test.js`, `i18n.test.js`; сейчас 76 тестов).
 - Сервер отдаёт `index.html`, `app.js`, `mail-helpers.js`, `favicon.svg`, манифест и иконки приложения прямо с диска: правки клиента видны после перезагрузки страницы, правки `server.js` — после перезапуска. Новый клиентский файл нужно явно добавить в `route()`.
 - В интерфейсе задаются Google OAuth Client ID и Client secret. Они сохраняются в игнорируемом Git файле `.env` с правами владельца.
 - OAuth redirect URI: `http://localhost:<PORT>/oauth2callback`. Используются scopes `https://www.googleapis.com/auth/gmail.modify` и `https://www.googleapis.com/auth/calendar.events`; для сверки с календарём в проекте Google Cloud должен быть включён Google Calendar API.
