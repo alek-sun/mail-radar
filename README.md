@@ -181,6 +181,7 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 - **Mute a sender:** **Mute sender** in a letter's details. Letters from that address no longer show in Mail Radar, now or later. Letters in **Security** still do, and nothing changes in Gmail. To bring a sender back, press **⋯** → **Mail** → **Muted senders**.
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
 - **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
+- **If something fails:** when a letter could not be archived, deleted or brought back, the notice at the bottom says why and has **Try again**. The letter stays where it was.
 - **All shortcuts:** the keyboard button at the top.
 
 ### Replying
