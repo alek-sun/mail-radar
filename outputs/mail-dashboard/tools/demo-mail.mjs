@@ -4,7 +4,7 @@
 //   const page = await openDemo(browser, { width: 1440, mail: { ...demoMail, trashedMessages: [letter({ … })] } });
 
 import { hideEvent, showEvent } from '../calendar-events.js';
-import { cleanAddress, mutedFilter } from '../mail-helpers.js';
+import { cleanAddress, hideCategoryTabs, mutedFilter } from '../mail-helpers.js';
 
 const now = Date.now();
 export const at = (daysAgo, hour, minute = 0) => { const date = new Date(now - daysAgo * 864e5); date.setHours(hour, minute, 0, 0); return date.toISOString(); };
@@ -40,15 +40,36 @@ const mailMinutes = [42, 31, 55, 18, 27, 0, 9];
 export const mailTime = { today: day(0), total: mailMinutes.slice(0, 1 - monday).reduce((sum, value) => sum + value, 0), days: mailMinutes.map((minutes, index) => ({ date: day(monday + index), minutes: index <= -monday ? minutes : null })) };
 export const owlFacts = ['Most mail arrives on Mondays between 9 and 11.', '34 emails this week, 9 of them important.', 'City Energy writes most often: 6 emails this month.'];
 
+// `settings` of a new install: no built-in tabs, and the row that offers three of them. Without it all the tabs are there.
+export const newInstall = { hiddenCategories: ['security', 'appointments', 'finance', 'other'], suggestCategories: true };
+
 // Answers every /api request of the page with demo data; nothing real is read or changed (settings: GET only).
+// `settings` replaces some of the settings (newInstall); tabs added and removed in the demo stay so for the page's lifetime.
 // `calendar` answers /api/calendar/match; to see an overlap, add busy: [{ id, title, start, end }] and covered: { from, to }.
 // Gmail not connected: status { ...demoStatus, connected: false, accounts: [] } with empty lists in `mail`.
 // `failing` is a Set of 'status' and 'messages': these requests answer 500 until deleted from it.
-export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set() } = {}) {
+export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set(), settings = {} } = {}) {
   const failure = { status: 500, json: { error: 'Demo failure' } };
   // The catch-all first: Playwright asks the last registered route first.
   await page.route('**/api/**', route => route.fulfill({ json: { ok: true } }));
-  await page.route('**/api/settings', async route => { if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } }); const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
+  const demoSettings = { categoryOrder: [], hiddenCategories: [], suggestCategories: false, modelName: 'qwen3.5:4b', ...settings };
+  let realSettings = {};
+  await page.route('**/api/settings', async route => {
+    if (route.request().method() === 'GET') realSettings = await (await route.fetch()).json();
+    else {
+      const { hiddenCategories, suggestCategories } = route.request().postDataJSON();
+      if (hiddenCategories === undefined && suggestCategories === undefined) return route.fulfill({ json: { ok: true } });
+      if (hiddenCategories) demoSettings.hiddenCategories = hiddenCategories;
+      // The row goes away for good, as on the server: closed, or all three added.
+      if (suggestCategories === false || !newInstall.hiddenCategories.slice(0, 3).some(category => demoSettings.hiddenCategories.includes(category))) demoSettings.suggestCategories = false;
+    }
+    return route.fulfill({ json: { ...realSettings, ...demoSettings } });
+  });
+  // The page comes with the tabs hidden as in these settings, not as in the server's own.
+  await page.route(url => url.pathname === '/', async route => {
+    const html = await (await route.fetch()).text();
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: hideCategoryTabs(html, demoSettings.hiddenCategories) });
+  });
   await page.route('**/api/status', route => route.fulfill(failing.has('status') ? failure : { json: status }));
   // Muting works for the page's lifetime: the lists come without the muted senders, as from the server.
   let mutedSenders = mail.mutedSenders || [];

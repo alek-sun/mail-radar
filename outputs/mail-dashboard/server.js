@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { calendarEventKey, carryHiddenEvents, filterExcludedEvents, hideEvent, normalizeCalendarEvents, normalizeSummaryDateYear, pruneHiddenEvents, restoreExcludedEvents, showEvent } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { answeredInThread, busyEvents, cleanAddress, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
@@ -25,6 +25,9 @@ const defaultModelName = 'qwen3.5:4b';
 let modelName = defaultModelName;
 // Built-in category tabs the user removed; mail stays categorized, only the tab is hidden.
 let hiddenCategories = [];
+// A new install has no built-in tabs: the page offers these three in a row, until it is closed or all three are added.
+const basicCategories = ['security', 'appointments', 'finance'];
+let suggestCategories = false;
 // Tab order chosen by dragging: built-in keys and custom:<id>.
 let categoryOrder = [];
 // macOS notifications sent by the server through «Mail Radar.app»: on for every account except the listed ones.
@@ -202,6 +205,7 @@ function scheduleBackgroundRefresh() {
   backgroundRefreshTimer.unref?.();
 }
 
+// Answers false when there is no settings file yet; a damaged one throws.
 async function loadRefreshSettings() {
   try {
     const settings = JSON.parse(await fs.readFile(refreshSettingsPath, 'utf8'));
@@ -211,21 +215,31 @@ async function loadRefreshSettings() {
     if (isPeriodDays(settings.mailPeriodDays)) mailPeriodDays = settings.mailPeriodDays;
     if (typeof settings.modelName === 'string' && settings.modelName.trim()) modelName = settings.modelName.trim();
     if (Array.isArray(settings.hiddenCategories)) hiddenCategories = settings.hiddenCategories.filter(isMailCategory);
+    if (typeof settings.suggestCategories === 'boolean') suggestCategories = settings.suggestCategories;
     if (Array.isArray(settings.categoryOrder)) categoryOrder = settings.categoryOrder.filter(isTabKey);
     if (typeof settings.notifyEnabled === 'boolean') notifyEnabled = settings.notifyEnabled;
     if (typeof settings.marketingEnabled === 'boolean') marketingEnabled = settings.marketingEnabled;
     if (isLanguage(settings.uiLanguage)) uiLanguage = settings.uiLanguage;
     if (Array.isArray(settings.notifyDisabledAccounts)) notifyDisabledAccounts = settings.notifyDisabledAccounts.filter(id => typeof id === 'string');
+    return true;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
+    return false;
   }
 }
 
-const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage, notificationsAvailable: macNotificationsAvailable() });
+// No settings and no account: nobody has used this copy yet. Saved at once: by the next start Gmail may be connected.
+async function startWithoutPresetTabs() {
+  hiddenCategories = [...mailCategories];
+  suggestCategories = true;
+  await saveRefreshSettings();
+}
+
+const settingsResponse = () => ({ intervalMinutes: refreshIntervalMinutes, supportedIntervalsMinutes: supportedRefreshMinutes, nextRefreshAt: nextBackgroundRefreshAt, mailPeriodDays, minPeriodDays, maxPeriodDays, modelName, hiddenCategories, suggestCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage, notificationsAvailable: macNotificationsAvailable() });
 
 async function saveRefreshSettings() {
   await fs.mkdir(path.dirname(refreshSettingsPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage }, null, 2), { mode: 0o600 });
+  await fs.writeFile(refreshSettingsPath, JSON.stringify({ intervalMinutes: refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, suggestCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage }, null, 2), { mode: 0o600 });
   await fs.chmod(refreshSettingsPath, 0o600);
 }
 
@@ -2717,7 +2731,8 @@ async function route(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (req.method === 'GET' && url.pathname === '/') {
-    const page = await fs.readFile(path.join(root, 'index.html'));
+    // The removed tabs are hidden in the markup already: the page would show them until its settings come.
+    const page = hideCategoryTabs(await fs.readFile(path.join(root, 'index.html'), 'utf8'), hiddenCategories);
     return send(res, 200, page, { 'Content-Type': 'text/html; charset=utf-8' });
   }
   if (req.method === 'GET' && url.pathname === '/app.js') {
@@ -3821,6 +3836,8 @@ async function globalRoute(req, res, url) {
       if (!Array.isArray(values.hiddenCategories) || !values.hiddenCategories.every(isMailCategory)) return json(res, 400, { error: 'Неизвестная категория.' });
       nextHidden = [...new Set(values.hiddenCategories)];
     }
+    // Closed, or all three added: the row is gone for good, even if one of the tabs is removed later.
+    const nextSuggest = suggestCategories && values?.suggestCategories !== false && basicCategories.some(category => nextHidden.includes(category));
     let nextOrder = categoryOrder;
     if (values?.categoryOrder !== undefined) {
       if (!Array.isArray(values.categoryOrder) || values.categoryOrder.length > 32 || !values.categoryOrder.every(isTabKey)) return json(res, 400, { error: 'Не удалось сохранить порядок категорий.' });
@@ -3830,7 +3847,7 @@ async function globalRoute(req, res, url) {
     const nextNotifyDisabled = Array.isArray(values?.notifyDisabledAccounts) ? values.notifyDisabledAccounts.filter(id => typeof id === 'string').slice(0, 32) : notifyDisabledAccounts;
     const nextMarketingEnabled = typeof values?.marketingEnabled === 'boolean' ? values.marketingEnabled : marketingEnabled;
     if (values?.uiLanguage !== undefined && !isLanguage(values.uiLanguage)) return json(res, 400, { error: 'Неизвестный язык.' });
-    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage };
+    const previous = { refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, suggestCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage };
     marketingEnabled = nextMarketingEnabled;
     const languageChanged = values?.uiLanguage !== undefined && values.uiLanguage !== uiLanguage;
     if (values?.uiLanguage !== undefined) uiLanguage = values.uiLanguage;
@@ -3841,6 +3858,7 @@ async function globalRoute(req, res, url) {
       void translateStoredMailEverywhere();
     }
     hiddenCategories = nextHidden;
+    suggestCategories = nextSuggest;
     categoryOrder = nextOrder;
     notifyEnabled = nextNotifyEnabled;
     notifyDisabledAccounts = nextNotifyDisabled;
@@ -3849,7 +3867,7 @@ async function globalRoute(req, res, url) {
     mailPeriodDays = nextPeriodDays;
     modelName = nextModelName;
     try { await saveRefreshSettings(); }
-    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage } = previous); throw error; }
+    catch (error) { ({ refreshIntervalMinutes, mailPeriodDays, modelName, hiddenCategories, suggestCategories, categoryOrder, notifyEnabled, notifyDisabledAccounts, marketingEnabled, uiLanguage } = previous); throw error; }
     for (const state of accountStates.values()) state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());
@@ -3890,8 +3908,10 @@ const server = http.createServer((req, res) => {
 });
 
 try {
-  await loadRefreshSettings();
+  const settingsFound = await loadRefreshSettings();
+  // After loadAccounts(): it also finds the account of an old single-account install.
   await loadAccounts();
+  if (!settingsFound && !accountList.length) await startWithoutPresetTabs();
   for (const account of accountList) await withAccount(account.id, archiveMessagesWithRemovedEvents);
 }
 catch (error) { console.error(`Локальные данные не обновлены: ${error.message}`); }

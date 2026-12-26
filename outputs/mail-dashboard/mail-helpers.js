@@ -601,6 +601,10 @@ export function startState({ status, failure = '', messagesLoaded = false, lette
   return status.configured ? 'connect' : 'setup';
 }
 
+// index.html with the removed built-in tabs hidden from the first paint; the other tabs are shown.
+export const hideCategoryTabs = (html, hidden) => html.replace(/(<button class="category-tab" id="category-tab-([a-z]+)")(?: hidden)?/g,
+  (match, tab, category) => tab + (hidden.includes(category) ? ' hidden' : ''));
+
 // «2 ч 40 мин», «2 ч», «40 мин».
 export function formatMinutes(minutes) {
   const hours = Math.floor(minutes / 60);

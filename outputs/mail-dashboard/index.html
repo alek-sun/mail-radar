@@ -1447,7 +1447,16 @@
     .custom-restore:empty { display: none; }
     .custom-form .restore-chip { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
     .custom-form .restore-chip:hover { color: var(--accent); }
-    .category-tab[hidden] { display: none; }
+    .category-tab[hidden], .suggest-chip[hidden] { display: none; }
+    /* A new install: three basic tabs to add, until the row is closed. The cross stays in the corner when the chips wrap. */
+    .category-suggest { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px; padding: 8px 44px 8px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--surface-2); }
+    .suggest-label { margin-right: 4px; color: var(--text-muted); font-size: 12.5px; }
+    .suggest-chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 32px; padding: 4px 11px 4px 8px; border-radius: 16px; background: var(--surface); color: var(--text-2); font-size: 13px; text-align: left; box-shadow: inset 0 0 0 1px var(--border); }
+    .suggest-chip:hover { color: var(--accent); }
+    .suggest-chip svg, .suggest-close svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .suggest-hint { color: var(--text-muted); font-size: 12px; font-weight: 400; }
+    .suggest-close { position: absolute; top: 8px; right: 8px; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; background: transparent; color: var(--text-muted); }
+    .suggest-close:hover { background: var(--surface-3); color: var(--text); }
     .custom-hint { flex: 1 0 100%; margin: 0; color: var(--text-muted); font-size: 12px; }
     .custom-rule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: -4px 2px 10px; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
     .sorting-banner { display: grid; justify-items: center; gap: 6px; margin: 0 0 12px; padding: 22px 16px 18px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); text-align: center; animation: page-in var(--dur-slow) var(--ease) both; }
@@ -1524,6 +1533,11 @@
       .panel { padding: 14px; }
       .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; }
       .category-tab { gap: 5px; min-height: 40px; padding: 6px 10px; font-size: 13px; }
+      .category-suggest { margin-top: 0; padding: 6px 8px; }
+      .suggest-label { display: flex; flex: 1 0 100%; align-items: center; min-height: 38px; margin-right: 0; padding-right: 44px; }
+      .suggest-chip { min-height: 44px; }
+      .suggest-close { top: 3px; right: 3px; width: 44px; height: 44px; }
+      .custom-form .restore-chip { min-height: 44px; }
       .card { padding: 14px 12px 12px 16px; }
       .mail-headline { font-size: 16px; }
       .ai-summary { font-size: 14.5px; }
@@ -2160,6 +2174,13 @@
           <button class="category-tab archive-tab" id="category-tab-archive" title="Архив Mail Radar" type="button" role="tab" data-category="archive" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg><span class="visually-hidden">Архив</span><span class="category-count" id="category-count-archive">0</span></button>
           <button class="category-tab archive-tab trash-tab" id="category-tab-trash" title="Удалённые: письма, удалённые в корзину Gmail из Mail Radar за 30 дней" type="button" role="tab" data-category="trash" aria-selected="false" aria-controls="cards" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg><span class="visually-hidden">Удалённые</span><span class="category-count" id="category-count-trash">0</span></button>
           <button class="category-add" id="category-add" type="button" aria-label="Своя категория" title="Своя категория: модель сама придумает правило"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+        </div>
+        <div class="category-suggest hidden" id="category-suggest" role="group" aria-labelledby="suggest-label">
+          <span class="suggest-label" id="suggest-label">Добавить вкладки:</span>
+          <button type="button" class="suggest-chip" data-suggest="security" title="Добавить вкладку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>Безопасность</span> <span class="suggest-hint">входы, пароли, доступ</span></button>
+          <button type="button" class="suggest-chip" data-suggest="appointments" title="Добавить вкладку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>События</span> <span class="suggest-hint">встречи, записи, поездки</span></button>
+          <button type="button" class="suggest-chip" data-suggest="finance" title="Добавить вкладку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>Финансы</span> <span class="suggest-hint">счета, платежи, возвраты</span></button>
+          <button type="button" class="suggest-close" id="suggest-close" aria-label="Скрыть подсказку" title="Скрыть подсказку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
         </div>
         <form class="custom-form hidden" id="custom-form" autocomplete="off">
           <input id="custom-keyword" maxlength="80" placeholder="Слово или фраза: голландский язык, налоги, поездки…" aria-label="Слово или фраза для своей категории">
