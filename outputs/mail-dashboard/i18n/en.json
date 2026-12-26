@@ -777,6 +777,7 @@
  "Показать оригинал": "Show original",
  "Показать письмо в списке": "Show email in the list",
  "Показать по-русски": "Show in English",
+ "Показать только письма с неотправленным ответом": "Show only emails with an unsent reply",
  "Показать только письма, которые ждут ответа": "Show only emails awaiting a reply",
  "Показать этот день в календаре": "Show this day in the calendar",
  "Показываю письма за {0}.": "Showing emails for {0}.",

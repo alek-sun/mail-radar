@@ -95,6 +95,31 @@ test('search elsewhere: tabs with matches the open one does not show', () => {
   // An answered letter keeps `canReply` but no longer awaits a reply.
   const answered = [{ key: 'archive', items: archive.map(item => ({ ...item, replied: true })) }];
   assert.deepEqual(searchElsewhere('билет', finance, answered, { replyOnly: true }), []);
+  // «Неотправленный ответ» stays on too: only the letters with a saved reply count.
+  assert.deepEqual(searchElsewhere('билет', finance, tabs, { unsent: new Set(['f1', 'a1', 'a3']) }), [{ key: 'archive', count: 1 }]);
+  assert.deepEqual(searchElsewhere('билет', finance, tabs, { unsent: new Set(['f1']) }), []);
+});
+
+test('«Неотправленный ответ»: letters with a saved reply, alone and with the search and one sender', () => {
+  const list = [
+    { id: 'a', senderName: 'Магазин', subject: 'Чек за книги', canReply: true },
+    { id: 'b', senderName: 'Магазин', subject: 'Доставка', canReply: true },
+    { id: 'c', senderName: 'Банк', subject: 'Чек', canReply: true, replied: true },
+    { id: 'd', senderName: 'Банк', subject: 'Чек за книги', canReply: true },
+    { id: 'e', senderName: 'Банк', subject: 'Выписка' }
+  ];
+  const ids = options => filterMail(list, options).map(item => item.id).join('');
+  // «e» cannot be answered: its card has no label, so the filter leaves it out. «x» is not in this tab.
+  const unsent = new Set(['a', 'b', 'c', 'e', 'x']);
+  assert.equal(ids({ unsent }), 'abc');
+  assert.equal(ids({ unsent, query: 'чек' }), 'ac');
+  assert.equal(ids({ unsent, sender: 'Магазин' }), 'ab');
+  assert.equal(ids({ unsent, sender: 'Магазин', query: 'книги' }), 'a');
+  // An answered letter can have a new unsent reply; only «Ждут ответа» leaves it out.
+  assert.equal(ids({ unsent, replyOnly: true }), 'ab');
+  // Off is no set at all; an empty one means that nothing is saved.
+  assert.equal(ids({ unsent: null }), 'abcde');
+  assert.equal(ids({ unsent: new Set() }), '');
 });
 
 test('one sender\'s letters, alone and with the search and «Ждут ответа»', () => {

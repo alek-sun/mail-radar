@@ -2860,6 +2860,7 @@ let replyPopover = null; // { element, item, button }
 const replyStore = (() => { try { return window.localStorage; } catch { return null; } })();
 const removedReplies = new Map(); // id → saved reply of a letter archived or trashed on this page: «Отменить» brings it back
 const savedReply = id => readReplyDraft(replyStore, currentAccountId, id);
+const unsentReplies = () => new Set(savedReplyDrafts(replyStore).filter(({ account }) => account === currentAccountId).map(({ id }) => id));
 const replyStamp = draft => JSON.stringify([draft.text, draft.shown]);
 function letterState(id) {
   for (const [place, list] of [['list', allMessages], ['list', marketingMessages], ['archive', hiddenMessages], ['trash', trashedMessages]]) {
@@ -2875,6 +2876,7 @@ function settleReplies() {
 function keepReply(item) {
   const draft = replyDrafts.get(item.id);
   if (draft?.status !== 'ready' || draft.working || !currentAccountId) return;
+  const wasStored = Boolean(draft.stored);
   if ((draft.touched || draft.kept) && draft.text.trim()) {
     const stamp = replyStamp(draft);
     if (draft.stored !== stamp && saveReplyDraft(replyStore, currentAccountId, item.id, { ...draft, ...letterState(item.id) })) draft.stored = stamp;
@@ -2882,9 +2884,11 @@ function keepReply(item) {
     // Emptied, or «Вернуть» brought back the model's own draft.
     removeReplyDraft(replyStore, currentAccountId, item.id);
     draft.stored = '';
+    if (unsentFilter) heldUnsent.add(item.id);
   }
   const card = findCard(item.id);
   if (card) syncReplyMark(card);
+  if (Boolean(draft.stored) !== wasStored) syncUnsentFilter();
 }
 // Whether there is a draft to show: the one on the page, else the saved one. Otherwise the model has to write it.
 function haveReply(item) {
@@ -2972,6 +2976,7 @@ function closeReplyPopover() {
   if (replyPopover && dictation?.item.id === replyPopover.item.id && !replyInline.has(replyPopover.item.id)) void stopDictation();
   replyPopover?.element.remove();
   replyPopover = null;
+  if (heldUnsent.size) syncUnsentFilter();
 }
 // The pencil: a quick reply in a popover under the button.
 function openReplyPopover(button, item) {
@@ -3398,6 +3403,7 @@ function fillReplyBox(box, item, { compact }) {
         removeReplyDraft(replyStore, currentAccountId, item.id);
         replyInline.delete(item.id);
         if (replyPopover?.item.id === item.id) closeReplyPopover();
+        syncUnsentFilter();
         refreshReplyViews(item);
         markReplied(item.id);
         showToast(`Ответ отправлен: ${result.to}.`);
@@ -3430,6 +3436,7 @@ function fillReplyBox(box, item, { compact }) {
     if (dictation?.item.id === item.id) void stopDictation();
     replyInline.delete(item.id);
     box.remove();
+    if (heldUnsent.size) syncUnsentFilter();
   });
   box.querySelector('.reply-draft-retry')?.addEventListener('click', () => void generateReplyDraft(item, { fresh: true }));
   if (compact) placeReplyPopover();
@@ -3721,13 +3728,20 @@ function categoryMessages(category = activeCategory) {
 
 // «Ждут ответа» above the list: only the letters that await a reply (`awaitsReply()`), within the open category.
 let replyFilter = false;
+// «Неотправленный ответ»: only the letters with a reply saved in this browser. One of the two switches is on at a time.
+let unsentFilter = false;
+// Letters whose saved reply was emptied while this filter is on: they stay in the list until the reply box closes, or the
+// card would go away under the hands of someone who clears the text to write it anew.
+const heldUnsent = new Set();
+const unsentShown = () => new Set([...unsentReplies(), ...[...heldUnsent].filter(id => replyInline.has(id) || replyPopover?.item.id === id)]);
+const replyFilters = () => ({ replyOnly: replyFilter, unsent: unsentFilter ? unsentShown() : null });
 // The sender whose letters alone are shown: { name, category, id } (id — the letter it was opened from). It belongs to the
 // tab it was opened in and goes away on a tab switch, or when the tab has no letter from them left.
 let senderFilter = null;
 const openSender = () => (senderFilter?.category === activeCategory ? senderFilter.name : '');
 const senderMessages = () => filterMail(categoryMessages(), { sender: openSender() });
 function visibleMessages() {
-  return filterMail(categoryMessages(), { query: searchQuery, replyOnly: replyFilter, sender: openSender() });
+  return filterMail(categoryMessages(), { query: searchQuery, sender: openSender(), ...replyFilters() });
 }
 function renderReplyFilter() {
   const button = $('#reply-filter');
@@ -3739,6 +3753,28 @@ function renderReplyFilter() {
 }
 $('#reply-filter').addEventListener('click', () => {
   replyFilter = !replyFilter;
+  if (replyFilter) setUnsentFilter(false);
+  quietRender();
+});
+function setUnsentFilter(on) {
+  unsentFilter = on;
+  heldUnsent.clear();
+}
+function renderUnsentFilter() {
+  const button = $('#unsent-filter');
+  const count = filterMail(senderMessages(), { unsent: unsentReplies() }).length;
+  button.classList.toggle('hidden', !count && !unsentFilter);
+  button.setAttribute('aria-pressed', String(unsentFilter));
+  button.querySelector('.reply-filter-count').textContent = String(count);
+}
+// A reply was saved or removed: the count at once, the list (when this filter is on) a moment later.
+function syncUnsentFilter() {
+  renderUnsentFilter();
+  if (unsentFilter) syncRender();
+}
+$('#unsent-filter').addEventListener('click', () => {
+  setUnsentFilter(!unsentFilter);
+  if (unsentFilter) replyFilter = false;
   quietRender();
 });
 
@@ -3800,7 +3836,7 @@ const searchTabs = ['all', 'marketing', 'archive', 'trash'];
 let shownElsewhere = '[]';
 function renderSearchElsewhere() {
   const tabs = searchQuery.trim() && messagesLoaded ? searchTabs.filter(key => key !== activeCategory).map(key => ({ key, items: categoryMessages(key) })) : [];
-  const found = tabs.length ? searchElsewhere(searchQuery, senderMessages(), tabs, { replyOnly: replyFilter }) : [];
+  const found = tabs.length ? searchElsewhere(searchQuery, senderMessages(), tabs, replyFilters()) : [];
   // Unchanged buttons stay: a rebuild would take the keyboard focus from them.
   const next = JSON.stringify(found);
   if (next === shownElsewhere) return;
@@ -4163,7 +4199,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
 const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}`);
 function listSignature() {
-  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
+  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
 // Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
 function countsSignature() {
@@ -4179,6 +4215,7 @@ function syncRender() {
 }
 // Re-render only when what the list shows has changed, and then without replaying transitions.
 function syncList() {
+  renderUnsentFilter(); // neither signature knows about replies: one was sent, or has passed its 14 days
   if (listSignature() !== renderedSignature) return quietRender();
   if (countsSignature() === renderedCounts) return;
   if (collapsingCards || outQueue.length) return renderSoon();
@@ -4221,9 +4258,11 @@ function renderTabCounts() {
 }
 function render() {
   // First: a filter drops itself when the category has no letter for it, before the list is taken. The sender goes before
-  // «Ждут ответа», which counts within it.
+  // «Ждут ответа» and «Неотправленный ответ», which count within it.
   if (!openSender() || !senderMessages().length) senderFilter = null;
   renderReplyFilter();
+  if (unsentFilter && !filterMail(senderMessages(), { unsent: unsentShown() }).length) setUnsentFilter(false);
+  renderUnsentFilter();
   renderSenderFilter();
   renderedSignature = listSignature();
   renderedCounts = countsSignature();
@@ -4258,8 +4297,8 @@ function render() {
   updateListSummary();
   $('#list-toolbar').classList.toggle('is-marketing', activeCategory === 'marketing');
   if (activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
-  // It archives every read letter of the tab, so it is not offered while one sender's letters are shown.
-  else if (!showingArchive && visible.length && !openSender()) listActions.append(createArchiveReadButton());
+  // It archives every read letter of the tab, so it is not offered while only one sender's letters or unsent replies show.
+  else if (!showingArchive && visible.length && !openSender() && !unsentFilter) listActions.append(createArchiveReadButton());
   if (isCustomCategory(activeCategory) && customCategoryFor(activeCategory)) listActions.append(createEditCategoryButton());
   if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
   const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);

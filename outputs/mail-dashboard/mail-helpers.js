@@ -143,16 +143,18 @@ export function mutedFilter(senders, cache = {}) {
   };
 }
 
-// The filters above the list together: the search, «Ждут ответа» and one sender (an empty one filters nothing).
-export function filterMail(items, { query = '', replyOnly = false, sender = '' } = {}) {
-  return items.filter(item => (!sender || senderOf(item) === sender) && matchesSearch(item, query) && (!replyOnly || awaitsReply(item)));
+// The filters above the list together: the search, «Ждут ответа», «Неотправленный ответ» and one sender (an empty one
+// filters nothing). `unsent` is a Set of the letters with a saved reply; only a letter that can be answered shows it.
+export function filterMail(items, { query = '', replyOnly = false, unsent = null, sender = '' } = {}) {
+  return items.filter(item => (!sender || senderOf(item) === sender) && matchesSearch(item, query) && (!replyOnly || awaitsReply(item))
+    && (!unsent || (item.canReply && unsent.has(item.id))));
 }
 
 // Where else the query finds letters: [{ key, count }] for the other tabs ([{ key, items }]). The count is what the tab
 // shows after the switch; a tab whose matches are all in the open one already (`open`) is left out.
-export function searchElsewhere(query, open, tabs, { replyOnly = false } = {}) {
+export function searchElsewhere(query, open, tabs, { replyOnly = false, unsent = null } = {}) {
   if (!normalizeSearch(query)) return [];
-  const find = items => filterMail(items, { query, replyOnly });
+  const find = items => filterMail(items, { query, replyOnly, unsent });
   const shown = new Set(find(open).map(item => item.id));
   return tabs.map(({ key, items }) => ({ key, found: find(items) }))
     .filter(({ found }) => found.some(item => !shown.has(item.id)))

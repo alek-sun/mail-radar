@@ -1016,7 +1016,7 @@
     /* In «Маркетинг» the level switch and «Удалить все» get their own row, so they do not jump with the period text. */
     .list-toolbar.is-marketing .list-actions { display: flex; flex: 1 0 100%; align-items: center; justify-content: flex-start; gap: 8px; }
     .list-toolbar-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; }
-    /* «Ждут ответа»: a compact switch next to the summary that leaves only the letters awaiting a reply. */
+    /* «Ждут ответа» and «Неотправленный ответ»: compact switches next to the summary that leave only such letters. */
     .reply-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
     .reply-filter svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--accent); }
     .reply-filter:hover { border-color: var(--accent); color: var(--accent); }
@@ -2171,6 +2171,7 @@
             </label>
             <span class="list-summary" id="list-summary"></span>
             <button type="button" class="reply-filter hidden" id="reply-filter" aria-pressed="false" title="Показать только письма, которые ждут ответа"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg><span>Ждут ответа</span><span class="reply-filter-count"></span></button>
+            <button type="button" class="reply-filter hidden" id="unsent-filter" aria-pressed="false" title="Показать только письма с неотправленным ответом"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg><span>Неотправленный ответ</span><span class="reply-filter-count"></span></button>
           </div>
           <div class="list-actions" id="list-actions"></div>
         </div>
