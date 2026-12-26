@@ -30,7 +30,7 @@ The local model marks appointments, meetings, invitations, reminders, tasks, dea
 
 ## Hidden calendar events
 
-The eye button on an event (in **Upcoming events** and in the day popover) hides that one event from the site calendar. The letter, Gmail and Google Calendar do not change. **Undo** in the notice or **Hidden events** under the list brings it back. The marks are stored per account in `.data/accounts/<id>/hidden-events.json`; archiving or trashing the letter still removes its matched events from Google Calendar, hidden ones included. The **⋯** button next to the eye acts on the whole letter: **Move email to the archive** or **Move email to the Gmail bin**, both with **Undo**.
+The eye button on an event (in **Upcoming events**, in the day popover and in the letter details) hides that one event from the site calendar. The letter, Gmail and Google Calendar do not change. **Undo** in the notice or **Hidden events** under the list brings it back. In the letter details a hidden event stays, dimmed, with **Show in calendar**; letters in **Archive** and **Deleted** have no such button, because their events are not in the calendar. The marks are stored per account in `.data/accounts/<id>/hidden-events.json`; archiving or trashing the letter still removes its matched events from Google Calendar, hidden ones included. The **⋯** button next to the eye acts on the whole letter: **Move email to the archive** or **Move email to the Gmail bin**, both with **Undo**.
 
 ## Time spent on mail
 
