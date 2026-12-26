@@ -45,7 +45,7 @@ fetch('/api/settings').then(response => response.json()).then(settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
 import { awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
-import { createActiveTime, formatMinutes } from './mail-helpers.js';
+import { createActiveTime, formatMinutes, startState } from './mail-helpers.js';
 import { calendarEventKey, isHiddenEvent, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
@@ -168,6 +168,10 @@ let selectedCalendarDate = '';
 const calendarExpandedKey = 'mailRadar.calendarMonths';
 let calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
 let messagesLoaded = false;
+let gmailStatus = null; // the last answer of /api/status
+let loadFailure = ''; // why the first load failed; cleared once the letters are loaded
+let startShown = ''; // the state of the start block on screen (renderStartBlock())
+let startBlockDrawn = '';
 let searchQuery = '';
 // The model indicator: busy on the server, waited for here, why it cannot work.
 let modelBusyOnServer = false;
@@ -540,7 +544,7 @@ function setMessage(text, kind = '') {
 const messageText = () => message.dataset.raw ?? message.textContent;
 function clearConnectionNotice() {
   const text = messageText();
-  if (text === 'Failed to fetch' || text.includes('Нет связи с локальным сервером') || text.startsWith('Не удалось подключиться к серверу')) setMessage('');
+  if (text === 'Failed to fetch' || text.includes('Нет связи с локальным сервером')) setMessage('');
 }
 
 // Progress numbers in a bold monospace face: readable, and the digits keep their width while counting.
@@ -2464,6 +2468,39 @@ function renderReauth(status) {
   if (status.needsReauth) setMessage(`Доступ Google для ${email} истёк: тестовое OAuth-приложение выдаёт его на 7 дней. Нажмите «Войти заново» в шапке — почта снова начнёт проверяться.`, 'error');
 }
 
+// One block in place of the tabs, search, period row and list while there is nothing to list: how to connect Gmail, or
+// why the first load failed. It is the setup panel itself, moved into the mail column; otherwise the panel is above both columns.
+const setupHint = () => !gmailStatus ? ''
+  : !gmailStatus.configured ? 'Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.'
+  : !gmailStatus.connected ? 'Подключите почту через Google, чтобы загружать письма.' : '';
+function renderStartBlock() {
+  const letters = allMessages.length + hiddenMessages.length + marketingMessages.length + trashedMessages.length;
+  const state = startState({ status: gmailStatus, failure: loadFailure, messagesLoaded, letters });
+  // Unchanged texts are not written again: the block is a live region.
+  const next = JSON.stringify([state, loadFailure, gmailStatus?.configured, gmailStatus?.connected]);
+  if (next === startBlockDrawn) return;
+  startBlockDrawn = next;
+  const failed = state === 'failed';
+  const hint = setupHint();
+  const panel = $('#setup-panel');
+  const column = $('.mail-column');
+  column.classList.toggle('is-start', Boolean(state));
+  if (state && panel.parentElement !== column) column.prepend(panel);
+  else if (!state && panel.parentElement === column) $('.dashboard-layout').before(panel);
+  $('#start-head').classList.toggle('hidden', !state);
+  $('#start-title').textContent = failed ? 'Не удалось загрузить почту' : state === 'setup' ? 'Настройте доступ к Gmail' : state ? 'Подключите Gmail' : '';
+  $('#start-text').textContent = failed ? 'Страница не получила данные от Mail Radar. Проверьте, что он запущен на компьютере, и повторите загрузку.' : state ? hint : '';
+  $('#start-reason').textContent = loadFailure;
+  $('#start-reason').classList.toggle('hidden', !failed);
+  $('#start-retry').classList.toggle('hidden', !failed);
+  $('#setup').classList.toggle('hidden', failed || !gmailStatus || gmailStatus.configured);
+  $('#connect').classList.toggle('hidden', failed || !gmailStatus?.configured || gmailStatus.connected);
+  // The message bar does not repeat the block; without the block it carries the hint.
+  if (state && messageText() && [hint, loadFailure].includes(messageText())) setMessage('');
+  else if (!state && startShown && hint && !messageText()) setMessage(hint);
+  startShown = state;
+}
+
 async function updateStatus() {
   const status = await api('/api/status');
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
@@ -2494,8 +2531,8 @@ async function updateStatus() {
   currentEmail = status.connected ? status.emailAddress || '' : '';
   showCurrentEmail(currentEmail);
   renderAccounts();
-  $('#setup').classList.toggle('hidden', status.configured);
-  $('#connect').classList.toggle('hidden', !status.configured || status.connected);
+  gmailStatus = status;
+  renderStartBlock();
   renderReauth(status);
   const canModifyGmail = Boolean(status.canModifyGmail);
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
@@ -2504,8 +2541,7 @@ async function updateStatus() {
   $('#clear-new-cache').title = gmailModifyEnabled ? '' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
   if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
   $('#refresh').disabled = !status.connected || !status.modelReady;
-  if (!status.configured) setMessage('Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.');
-  else if (!status.connected) setMessage('Подключите почту через Google, чтобы загружать письма.');
+  if (setupHint()) { if (!startShown) setMessage(setupHint()); }
   else if (!status.available) setMessage('Откройте приложение Ollama, чтобы анализировать письма локально.');
   else if (!status.modelReady) setMessage(`Выполните в Terminal: ollama run ${status.modelName}`);
 }
@@ -4215,6 +4251,7 @@ function syncRender() {
 }
 // Re-render only when what the list shows has changed, and then without replaying transitions.
 function syncList() {
+  renderStartBlock();
   renderUnsentFilter(); // neither signature knows about replies: one was sent, or has passed its 14 days
   if (listSignature() !== renderedSignature) return quietRender();
   if (countsSignature() === renderedCounts) return;
@@ -4257,6 +4294,7 @@ function renderTabCounts() {
   }
 }
 function render() {
+  renderStartBlock();
   // First: a filter drops itself when the category has no letter for it, before the list is taken. The sender goes before
   // «Ждут ответа» and «Неотправленный ответ», which count within it.
   if (!openSender() || !senderMessages().length) senderFilter = null;
@@ -5821,12 +5859,10 @@ async function disconnectAccount(account) {
     }
     const next = result.accounts?.[0]?.id;
     if (several && next) return switchAccount(next);
-    allMessages = [];
-    hiddenMessages = [];
-    newMessageIds = new Set();
-    hiddenEvents = {};
+    // The server keeps the letters of the last account, so they stay on the page too (without the forgotten replies).
     render();
     await updateStatus();
+    await loadSavedMessages();
     setMessage('Локальное подключение Gmail удалено.');
   } catch (error) {
     setMessage(error.message, 'error');
@@ -5847,6 +5883,7 @@ function applyMailData(data) {
   resetPinnedNew = false;
   newMessageIds = new Set(data.newMessageIds || []);
   messagesLoaded = true;
+  loadFailure = '';
   showLastUpdated(data.lastRefreshAt);
   syncList();
   // Hidden in another window, or the titles were translated: the list of letters knows nothing of it.
@@ -6192,30 +6229,53 @@ async function loadSavedMessages() {
     applyMailData(data);
     clearConnectionNotice();
   } catch (error) {
-    setMessage(error.message, 'error');
+    if (messagesLoaded) setMessage(error.message, 'error');
+    else showLoadFailure(error);
   }
 }
 
+function showLoadFailure(error) {
+  loadFailure = error.message || String(error);
+  renderStartBlock();
+}
+
+// The first load; «Повторить» and the minute poll run it again until the letters are loaded.
+let pageLoad = null;
+function loadPage() {
+  pageLoad ??= initializePage().finally(() => { pageLoad = null; });
+  return pageLoad;
+}
+let settingsLoaded = false;
 async function initializePage() {
+  if (!settingsLoaded) loadRefreshSettings().then(() => { settingsLoaded = true; }).catch(error => { if (!loadFailure) setMessage(error.message, 'error'); });
   try {
     await updateStatus();
   } catch (error) {
     $('#gmail-state').textContent = 'Нет связи с локальным приложением';
     $('#refresh').disabled = true;
-    cards.replaceChildren();
-    setMessage(location.protocol === 'file:'
-      ? 'Откройте страницу через http://localhost:8765, а не как файл.'
-      : `Не удалось подключиться к серверу. Проверьте http://localhost:8765 и повторите загрузку. (${error.message})`, 'error');
+    showLoadFailure(error);
     return;
   }
   await loadSavedMessages();
+  if (loadFailure) return;
   const skipRefresh = storage.get('sessionStorage', skipAutoRefreshKey) === '1';
   storage.remove('sessionStorage', skipAutoRefreshKey);
   if (!$('#refresh').disabled && !skipRefresh) await refresh();
 }
 
-initializePage();
-setInterval(loadSavedMessages, 60_000);
+$('#start-retry').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  await loadPage().catch(() => {});
+  button.disabled = false;
+  // A disabled button loses the focus: it comes back when the load has failed again.
+  if (loadFailure && document.activeElement === document.body) button.focus({ preventScroll: true });
+});
+loadPage();
+setInterval(() => {
+  if (messagesLoaded) void loadSavedMessages();
+  else if (!serverStopped) void loadPage();
+}, 60_000);
 // Other accounts' counters follow the server's own checks: every 15 s and right after a check ends.
 async function refreshAccountCounts() {
   if (serverStopped || accounts.length < 2) return;
@@ -6227,7 +6287,6 @@ async function refreshAccountCounts() {
   } catch { }
 }
 setInterval(refreshAccountCounts, 15_000);
-loadRefreshSettings().catch(error => setMessage(error.message, 'error'));
 
 // The model at work (any call on the server, or one this page is waiting for): the header indicator comes alive.
 function renderModelBusy() {

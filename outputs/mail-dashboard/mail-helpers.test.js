@@ -7,8 +7,26 @@ import { filterMail, senderOf } from './mail-helpers.js';
 import { isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
+import { startState } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
+
+test('what stands in place of an empty list', () => {
+  const accounts = [{ id: 'main' }];
+  const fresh = { configured: false, connected: false, accounts: [] };
+  assert.equal(startState({ status: null }), ''); // the first answer is on its way
+  assert.equal(startState({ status: fresh }), 'setup');
+  assert.equal(startState({ status: { ...fresh, configured: true } }), 'connect');
+  // A disconnected account may have saved letters: the list stays until they are known, and with them.
+  const disconnected = { configured: true, connected: false, accounts };
+  assert.equal(startState({ status: disconnected }), '');
+  assert.equal(startState({ status: disconnected, messagesLoaded: true, letters: 3 }), '');
+  assert.equal(startState({ status: disconnected, messagesLoaded: true }), 'connect');
+  // Connected: the ordinary list, empty or not, also when Google asks to sign in again.
+  assert.equal(startState({ status: { configured: true, connected: true, needsReauth: true, accounts }, messagesLoaded: true }), '');
+  assert.equal(startState({ status: null, failure: 'Ошибка 500' }), 'failed');
+  assert.equal(startState({ status: disconnected, failure: 'Ошибка 500' }), 'failed');
+});
 
 test('countdown labels and the 48-hour highlight', () => {
   assert.deepEqual(eventCountdown('2026-12-19', now), { days: 0, label: 'сегодня', soon: true });

@@ -820,6 +820,13 @@
     .message.loading { color: var(--accent); border-color: var(--info-line); background: var(--accent-soft); }
     .message a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
     .setup-panel:not(:has(> :not(.hidden))) { display: none; }
+    /* Nothing to list yet (renderStartBlock()): the setup panel stands in the mail column instead of the tabs and the list. */
+    .mail-column.is-start > :not(.setup-panel) { display: none !important; }
+    .setup-panel > .button { display: inline-block; }
+    .start-head { margin-bottom: 16px; }
+    .start-head h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; }
+    .start-head p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+    .start-head .start-reason { margin-top: 8px; color: var(--text-muted); font-size: 12.5px; }
     /* Above the day popover (40), where letters are archived too; below the reply popover and the event menu (45). */
     .toast { position: fixed; z-index: 42; left: 50%; bottom: 24px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: #1f2a3d; color: #f1f5fb; font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px #17203340; opacity: 0; pointer-events: none; transform: translate(-50%, 16px) scale(.97); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
     .toast.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity var(--dur) var(--ease), transform var(--dur-slow) var(--ease-spring); }
@@ -2115,7 +2122,12 @@
     </section>
     <p class="message" id="message" role="status"></p>
 
-    <section class="panel setup-panel">
+    <section class="panel setup-panel" id="setup-panel">
+      <div class="start-head hidden" id="start-head" role="status">
+        <h2 id="start-title"></h2>
+        <p id="start-text"></p>
+        <p class="start-reason hidden" id="start-reason"></p>
+      </div>
       <form class="setup hidden" id="setup">
         <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
         <label>Client secret<input id="clientSecret" type="password" autocomplete="new-password" required></label>
@@ -2123,6 +2135,7 @@
         <button type="submit">Сохранить настройки</button>
       </form>
       <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
+      <button type="button" class="hidden" id="start-retry">Повторить</button>
     </section>
 
     <div class="dashboard-layout">
