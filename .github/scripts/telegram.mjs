@@ -99,6 +99,17 @@ export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже 
 // Bot messages about a brief start with this mark and the issue number; a reply to such a message is the owner's answer.
 export const BRIEF_MARK = 'Бриф #';
 
+// What a bot message is about, so that a reply to it goes there: { brief } or { pr }. Only the title and the subtitle
+// name the task; notes below them, the pinned status and the digest mention other PRs and briefs too.
+export function replyTarget(text) {
+  const [title = '', subtitle = ''] = String(text || '').split('\n');
+  if (/Статус фабрики|^☀️/.test(text)) return {};
+  const brief = `${title}\n${subtitle}`.match(new RegExp(`${BRIEF_MARK}(\\d+)`))?.[1];
+  if (brief) return { brief };
+  const pr = (subtitle.match(/^(?:предложение #\d+ · )?PR #(\d+)/) || title.match(/ · PR #(\d+)$/) || title.match(/^❌ Сбой: .*PR #(\d+)/))?.[1];
+  return pr ? { pr } : {};
+}
+
 // Russian title and summary of a proposal, kept by the publish step in a hidden block at the end of the issue body.
 export const RU_MARK = 'factory-ru';
 // `after`: the proposal this one builds on (parts of one brief); it is not started before that one is merged.

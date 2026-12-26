@@ -1,6 +1,6 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, replyTarget, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
@@ -258,7 +258,11 @@ async function handle(action, number, extra) {
     if (pr.state !== 'OPEN') return `PR #${n}: уже ${pr.state === 'MERGED' ? 'влит' : 'закрыт'}.`;
     if (action === 'close') {
       gh('pr', 'close', n, '--repo', repo, '--delete-branch', '--comment', 'Rejected from Telegram.');
-      return '✖ PR закрыт.';
+      // Without this the task stays «accepted» with no PR: hidden from /list and refused by «Сделать».
+      const issue = pr.headRefName.match(/^factory\/issue-(\d+)$/)?.[1];
+      if (!issue) return '✖ PR закрыт.';
+      gh('issue', 'edit', issue, '--repo', repo, '--remove-label', 'accepted');
+      return { note: `✖ PR закрыт. Что с предложением #${issue}?`, buttons: [[['Сделать заново', `impl:${issue}`], ['Отложить', `later:${issue}`]], [['Отклонить совсем', `reject:${issue}`]]] };
     }
     // The Mac's launchd agent (mac/factory-preview.mjs) opens PRs with this label in a sandbox and removes the label after.
     if (action === 'preview') {
@@ -297,24 +301,22 @@ for (const [field, value] of Object.entries(PROFILE)) {
   const current = await tg(`getMy${method}`).catch(() => ({}));
   if (current[field] !== value) await tg(`setMy${method}`, { [field]: value }).catch((error) => console.log(`::warning::${method}: ${error.message}`));
 }
-const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback_query', 'message'] });
 // Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
-for (const { message } of updates) {
-  if (!message || String(message.from?.id) !== owner) continue;
+async function onMessage(message) {
+  if (String(message.from?.id) !== owner) return;
   const typed = String(message.text || '').trim();
   const text = WORDS[typed] || typed;
   const command = text.split(/[\s@]/)[0];
   const replyTo = message.reply_to_message?.from?.is_bot ? String(message.reply_to_message.text || '') : '';
-  const briefNumber = replyTo.match(new RegExp(`${BRIEF_MARK}(\\d+)`))?.[1];
   // A reply to a message about a PR: the owner's own request for a rework.
-  const prNumber = !briefNumber && replyTo.match(/PR #(\d+)/)?.[1];
+  const { brief: briefNumber, pr: prNumber } = replyTarget(replyTo);
   const task = command === '/task' ? text.replace(/^\/task(@\S+)?\s*/, '') : replyTo.startsWith(NEW_TASK) ? text : null;
   let note;
   try {
     if (task === '') {
       // Telegram opens the reply field by itself: the task is simply typed as the answer.
       await tg('sendMessage', { chat_id: message.chat.id, text: `${NEW_TASK}: опиши, что нужно, ответом на это сообщение.`, reply_markup: { force_reply: true, input_field_placeholder: 'Что нужно сделать' } });
-      continue;
+      return;
     }
     note = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
@@ -331,8 +333,7 @@ for (const { message } of updates) {
   console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command}: ${note}`);
   if (note) await tg('sendMessage', { chat_id: message.chat.id, text: note, disable_notification: true, ...(note === HELP ? { reply_markup: KEYBOARD } : {}) });
 }
-for (const { callback_query: query } of updates) {
-  if (!query) continue;
+async function onPress(query) {
   const mine = String(query.from.id) === owner;
   const [action, number, extra] = String(query.data || '').split(':');
   let note;
@@ -378,5 +379,12 @@ for (const { callback_query: query } of updates) {
     else if (known) untrack(known.id);
   }
 }
-// Confirm the handled updates so the next poll does not see them again.
-if (updates.length) await tg('getUpdates', { offset: updates.at(-1).update_id + 1, timeout: 0 });
+// Each update is confirmed before it is handled: a press lost to a crash can be repeated, a task run twice cannot be undone.
+const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback_query', 'message'] });
+for (const update of updates) {
+  await tg('getUpdates', { offset: update.update_id + 1, limit: 1, timeout: 0 });
+  try {
+    if (update.message) await onMessage(update.message);
+    else if (update.callback_query) await onPress(update.callback_query);
+  } catch (error) { console.log(`::warning::Update ${update.update_id}: ${error.message}`); }
+}
