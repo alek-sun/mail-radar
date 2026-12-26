@@ -8,6 +8,7 @@ import { isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 import { startState } from './mail-helpers.js';
+import { dayAndMonth } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -629,4 +630,16 @@ test('active time: a part made longer while it was being sent is sent again', ()
 
 test('minutes as hours and minutes', () => {
   assert.deepEqual([0, 1, 59, 60, 160].map(formatMinutes), ['0 мин', '1 мин', '59 мин', '1 ч', '2 ч 40 мин']);
+});
+
+test('a date without its day number keeps the punctuation of the language', () => {
+  const date = new Date(2026, 11, 18);
+  const rest = (locale, options) => Object.values(dayAndMonth(date, { locale, ...options }));
+  assert.deepEqual(rest('ru-RU'), ['', 'декабря']);
+  assert.deepEqual(rest('en-GB'), ['', 'December']);
+  assert.deepEqual(rest('de-DE'), ['.', 'Dezember']);
+  assert.deepEqual(rest('es-ES'), ['', 'de diciembre']);
+  assert.deepEqual(rest('fr-FR'), ['', 'décembre']);
+  assert.deepEqual(rest('nl-NL'), ['', 'december']);
+  assert.deepEqual(rest('de-DE', { withYear: true }), ['.', 'Dezember 2026']);
 });

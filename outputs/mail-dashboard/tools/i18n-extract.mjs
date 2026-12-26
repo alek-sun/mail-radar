@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { activityLabels } from '../mail-stats.js';
 
 const require = createRequire(path.join(process.cwd(), 'noop.js'));
 const acorn = require('acorn');
@@ -46,6 +47,8 @@ for (const file of ['app.js', 'server.js', 'owl-lines.js', 'mail-helpers.js', 'o
   });
 }
 fromHtml(fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/<style>[\s\S]*?<\/style>/, ''), 'index.html');
+// The action names of the owl debug charts; the rest of mail-stats.js is written for the model.
+for (const label of Object.values(activityLabels)) add(label, 'mail-stats.js');
 // Texts that exist only as the page puts pieces together (a text node cut by an element, a label built at run time).
 try { for (const key of JSON.parse(fs.readFileSync(path.join(root, 'i18n', 'extra-keys.json'), 'utf8'))) add(key, 'runtime'); } catch { }
 const out = Object.fromEntries([...keys].sort(([a], [b]) => a.localeCompare(b, 'ru')).map(([key, files]) => [key, [...files].join(',')]));

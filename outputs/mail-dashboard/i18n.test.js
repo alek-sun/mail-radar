@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { createTranslator, languages } from './i18n.js';
+import { activityLabels } from './mail-stats.js';
 
 const english = createTranslator('en', {
   'Архив': 'Archive',
@@ -57,4 +58,14 @@ test('Russian needs no dictionary', () => {
 test('a line capitalized after it was put together', () => {
   const german = createTranslator('de', { 'через {0} {1}': 'in {0} {1}', 'день|дня|дней': { one: 'Tag', other: 'Tagen' } });
   assert.equal(german.tr(`Через 20 ${german.plural(20, 'день', 'дня', 'дней')}`), 'In 20 Tagen');
+});
+
+test('sign-in errors and the lines of the owl debug panel leave no Russian in any language', () => {
+  const lines = ['Сначала добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в файл .env.', 'Не удалось проверить OAuth-сессию. Запустите подключение ещё раз.', 'Google отменил вход: access_denied', 'Google не выдал токен.', 'Не удалось определить адрес Gmail: fetch failed', 'Вернуться на страницу',
+    'Сводка за 2026-12-18', '4.2 КБ для модели', 'рассказано 3', '12 рассказано', 'последняя статья: сипуха', '5 фактов о виде «сипуха»', ', отброшено проверкой: 2', 'готово · повтор, отброшено', 'факт (о почте)', 'частые клики: pile', '1,5 ч', '2.4 с', 'макс. 12', 'Год по неделям (14)', ...Object.values(activityLabels)];
+  for (const { code } of languages.filter(item => item.code !== 'ru')) {
+    const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    for (const line of lines) assert.doesNotMatch(translator.tr(line), /[А-Яа-яЁё]/, `${code}: ${line}`);
+    assert.match(translator.tr('Google отменил вход: <b>access_denied</b>'), /<b>access_denied<\/b>$/);
+  }
 });
