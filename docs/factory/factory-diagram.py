@@ -91,7 +91,7 @@ a(f'<rect x="{X0}" y="{BY}" width="{xs[-1]+W-X0}" height="{BH}" rx="22" fill="#1
 a(f'<circle cx="{X0+56}" cy="{BY+BH/2}" r="28" fill="#2aabee"/>')
 a(f'<path d="M{X0+42},{BY+BH/2+1} L{X0+70},{BY+BH/2-11} L{X0+64},{BY+BH/2+14} L{X0+56},{BY+BH/2+5} L{X0+52},{BY+BH/2+12} L{X0+51},{BY+BH/2+3} z" fill="#fff"/>')
 a(f'<text x="{X0+104}" y="{BY+44}" font-size="25" font-weight="700" fill="{TXT}">Telegram is the control room</text>')
-a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">A poll every minute (cron-job.org → GitHub Actions)  ·  live progress by stage  ·  pinned status  ·  /task  /status  /list  ·  morning digest</text>')
+a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">Answers in seconds (GitHub Actions, no server)  ·  live progress by stage  ·  pinned status  ·  /task  /status  /list  ·  morning digest</text>')
 # panels
 panels = [
   ('Locked down', BLU, ['Agents get a read-only token', 'Network egress blocked, no sudo', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),

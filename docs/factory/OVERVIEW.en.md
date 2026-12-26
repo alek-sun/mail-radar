@@ -45,7 +45,7 @@ flowchart TD
 | Cleanup | `factory-cleanup.yml` | 1st of the month | Sonnet | propose one removal of duplicated or stale code |
 | Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
-| Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org | — | read the owner's presses, commands and replies, start and cancel runs, start the next queued task, refresh the progress and status messages, report failed runs |
+| Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org; each run then listens to Telegram until the next one | — | read the owner's presses, commands and replies, start and cancel runs, start the next queued task, refresh the progress and status messages, report failed runs |
 
 Agent instructions live in `.claude/agents/*.md`; shared rules in `docs/factory/RULES.md`.
 
@@ -110,7 +110,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 
 ## Schedules
 
-GitHub runs scheduled workflows on a best-effort basis: runs may start hours late or be dropped. The PM, the audit and the cleanup therefore have spare schedules, and a first step without a model skips the extra runs (one batch a day, one audit a Sunday, one cleanup a month). Button presses are read by `telegram-poll.yml`, which an external scheduler (cron-job.org) starts every minute through the `workflow_dispatch` API with a fine-grained token limited to Actions on this repository; the workflow's own GitHub schedule is only a fallback.
+GitHub runs scheduled workflows on a best-effort basis: runs may start hours late or be dropped. The PM, the audit and the cleanup therefore have spare schedules, and a first step without a model skips the extra runs (one batch a day, one audit a Sunday, one cleanup a month). Button presses are read by `telegram-poll.yml`, which an external scheduler (cron-job.org) starts every minute through the `workflow_dispatch` API with a fine-grained token limited to Actions on this repository; the workflow's own GitHub schedule is only a fallback. Each run first handles what came in between, reports failures and starts the next task, then listens with Telegram long polling for the rest of its 48 seconds, so a press is usually answered in seconds.
 
 ## Files
 

@@ -118,7 +118,7 @@ export function statusCard(s, { at = new Date() } = {}) {
       s.proposals.length ? 'Предложения: «Сделать», «Отложить» или «Отклонить» — в /list.' : '',
       s.queue.length ? 'Следующая задача начнётся, когда PR предыдущей влит или отклонён; порядок — в /list.' : '',
       s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
-      'Кнопки срабатывают в течение минуты.',
+      'Кнопки срабатывают за несколько секунд, изредка — до полуминуты.',
       `${STATUS_MARK} · обновлено ${clock(at)}`,
     ].filter(Boolean).join('\n'),
   });
