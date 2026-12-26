@@ -1326,6 +1326,12 @@
     .details-link.is-reply { background: var(--accent-bg); color: #fff; box-shadow: none; }
     .details-link.is-reply:hover { background: var(--accent-bg); color: #fff; box-shadow: none; filter: brightness(1.08); }
     .details-link.is-primary { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+    /* The eye at an event. Hidden from the calendar, the row is dimmed by quiet colours; its links stay as they are. */
+    .details-event-eye { position: relative; justify-content: center; }
+    .details-event-eye svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .details-event.is-hidden-event .details-event-date { background: var(--surface-3); color: var(--text-muted); }
+    .details-event.is-hidden-event .details-event-title { font-weight: 500; }
+    .details-event.is-hidden-event:not(:hover) .details-event-title { color: var(--text-muted); }
     .details-places li { padding-left: 16px; }
     .details-places a { color: var(--accent); font-weight: 600; text-decoration: none; }
     .details-places a:hover { text-decoration: underline; }
@@ -1525,6 +1531,9 @@
       .calendar-event-actions { margin: -6px -6px -6px 0; }
       .event-menu .menu-item { min-height: 44px; }
       .hidden-events-toggle, .hidden-event .link-button { min-height: 36px; }
+      /* A 44 px touch area around the low button. */
+      .details-event-eye { min-width: 44px; }
+      .details-event-eye::after { content: ""; position: absolute; inset: -8px 0; }
       .toast { bottom: 16px; }
       .list-search input { min-height: 44px; font-size: 16px; }
       .list-search kbd { display: none; }
@@ -1619,7 +1628,7 @@
     :root[data-style="mono"] .today-date strong { font-size: var(--ui-size); font-weight: var(--title-weight); }
     :root[data-style="mono"] .day-group-title { font-size: var(--ui-size); font-weight: var(--title-weight); letter-spacing: .04em; }
     /* Bigger icons in «Моно»: tabs, menus and the calendar 20 px, header and mail actions 22 px. */
-    :root[data-style="mono"] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .menu-colors > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-button svg, .day-popover-button svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
+    :root[data-style="mono"] :is(.category-tab > svg, .custom-tab-icon svg, .menu-item > svg, .menu-theme > svg, .menu-colors > svg, .list-search > svg, .bulk-archive-button svg, .calendar-event-button svg, .day-popover-button svg, .details-event-eye svg, .calendar-expand-icon) { width: 20px !important; height: 20px !important; }
     :root[data-style="mono"] :is(.header-button svg, .mail-title-actions svg) { width: 22px !important; height: 22px !important; }
     :root[data-style="mono"] .account-tab { max-width: 320px; }
     /* «Моно»: JetBrains Mono for the whole page, mail text included; monospace runs wide, so reading text is a touch smaller. */

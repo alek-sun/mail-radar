@@ -46,7 +46,7 @@ fetch('/api/settings').then(response => response.json()).then(settings => {
 }).catch(() => {});
 import { awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 import { createActiveTime, formatMinutes } from './mail-helpers.js';
-import { calendarEventKey, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
+import { calendarEventKey, isHiddenEvent, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
 const $ = selector => document.querySelector(selector);
@@ -1549,8 +1549,10 @@ function setHiddenEvents(marks) {
   hiddenEvents = marks;
   return changed;
 }
-// Draws the calendar again; a form open on another event stays, with what was typed in it.
+// Draws the calendar again after a change of the marks; a form open on another event stays, with what was typed in it.
+// The open details follow in place, row by row: they keep the focus and their own form.
 function redrawCalendar() {
+  for (const row of document.querySelectorAll('.details-event')) row.dispatchEvent(new Event('hiddenchange'));
   const form = document.querySelector('#calendar-events .calendar-form');
   const key = form?.closest('.calendar-event')?.dataset.eventKey;
   const focused = form?.contains(document.activeElement) ? document.activeElement : null;
@@ -1573,6 +1575,36 @@ async function saveEventHidden(mail, { date, title, kind, location }, hidden) {
   await run;
   redrawCalendar();
 }
+// The eye in the letter's details: the row stays there, dimmed while its event is hidden, and the same button brings it back.
+function addDetailsEye(row, mail, event) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'details-link details-event-eye';
+  row.dataset.eventKey = eventRowKey(mail, event);
+  const isHidden = () => isHiddenEvent(hiddenEvents, mail.id, event);
+  const sync = () => {
+    const hidden = isHidden();
+    row.classList.toggle('is-hidden-event', hidden);
+    button.title = hidden ? 'Показать в календаре' : 'Скрыть из календаря';
+    button.setAttribute('aria-label', hidden ? `Показать в календаре: ${event.title}` : 'Скрыть из календаря');
+    if (hidden) button.textContent = 'Показать в календаре';
+    else button.innerHTML = hideEventIcon;
+  };
+  sync();
+  row.addEventListener('hiddenchange', sync);
+  button.addEventListener('click', clickEvent => {
+    const byKeyboard = !clickEvent.detail;
+    void (isHidden() ? returnCalendarEvent(mail, event, { button, byKeyboard }) : hideCalendarEvent(button, mail, event, { byKeyboard }));
+  });
+  row.querySelector('.details-links').append(button);
+}
+// After a press in the details the keyboard stays on the same event; the card may have been drawn again meanwhile.
+function settleDetailsEye(button, mail, event, byKeyboard) {
+  button.disabled = false;
+  if (!byKeyboard || (document.activeElement && document.activeElement !== document.body)) return;
+  const row = [...document.querySelectorAll('.details-event')].find(item => item.dataset.eventKey === eventRowKey(mail, event));
+  row?.querySelector('.details-event-eye')?.focus({ preventScroll: true });
+}
 async function hideCalendarEvent(button, mail, event, { byKeyboard = false } = {}) {
   const popoverDate = button.closest('.day-popover')?.dataset.date;
   const eyes = () => [...document.querySelectorAll(popoverDate ? '.day-popover-hide' : '.calendar-event-hide')];
@@ -1593,6 +1625,7 @@ async function hideCalendarEvent(button, mail, event, { byKeyboard = false } = {
   }
   const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
   showToast(sentences('Событие скрыто из календаря, письмо осталось в списке.', inGoogle ? 'В Google Календаре событие остаётся.' : ''), { actionLabel: 'Отменить', onAction: () => void returnCalendarEvent(mail, event) });
+  if (button.classList.contains('details-event-eye')) return settleDetailsEye(button, mail, event, byKeyboard);
   // The pressed button is gone: the keyboard goes on from the next event.
   if (!byKeyboard || (document.activeElement && document.activeElement !== document.body)) return;
   const next = eyes()[index] || eyes().at(-1) || document.querySelector(popoverDate ? `.calendar-day[data-date="${popoverDate}"]` : '.hidden-events-toggle');
@@ -1608,6 +1641,7 @@ async function returnCalendarEvent(mail, event, { button = null, byKeyboard = fa
     return;
   }
   showToast('Событие снова в календаре.');
+  if (button?.classList.contains('details-event-eye')) return settleDetailsEye(button, mail, event, byKeyboard);
   if (byKeyboard) (document.querySelector('.hidden-events-toggle') || findEventRow(eventRowKey(mail, event))?.querySelector('.calendar-event-hide'))?.focus({ preventScroll: true });
 }
 // «Скрытые события: N» under the list, for the same category and days as the list; a press opens them.
@@ -1760,6 +1794,9 @@ function fillCalendarSlots(container, mail) {
     const action = renderCalendarAction(mail, events[Number(slot.dataset.eventIndex)], 'details');
     slot.replaceWith(action || '');
   }
+  // Only for letters whose events the calendar shows: not in «Архив», «Удалённые» and «Маркетинг».
+  if (!allMessages.some(item => item.id === mail.id)) return;
+  container.querySelectorAll('.details-event').forEach((row, index) => addDetailsEye(row, mail, events[index]));
 }
 
 // The time comes from the event title, the headline, or the summary only when it names exactly one time.
@@ -3648,7 +3685,11 @@ cards.addEventListener('click', event => {
   if (detailsAction) return void runDetailsAction(card, detailsAction);
   // A click on an event row in the details opens its day in the page calendar; its own links and buttons keep working.
   const calendarRow = event.target.closest('[data-calendar-date]');
-  if (calendarRow && !event.target.closest('a, button, input, form')) return showInCalendar(calendarRow.dataset.calendarDate);
+  if (calendarRow && !event.target.closest('a, button, input, form')) {
+    // A hidden event is not among the day's events: «Скрытые события» under them opens to show it.
+    if (calendarRow.classList.contains('is-hidden-event')) hiddenEventsOpen = true;
+    return showInCalendar(calendarRow.dataset.calendarDate);
+  }
   // The reply draft stands in the card outside the details: a click in it must not fold them (the page would jump).
   if (event.target.closest('a, button, input, .mail-details, .reply-draft')) return;
   if (String(getSelection?.() || '').trim()) return;
