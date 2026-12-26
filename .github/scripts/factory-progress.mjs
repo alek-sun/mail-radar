@@ -33,7 +33,7 @@ function render(flow, run, jobs, issueTitle, numbers, ended) {
     if (!ended && !currentFound && (j?.status === 'in_progress' || j?.status === 'queued' || !j)) {
       currentFound = true;
       const step = j?.steps?.find((s) => s.status === 'in_progress')?.name;
-      const detail = j?.status === 'in_progress' ? ` — ${minutes(j.started_at)} мин${STEP_RU[step] ? `, ${STEP_RU[step]}` : ''}` : ' — в очереди';
+      const detail = j?.status === 'in_progress' ? ` — ${minutes(j.started_at)} мин${STEP_RU[step] ? `, ${STEP_RU[step]}` : ''}` : ' — запускается';
       return `⏳ <b>${esc(label)}</b>${esc(detail)}`;
     }
     return `○ ${esc(label)}`;

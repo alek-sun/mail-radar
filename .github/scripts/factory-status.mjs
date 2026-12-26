@@ -100,7 +100,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     s.pause ? `⏸ пауза до ${amsterdamTime(s.pause.until)}` : '',
     active.length === 1 ? `${active[0].icon} ${active[0].short || active[0].kind} ${active[0].min} мин`
       : active.length ? `⚙️ ${active.length} в работе ${active.map((r) => r.icon).join('')}` : '',
-    queued.length ? `⏳ ${queued.length} в очереди` : '',
+    queued.length ? `⏳ запускается: ${queued.length}` : '',
     s.queue.length ? `🕒 задач в очереди: ${s.queue.length}` : '',
     total ? `🙋 ждут тебя: ${total}` : '',
   ].filter(Boolean);
@@ -109,7 +109,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     sections: [
       ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
       { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
-      ...(queued.length ? [{ title: `⏳ В очереди — ${queued.length}`, lines: queued.map(line) }] : []),
+      ...(queued.length ? [{ title: `⏳ Запускается — ${queued.length}`, lines: queued.map(line) }] : []),
       ...(s.queue.length ? [{ title: `🕒 Очередь задач — ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${q.title}`), numbered: true }] : []),
       { title: `🙋 Ждёт тебя${total ? ` — ${total}` : ''}`,
         lines: waiting.length ? waiting : ['ничего'] },
