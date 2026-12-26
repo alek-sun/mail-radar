@@ -47,7 +47,8 @@ for (const pr of prs) {
     merged++;
     const issue = pr.headRefName.match(/^factory\/issue-(\d+)$/)?.[1];
     if (issue && acceptedAt[issue]) hours.push((new Date(pr.mergedAt) - new Date(acceptedAt[issue])) / 36e5);
-    rounds.push(Math.max(0, ...pr.commits.map((c) => Number(`${c.messageBody}`.match(/^Factory-rework: (\d+)/m)?.[1] || 0))));
+    // A merged PR holds one commit with the messages of all rounds.
+    rounds.push(Math.max(0, ...pr.commits.flatMap((c) => [...`${c.messageBody}`.matchAll(/^Factory-rework: (\d+)/gm)].map((m) => Number(m[1])))));
   } else if (pr.state === 'CLOSED' && inWeek(pr.closedAt)) closed++;
 }
 

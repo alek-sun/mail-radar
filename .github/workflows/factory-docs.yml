@@ -170,9 +170,13 @@ jobs:
           SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           MARK: 'Mail Radar: docs brought up to date (factory)'
           WRITER_JSON: ${{ needs.docs.outputs.writer }}
+          # The owner is the author of the factory's commits, the bot is the committer and co-author.
+          GIT_AUTHOR_NAME: Irina Fediaeva
+          GIT_AUTHOR_EMAIL: const.sunrise@gmail.com
         run: |
           summary=$(node -e 'console.log(JSON.parse(process.env.WRITER_JSON || "{}").summary_en || "")')
-          printf '%s\n\n%s\n\nGenerated-by: factory tech-writer (%s)\n' "$MARK" "$summary" "$WRITER_MODEL" > /tmp/message.txt
+          printf '%s\n\n%s\n\nGenerated-by: factory tech-writer (%s)\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n' \
+            "$MARK" "$summary" "$WRITER_MODEL" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$GITHUB_SHA")
           if git diff --name-only "$GITHUB_SHA" "$commit" | grep -E '^docs/factory/' || git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
             echo "::error::The docs change touches files other than docs, or docs/factory/: nothing is published"; exit 1

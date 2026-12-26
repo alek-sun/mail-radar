@@ -25,7 +25,7 @@ flowchart TD
     QA --> D3{"Owner: Merge / Rework / Reject"}
     D3 -->|Rework, round 2| Rework
     D3 -->|reply with a request| Rework
-    D3 -->|Merge| Merge["Update with master, fix conflicts,<br/>check, squash-merge<br/>factory-merge.yml"]
+    D3 -->|Merge| Merge["Update with master, fix conflicts,<br/>check, merge as one commit<br/>factory-merge.yml"]
     Merge --> Docs["Tech Writer updates docs<br/>factory-docs.yml"]
 ```
 
@@ -74,7 +74,7 @@ flowchart LR
 - **Supply chain**: every action is pinned to a commit SHA.
 - **Input**: agents read only issues and comments written by the factory's own bot; buttons and commands work only for the owner's chat id. Agents never react to `@claude` or to other people's issues in the public repository.
 - **Data**: CI has no mail, Gmail tokens or `.env`. Browser QA runs on made-up letters (`tools/demo-mail.mjs`), and real data cannot reach screenshots.
-- **Authorship**: factory commits and PRs carry `Generated-by: factory <role> (<model>)`.
+- **Authorship**: factory commits and PRs carry `Generated-by: factory <role> (<model>)`. In `master` the owner is the author of these commits and `github-actions[bot]` is the co-author (`factory-squash.sh`, `factory-docs.yml`); PRs are opened by the bot.
 
 ## Owner's controls (Telegram)
 
