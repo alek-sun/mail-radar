@@ -8,7 +8,9 @@ import { repo, gh, send, ghJson, card, failureOf, failureNote, rerunButton, isLi
 import { pause, resume } from './factory-pause.mjs';
 
 const runId = Number(process.env.GITHUB_RUN_ID);
-const polls = ghJson('api', `repos/${repo}/actions/workflows/telegram-poll.yml/runs?per_page=5`).workflow_runs;
+const polls = ghJson('api', `repos/${repo}/actions/workflows/telegram-poll.yml/runs?per_page=20`).workflow_runs
+  // A poll that waited too long for the previous one is cancelled by GitHub and has looked at nothing.
+  .filter((r) => r.conclusion !== 'cancelled');
 const current = polls.find((r) => r.id === runId);
 const previous = polls.find((r) => r.id < runId);
 

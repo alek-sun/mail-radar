@@ -1,4 +1,5 @@
-// Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
+// Reads Telegram button presses and acts on them: once, or with LISTEN_UNTIL (epoch seconds) until that moment, so that
+// a press is answered in a second or two. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
 import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, replyTarget, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
@@ -282,26 +283,32 @@ async function handle(action, number, extra) {
   return 'Неизвестная кнопка.';
 }
 
-// The bot's command menu; /docs and /usage still work when typed. Repeating it is harmless and keeps it in place.
-await tg('setMyCommands', { commands: [
-  { command: 'task', description: 'Задача для PM: продумать и составить требования' },
-  { command: 'status', description: 'Что идёт сейчас и что ждёт решения' },
-  { command: 'list', description: 'Всё, что ждёт решения, с кнопками' },
-  { command: 'pm', description: 'Три новых предложения по коду (3–5 минут)' },
-  { command: 'pmux', description: 'Три предложения после обхода интерфейса (30–60 минут)' },
-] }).catch(() => {});
-// The bot's name and texts in its profile and in an empty chat; set only when they differ, so polls stay cheap.
-const PROFILE = {
-  name: 'Фабрика Mail Radar',
-  short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
-  description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
-};
-for (const [field, value] of Object.entries(PROFILE)) {
-  const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
-  const current = await tg(`getMy${method}`).catch(() => ({}));
-  if (current[field] !== value) await tg(`setMy${method}`, { [field]: value }).catch((error) => console.log(`::warning::${method}: ${error.message}`));
+const listenUntil = Number(process.env.LISTEN_UNTIL || 0) * 1000;
+// The menu and the profile are set by the first, short pass of each poll.
+if (!listenUntil) await setProfile();
+async function setProfile() {
+  // The bot's command menu; /docs and /usage still work when typed. Repeating it is harmless and keeps it in place.
+  await tg('setMyCommands', { commands: [
+    { command: 'task', description: 'Задача для PM: продумать и составить требования' },
+    { command: 'status', description: 'Что идёт сейчас и что ждёт решения' },
+    { command: 'list', description: 'Всё, что ждёт решения, с кнопками' },
+    { command: 'pm', description: 'Три новых предложения по коду (3–5 минут)' },
+    { command: 'pmux', description: 'Три предложения после обхода интерфейса (30–60 минут)' },
+  ] }).catch(() => {});
+  // The bot's name and texts in its profile and in an empty chat; set only when they differ, so polls stay cheap.
+  const PROFILE = {
+    name: 'Фабрика Mail Radar',
+    short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
+    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+  };
+  for (const [field, value] of Object.entries(PROFILE)) {
+    const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
+    const current = await tg(`getMy${method}`).catch(() => ({}));
+    if (current[field] !== value) await tg(`setMy${method}`, { [field]: value }).catch((error) => console.log(`::warning::${method}: ${error.message}`));
+  }
+  // Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
 }
-// Commands typed to the bot: /pm runs the PM now, /docs the Docs worker; anything else from the owner gets the list of commands.
+
 async function onMessage(message) {
   if (String(message.from?.id) !== owner) return;
   const typed = String(message.text || '').trim();
@@ -380,11 +387,15 @@ async function onPress(query) {
   }
 }
 // Each update is confirmed before it is handled: a press lost to a crash can be repeated, a task run twice cannot be undone.
-const updates = await tg('getUpdates', { timeout: 0, allowed_updates: ['callback_query', 'message'] });
-for (const update of updates) {
-  await tg('getUpdates', { offset: update.update_id + 1, limit: 1, timeout: 0 });
-  try {
-    if (update.message) await onMessage(update.message);
-    else if (update.callback_query) await onPress(update.callback_query);
-  } catch (error) { console.log(`::warning::Update ${update.update_id}: ${error.message}`); }
-}
+do {
+  // Telegram holds the request until something comes or the timeout ends.
+  const timeout = Math.max(0, Math.min(25, Math.floor((listenUntil - Date.now()) / 1000)));
+  const updates = await tg('getUpdates', { timeout, allowed_updates: ['callback_query', 'message'] });
+  for (const update of updates) {
+    await tg('getUpdates', { offset: update.update_id + 1, limit: 1, timeout: 0 });
+    try {
+      if (update.message) await onMessage(update.message);
+      else if (update.callback_query) await onPress(update.callback_query);
+    } catch (error) { console.log(`::warning::Update ${update.update_id}: ${error.message}`); }
+  }
+} while (listenUntil - Date.now() > 1000);

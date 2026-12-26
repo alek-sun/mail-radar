@@ -26,6 +26,10 @@ jobs:
       actions: write
       checks: read
     steps:
+      # The run listens to Telegram until the next one is about to start (cron-job.org starts one every minute).
+      - name: Set the end of listening
+        id: clock
+        run: echo "until=$(( $(date +%s) + 48 ))" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           sparse-checkout: .github/scripts
@@ -68,26 +72,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node .github/scripts/factory-queue.mjs
 
-      # After the next task has started, so that the messages already show it.
-      # One live message per running task, in the task's thread.
-      - name: Refresh task progress
-        if: always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: node .github/scripts/factory-progress.mjs
-      # The pinned status message: what runs now and what waits for the owner.
-      - name: Refresh the pinned status
-        if: always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: node .github/scripts/factory-pin.mjs
-
       # Once a day after 9:00 Amsterdam: the morning note.
       - name: Morning note
         if: always()
@@ -97,3 +81,22 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node .github/scripts/factory-digest.mjs
+
+      # After the next task has started, so that the messages already show it: one live message per running task and the
+      # pinned status. They do not write the factory state, so they run while the bot already listens for presses.
+      - name: Listen for presses and refresh the messages
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          LISTEN_UNTIL: ${{ steps.clock.outputs.until }}
+        run: |
+          (
+            node .github/scripts/factory-progress.mjs || echo "::warning::Task progress was not refreshed"
+            node .github/scripts/factory-pin.mjs || echo "::warning::The pinned status was not refreshed"
+          ) &
+          code=0
+          node .github/scripts/factory-telegram.mjs || code=$?
+          wait
+          exit "$code"
