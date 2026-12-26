@@ -2,7 +2,7 @@
 // implementation runs and no factory PR is open, so each task sees the result of the previous one and PRs do not conflict.
 // The order is kept in the factory state (`tasks`: issue numbers). Run by itself (each Telegram poll), it starts what can start.
 import { pathToFileURL } from 'node:url';
-import { repo, gh, ghJson, send, card, parseRu, taskOf, proposalButtons, readState, writeState, amsterdamTime } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, send, card, inlineKeyboard, hasTelegram, parseRu, taskOf, proposalButtons, readState, writeState, amsterdamTime } from './telegram.mjs';
 import { pausedUntil } from './factory-pause.mjs';
 
 export const queueButtons = (n) => [[['Сделать следующей', `qfirst:${n}`], ['Начать сейчас', `qnow:${n}`]], [['Убрать из очереди', `qdrop:${n}`]]];
@@ -49,6 +49,51 @@ export function blocker() {
   return null;
 }
 
+// What the task waits for and its place, for its messages; null when it can start now.
+export function waitNote(n, base) {
+  const place = tasks().indexOf(Number(n)) + 1;
+  const wait = base ? `#${base.number} будет влит${base.accepted ? '' : ' (на нём тоже нажми «Сделать»)'}` : place === 1 ? blocker() : 'подойдёт её очередь';
+  return wait && `🕒 В очереди, ${place}-я. Начну, когда ${wait}.`;
+}
+
+// Messages that show a task's place: `cards` in the factory state, each with the text before the note, so that a new
+// note replaces the old one. They are refreshed when the order or the reason changes and when the task leaves the queue.
+export const cardOf = (id) => (readState().state.cards || []).find((c) => c.id === id);
+export const track = (entry) => save(({ cards = [] }) => ({ cards: [...cards.filter((c) => c.id !== entry.id), entry] }));
+export const untrack = (id) => { if (cardOf(id)) save(({ cards = [] }) => ({ cards: cards.filter((c) => c.id !== id) })); };
+export async function refreshCards() {
+  const { cards = [], started } = readState().state;
+  if (!cards.length || !hasTelegram()) return;
+  const list = tasks();
+  const notes = {};
+  for (const n of new Set(cards.map((c) => c.task))) {
+    try {
+      const issue = ghJson('issue', 'view', String(n), '--repo', repo, '--json', 'labels,body');
+      notes[n] = list.includes(n) ? waitNote(n, missingBase(issue)) || '🕒 В очереди, начну в течение минуты.'
+        : started?.issue === n ? '▶ Очередь подошла: реализация запущена, пришлю PR.'
+        : issue.labels.some((l) => l.name === 'accepted') ? '▶ Уже в работе.' : 'Больше не в очереди.';
+    } catch (error) { console.log(`::warning::Note of #${n}: ${String(error.message).split('\n')[0]}`); }
+  }
+  for (const c of cards) {
+    const note = notes[c.task];
+    if (!note) continue;
+    const waiting = list.includes(c.task);
+    if (note !== c.note) {
+      try {
+        await tg('editMessageText', { chat_id: owner, message_id: c.id, text: `${c.text}\n\n⏳ ${amsterdamTime(new Date())} · ${note}`, disable_web_page_preview: true,
+          ...(c.entities?.length ? { entities: c.entities } : {}), ...(waiting ? { reply_markup: inlineKeyboard(queueButtons(c.task)) } : {}) });
+      } catch (error) {
+        console.log(`::warning::Message ${c.id} of #${c.task}: ${error.message}`);
+        // A deleted message is forgotten; after any other error the next poll tries again.
+        if (/not found|can't be edited/.test(error.message)) untrack(c.id);
+        if (!/not modified/.test(error.message)) continue;
+      }
+    }
+    if (!waiting) untrack(c.id);
+    else if (note !== c.note) track({ ...c, note });
+  }
+}
+
 // Takes the task out of the queue and starts it; returns the run's URL.
 export function start(n) {
   const url = gh('workflow', 'run', 'factory-implement.yml', '--repo', repo, '-f', `issue=${n}`).match(/https:\/\/\S+\/actions\/runs\/(\d+)/);
@@ -87,4 +132,7 @@ export async function advance() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) await advance();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await advance();
+  await refreshCards();
+}

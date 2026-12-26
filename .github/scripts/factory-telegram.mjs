@@ -3,7 +3,7 @@
 import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
-import { tasks, enqueue, dequeue, needsPlan, missingBase, blocker, start, queueButtons } from './factory-queue.mjs';
+import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
 // the start waits in the queue instead (factory-pause.mjs), and the press gets a note about it.
@@ -41,12 +41,16 @@ async function sendList() {
     ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
     ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
     ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
-    ...s.queue.map((p, i) => [card({ title: p.title, subtitle: `#${p.number} · 🕒 в очереди, ${i + 1}-я`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), queueButtons(p.number)]),
+    ...s.queue.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), queueButtons(p.number), p.number]),
     ...s.proposals.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
     ...s.deferred.map((p) => [card({ title: p.title, subtitle: `#${p.number} · ⏸ отложено`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
   ];
   if (!items.length) return 'Ничего не ждёт решения.';
-  for (const [message, buttons] of items.slice(0, 15)) await send(message, buttons, { silent: true });
+  for (const [message, buttons, waiting] of items.slice(0, 15)) {
+    const sent = await send(message, buttons, { silent: true });
+    // The place in the queue is added and kept current by factory-queue.mjs.
+    if (waiting && sent) track({ task: waiting, id: sent.message_id, text: sent.text, entities: sent.entities || [] });
+  }
   return items.length > 15 ? `Показаны 15 из ${items.length}.` : null;
 }
 
@@ -65,13 +69,12 @@ const queued = (n, issue) => {
     dequeue(n);
     return { note: `Задача опирается на #${base.number}, а та закрыта без реализации.`, buttons: proposalButtons(n) };
   }
-  const place = tasks().indexOf(Number(n)) + 1;
-  const wait = base ? `#${base.number} будет влит${base.accepted ? '' : ' (на нём тоже нажми «Сделать»)'}` : place === 1 ? blocker() : 'подойдёт её очередь';
-  if (!wait) {
+  const note = waitNote(n, base);
+  if (!note) {
     lastRunUrl = start(n);
     return '▶ Реализация запущена, пришлю PR.';
   }
-  return { note: `🕒 В очереди, ${place}-я. Начну, когда ${wait}.`, buttons: queueButtons(n) };
+  return { note, buttons: queueButtons(n) };
 };
 const hasPlan = (n) => ghJson('issue', 'view', n, '--repo', repo, '--json', 'comments').comments
   .some((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Implementation plan'));
@@ -354,9 +357,12 @@ for (const { callback_query: query } of updates) {
   await tg('answerCallbackQuery', { callback_query_id: query.id, text: note ?? '' }).catch(() => {});
   if (mine && query.message) {
     // «⏳ 13:47 · note · запуск»: when the press was taken, what happened, and a link to the started run.
-    const head = `${query.message.text}\n\n⏳ ${clock()} · ${note}`;
+    // In a message about a queued task the new note replaces the old one.
+    const known = cardOf(query.message.message_id);
+    const base = known || { text: query.message.text, entities: query.message.entities || [] };
+    const head = `${base.text}\n\n⏳ ${clock()} · ${note}`;
     const link = lastRunUrl ? ' · запуск' : '';
-    const entities = [...(query.message.entities || []),
+    const entities = [...base.entities,
       ...(lastRunUrl ? [{ type: 'text_link', offset: head.length + 3, length: 'запуск'.length, url: lastRunUrl }] : [])];
     await tg('editMessageText', {
       chat_id: query.message.chat.id,
@@ -368,6 +374,8 @@ for (const { callback_query: query } of updates) {
       // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
       ...(buttons ? { reply_markup: inlineKeyboard(buttons) } : {}),
     }).catch((error) => console.log(`::warning::${error.message}`));
+    if (/^(impl|retry|plan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
+    else if (known) untrack(known.id);
   }
 }
 // Confirm the handled updates so the next poll does not see them again.

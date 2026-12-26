@@ -99,7 +99,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 
 ## Feedback loops
 
-- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks are written at once, and a task that builds on another waits for its merge. The order lives in the "Factory state" issue.
+- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks are written at once, and a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: a text reply to a message about a PR becomes an `## Owner's request` comment of the bot, and the Developer follows it before the QA report. These rounds are not limited and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
