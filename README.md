@@ -196,7 +196,7 @@ Letters that wait for an answer have two blue icons. **Awaiting reply** above th
 6. If your answer is not in the letter's language, the app offers to translate it.
 7. Press **Send** twice. The reply goes into the same Gmail thread.
 
-You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
+You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. To find such letters, press **Unsent reply** above the list: it shows only them, and it is there only when the open tab has at least one. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
 
 The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
 
