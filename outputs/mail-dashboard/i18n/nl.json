@@ -50,7 +50,6 @@
  "{0}: доступ Google истёк, нужно войти заново": "{0}: Google-toegang verlopen, log opnieuw in",
  "{0}: меню аккаунта": "{0}: accountmenu",
  "{0}. Открыть Google Cloud Console": "{0}. Google Cloud Console openen",
- "{0}Удалить письмо не получилось: {1}": "{0}Mail verwijderen is mislukt: {1}",
  "1 д": "1 d",
  "1 ч": "1 u",
  "12 ч": "12 u",
@@ -179,7 +178,6 @@
  "во вторник": "op dinsdag",
  "Возвращает архивные письма в списки и помечает сохранённые письма непрочитанными в Gmail.": "Zet gearchiveerde mails terug in de lijsten en markeert bewaarde mails in Gmail als ongelezen.",
  "Возвращаю письма из архива и помечаю сохранённые непрочитанными в Gmail.": "Gearchiveerde mails worden teruggehaald en bewaarde mails in Gmail als ongelezen gemarkeerd.",
- "Возвращено из корзины: {0}.": "Uit de prullenbak teruggezet: {0}.",
  "Возвращено писем: {0}.": "Mails teruggezet: {0}.",
  "Возобновить отбор": "Selectie hervatten",
  "Войти заново": "Opnieuw inloggen",
@@ -1200,5 +1198,21 @@
  "Не удалось перенести в архив писем: {0}. {1}": {
   "one": "{0} e-mail kon niet worden gearchiveerd. {1}",
   "other": "E-mails die niet gearchiveerd konden worden: {0}. {1}"
+ },
+ "Не удалось перенести письмо в архив: {0}": "Mail kon niet worden gearchiveerd: {0}",
+ "Не удалось удалить письмо в корзину: {0}": "Mail kon niet naar de prullenbak worden verplaatst: {0}",
+ "Не удалось вернуть письмо: {0}": "Mail kon niet worden teruggezet: {0}",
+ "Не удалось архивировать прочитанные письма: {0}": "Gelezen mails konden niet worden gearchiveerd: {0}",
+ "Не удалось удалить в корзину писем: {0}. {1}": {
+  "one": "{0} e-mail kon niet naar de prullenbak worden verplaatst. {1}",
+  "other": "E-mails die niet naar de prullenbak konden worden verplaatst: {0}. {1}"
+ },
+ "Не удалось вернуть писем: {0}. {1}": {
+  "one": "{0} e-mail kon niet worden teruggezet. {1}",
+  "other": "E-mails die niet konden worden teruggezet: {0}. {1}"
+ },
+ "Не удалось переместить писем: {0}. {1}": {
+  "one": "{0} e-mail kon niet worden verplaatst. {1}",
+  "other": "E-mails die niet konden worden verplaatst: {0}. {1}"
  }
 }

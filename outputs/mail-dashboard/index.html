@@ -820,12 +820,16 @@
     .message.loading { color: var(--accent); border-color: var(--info-line); background: var(--accent-soft); }
     .message a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
     .setup-panel:not(:has(> :not(.hidden))) { display: none; }
-    .toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: #1f2a3d; color: #f1f5fb; font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px #17203340; opacity: 0; pointer-events: none; transform: translate(-50%, 16px) scale(.97); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+    /* Above the day popover (40), where letters are archived too; below the reply popover and the event menu (45). */
+    .toast { position: fixed; z-index: 42; left: 50%; bottom: 24px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: #1f2a3d; color: #f1f5fb; font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px #17203340; opacity: 0; pointer-events: none; transform: translate(-50%, 16px) scale(.97); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
     .toast.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity var(--dur) var(--ease), transform var(--dur-slow) var(--ease-spring); }
-    .toast.has-action { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; }
+    .toast.has-action { padding: 8px 8px 8px 16px; }
+    .toast-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    /* A failed move above the ordinary notice. */
+    .toast-line + .toast-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
     /* Without a width of its own the toast gets only the half of the screen right of `left: 50%`; a long address wraps. */
     .toast { width: max-content; overflow-wrap: anywhere; }
-    .toast.has-action > span { min-width: 0; }
+    .toast-line > span { min-width: 0; }
     .toast.has-action.is-visible { pointer-events: auto; }
     .toast-action { flex: 0 0 auto; min-height: 32px; padding: 5px 12px; border-radius: var(--radius-sm); background: #ffffff1f; color: #9dbdff; font-size: 14px; font-weight: 700; }
     .toast-action:hover { background: #ffffff33; }
