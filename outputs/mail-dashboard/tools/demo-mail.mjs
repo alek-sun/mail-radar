@@ -42,16 +42,20 @@ export const owlFacts = ['Most mail arrives on Mondays between 9 and 11.', '34 e
 
 // Answers every /api request of the page with demo data; nothing real is read or changed (settings: GET only).
 // `calendar` answers /api/calendar/match; to see an overlap, add busy: [{ id, title, start, end }] and covered: { from, to }.
-export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} } } = {}) {
+// Gmail not connected: status { ...demoStatus, connected: false, accounts: [] } with empty lists in `mail`.
+// `failing` is a Set of 'status' and 'messages': these requests answer 500 until deleted from it.
+export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set() } = {}) {
+  const failure = { status: 500, json: { error: 'Demo failure' } };
   // The catch-all first: Playwright asks the last registered route first.
   await page.route('**/api/**', route => route.fulfill({ json: { ok: true } }));
   await page.route('**/api/settings', async route => { if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } }); const real = await (await route.fetch()).json(); route.fulfill({ json: { ...real, categoryOrder: [], hiddenCategories: [], modelName: 'qwen3.5:4b' } }); });
-  await page.route('**/api/status', route => route.fulfill({ json: status }));
+  await page.route('**/api/status', route => route.fulfill(failing.has('status') ? failure : { json: status }));
   // Muting works for the page's lifetime: the lists come without the muted senders, as from the server.
   let mutedSenders = mail.mutedSenders || [];
   // So do the events hidden from the calendar.
   let hiddenEvents = mail.hiddenEvents || {};
   await page.route('**/api/messages', route => {
+    if (failing.has('messages')) return route.fulfill(failure);
     const isMuted = mutedFilter(mutedSenders);
     const lists = Object.fromEntries(['messages', 'hiddenMessages', 'marketingMessages', 'trashedMessages'].map(key => [key, (mail[key] || []).filter(item => !isMuted(item))]));
     return route.fulfill({ json: { ...mail, ...lists, mutedSenders, hiddenEvents } });

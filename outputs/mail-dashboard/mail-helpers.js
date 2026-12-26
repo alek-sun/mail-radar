@@ -582,6 +582,16 @@ export function createActiveTime({ idleMs = 120_000 } = {}) {
   };
 }
 
+// What stands in place of the list while there is nothing to list: 'failed' (the first load), 'setup' (no OAuth keys),
+// 'connect' (no Gmail); '' is the ordinary list. Without a connection the list waits for the saved letters, unless there
+// is no account at all: then there are none.
+export function startState({ status, failure = '', messagesLoaded = false, letters = 0 }) {
+  if (failure) return 'failed';
+  if (!status || status.connected || letters) return '';
+  if (!messagesLoaded && status.accounts?.length) return '';
+  return status.configured ? 'connect' : 'setup';
+}
+
 // «2 ч 40 мин», «2 ч», «40 мин».
 export function formatMinutes(minutes) {
   const hours = Math.floor(minutes / 60);
