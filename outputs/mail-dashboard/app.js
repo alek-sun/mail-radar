@@ -4400,7 +4400,7 @@ async function trashAllMarketing(ids, button = null) {
   if (button) button.disabled = true;
   const items = marketingMessages.filter(item => ids.includes(item.id));
   const fail = (list, reason) => reportFailedMoves('trash', list.map(item => ({ item, home: 'marketing' })), reason);
-  for (const { id } of items) forgetFailedMove(id);
+  for (const { id } of items) { forgetFailedMove(id); forgetMoveNotice(id); }
   try {
     const result = await apiWhenIdle('/api/messages/trash-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
     const trashed = result.trashed || [];
@@ -4411,7 +4411,8 @@ async function trashAllMarketing(ids, button = null) {
     applyServerLists(result);
     render();
     const gone = items.filter(item => trashed.includes(item.id));
-    if (gone.length) showToast(`В корзину Gmail: ${gone.length} ${plural(gone.length, 'письмо', 'письма', 'писем')}.`, { actionLabel: 'Отменить', onAction: () => void returnMails(gone.map(item => ({ item, target: 'marketing' })), 'untrash') });
+    // The shared notice: after «Повторить» its «Отменить» still brings back the letters that had gone the first time.
+    if (gone.length) announceMove('trash', gone.map(item => ({ item, target: 'marketing' })));
     if (result.failed) fail(items.filter(item => marketingMessages.some(mail => mail.id === item.id)), '');
   } catch (error) {
     fail(items, error.message);

@@ -131,7 +131,6 @@
  "В категории «{0}» пока нет {1}.": "No {1} in “{0}” yet.",
  "В корзину": "To bin",
  "В корзину удалено писем: {0}.": "Emails moved to the bin: {0}.",
- "В корзину Gmail: {0} {1}.": "Moved to the Gmail bin: {0} {1}.",
  "В письме неверный адрес для отписки.": "The email has an invalid unsubscribe address.",
  "В письме нет ссылки для отписки. Откройте его и отпишитесь вручную.": "The email has no unsubscribe link. Open it and unsubscribe manually.",
  "В письме нет текста.": "The email has no text.",
