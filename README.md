@@ -31,7 +31,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
     <td width="45%" valign="top">
       Mail Radar picks out the letters that matter: appointments, bills, deadlines, tickets, security alerts. Each one gets a headline and a two-sentence summary, with dates, times and amounts in bold.<br><br>
       Click a card to see the main points, what to do and the attachments. <b>Show original</b> shows the whole letter.<br><br>
-      Letters are sorted into tabs: events, finance, security and the rest. You can add your own tabs, for example "Home and bills" or "Trips". The model sorts letters into them, mailings from the <b>Marketing</b> tab too. <b>Edit rule</b> lets you rename a tab, change its description, or send every letter whose subject or sender contains a word straight into it.
+      Letters are sorted into tabs. You start with a clean list and pick the tabs you need: security, events, finance or the rest. You can add your own tabs, for example "Home and bills" or "Trips". The model sorts letters into them, mailings from the <b>Marketing</b> tab too. <b>Edit rule</b> lets you rename a tab, change its description, or send every letter whose subject or sender contains a word straight into it.
     </td>
     <td><img src="docs/screenshots/details.png" alt="An open letter: summary, main points, what to do, an attachment and the original text"></td>
   </tr>
@@ -145,6 +145,8 @@ Keep the Client secret to yourself. Don't post it or send it to anyone.
 5. Press **Connect Gmail through Google**, choose your account and allow access. Google may say the app is not verified. It is your own app, so press **Continue**.
 
 Done. The first check reads your recent mail and can take a few minutes. The owl shows the progress.
+
+All important letters are in one list at first. The row **Add tabs** above it offers **Security**, **Events** and **Finance**: press one to get a tab with those letters. Press × if you don't need them. Later you can add any of them, or your own tab, with **+** at the end of the tabs.
 
 ### Optional: a Mac app with notifications
 

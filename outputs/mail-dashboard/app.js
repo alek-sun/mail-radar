@@ -294,8 +294,9 @@ function showPeriodStart(days) {
   monthElement.classList.add('is-changing');
 }
 
-function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order }) {
+function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order, suggestCategories: suggest }) {
   refreshIntervalMinutes = Number(intervalMinutes);
+  if (typeof suggest === 'boolean') suggestCategories = suggest;
   if (Array.isArray(hidden)) applyHiddenCategories(hidden);
   if (Array.isArray(order)) applyTabOrder(order);
   applyNotifySettings(arguments[0]);
@@ -2533,6 +2534,7 @@ async function updateStatus() {
   renderAccounts();
   gmailStatus = status;
   renderStartBlock();
+  renderCategorySuggest();
   renderReauth(status);
   const canModifyGmail = Boolean(status.canModifyGmail);
   const permissionChanged = gmailModifyEnabled !== canModifyGmail;
@@ -4129,43 +4131,68 @@ $('#custom-form').addEventListener('submit', async event => {
   }
 });
 // Built-in categories are only hidden: the model still assigns them, the mail stays in «Все».
-let hiddenCategories = new Set();
+// The server has hidden the removed tabs in the markup already; the settings bring the same list.
+let hiddenCategories = new Set(messageCategories.filter(category => $(`#category-tab-${category}`).hidden));
+// A new install: the row that offers three basic tabs (the server drops it when all three are added).
+let suggestCategories = false;
 function applyHiddenCategories(list) {
   hiddenCategories = new Set(list);
   for (const category of messageCategories) $(`#category-tab-${category}`).hidden = hiddenCategories.has(category);
   if (hiddenCategories.has(activeCategory)) activeCategory = 'all';
   renderRestoreChips();
+  renderCategorySuggest();
   syncList();
 }
+
+// The row under the tabs waits for a connected Gmail: before that there is nothing to sort.
+const suggestChips = [...document.querySelectorAll('.suggest-chip')];
+function renderCategorySuggest() {
+  for (const chip of suggestChips) chip.hidden = !hiddenCategories.has(chip.dataset.suggest);
+  $('#category-suggest').classList.toggle('hidden', !suggestCategories || !gmailStatus?.connected || suggestChips.every(chip => chip.hidden));
+}
+for (const chip of suggestChips) chip.addEventListener('click', async event => {
+  const key = chip.dataset.suggest;
+  // The pressed button is gone: the keyboard goes on from the next one, or from the new tab after the last.
+  if (await addCategory(key) && !event.detail) (suggestChips.find(item => !item.hidden) || $(`#category-tab-${key}`)).focus();
+});
+$('#suggest-close').addEventListener('click', async event => {
+  if (await saveCategorySettings(() => ({ suggestCategories: false })) && !event.detail) $('#category-add').focus();
+});
 
 function renderRestoreChips() {
   const box = $('#custom-restore');
   box.replaceChildren();
   if (!hiddenCategories.size) return;
   const label = document.createElement('span');
-  label.textContent = 'Удалённые категории:';
+  label.textContent = 'Готовые категории:';
   box.append(label, ...[...hiddenCategories].map(category => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'restore-chip';
-    chip.textContent = `↺ ${tr(categoryLabels[category])}`;
-    chip.title = 'Вернуть вкладку';
-    chip.addEventListener('click', () => saveHiddenCategories([...hiddenCategories].filter(item => item !== category), `Категория «${categoryLabels[category]}» возвращена.`));
+    chip.textContent = `+ ${tr(categoryLabels[category])}`;
+    chip.title = 'Добавить вкладку';
+    chip.addEventListener('click', () => addCategory(category));
     return chip;
   }));
 }
 
-async function saveHiddenCategories(list, toast) {
-  try {
-    renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hiddenCategories: list }) }));
-    if (toast) showToast(toast);
-    return true;
-  } catch (error) {
-    setMessage(error.message, 'error');
-    return false;
-  }
+// One after another, each from the list the previous one left: two quick presses must not undo each other.
+let categorySaving = Promise.resolve();
+function saveCategorySettings(change, toast) {
+  categorySaving = categorySaving.then(async () => {
+    try {
+      renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change()) }));
+      if (toast) showToast(toast);
+      return true;
+    } catch (error) {
+      setMessage(error.message, 'error');
+      return false;
+    }
+  });
+  return categorySaving;
 }
-
+const showCategoryTab = (key, toast) => saveCategorySettings(() => ({ hiddenCategories: [...hiddenCategories].filter(item => item !== key) }), toast);
+const addCategory = key => showCategoryTab(key, `Категория «${categoryLabels[key]}» добавлена.`);
 
 // No confirmation: the toast offers «Отменить» instead.
 async function deleteCategory(key) {
@@ -4173,9 +4200,9 @@ async function deleteCategory(key) {
   const reopen = () => { if (wasActive) switchCategory(key); };
   if (messageCategories.includes(key)) {
     const label = categoryLabels[key];
-    const ok = await saveHiddenCategories([...hiddenCategories, key]);
+    const ok = await saveCategorySettings(() => ({ hiddenCategories: [...hiddenCategories, key] }));
     if (ok) showToast(`Категория «${label}» удалена.`, { actionLabel: 'Отменить', onAction: async () => {
-      if (await saveHiddenCategories([...hiddenCategories].filter(item => item !== key))) reopen();
+      if (await showCategoryTab(key)) reopen();
     } });
     return;
   }
