@@ -2884,6 +2884,26 @@ function renderReplyDraft(card, item) {
   }
   fillReplyBox(box, item, { compact: false });
 }
+// «Развернуть»: the page goes to the full draft below the letter, and once more when the details above it have loaded,
+// unless the reader has scrolled or gone elsewhere meanwhile.
+let followedReply = ''; // the letter's id
+async function scrollToFollowedReply() {
+  const id = followedReply;
+  const details = id && findCard(id)?.querySelector('.mail-details');
+  if (!details) return;
+  // The details unfold smoothly: the draft is in its place only after that.
+  await Promise.allSettled(details.getAnimations().map(animation => animation.finished));
+  if (followedReply !== id) return;
+  if (detailsById.get(id)?.status !== 'loading') followedReply = '';
+  // The sticky header is left clear by the page's scroll padding.
+  findCard(id)?.querySelector(':scope > .reply-draft')?.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+}
+const unfollowReply = () => { followedReply = ''; };
+for (const type of ['wheel', 'touchmove']) addEventListener(type, unfollowReply, { capture: true, passive: true });
+// A press outside the draft covers the scrollbar too; typing in the draft does not count as leaving it.
+const isInReply = target => Boolean(target.closest?.('.reply-draft'));
+addEventListener('pointerdown', event => { if (!isInReply(event.target)) unfollowReply(); }, true);
+addEventListener('keydown', event => { if (['PageUp', 'PageDown'].includes(event.key) || !isInReply(event.target)) unfollowReply(); }, true);
 // Short language marks for the toggle in the box's header.
 const languageCodes = { русский: 'RU', английский: 'EN', нидерландский: 'NL', немецкий: 'DE', французский: 'FR', испанский: 'ES', итальянский: 'IT', португальский: 'PT', польский: 'PL', украинский: 'UK' };
 const languageCode = name => languageCodes[name] || (name || '').slice(0, 2).toUpperCase();
@@ -3253,7 +3273,12 @@ function fillReplyBox(box, item, { compact }) {
       closeReplyPopover();
       const card = findCard(item.id);
       // The details open too: the full draft stands below the letter.
-      if (card) { if (!expandedIds.has(item.id)) toggleCardDetails(card); openReplyInline(card, item); card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true }); }
+      if (!card) return;
+      if (!expandedIds.has(item.id)) toggleCardDetails(card);
+      openReplyInline(card, item);
+      card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true });
+      followedReply = item.id;
+      void scrollToFollowedReply();
     });
     syncReplyBox(box, item);
   }
@@ -3471,6 +3496,7 @@ async function loadDetails(id, { retry = false } = {}) {
     detailsById.set(id, { status: 'error', error: error.message.startsWith('Локальный сервер долго отвечает') ? 'Модель не успела ответить. Попробуйте ещё раз.' : error.message });
   }
   refill();
+  if (followedReply === id) void scrollToFollowedReply();
 }
 
 // Archive, restore and delete from the details footer behave like the buttons on the card.
