@@ -12,6 +12,11 @@ on:
         description: 'Why it runs (shown in the Telegram note), e.g. "PR #5"'
         required: false
         default: 'manual'
+      retry:
+        description: 'Started by itself after a conflict with master; another conflict is reported'
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -151,9 +156,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # Starts the one retry after a conflict.
+      actions: write
     outputs:
       privacy: ${{ steps.push.outputs.privacy }}
       sha: ${{ steps.push.outputs.sha }}
+      retried: ${{ steps.push.outputs.retried }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -169,6 +177,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           MARK: 'Mail Radar: docs brought up to date (factory)'
+          REASON: ${{ inputs.reason || 'schedule' }}
+          RETRY: ${{ inputs.retry || false }}
           WRITER_JSON: ${{ needs.docs.outputs.writer }}
           # The owner is the author of the factory's commits, the bot is the committer and co-author.
           GIT_AUTHOR_NAME: Irina Fediaeva
@@ -183,21 +193,30 @@ jobs:
           fi
           git diff --name-only "$GITHUB_SHA" "$commit" | grep -qx 'outputs/mail-dashboard/PRIVACY.md' && echo privacy=true >> "$GITHUB_OUTPUT"
           git switch -q --detach "$commit"
-          # Master may have moved while the agent worked: merge it in (docs rarely conflict) and retry.
+          # The same lines changed in master: one new run writes the docs again on the fresh master.
+          conflict() {
+            if [ "$RETRY" != true ] && gh workflow run factory-docs.yml -R "$GITHUB_REPOSITORY" -f reason="$REASON" -f retry=true; then
+              echo "::notice::Docs conflict with master: started again on the fresh master"
+              echo retried=true >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::Docs conflict with master"; exit 1
+          }
+          # Master may have moved while the agent worked: merge it in (docs rarely conflict) and push again.
           for i in 1 2 3; do
             if git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/master; then
               echo sha=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"; exit 0
             fi
             git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" master
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              merge -q --no-edit FETCH_HEAD || { git merge --abort; echo "::error::Docs conflict with master"; exit 1; }
+              merge -q --no-edit FETCH_HEAD || { git merge --abort; conflict; }
           done
-          exit 1
+          conflict
 
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
     needs: [docs, publish]
-    if: always() && needs.docs.outputs.run == 'true'
+    # Silent when a retry was started: that run reports.
+    if: always() && needs.docs.outputs.run == 'true' && needs.publish.outputs.retried != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
