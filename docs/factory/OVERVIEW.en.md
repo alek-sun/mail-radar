@@ -17,8 +17,9 @@ flowchart TD
     D1 -->|Reject + reason| X1["closed, rejected:reason"]
     D1 -->|Do, effort L| Plan["Developer writes a plan<br/>factory-plan.yml"]
     Plan --> D2{"Owner: Approve plan"}
-    D2 --> Impl
-    D1 -->|Do, effort S/M| Impl["Developer implements<br/>factory-implement.yml"]
+    D2 --> Queue
+    D1 -->|Do, effort S/M| Queue["Task queue, one at a time<br/>factory-queue.mjs"]
+    Queue -->|previous PR merged or closed| Impl["Developer implements<br/>factory-implement.yml"]
     Impl --> QA["Checks + browser QA<br/>factory-qa.yml"]
     QA -->|issues or failed checks, round 1| Rework["Developer reworks<br/>factory-rework.yml"]
     Rework --> QA
@@ -44,7 +45,7 @@ flowchart TD
 | Cleanup | `factory-cleanup.yml` | 1st of the month | Sonnet | propose one removal of duplicated or stale code |
 | Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
-| Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org | — | read the owner's presses, commands and replies, start and cancel runs, refresh the progress and status messages, report failed runs |
+| Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org | — | read the owner's presses, commands and replies, start and cancel runs, start the next queued task, refresh the progress and status messages, report failed runs |
 
 Agent instructions live in `.claude/agents/*.md`; shared rules in `docs/factory/RULES.md`.
 
@@ -81,6 +82,7 @@ flowchart LR
 | Where | Buttons and commands |
 |---|---|
 | Proposal | Do · Later · Reject → reason: not needed / exists / too big / other · Bring back |
+| Queued task | Do next · Start now (without waiting for the previous PR) · Remove from the queue |
 | Plan (effort L) | Approve plan · Reject · Plan again |
 | PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · a text reply = rework by the owner's words · Check again (tests passed but the browser check did not run or got stuck) |
 | Running task | Stop |
@@ -97,6 +99,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 
 ## Feedback loops
 
+- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks are written at once, and a task that builds on another waits for its merge. The order lives in the "Factory state" issue.
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: a text reply to a message about a PR becomes an `## Owner's request` comment of the bot, and the Developer follows it before the QA report. These rounds are not limited and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.

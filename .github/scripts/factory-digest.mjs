@@ -34,6 +34,7 @@ await send(card({
       ...(proposals.length ? [`💡 новых предложений: ${proposals.length}`] : []),
     ].concat(merged.length || proposals.length ? [] : ['ничего нового']) },
     { title: `Ждёт тебя${waiting.length ? `: ${waiting.length}` : ''}`, lines: waiting.length ? waiting : ['ничего'] },
+    ...(s.queue.length ? [{ title: `Очередь задач: ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${shorten(q.title, 80)}`), numbered: true }] : []),
     { title: 'Расход агентов за сутки', lines: usageLines(usageSince(since)) },
   ],
   note: [

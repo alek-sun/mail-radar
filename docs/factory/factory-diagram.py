@@ -7,7 +7,7 @@ AMB, BLU, MNT = '#f5b642', '#8ecbff', '#7fd8be'
 nodes = [
   ('01', 'PM', ['Keeps 3 ideas', 'waiting; reviews', 'the UI on /pmux'], 'Sonnet', 'agent'),
   ('02', 'QA review', ['Sizes each idea', 'S · M · L and', 'names the risks'], 'Haiku', 'agent'),
-  ('03', 'You', ['Do · Defer · Reject', 'one tap in', 'Telegram'], None, 'gate'),
+  ('03', 'You', ['Do · Defer · Reject', 'tasks queue up,', 'one at a time'], None, 'gate'),
   ('04', 'Developer', ['Writes code and', 'tests; L tasks', 'get a plan first'], 'Opus', 'agent'),
   ('05', 'Publisher', ['Takes the diff,', 'scans it, commits', 'and opens the PR'], 'no model', 'plain'),
   ('06', 'QA browser', ['Runs the UI on', 'demo mail, takes', 'screenshots'], 'Sonnet', 'agent'),
@@ -123,7 +123,7 @@ if len(sys.argv) > 2:
     rows = [
       ('PM', 'Sonnet', 'Keeps 3 ideas waiting, reviews the UI on /pmux', 'agent'),
       ('QA review', 'Haiku', 'Sizes each idea: S · M · L, with risks', 'agent'),
-      ('You', None, 'Do · Defer · Reject — one tap in Telegram', 'gate'),
+      ('You', None, 'Do · Defer · Reject — tasks run one at a time', 'gate'),
       ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
       ('Publisher', 'no model', 'Scans the diff and opens the PR', 'plain'),
       ('QA browser', 'Sonnet', 'Clicks through the UI, sends screenshots', 'agent'),

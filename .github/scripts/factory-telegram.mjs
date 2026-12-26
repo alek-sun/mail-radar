@@ -1,8 +1,9 @@
 // Reads Telegram button presses and acts on them. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, parseRu, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
 import { collect, statusCard } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
+import { tasks, enqueue, dequeue, needsPlan, missingBase, blocker, start, queueButtons } from './factory-queue.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
 // the start waits in the queue instead (factory-pause.mjs), and the press gets a note about it.
@@ -40,6 +41,7 @@ async function sendList() {
     ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
     ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
     ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
+    ...s.queue.map((p, i) => [card({ title: p.title, subtitle: `#${p.number} · 🕒 в очереди, ${i + 1}-я`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), queueButtons(p.number)]),
     ...s.proposals.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
     ...s.deferred.map((p) => [card({ title: p.title, subtitle: `#${p.number} · ⏸ отложено`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
   ];
@@ -55,8 +57,22 @@ const runDocs = () => {
   return '▶ Docs запущен: обновлю документы, скриншоты и гайды агентов и пришлю итог.';
 };
 
-// Effort from the QA review in the issue body; an L proposal gets a plan before any code.
-const effortOf = (body) => String(body || '').match(/effort: \*\*([SML])\*\*/)?.[1];
+// The task is in the queue: starts it if nothing is ahead of it, otherwise says its place and what it waits for.
+const queued = (n, issue) => {
+  const base = missingBase(issue);
+  if (base?.dropped) {
+    gh('issue', 'edit', n, '--repo', repo, '--remove-label', 'accepted');
+    dequeue(n);
+    return { note: `Задача опирается на #${base.number}, а та закрыта без реализации.`, buttons: proposalButtons(n) };
+  }
+  const place = tasks().indexOf(Number(n)) + 1;
+  const wait = base ? `#${base.number} будет влит${base.accepted ? '' : ' (на нём тоже нажми «Сделать»)'}` : place === 1 ? blocker() : 'подойдёт её очередь';
+  if (!wait) {
+    lastRunUrl = start(n);
+    return '▶ Реализация запущена, пришлю PR.';
+  }
+  return { note: `🕒 В очереди, ${place}-я. Начну, когда ${wait}.`, buttons: queueButtons(n) };
+};
 const hasPlan = (n) => ghJson('issue', 'view', n, '--repo', repo, '--json', 'comments').comments
   .some((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Implementation plan'));
 
@@ -173,11 +189,30 @@ async function handle(action, number, extra) {
     gh('issue', 'edit', n, '--repo', repo, '--add-label', label, ...old.flatMap((name) => ['--remove-label', name]));
     return { note: `Причина: ${rejectReasons[extra]}.`, buttons: [['Вернуть', `reopen:${n}`]] };
   }
-  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan' || action === 'later' || action === 'retry') {
+  if (action === 'impl' || action === 'reject' || action === 'plan' || action === 'replan' || action === 'later' || action === 'retry'
+    || action === 'qfirst' || action === 'qnow' || action === 'qdrop') {
     const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author,body');
     const labels = issue.labels.map((l) => l.name);
     if (!isBot(issue.author) || !labels.includes('feature-proposal')) return `#${n}: не предложение фабрики.`;
     if (issue.state !== 'OPEN') return `#${n}: issue уже закрыта.`;
+    if (action.startsWith('q')) {
+      if (!tasks().includes(Number(n))) return `#${n}: уже не в очереди.`;
+      if (action === 'qdrop') {
+        gh('issue', 'edit', n, '--repo', repo, '--remove-label', 'accepted');
+        dequeue(n);
+        return { note: '↩ Убрано из очереди.', buttons: proposalButtons(n) };
+      }
+      if (action === 'qfirst') {
+        enqueue(n, { first: true });
+        return queued(n, issue);
+      }
+      const base = missingBase(issue);
+      if (base) return { note: `Пока нельзя: задача опирается на #${base.number}, он ещё не влит.`, buttons: queueButtons(n) };
+      dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
+      dequeue(n);
+      return '▶ Реализация запущена вне очереди, пришлю PR. Если он разойдётся с другим PR, конфликт разберёт Developer при слиянии.';
+    }
+    if (action === 'reject' || action === 'later') dequeue(n);
     if (action === 'reject') {
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'rejected', '--remove-label', 'accepted');
       gh('issue', 'close', n, '--repo', repo, '--reason', 'not planned');
@@ -193,30 +228,26 @@ async function handle(action, number, extra) {
       if (!hasPlan(n)) return `#${n}: плана в issue нет.`;
       gh('label', 'create', 'plan-approved', '--repo', repo, '--color', '0e8a16', '--description', 'The owner approved the plan', '--force');
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'plan-approved');
-      dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
-      return '▶ План одобрен, реализация по нему запущена, пришлю PR.';
+      enqueue(n);
+      return queued(n, issue);
     }
     if (action === 'later') {
       gh('label', 'create', 'deferred', '--repo', repo, '--color', 'bfd4f2', '--description', 'Postponed by the owner', '--force');
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'deferred', ...(labels.includes('accepted') ? ['--remove-label', 'accepted'] : []));
       return '⏸ Отложено: предложение в /list → «Отложено», оттуда его можно сделать или отклонить.';
     }
-    // A part of a brief waits for the part it builds on.
-    const after = parseRu(issue.body).after;
-    if (after) {
-      const prev = ghJson('issue', 'view', String(after), '--repo', repo, '--json', 'state,stateReason');
-      if (!(prev.state === 'CLOSED' && prev.stateReason === 'COMPLETED')) {
-        return { note: `⏸ Сначала нужно сделать и влить #${after}: эта задача опирается на неё. Когда #${after} будет влит, нажми «Сделать» здесь.`, buttons: proposalButtons(n) };
-      }
-    }
+    const place = tasks().indexOf(Number(n)) + 1;
+    if (place && action !== 'retry') return { note: `#${n}: уже в очереди, ${place}-я.`, buttons: queueButtons(n) };
     if (labels.includes('accepted') && action !== 'retry') return `#${n}: уже в работе. Если реализация закончилась ничем, под её итогом есть «Запустить снова».`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []));
-    if (effortOf(issue.body) === 'L' && !labels.includes('plan-approved')) {
+    // A plan is written at once; a part of a brief first waits in the queue for the part it builds on.
+    if (needsPlan(issue) && !missingBase(issue)) {
       dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
       return '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.';
     }
-    dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
-    return '▶ Реализация запущена, пришлю PR.';
+    // «Запустить снова» keeps its turn: the task goes to the front.
+    enqueue(n, { first: action === 'retry' });
+    return queued(n, issue);
   }
   if (action === 'merge' || action === 'resolve' || action === 'rework' || action === 'close' || action === 'preview') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state,headRefName,author');

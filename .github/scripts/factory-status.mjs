@@ -53,8 +53,10 @@ export function collect() {
   const titleOf = (pr) => { const i = issues.find((x) => String(x.number) === issueOf(pr)); return i ? ruTitle(i) : pr.title; };
   // The pause on a Claude usage limit (factory-pause.mjs), if it lasts.
   let pause = null;
+  let tasks = [];
   try {
     const { state } = readState();
+    tasks = state.tasks || [];
     if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
   } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
   // The task each run works on, by its Russian title.
@@ -64,8 +66,12 @@ export function collect() {
     r.title = issue ? ruTitle(issue) : pr?.title;
     r.ref = r.pr ? `PR #${r.pr}` : r.issue ? `#${r.issue}` : '';
   }
+  // The task queue (factory-queue.mjs) and what holds it.
+  const implementing = running.find((r) => r.issue && r.kind === 'Реализация');
   return { pause,
     running,
+    queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '' }; }),
+    queueWaits: pause ? 'ждёт сброса лимита' : implementing ? `идёт #${implementing.issue}` : prs.length ? `ждёт решения по PR #${prs.map((p) => p.number).join(', #')}` : '',
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i) })),
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i) })),
     plans: plans.map((i) => ({ number: i.number, title: ruTitle(i) })),
@@ -95,6 +101,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     active.length === 1 ? `${active[0].icon} ${active[0].short || active[0].kind} ${active[0].min} мин`
       : active.length ? `⚙️ ${active.length} в работе ${active.map((r) => r.icon).join('')}` : '',
     queued.length ? `⏳ ${queued.length} в очереди` : '',
+    s.queue.length ? `🕒 задач в очереди: ${s.queue.length}` : '',
     total ? `🙋 ждут тебя: ${total}` : '',
   ].filter(Boolean);
   return card({
@@ -103,11 +110,13 @@ export function statusCard(s, { at = new Date() } = {}) {
       ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
       { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
       ...(queued.length ? [{ title: `⏳ В очереди — ${queued.length}`, lines: queued.map(line) }] : []),
+      ...(s.queue.length ? [{ title: `🕒 Очередь задач — ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${q.title}`), numbered: true }] : []),
       { title: `🙋 Ждёт тебя${total ? ` — ${total}` : ''}`,
         lines: waiting.length ? waiting : ['ничего'] },
     ],
     note: [
       s.proposals.length ? 'Предложения: «Сделать», «Отложить» или «Отклонить» — в /list.' : '',
+      s.queue.length ? 'Следующая задача начнётся, когда PR предыдущей влит или отклонён; порядок — в /list.' : '',
       s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
       'Кнопки срабатывают в течение минуты.',
       `${STATUS_MARK} · обновлено ${clock(at)}`,

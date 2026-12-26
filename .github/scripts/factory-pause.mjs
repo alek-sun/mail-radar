@@ -19,7 +19,7 @@ function save(state) {
 
 // `items`: [{ run, name }] failed runs or [{ dispatch: [...gh workflow run args], name }]; `failure` gives the reset time.
 export async function pause(items, failure) {
-  const state = { ...pauseState() };
+  const { state } = readState();
   // A press during the pause (no failure) keeps the known reset time.
   const until = failure || !state.pause ? resetTime(failure) : new Date(state.pause.until);
   const known = new Set((state.queue || []).map((q) => q.run || JSON.stringify(q.dispatch)));
@@ -41,7 +41,7 @@ export async function pause(items, failure) {
 
 // Starts what waited for the limit. Called by the poll once the pause is over, or by «Запустить сейчас».
 export async function resume({ force = false } = {}) {
-  const state = { ...pauseState() };
+  const { state } = readState();
   if (!state.pause || (!force && new Date(state.pause.until) > new Date())) return null;
   const started = [];
   for (const q of state.queue || []) {
@@ -56,7 +56,9 @@ export async function resume({ force = false } = {}) {
       console.log(`::warning::Resume ${q.name}: ${error.message}`);
     }
   }
-  save({ notifiedAt: state.notifiedAt });
+  // Only the pause ends: the task queue, the digest day and the rest of the state stay.
+  const { pause: ended, queue, ...rest } = state;
+  save(rest);
   await send(card({ title: '▶ Пауза снята', subtitle: 'лимит Claude', sections: [{ title: 'Запущено снова', lines: started.length ? started : ['ничего не ждало'] }] }));
   return started;
 }

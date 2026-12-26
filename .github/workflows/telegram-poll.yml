@@ -75,6 +75,17 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node .github/scripts/factory-alerts.mjs
 
+      # One implementation at a time: the next accepted task starts once the previous PR is merged or closed.
+      # After the failed runs, so that a run they re-start keeps its turn.
+      - name: Start the next task
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node .github/scripts/factory-queue.mjs
+
       # Once a day after 9:00 Amsterdam: the morning note.
       - name: Morning note
         if: always()
