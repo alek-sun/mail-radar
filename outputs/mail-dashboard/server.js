@@ -129,7 +129,7 @@ function accountState(id) {
 
 function acct() {
   const state = accountContext.getStore();
-  if (!state) throw new Error('Не выбран аккаунт Gmail.');
+  if (!state) throw new Error('Аккаунт Gmail не выбран. Выберите аккаунт и попробуйте ещё раз.');
   return state;
 }
 
@@ -296,7 +296,7 @@ async function saveToken(token) {
   await fs.chmod(acct().tokenPath, 0o600);
 }
 
-const reauthError = () => Object.assign(new Error('Доступ Google истёк: нажмите «Войти заново» в шапке.'), { code: 'reauth' });
+const reauthError = () => Object.assign(new Error('Доступ Google истёк. Нажмите «Войти заново» в шапке, чтобы продолжить проверку почты.'), { code: 'reauth' });
 const testingTokenMs = 7 * 24 * 60 * 60 * 1000;
 
 // Testing-mode OAuth apps get refresh tokens that die after 7 days; a token that outlives that is long-lived.
@@ -312,7 +312,7 @@ async function accessToken() {
   if (!token) throw new Error('Сначала подключите Gmail через Google.');
   if (token.expired) throw reauthError();
   if (token.expiry_date && token.expiry_date > Date.now() + 60_000) return token.access_token;
-  if (!token.refresh_token) throw new Error('Нет refresh token. Отключите аккаунт и подключите Gmail заново.');
+  if (!token.refresh_token) throw new Error('Не удалось обновить доступ Google. Отключите аккаунт и подключите Gmail заново. При отключении локальные данные аккаунта в Mail Radar могут быть удалены.');
   const response = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, refresh_token: token.refresh_token, grant_type: 'refresh_token' })
@@ -324,7 +324,7 @@ async function accessToken() {
       await saveToken({ ...token, expired: true });
       throw reauthError();
     }
-    throw new Error(result.error_description || result.error || 'Не удалось обновить Google-токен.');
+    throw new Error(result.error_description || result.error || 'Не удалось обновить доступ Google. Попробуйте войти заново.');
   }
   token = { ...token, ...result, refresh_token: token.refresh_token, expiry_date: Date.now() + result.expires_in * 1000 };
   if (token.obtainedAt && Date.now() - token.obtainedAt > testingTokenMs + 60 * 60_000) token.longLived = true;
@@ -1205,12 +1205,12 @@ async function refreshImportantMail() {
     }
     const cachedCandidates = selected.filter(item => cache[item.id]?.stage === 'triage' && cache[item.id]?.candidate === true);
     for (const item of cachedCandidates) if (!candidateItems.some(candidate => candidate.id === item.id)) candidateItems.push(item);
-    updateRefreshProgress({ phase: 'bodies', status: candidateItems.length ? 'Загружаю полные тексты писем-кандидатов…' : 'Обработка по заголовкам завершена', bodyTotal: candidateItems.length, bodyLoaded: 0, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed, percent: 45 });
+    updateRefreshProgress({ phase: 'bodies', status: candidateItems.length ? 'Загружаю полные тексты писем для анализа…' : 'Обработка по заголовкам завершена', bodyTotal: candidateItems.length, bodyLoaded: 0, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed, percent: 45 });
     let bodyLoaded = 0;
     for (const batch of chunks(candidateItems, 3)) {
       check();
       const withBodies = await mapWithLimit(batch, 3, async item => {
-        updateRefreshProgress({ status: `Читаю тело письма-кандидата: ${item.subject}` });
+        updateRefreshProgress({ status: `Читаю письмо для анализа: ${item.subject}` });
         const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
         return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
       });
@@ -1524,7 +1524,7 @@ const owlStates = {
   asleep: 'Ты дремала между проверками почты, тебя только что разбудили кликом.',
   busy: 'Ты сейчас разбираешь почту: идёт проверка.',
   done: 'Ты только что закончила разбирать почту, а мышь опять сбежала.',
-  error: 'Проверка почты сейчас не удалась.'
+  error: 'Не удалось проверить почту сейчас. Попробуйте ещё раз.'
 };
 // Mail statistics kept over time for the owl (.data/accounts/<id>/mail-stats.json): per-day counts only — categories,
 // senders, hours, events, ads by shop — no mail text. Days seen in the current mail replace stored ones; older days stay.
@@ -2852,7 +2852,7 @@ async function route(req, res) {
   if (req.method === 'POST' && url.pathname === '/api/app-icon') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Иконку меняет только эта локальная страница.' });
     let body;
-    try { body = await readJsonBody(req, 600_000); } catch { return json(res, 400, { error: 'Не удалось прочитать иконку.' }); }
+    try { body = await readJsonBody(req, 600_000); } catch { return json(res, 400, { error: 'Не удалось обработать иконку. Попробуйте ещё раз.' }); }
     const png = value => {
       const match = typeof value === 'string' && value.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
       const bytes = match && Buffer.from(match[1], 'base64');
@@ -2874,13 +2874,13 @@ async function route(req, res) {
     try {
       const font = await fs.readFile(path.join(root, 'fonts', fontMatch[1]));
       return send(res, 200, font, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
-    } catch { return json(res, 404, { error: 'Не найдено.' }); }
+    } catch { return json(res, 404, { error: 'Не удалось найти запрошенное. Обновите страницу и попробуйте ещё раз.' }); }
   }
   // Owl hoot for the check progress (sounds/CREDITS.txt).
   const propSoundMatch = req.method === 'GET' && url.pathname.match(/^\/sounds\/(mouse-squeak|pile|shelf|cheese|patter|knock)\.m4a$/);
   if (propSoundMatch) {
     try { return send(res, 200, await fs.readFile(path.join(root, 'sounds', `${propSoundMatch[1]}.m4a`)), { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-cache' }); }
-    catch { return json(res, 404, { error: 'Не найдено.' }); }
+    catch { return json(res, 404, { error: 'Не удалось найти запрошенное. Обновите страницу и попробуйте ещё раз.' }); }
   }
   if (req.method === 'GET' && url.pathname === '/sounds/owl-hoot.m4a') {
     const sound = await fs.readFile(path.join(root, 'sounds', 'owl-hoot.m4a'));
@@ -2907,14 +2907,14 @@ async function route(req, res) {
     const state = url.searchParams.get('state');
     const expires = states.get(state);
     states.delete(state);
-    if (!parseCookiesState(req, state) || !expires || expires < Date.now()) return htmlError(res, 400, 'Не удалось проверить OAuth-сессию. Запустите подключение ещё раз.');
-    if (url.searchParams.has('error')) return htmlError(res, 400, `Google отменил вход: ${url.searchParams.get('error')}`);
+    if (!parseCookiesState(req, state) || !expires || expires < Date.now()) return htmlError(res, 400, 'Не удалось проверить вход через Google. Подключите аккаунт ещё раз.');
+    if (url.searchParams.has('error')) return htmlError(res, 400, `Вход через Google не завершён. Подключите аккаунт ещё раз. Подробности: ${url.searchParams.get('error')}`);
     const response = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ code: url.searchParams.get('code') || '', client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri, grant_type: 'authorization_code' })
     });
     const token = await response.json();
-    if (!response.ok) return htmlError(res, 400, token.error_description || token.error || 'Google не выдал токен.');
+    if (!response.ok) return htmlError(res, 400, token.error_description || token.error || 'Не удалось завершить вход через Google. Подключите аккаунт ещё раз.');
     let email = '';
     try { email = (await gmail('profile', token.access_token)).emailAddress || ''; }
     catch (error) { return htmlError(res, 400, `Не удалось определить адрес Gmail: ${error.message}`); }
@@ -3077,7 +3077,7 @@ async function accountRoute(req, res, url) {
     try {
       const saved = await loadImportantMail();
       const tokenInfo = await loadToken();
-      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
+      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.' });
       const cache = await loadSummaryCache();
       // Letters of muted senders keep everything as it is: their place, their Gmail labels and their «new» mark.
       const isMuted = await mutedLetters(cache);
@@ -3151,7 +3151,7 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Смена статуса разрешена только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать новый статус письма.' }); }
+    catch { return json(res, 400, { error: 'Не удалось изменить статус прочитанности письма. Попробуйте ещё раз.' }); }
     if (typeof values?.isRead !== 'boolean') return json(res, 400, { error: 'Укажите статус прочтения письма.' });
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     acct().updatingMailState = true;
@@ -3161,7 +3161,7 @@ async function accountRoute(req, res, url) {
       const exists = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])].some(item => item.id === id) || Object.hasOwn(saved.hiddenById || {}, id);
       if (!exists) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
       const tokenInfo = await loadToken();
-      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Обновите доступ Gmail кнопкой «Обновить доступ», чтобы менять статус писем.' });
+      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.' });
       const token = await accessToken();
       await setGmailReadStatus(id, values.isRead, token);
       await withMailFileLock(async () => {
@@ -3184,7 +3184,7 @@ async function accountRoute(req, res, url) {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать категорию писем.' }); }
+    catch { return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' }); }
     const category = values?.category;
     if (category !== 'all' && !isMailCategory(category)) return json(res, 400, { error: 'Выберите категорию писем для архивации.' });
     acct().updatingMailState = true;
@@ -3240,14 +3240,14 @@ async function accountRoute(req, res, url) {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции с письмами.' });
     const localModel = await ollamaStatus();
     if (!localModel.available) return json(res, 503, { error: 'Запустите приложение Ollama и потяните страницу вниз, чтобы проверить почту ещё раз.' });
-    if (!localModel.modelReady) return json(res, 503, { error: `В Ollama не найдена модель ${modelName}. Выполните команду: ollama run ${modelName}` });
+    if (!localModel.modelReady) return json(res, 503, { error: `Не удалось проверить почту: модель ${modelName} не найдена в Ollama. Выполните в терминале: ollama run ${modelName}` });
     refreshImportantMail().catch(error => console.error(`Обновление почты не выполнено: ${error.message}`));
     return json(res, 202, { started: true });
   }
   const deleteEventMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/events\/delete$/);
   if (deleteEventMatch) {
     try { await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать событие календаря.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обработать событие календаря. Попробуйте ещё раз.' }); }
     const id = decodeURIComponent(deleteEventMatch[1]);
     try { await moveInGmail([id], { archive: true }); }
     catch (error) { return gmailFailure(res, error); }
@@ -3265,7 +3265,7 @@ async function accountRoute(req, res, url) {
   }
   if (req.method === 'POST' && url.pathname === '/api/activity') {
     let body;
-    try { body = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать.' }); }
+    try { body = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось выполнить запрос. Попробуйте ещё раз.' }); }
     if (!clientActivity.has(body.type) && !clientMeasures.has(body.type)) return json(res, 400, { error: 'Неизвестное действие.' });
     if (clientMeasures.has(body.type)) await recordActivity(body.type, { seconds: Number(body.seconds) });
     else await recordActivity(body.type, { tab: String(body.value || '') });
@@ -3289,7 +3289,7 @@ async function accountRoute(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/owl-line') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
     let body;
-    try { body = await readJsonBody(req, 60_000); } catch { return json(res, 400, { error: 'Не удалось прочитать запрос.' }); }
+    try { body = await readJsonBody(req, 60_000); } catch { return json(res, 400, { error: 'Не удалось обработать запрос. Попробуйте ещё раз.' }); }
     const clip = (value, max) => String(value || '').slice(0, max);
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-8).map(line => String(line || '').slice(0, 200));
     const mailFacts = (Array.isArray(body.mailFacts) ? body.mailFacts : []).slice(0, 3).map(fact => String(fact || '').slice(0, 200));
@@ -3315,7 +3315,7 @@ async function accountRoute(req, res, url) {
     if (!hasCalendarScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы добавлять события в календарь.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать событие.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обновить событие. Попробуйте ещё раз.' }); }
     const title = String(values?.title || '').trim().slice(0, 200);
     const date = String(values?.date || '');
     const time = String(values?.time || '');
@@ -3356,7 +3356,7 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Скрытые отправители меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать отправителя.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обновить отправителя. Попробуйте ещё раз.' }); }
     const id = String(values?.id || '');
     const saved = await loadImportantMail();
     const cache = await loadSummaryCache();
@@ -3378,9 +3378,9 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Скрытые отправители меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать отправителя.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обновить отправителя. Попробуйте ещё раз.' }); }
     const email = cleanAddress(values?.email);
-    if (!email) return json(res, 400, { error: 'Не удалось прочитать отправителя.' });
+    if (!email) return json(res, 400, { error: 'Не удалось обновить отправителя. Попробуйте ещё раз.' });
     return json(res, 200, { email, mutedSenders: await changeMutedSenders(list => list.filter(entry => cleanAddress(entry.email) !== email)) });
   }
   // «Скрыть из календаря» and back, for one event of a letter: only the mark changes, Gmail and Google Calendar are not touched.
@@ -3388,9 +3388,9 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Скрытые события меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать событие.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обновить событие. Попробуйте ещё раз.' }); }
     const { id, event, hidden } = values || {};
-    if (typeof id !== 'string' || typeof event?.date !== 'string' || typeof event.title !== 'string' || typeof hidden !== 'boolean') return json(res, 400, { error: 'Не удалось прочитать событие.' });
+    if (typeof id !== 'string' || typeof event?.date !== 'string' || typeof event.title !== 'string' || typeof hidden !== 'boolean') return json(res, 400, { error: 'Не удалось обновить событие. Попробуйте ещё раз.' });
     return await withMailFileLock(async () => {
       if (hidden) {
         // The letter may have been archived or trashed meanwhile.
@@ -3409,7 +3409,7 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Категории меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать название категории.' }); }
+    catch { return json(res, 400, { error: 'Не удалось создать категорию. Попробуйте ещё раз.' }); }
     const keyword = String(values?.keyword || '').trim().slice(0, 80);
     if (!keyword) return json(res, 400, { error: 'Введите слово или фразу для категории.' });
     const category = await withCustomLock(async () => {
@@ -3463,14 +3463,14 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Категории меняются только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать правило категории.' }); }
+    catch { return json(res, 400, { error: 'Не удалось сохранить правило категории. Попробуйте ещё раз.' }); }
     const id = decodeURIComponent(customUpdateMatch[1]);
     const name = String(values?.name || '').trim().slice(0, 24);
     const description = String(values?.description || '').trim().slice(0, 200);
     const subjectRules = cleanRuleWords(values?.subjectRules);
     const senderRules = cleanRuleWords(values?.senderRules);
     if (!name) return json(res, 400, { error: 'Введите название категории.' });
-    if (!description && !subjectRules.length && !senderRules.length) return json(res, 400, { error: 'Нужно описание или хотя бы одно правило по теме или отправителю.' });
+    if (!description && !subjectRules.length && !senderRules.length) return json(res, 400, { error: 'Добавьте описание или хотя бы одно правило по теме или отправителю.' });
     const updated = await withCustomLock(async () => {
       const categories = await loadCustomCategories();
       const current = categories.find(item => item.id === id);
@@ -3491,10 +3491,10 @@ async function accountRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Перевод доступен только с этой локальной страницы.' });
     let values;
     try { values = await readJsonBody(req, 120_000); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать текст ответа.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обработать ответ. Попробуйте ещё раз.' }); }
     const text = typeof values?.text === 'string' ? values.text.slice(0, 20_000) : '';
     const language = typeof values?.language === 'string' ? values.language.replace(/[^а-яё-]/gi, '').slice(0, 30) : '';
-    if (!text.trim() || !language) return json(res, 400, { error: 'Нечего переводить.' });
+    if (!text.trim() || !language) return json(res, 400, { error: 'Не удалось перевести ответ. Проверьте текст и попробуйте ещё раз.' });
     const model = await ollamaStatus();
     if (!model.available || !model.modelReady) return json(res, 503, { error: 'Локальная модель недоступна: откройте Ollama и попробуйте ещё раз.' });
     try { return json(res, 200, { text: await replyTranslate(text, language) }); }
@@ -3504,7 +3504,7 @@ async function accountRoute(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/prefetch') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только с этой локальной страницы.' });
     let values;
-    try { values = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось прочитать список писем.' }); }
+    try { values = await readJsonBody(req); } catch { return json(res, 400, { error: 'Не удалось обработать письма. Попробуйте ещё раз.' }); }
     const ids = (Array.isArray(values?.ids) ? values.ids : []).filter(id => typeof id === 'string' && /^[\w-]{6,40}$/.test(id)).slice(0, 12);
     const saved = await loadImportantMail();
     const isMuted = await mutedLetters();
@@ -3526,10 +3526,10 @@ async function accountRoute(req, res, url) {
       // Sent only by the user's explicit «Отправить» in the draft: a reply in the same Gmail thread, the text as written.
       let values;
       try { values = await readJsonBody(req, 120_000); }
-      catch { return json(res, 400, { error: 'Не удалось прочитать текст ответа.' }); }
+      catch { return json(res, 400, { error: 'Не удалось обработать ответ. Попробуйте ещё раз.' }); }
       const text = typeof values?.text === 'string' ? values.text.replace(/\r\n/g, '\n') : '';
-      if (!text.trim()) return json(res, 400, { error: 'Ответ пустой.' });
-      if (text.length > 20_000) return json(res, 400, { error: 'Ответ слишком длинный.' });
+      if (!text.trim()) return json(res, 400, { error: 'Напишите ответ перед отправкой.' });
+      if (text.length > 20_000) return json(res, 400, { error: 'Ответ слишком длинный. Сократите его до 20000 символов.' });
       if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы отправлять ответы.' });
       const to = typeof values.to === 'string' && /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(values.to.trim()) ? values.to.trim() : letter.replyTo;
       if (!/^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(to)) return json(res, 400, { error: 'Не удалось определить адрес для ответа.' });
@@ -3553,11 +3553,11 @@ async function accountRoute(req, res, url) {
     if (replyMatch[2] === 'enhance') {
       let values;
       try { values = await readJsonBody(req, 120_000); }
-      catch { return json(res, 400, { error: 'Не удалось прочитать текст ответа.' }); }
+      catch { return json(res, 400, { error: 'Не удалось обработать ответ. Попробуйте ещё раз.' }); }
       const text = typeof values?.text === 'string' ? values.text.replace(/\r\n/g, '\n').trim() : '';
       const language = typeof values?.language === 'string' ? values.language.replace(/[^а-яё-]/gi, '').slice(0, 30) : '';
       if (!text) return json(res, 400, { error: 'Нечего улучшать: напишите или надиктуйте ответ.' });
-      if (text.length > 4_000) return json(res, 400, { error: 'Ответ слишком длинный для улучшения: до 4000 символов.' });
+      if (text.length > 4_000) return json(res, 400, { error: 'Ответ слишком длинный для улучшения. Сократите его до 4000 символов.' });
       try { return json(res, 200, { text: await replyEnhance(letter, text, language) }); }
       catch (error) { return json(res, 502, { error: error.message }); }
     }
@@ -3652,7 +3652,7 @@ async function accountRoute(req, res, url) {
         const response = await fetch(plan.url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click', redirect: 'follow', signal: AbortSignal.timeout(15_000) });
         if (!response.ok) return json(res, 502, { error: `Рассылка не приняла отписку (${response.status}). Откройте письмо и отпишитесь вручную.` });
       } else {
-        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(plan.to)) return json(res, 400, { error: 'В письме неверный адрес для отписки.' });
+        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(plan.to)) return json(res, 400, { error: 'Адрес для отписки недействителен. Откройте письмо и найдите другой способ отписаться.' });
         const me = await getGmailAccountEmail();
         const raw = [`From: ${me}`, `To: ${plan.to}`, `Subject: =?UTF-8?B?${Buffer.from(plan.subject.slice(0, 200)).toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', plan.body.slice(0, 500)].join('\r\n');
         await gmail('messages/send', access, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
@@ -3675,7 +3675,7 @@ async function accountRoute(req, res, url) {
     if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
     let values;
     try { values = await readJsonBody(req); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать список писем.' }); }
+    catch { return json(res, 400, { error: 'Не удалось обработать письма. Попробуйте ещё раз.' }); }
     const requested = Array.isArray(values?.ids) ? [...new Set(values.ids.filter(id => typeof id === 'string' && /^[\w-]{6,40}$/.test(id)))].slice(0, 300) : [];
     if (!requested.length) return json(res, 400, { error: 'Нет писем для удаления.' });
     acct().updatingMailState = true;
@@ -3765,7 +3765,7 @@ async function accountRoute(req, res, url) {
       acct().updatingMailState = false;
     }
   }
-  return json(res, 404, { error: 'Не найдено.' });
+  return json(res, 404, { error: 'Не удалось найти запрошенное. Обновите страницу и попробуйте ещё раз.' });
 }
 
 async function restoreArchivedMessage(res, id, calendar) {
@@ -3870,7 +3870,7 @@ async function feedbackRoute(req, res, url) {
   if (req.method === 'GET') {
     // An unknown account is an error, not the first one: its ratings must not pass for another's.
     const account = url.searchParams.get('account') || req.headers['x-mail-account'] || '';
-    if (account && !hasAccount(account)) return json(res, 404, { error: 'Не найдено.' });
+    if (account && !hasAccount(account)) return json(res, 404, { error: 'Не удалось найти запрошенное. Обновите страницу и попробуйте ещё раз.' });
     const stores = await Promise.all([loadFeedback(), ...(account ? [loadFeedback(accountState(account).feedbackPath)] : [])]);
     return json(res, 200, { account, ratings: stores.flatMap(store => store.ratings), total: await countFeedback() });
   }
@@ -3882,11 +3882,11 @@ async function feedbackRoute(req, res, url) {
   let body;
   try { body = await readJsonBody(req, 4_096); } catch { }
   const { source, text, rating } = body || {};
-  if (!feedbackSources.includes(source) || ![1, 0, -1].includes(rating) || typeof text !== 'string' || !text.trim() || text.length > feedbackLimits.text) return json(res, 400, { error: 'Не удалось прочитать запрос.' });
+  if (!feedbackSources.includes(source) || ![1, 0, -1].includes(rating) || typeof text !== 'string' || !text.trim() || text.length > feedbackLimits.text) return json(res, 400, { error: 'Не удалось обработать запрос. Попробуйте ещё раз.' });
   const account = source === 'mail' ? String(body.account || '') : '';
   const store = source === 'mail' && !hasAccount(account) ? null
     : await changeFeedback({ source, text, topic: body.topic, lang: isLanguage(body.lang) ? body.lang : uiLanguage, rating }, account);
-  if (!store) return json(res, 404, { error: 'Не найдено.' });
+  if (!store) return json(res, 404, { error: 'Не удалось найти запрошенное. Обновите страницу и попробуйте ещё раз.' });
   // What was made ahead of time must not bring a rejected text back either.
   if (source === 'line') for (const [state, lines] of owlLineStock) owlLineStock.set(state, lines.filter(line => !isRejected(store, 'line', line.text)));
   if (source === 'mail') owlLineContext.mailFacts = owlLineContext.mailFacts.filter(fact => !isRejected(store, 'mail', fact));
@@ -3900,7 +3900,7 @@ async function globalRoute(req, res, url) {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
     let intervals;
     try { intervals = (await readJsonBody(req))?.intervals; } catch { }
-    if (!isMailTimeReport(intervals)) return json(res, 400, { error: 'Не удалось прочитать.' });
+    if (!isMailTimeReport(intervals)) return json(res, 400, { error: 'Не удалось выполнить запрос. Попробуйте ещё раз.' });
     return json(res, 200, mailTimeWeek(await recordMailTime(intervals)));
   }
   if (req.method === 'GET' && url.pathname === '/api/models') {
@@ -3969,7 +3969,7 @@ async function globalRoute(req, res, url) {
     }
     let values;
     try { values = JSON.parse(Buffer.concat(requestChunks).toString('utf8')); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать частоту обновления.' }); }
+    catch { return json(res, 400, { error: 'Не удалось сохранить настройки. Попробуйте ещё раз.' }); }
     const intervalMinutes = values?.intervalMinutes !== undefined ? Number(values.intervalMinutes) : values?.intervalHours !== undefined ? Number(values.intervalHours) * 60 : refreshIntervalMinutes;
     const nextPeriodDays = values?.mailPeriodDays === undefined ? mailPeriodDays : Number(values.mailPeriodDays);
     const nextModelName = values?.modelName === undefined ? modelName : String(values.modelName).trim();
@@ -3977,7 +3977,7 @@ async function globalRoute(req, res, url) {
       let installed;
       try { installed = await ollamaModels(); }
       catch { return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama и попробуйте ещё раз.' }); }
-      if (!installed.some(item => item.name === nextModelName)) return json(res, 400, { error: `Модель ${nextModelName} не найдена в Ollama.` });
+      if (!installed.some(item => item.name === nextModelName)) return json(res, 400, { error: `Модель ${nextModelName} не найдена в Ollama. Выберите установленную модель.` });
     }
     if (!supportedRefreshMinutes.includes(intervalMinutes)) return json(res, 400, { error: 'Выберите один из доступных интервалов обновления.' });
     if (!isPeriodDays(nextPeriodDays)) return json(res, 400, { error: `Выберите период от ${minPeriodDays} до ${maxPeriodDays} дней.` });
@@ -4033,7 +4033,7 @@ async function globalRoute(req, res, url) {
     }
     let values;
     try { values = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-    catch { return json(res, 400, { error: 'Не удалось прочитать поля формы.' }); }
+    catch { return json(res, 400, { error: 'Не удалось сохранить настройки подключения. Попробуйте ещё раз.' }); }
     const clientId = String(values.clientId || '').trim();
     const clientSecret = String(values.clientSecret || '').trim();
     if (!clientId.endsWith('.apps.googleusercontent.com') || !clientSecret || /[\r\n]/.test(clientSecret)) return json(res, 400, { error: 'Проверьте Client ID и Client secret.' });
@@ -4046,13 +4046,13 @@ async function globalRoute(req, res, url) {
     process.env.GOOGLE_CLIENT_SECRET = clientSecret;
     return json(res, 200, { configured: true });
   }
-  return json(res, 404, { error: 'Не найдено.' });
+  return json(res, 404, { error: 'Не удалось найти запрошенное. Обновите страницу и попробуйте ещё раз.' });
 }
 
 const server = http.createServer((req, res) => {
   route(req, res).catch(error => {
     console.error(error);
-    if (!res.headersSent) json(res, 500, { error: error.message || 'Ошибка сервера.' });
+    if (!res.headersSent) json(res, 500, { error: error.message || 'Сервер не смог выполнить запрос. Попробуйте ещё раз.' });
     else res.end();
   });
 });

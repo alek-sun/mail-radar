@@ -39,7 +39,7 @@ test('lines joined with « · »', () => {
 });
 
 test('a notice of several sentences is translated sentence by sentence in every language', () => {
-  const moves = ['Письмо перемещено в архив Gmail.', 'В архив перемещено писем: 3.', 'Письмо и его события перемещены в архив Gmail.', 'Письмо удалено в корзину Gmail.', 'В корзину удалено писем: 3.', 'Письмо возвращено в список.', 'Письмо возвращено из корзины.', 'Возвращено писем: 3.'];
+  const moves = ['Письмо перемещено в архив Gmail.', 'В архив перемещено писем: 3.', 'Письмо перемещено в архив Gmail, а его события удалены из календаря Mail Radar.', 'Письмо удалено в корзину Gmail.', 'В корзину удалено писем: 3.', 'Письмо возвращено в список.', 'Письмо возвращено из корзины.', 'Возвращено писем: 3.'];
   const notes = ['', 'Событие удалено из Google Календаря.', 'Событий удалено из Google Календаря: 2.', 'Событие возвращено в Google Календарь.', 'Событий возвращено в Google Календарь: 2.'];
   for (const { code } of languages.filter(item => item.code !== 'ru')) {
     const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
@@ -61,12 +61,12 @@ test('a line capitalized after it was put together', () => {
 });
 
 test('sign-in errors and the lines of the owl debug panel leave no Russian in any language', () => {
-  const lines = ['Сначала добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в файл .env.', 'Не удалось проверить OAuth-сессию. Запустите подключение ещё раз.', 'Google отменил вход: access_denied', 'Google не выдал токен.', 'Не удалось определить адрес Gmail: fetch failed', 'Вернуться на страницу',
+  const lines = ['Сначала добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в файл .env.', 'Не удалось проверить вход через Google. Подключите аккаунт ещё раз.', 'Вход через Google не завершён. Подключите аккаунт ещё раз. Подробности: access_denied', 'Не удалось завершить вход через Google. Подключите аккаунт ещё раз.', 'Не удалось определить адрес Gmail: fetch failed', 'Вернуться на страницу',
     'Сводка за 2026-12-18', '4.2 КБ для модели', 'рассказано 3', '12 рассказано', 'последняя статья: сипуха', '5 фактов о виде «сипуха»', ', отброшено проверкой: 2', 'готово · повтор, отброшено', 'факт (о почте)', 'частые клики: pile', '1,5 ч', '2.4 с', 'макс. 12', 'Год по неделям (14)', ...Object.values(activityLabels)];
   for (const { code } of languages.filter(item => item.code !== 'ru')) {
     const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
     for (const line of lines) assert.doesNotMatch(translator.tr(line), /[А-Яа-яЁё]/, `${code}: ${line}`);
-    assert.match(translator.tr('Google отменил вход: <b>access_denied</b>'), /<b>access_denied<\/b>$/);
+    assert.match(translator.tr('Вход через Google не завершён. Подключите аккаунт ещё раз. Подробности: <b>access_denied</b>'), /<b>access_denied<\/b>$/);
   }
 });
 
@@ -74,8 +74,8 @@ test('English sign-in recovery keeps the account and avoids assuming a test app'
   const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
   const address = 'person@example.com';
   for (const line of [
-    `Доступ Google для ${address} истёк (тестовое приложение выдаёт его на 7 дней). Войти заново — пара кликов.`,
-    `Доступ Google для ${address} истёк: тестовое OAuth-приложение выдаёт его на 7 дней. Нажмите «Войти заново» в шапке — почта снова начнёт проверяться.`
+    `Доступ Google для ${address} истёк. Войдите заново, чтобы продолжить проверку почты.`,
+    `Доступ Google для ${address} истёк. Нажмите «Войти заново» в шапке, чтобы продолжить проверку почты.`
   ]) {
     const translated = translator.tr(line);
     assert.match(translated, /person@example\.com/);
@@ -94,24 +94,24 @@ test('English category error preserves the underlying translated detail', () => 
 
 test('English recovery messages retain model names, commands and email counts', () => {
   const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
-  const missingModel = translator.tr('В Ollama не найдена модель llama3. Выполните команду: ollama run llama3');
+  const missingModel = translator.tr('Не удалось проверить почту: модель llama3 не найдена в Ollama. Выполните в терминале: ollama run llama3');
   assert.match(missingModel, /llama3/);
   assert.match(missingModel, /ollama run llama3/);
   assert.match(missingModel, /check mail/i);
-  assert.equal(translator.tr('Не удалось удалить писем: 3.'), 'Emails not moved to the bin: 3.');
+  assert.equal(translator.tr('Не перемещено в корзину писем: 3.'), 'Emails not moved to the bin: 3.');
 });
 
 test('English deal-search empty state names the available action', () => {
   const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
-  const action = translator.tr('Возобновить отбор');
-  const notice = translator.tr('Отбор маркетинга приостановлен. Нажмите «Возобновить отбор», чтобы модель снова искала выгодные предложения.');
+  const action = translator.tr('Возобновить поиск предложений');
+  const notice = translator.tr('Поиск предложений приостановлен. Нажмите «Возобновить поиск предложений», чтобы снова искать предложения.');
   assert.ok(notice.includes(action));
   assert.match(notice, /paused/i);
 });
 
 test('English archive notice distinguishes Gmail from the Mail Radar calendar', () => {
   const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
-  const notice = translator.sentences('', 'Письмо и его события перемещены в архив Gmail.', 'Событие удалено из Google Календаря.');
+  const notice = translator.sentences('', 'Письмо перемещено в архив Gmail, а его события удалены из календаря Mail Radar.', 'Событие удалено из Google Календаря.');
   assert.match(notice, /Gmail archive/);
   assert.match(notice, /Mail Radar calendar/);
   assert.match(notice, /Google Calendar/);
@@ -125,8 +125,8 @@ test('English reply language label names the language selected by the button', (
 
 test('English category guidance describes substring matching and model fallback', () => {
   const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
-  const rules = translator.tr('Слова или части адреса через запятую, регистр не важен. Письмо, где тема или отправитель содержит одно из них, попадает сюда сразу — в том числе из «Маркетинга».');
-  const description = translator.tr('Модель решает по нему для писем, которые не подошли под точные правила.');
+  const rules = translator.tr('Перечислите слова или части адреса через запятую. Регистр не важен. Письмо попадёт в эту категорию, если его тема, имя или адрес отправителя содержит один из фрагментов, в том числе из «Маркетинга».');
+  const description = translator.tr('Модель использует это описание для писем, которые не подошли под правила ниже.');
   assert.match(rules, /subject, sender name or address contains/i);
   assert.match(rules, /ignores case/i);
   assert.match(description, /emails that don't match the rules/i);
@@ -134,6 +134,54 @@ test('English category guidance describes substring matching and model fallback'
 
 test('English reply confirmation names the action and selected language', () => {
   const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
-  assert.equal(translator.tr('Точно отправить?'), 'Confirm send');
-  assert.equal(translator.tr('Отправить на английском?'), 'Send reply in English?');
+  assert.equal(translator.tr('Подтвердить отправку'), 'Confirm send');
+  assert.equal(translator.tr('Отправить ответ на английском?'), 'Send reply in English?');
+});
+
+test('recovery and deal notices name their actual actions in every translation', () => {
+  const email = 'person@example.com';
+  for (const { code } of languages.filter(item => item.code !== 'ru')) {
+    const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    const signIn = translator.tr('Войти заново');
+    const reauth = translator.tr(`Доступ Google для ${email} истёк. Нажмите «Войти заново» в шапке, чтобы продолжить проверку почты.`);
+    assert.ok(reauth.includes(signIn), `${code}: sign-in action`);
+    assert.ok(reauth.includes(email), `${code}: account`);
+    assert.doesNotMatch(reauth, /[А-Яа-яЁё]/, code);
+    assert.ok(translator.tr('Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.').includes(translator.tr('Обновить доступ Gmail')), `${code}: Gmail action`);
+    assert.ok(translator.tr('Поиск предложений приостановлен. Нажмите «Возобновить поиск предложений», чтобы снова искать предложения.').includes(translator.tr('Возобновить поиск предложений')), `${code}: deal action`);
+    const model = translator.tr('Не удалось проверить почту: модель llama3 не найдена в Ollama. Выполните в терминале: ollama run llama3');
+    assert.ok(model.includes('ollama run llama3'), `${code}: model command`);
+    assert.doesNotMatch(model, /[А-Яа-яЁё]/, code);
+  }
+});
+
+test('Russian source accurately describes reauthentication, archive and send confirmation', () => {
+  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  const reauth = app.slice(app.indexOf('function renderReauth('), app.indexOf('\n}', app.indexOf('function renderReauth(')));
+  assert.doesNotMatch(reauth, /7 дней|тестовое приложение|тестовое OAuth/);
+  assert.match(reauth, /Войти заново/);
+  const russian = createTranslator('ru');
+  const archive = russian.tr('Письмо перемещено в архив Gmail, а его события удалены из календаря Mail Radar.');
+  assert.match(archive, /архив Gmail/);
+  assert.match(archive, /календаря Mail Radar/);
+  assert.match(app, /Подтвердить отправку/);
+});
+
+test('reply language and archive notices are accurate in each translation', () => {
+  const expected = {
+    en: ['Show in Russian', /Gmail archive/, /Mail Radar calendar/],
+    de: ['Auf Russisch anzeigen', /Gmail-Archiv/, /Mail-Radar-Kalender/],
+    es: ['Mostrar en ruso', /archivo de Gmail/, /calendario de Mail Radar/],
+    fr: ['Afficher en russe', /archivé dans Gmail/, /calendrier Mail Radar/],
+    nl: ['In het Russisch weergeven', /Gmail-archief/, /Mail Radar-agenda/]
+  };
+  for (const [code, [label, gmail, calendar]] of Object.entries(expected)) {
+    const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    assert.equal(translator.tr('Показать по-русски'), label);
+    const notice = translator.sentences('', 'Письмо перемещено в архив Gmail, а его события удалены из календаря Mail Radar.', 'Событие удалено из Google Календаря.');
+    assert.match(notice, gmail);
+    assert.match(notice, calendar);
+    assert.match(notice, /Google/);
+    assert.doesNotMatch(notice, /[А-Яа-яЁё]/, code);
+  }
 });

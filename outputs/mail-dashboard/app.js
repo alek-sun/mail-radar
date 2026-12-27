@@ -1460,7 +1460,7 @@ function failedMovesText({ entries, reason }) {
   const n = entries.length;
   const kinds = new Set(entries.map(({ kind }) => kind === 'untrash' ? 'restore' : kind));
   const kind = kinds.size === 1 ? [...kinds][0] : '';
-  if (kind === 'trash' && !reason) return `Не удалось удалить писем: ${n}.`;
+  if (kind === 'trash' && !reason) return `Не перемещено в корзину писем: ${n}.`;
   if (n === 1) return kind === 'archive' ? `Не удалось перенести письмо в архив: ${reason}` : kind === 'trash' ? `Не удалось удалить письмо в корзину: ${reason}` : `Не удалось вернуть письмо: ${reason}`;
   return kind === 'archive' ? `Не удалось перенести в архив писем: ${n}. ${reason}`
     : kind === 'trash' ? `Не удалось удалить в корзину писем: ${n}. ${reason}`
@@ -1992,7 +1992,7 @@ eventMenu.addEventListener('click', async event => {
   const { mail, inPopover, anchor } = openedEventMenu;
   closeEventMenu();
   anchor.disabled = true;
-  const done = action === 'trash' ? await trashMail(mail) : await archiveMail(mail, 'Письмо и его события перемещены в архив Gmail.');
+  const done = action === 'trash' ? await trashMail(mail) : await archiveMail(mail, 'Письмо перемещено в архив Gmail, а его события удалены из календаря Mail Radar.');
   if (!done) anchor.disabled = false;
   else if (inPopover) renderDayPopover();
 });
@@ -2685,9 +2685,9 @@ function renderReauth(status) {
   button.classList.toggle('hidden', !status.connected || !label);
   button.href = href;
   button.querySelector('span').textContent = label;
-  button.title = status.needsReauth ? `Доступ Google для ${email} истёк (тестовое приложение выдаёт его на 7 дней). Войти заново — пара кликов.`
+  button.title = status.needsReauth ? `Доступ Google для ${email} истёк. Войдите заново, чтобы продолжить проверку почты.`
     : 'Разрешить синхронизацию прочитанности писем';
-  if (status.needsReauth) setMessage(`Доступ Google для ${email} истёк: тестовое OAuth-приложение выдаёт его на 7 дней. Нажмите «Войти заново» в шапке — почта снова начнёт проверяться.`, 'error');
+  if (status.needsReauth) setMessage(`Доступ Google для ${email} истёк. Нажмите «Войти заново» в шапке, чтобы продолжить проверку почты.`, 'error');
 }
 
 // One block in place of the tabs, search, period row and list while there is nothing to list: how to connect Gmail, or
@@ -3051,7 +3051,7 @@ function renderMarketingCard(item, archived = false) {
   else unsub.addEventListener('click', () => unsubscribeMarketing(item));
   card.querySelector('.mkt-code')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(item.code); showToast(`Промокод ${item.code} скопирован.`); }
-    catch { setMessage('Не удалось скопировать промокод.', 'error'); }
+    catch { setMessage('Не удалось скопировать промокод. Попробуйте ещё раз.', 'error'); }
   });
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
@@ -3103,7 +3103,7 @@ function renderMailCard(item, archived = false) {
   card.querySelector('.mkt-unsub')?.addEventListener('click', () => unsubscribeMarketing(item));
   card.querySelector('.code-chip')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(item.signInCode); showToast(`Код ${item.signInCode} скопирован.`); }
-    catch { setMessage('Не удалось скопировать код.', 'error'); }
+    catch { setMessage('Не удалось скопировать код. Попробуйте ещё раз.', 'error'); }
   });
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
@@ -3202,7 +3202,7 @@ async function openReplyInChatGpt(item) {
     const { prompt, truncated } = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-prompt`, { method: 'POST', signal: AbortSignal.timeout(20_000) });
     const url = `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`;
     if (tab) { tab.opener = null; tab.location.href = url; } else window.open(url, '_blank', 'noopener');
-    if (truncated) showToast('Письмо длинное: в ChatGPT ушли первые 6000 символов.');
+    if (truncated) showToast('В запрос для ChatGPT вошли только первые 6000 символов письма.');
   } catch (error) {
     tab?.close();
     setMessage(error.message, 'error');
@@ -3412,7 +3412,7 @@ function syncReplyBox(box, item, { fade = false } = {}) {
     warning.querySelector('button').textContent = `Перевести ${toLanguage(draft.language)}`;
   }
   const send = box.querySelector('.reply-draft-send');
-  send.title = mismatch ? `Ответ ${inLanguage(draft.shown)}, письмо ${inLanguage(draft.language)}: отправится как есть, после подтверждения` : 'Отправить ответ (второе нажатие подтверждает)';
+  send.title = mismatch ? `Ответ ${inLanguage(draft.shown)}, письмо ${inLanguage(draft.language)}. После подтверждения ответ отправится без изменений.` : 'Отправить ответ (нажмите ещё раз для подтверждения)';
   if (box === replyPopover?.element) placeReplyPopover();
 }
 const replyMismatch = draft => draft.status === 'ready' && Boolean(draft.text.trim()) && draft.shown !== draft.language;
@@ -3675,7 +3675,7 @@ function fillReplyBox(box, item, { compact }) {
       if (dictation?.item.id === item.id) { await stopDictation(); disarm(); return; }
       if (!armed) {
         send.classList.add('is-armed');
-        send.textContent = replyMismatch(current()) ? `Отправить ${inLanguage(current().shown)}?` : 'Точно отправить?';
+        send.textContent = replyMismatch(current()) ? `Отправить ответ ${inLanguage(current().shown)}?` : 'Подтвердить отправку';
         armed = setTimeout(disarm, 4_000);
         return;
       }
@@ -4323,7 +4323,7 @@ function categoryRuleText(category) {
   const parts = [];
   if (category.subjectRules?.length) parts.push(tr(`тема содержит: ${category.subjectRules.join(', ')}`));
   if (category.senderRules?.length) parts.push(tr(`отправитель содержит: ${category.senderRules.join(', ')}`));
-  if (category.description) parts.push(tr(`модель отбирает: ${category.description}`));
+  if (category.description) parts.push(tr(`модель сортирует по: ${category.description}`));
   const text = parts.join(' · ');
   return text ? text[0].toLocaleUpperCase(uiLocale()) + text.slice(1) : '';
 }
@@ -4337,7 +4337,7 @@ function renderCustomRule() {
   if (working) {
     renderPixelBar(category);
     $('#sorting-title').textContent = category.status === 'rule' ? 'Модель придумывает правило' : 'Модель раскладывает письма';
-    $('#sorting-rule').textContent = category.description ? `Отбирает: ${category.description}` : `По слову «${category.keyword}»`;
+    $('#sorting-rule').textContent = category.description ? `Сортирует по: ${category.description}` : `По слову «${category.keyword}»`;
     return;
   }
   $('#custom-rule-text').textContent = category.status === 'error' ? `Не удалось создать правило: ${category.error}` : categoryRuleText(category);
@@ -4627,7 +4627,7 @@ function render() {
     empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
       : showingTrash ? 'Удалённых писем нет. Здесь 30 дней хранятся письма, удалённые в корзину Gmail из Mail Radar, — их можно вернуть.'
       : showingArchive ? 'В архиве писем пока нет.'
-      : activeCategory === 'marketing' ? (marketingEnabled ? 'Выгодных предложений пока нет. Модель отбирает их из рассылок при каждой проверке почты.' : 'Отбор маркетинга приостановлен. Нажмите «Возобновить отбор», чтобы модель снова искала выгодные предложения.')
+      : activeCategory === 'marketing' ? (marketingEnabled ? 'Предложений пока нет. Модель ищет их в рассылках при каждой проверке почты.' : 'Поиск предложений приостановлен. Нажмите «Возобновить поиск предложений», чтобы снова искать предложения.')
       : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory] || customCategoryFor(activeCategory)?.name || ''}» пока нет ${isCustomCategory(activeCategory) && customCategoryFor(activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
     cards.append(empty);
   } else {
@@ -4696,7 +4696,7 @@ function createEditCategoryButton() {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'bulk-archive-button category-edit';
-  button.title = 'Изменить название, описание и точные правила этой категории';
+  button.title = 'Изменить название, описание и правила этой категории';
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg><span>Изменить правило</span>';
   button.addEventListener('click', () => openCategoryEditor(activeCategory));
   return button;
@@ -4711,11 +4711,11 @@ function openCategoryEditor(key) {
   dialog.innerHTML = `<form method="dialog" class="category-editor-form">
     <h2 id="category-editor-title">Правило категории</h2>
     <label>Название<input name="name" maxlength="24" required></label>
-    <label>Описание для модели<textarea name="description" rows="3" maxlength="200" placeholder="Какие письма сюда относятся, по смыслу"></textarea><small>Модель решает по нему для писем, которые не подошли под точные правила.</small></label>
-    <fieldset><legend>Точные правила — без модели</legend>
+    <label>Описание для модели<textarea name="description" rows="3" maxlength="200" placeholder="Опишите, какие письма относятся к этой категории"></textarea><small>Модель использует это описание для писем, которые не подошли под правила ниже.</small></label>
+    <fieldset><legend>Правила совпадения — без модели</legend>
       <label>Тема содержит<input name="subjectRules" placeholder="например: Заказ №, Invoice"></label>
       <label>Отправитель содержит<input name="senderRules" placeholder="например: @shop.example, Служба доставки"></label>
-      <small>Слова или части адреса через запятую, регистр не важен. Письмо, где тема или отправитель содержит одно из них, попадает сюда сразу — в том числе из «Маркетинга».</small>
+      <small>Перечислите слова или части адреса через запятую. Регистр не важен. Письмо попадёт в эту категорию, если его тема, имя или адрес отправителя содержит один из фрагментов, в том числе из «Маркетинга».</small>
     </fieldset>
     <p class="category-editor-error" role="alert" hidden></p>
     <div class="category-editor-actions"><button type="button" class="bulk-archive-button" value="cancel">Отмена</button><button type="submit" class="bulk-archive-button is-primary">Сохранить и разложить заново</button></div>
@@ -4789,14 +4789,14 @@ function createMarketingControls(visible) {
   pause.className = `bulk-archive-button marketing-pause${marketingEnabled ? '' : ' is-paused'}`;
   pause.setAttribute('aria-pressed', String(!marketingEnabled));
   pause.innerHTML = marketingEnabled
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Приостановить отбор</span>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg><span>Возобновить отбор</span>';
-  pause.title = marketingEnabled ? 'Не отбирать рассылки при проверке почты: проверка пойдёт быстрее, уже отобранное останется' : 'Снова отбирать выгодные предложения при каждой проверке почты';
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Приостановить поиск предложений</span>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg><span>Возобновить поиск предложений</span>';
+  pause.title = marketingEnabled ? 'Пропускать рассылки при проверке почты, чтобы ускорить её. Найденные предложения останутся.' : 'Снова отбирать выгодные предложения при каждой проверке почты';
   pause.addEventListener('click', async () => {
     pause.disabled = true;
     try {
       renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ marketingEnabled: !marketingEnabled }) }));
-      showToast(marketingEnabled ? 'Отбор маркетинга снова включён.' : 'Отбор маркетинга приостановлен: проверка почты его пропускает.');
+      showToast(marketingEnabled ? 'Поиск предложений снова включён.' : 'Поиск предложений приостановлен. При проверке почты рассылки пропускаются.');
       render();
     } catch (error) {
       setMessage(error.message, 'error');
@@ -4894,7 +4894,7 @@ async function runRefresh(manual = false) {
     do {
       progress = await api('/api/progress');
       renderProgress(progress);
-      if (progress.phase === 'error') throw new Error(progress.error || progress.status || 'Не удалось обновить почту.');
+      if (progress.phase === 'error') throw new Error(progress.error || progress.status || 'Не удалось проверить почту. Попробуйте ещё раз.');
       if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
     } while (progress.active);
     const epoch = mailEpoch;
@@ -6260,7 +6260,7 @@ accountMenu.addEventListener('click', async event => {
   const action = item.dataset.action;
   if (action === 'copy') {
     try { await navigator.clipboard.writeText(account.email); showToast('Адрес скопирован.'); }
-    catch { setMessage('Не удалось скопировать адрес.', 'error'); }
+    catch { setMessage('Не удалось скопировать адрес. Попробуйте ещё раз.', 'error'); }
   } else if (action === 'notify') {
     await setAccountNotifications(account, !notificationsEnabled(account.id));
   } else if (action === 'disconnect') {
