@@ -47,9 +47,10 @@ export function collect() {
   const briefs = issues.filter((i) => label(i, 'brief'));
   const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName,labels,comments')
     .filter((p) => /^factory\/issue-\d+$/.test(p.headRefName));
-  // A PR waits for the owner once nothing runs on it.
-  const busy = new Set(running.map((r) => r.pr).filter(Boolean));
   const issueOf = (pr) => pr.headRefName.split('-').pop();
+  // A PR waits for the owner once nothing runs on it. An implementation run opens the PR and then checks it in the browser,
+  // and its name has only the issue.
+  const busy = (pr) => running.some((r) => r.pr === String(pr.number) || r.issue === issueOf(pr));
   const titleOf = (pr) => { const i = issues.find((x) => String(x.number) === issueOf(pr)); return i ? ruTitle(i) : pr.title; };
   // The pause on a Claude usage limit (factory-pause.mjs), if it lasts.
   let pause = null;
@@ -76,7 +77,7 @@ export function collect() {
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i), summary: parseRu(i.body).summary })),
     plans: plans.map((i) => ({ number: i.number, title: ruTitle(i) })),
     briefs: briefs.map((i) => ({ number: i.number, title: i.title.replace(/^Brief:\s*/, '') })),
-    prs: prs.filter((p) => !busy.has(String(p.number))).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview'), ready: qaPassed(p) })),
+    prs: prs.filter((p) => !busy(p)).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview'), ready: qaPassed(p) })),
   };
 }
 
