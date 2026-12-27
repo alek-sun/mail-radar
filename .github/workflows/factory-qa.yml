@@ -88,7 +88,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo .factory-qa >> .git/info/exclude
-          gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,url,title > /tmp/pr.json
+          gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,url,title,comments > /tmp/pr.json
           # Only the factory's own PRs: their code runs here with the Claude token.
           node -e '
             const p = JSON.parse(require("fs").readFileSync("/tmp/pr.json", "utf8"));
@@ -96,11 +96,16 @@ jobs:
             const out = require("fs").createWriteStream(process.env.GITHUB_OUTPUT, { flags: "a" });
             out.write(`branch=${p.headRefName}\nurl=${p.url}\nissue=${p.headRefName.split("-").pop()}\ntitle=${p.title.replace(/\n/g, " ")}\n`);
           ' || { echo "Not an open factory PR"; exit 1; }
+          mkdir -p .factory-qa/shots
+          # Before the switch: the script is master's, an older branch may not have it.
+          node .github/scripts/factory-requests.mjs /tmp/pr.json > /tmp/requests.md
           git switch "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).headRefName')"
           issue=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).headRefName.split("-").pop()')
-          mkdir -p .factory-qa/shots
           gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
             --jq 'if .author.login == "app/github-actions" then "# #'"$issue"' \(.title)\n\n\(.body)" else "Issue text unavailable." end' > .factory-qa/issue.md
+          if [ -s /tmp/requests.md ]; then
+            { echo; echo "# The owner's requests on this PR"; echo; echo "Oldest first; a later one wins. They win over the task above."; echo; cat /tmp/requests.md; } >> .factory-qa/issue.md
+          fi
 
       - name: Run checks
         id: checks
@@ -152,6 +157,7 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/qa.md`, раздел «Смоук в браузере», и проверь PR в браузере. Ответ — только структурированный результат.
+            Если в конце `.factory-qa/issue.md` есть просьбы владельца (`# The owner's requests on this PR`), проверь их первыми и в `findings_en` напиши про каждую, выполнена ли она. Невыполненная — проблема этого PR; отличие от исходной задачи по просьбе владельца — не проблема.
           claude_args: |
             --model claude-sonnet-5-6
             --max-turns 150

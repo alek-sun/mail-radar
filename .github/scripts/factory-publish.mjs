@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, askButton, lookButtons } from './telegram.mjs';
 import { nextTask } from './factory-queue.mjs';
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
@@ -261,16 +261,16 @@ if (mode === 'proposals') {
       ...(needsWork && !autoRework && rounds < 2 ? [['Доработать', `rework:${pr}`]] : []),
       ['Отклонить', `close:${pr}`],
     ];
-    // A second row: look at the PR on the Mac before deciding (mac/factory-preview.mjs).
-    const buttons = autoRework ? decisions : [decisions, [['🖥 Открыть на Mac', `preview:${pr}`]]];
+    // A second row: say what is wrong, or look at the PR on the Mac before deciding (mac/factory-preview.mjs).
+    const buttons = autoRework ? decisions : [decisions, lookButtons(pr)];
     await send(message, buttons, { replyTo: task.root });
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
   const pr = issueNumber(prUrl);
   const summary = parse('DEV_JSON').summary_ru;
-  const fixButtons = [['Разрешить', `resolve:${pr}`], ['Отклонить', `close:${pr}`]];
-  const mergeButtons = [[['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], [['🖥 Открыть на Mac', `preview:${pr}`]]];
+  const fixButtons = [[['Разрешить', `resolve:${pr}`], ['Отклонить', `close:${pr}`]], [askButton(pr)]];
+  const mergeButtons = [[['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], lookButtons(pr)];
   const notes = {
     merged: ['✔ Влито в master', summary && 'Developer поправил ветку перед слиянием, проверки прошли.'],
     'checks-failed': ['❌ Проверки не прошли', 'После обновления с master тесты или переводы не прошли, Developer не починил. «Разрешить» — ещё попытка.', fixButtons],
@@ -281,7 +281,7 @@ if (mode === 'proposals') {
   };
   let [title, text, buttons] = notes[status] || notes.failed;
   const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
-  if (failure) buttons = [[rerunButton(process.env.GITHUB_RUN_ID), ['Отклонить', `close:${pr}`]]];
+  if (failure) buttons = [[rerunButton(process.env.GITHUB_RUN_ID), ['Отклонить', `close:${pr}`]], [askButton(pr)]];
   if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
   const next = status === 'merged' && nextTask();
   const task = taskOf({ pr });
@@ -335,8 +335,7 @@ if (mode === 'proposals') {
     sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [],
     note: failure ? failureNote(failure) : '',
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
-  }), failure ? [[rerunButton(process.env.GITHUB_RUN_ID)], [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]]]
-    : [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], { replyTo: task.root });
+  }), [...(failure ? [[rerunButton(process.env.GITHUB_RUN_ID)]] : []), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root });
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');

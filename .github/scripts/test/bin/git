@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// Fake `git` for the test of the Mac preview: `clone` makes the folder, `rev-parse` prints HEAD_SHA.
+const args = process.argv.slice(2);
+if (args[0] === 'clone') require('fs').mkdirSync(args.at(-1), { recursive: true });
+else if (args.includes('rev-parse')) console.log(process.env.HEAD_SHA);

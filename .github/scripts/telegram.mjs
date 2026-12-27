@@ -65,6 +65,10 @@ export function inlineKeyboard(buttons) {
   return { inline_keyboard: rows.map((row) => row.map(([label, data]) => ({ text: label, callback_data: data }))) };
 }
 
+// Under a PR that waits for the owner: say in words what is wrong (the bot opens the reply field), or look at it on the Mac.
+export const askButton = (pr) => ['✍️ Что не так', `ask:${pr}`];
+export const lookButtons = (pr) => [askButton(pr), ['🖥 Открыть на Mac', `preview:${pr}`]];
+
 // Sends up to 10 local pictures as one album; each item is { file, caption }.
 export async function sendPhotos(items, { replyTo } = {}) {
   if (!hasTelegram() || !items.length) return;

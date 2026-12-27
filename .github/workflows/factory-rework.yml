@@ -3,7 +3,7 @@ run-name: "Rework PR #${{ inputs.pr }}${{ inputs.request == 'true' && ' (owner)'
 
 # The Developer fixes a factory PR by the last browser QA report and the failing checks, then QA runs again.
 # Started by factory-qa.yml after the first «issues» verdict or failed checks, then by «Доработать» in Telegram; two rounds at most.
-# With request=true it follows the owner's request instead (a reply to the PR's message in Telegram, posted on the PR by
+# With request=true it follows the owner's request instead («Что не так» or a reply to the PR's message in Telegram, posted on the PR by
 # the bot as «## Owner's request»); such rounds have no limit and do not count towards the two.
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
         required: true
         type: number
       request:
-        description: 'Follow the owner''s latest request on the PR instead of the QA report'
+        description: 'Follow the owner''s requests on the PR instead of the QA report'
         required: false
         default: 'false'
 
@@ -84,10 +84,10 @@ jobs:
             const own = p.comments.filter((c) => c.author?.login === "github-actions");
             const qa = own.filter((c) => c.body.startsWith("## Browser QA")).at(-1);
             fs.writeFileSync("/tmp/qa.md", qa ? qa.body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, "") : "No browser QA report.\n");
-            const ask = own.filter((c) => c.body.startsWith("## Owner\u0027s request")).at(-1);
-            fs.writeFileSync("/tmp/request.md", ask ? ask.body : "");
             fs.writeFileSync("/tmp/branch", p.headRefName);
           ' || { echo "Not an open factory PR"; exit 1; }
+          # Before the switch: the script is master's, an older branch may not have it.
+          node .github/scripts/factory-requests.mjs /tmp/pr.json > /tmp/requests.md
           branch=$(cat /tmp/branch)
           echo branch=$branch >> "$GITHUB_OUTPUT"
           git switch "$branch"
@@ -95,7 +95,7 @@ jobs:
           done=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true)
           round=$((done + 1))
           if [ "$REQUEST" = true ]; then
-            [ -s /tmp/request.md ] || { echo "No owner's request on the PR"; exit 1; }
+            [ -s /tmp/requests.md ] || { echo "No owner's request on the PR"; exit 1; }
             round=owner
           fi
           echo round=$round >> "$GITHUB_OUTPUT"
@@ -109,11 +109,16 @@ jobs:
           (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) && i18n=passed || i18n=failed
           {
             if [ "$round" = owner ]; then
-              echo "# The owner's request — do this first"; echo
-              sed '1d' /tmp/request.md; echo
+              echo "# The owner's requests — do these first"; echo
+              echo "Oldest first; a later one wins. Earlier ones may be done already: check the branch."; echo
+              cat /tmp/requests.md; echo
               echo "## Last browser QA report, for context"; echo
             else
               echo "# Rework round $round of 2"; echo
+              if [ -s /tmp/requests.md ]; then
+                echo "## The owner's requests — keep them, they win over the QA report"; echo
+                cat /tmp/requests.md; echo
+              fi
             fi
             cat /tmp/qa.md; echo
             echo "## node --test: $tests"; echo '```'; tail -60 /tmp/tests.txt; echo '```'; echo
@@ -134,7 +139,8 @@ jobs:
             Прочитай `.claude/agents/developer.md`, разделы «В облаке» и «Доработка».
             Ветка PR — `${{ steps.prepare.outputs.branch }}`. Ответ — только структурированный результат.
             `summary_ru` — для Telegram: 1–2 коротких предложения (до 200 знаков), что исправлено.
-            ${{ steps.prepare.outputs.round == 'owner' && 'В начале `.factory/rework.md` — просьба владельца: выполни её в первую очередь, отчёт QA ниже — для справки. Просьба владельца важнее замечаний QA.' || '' }}
+            Просьбы владельца в `.factory/rework.md`, если они есть, важнее исходной задачи и замечаний QA: сделанное по ним не откатывай.
+            ${{ steps.prepare.outputs.round == 'owner' && 'В начале `.factory/rework.md` — просьбы владельца: выполни их в первую очередь, отчёт QA ниже — для справки. Более ранние могли быть уже сделаны — проверь по ветке.' || '' }}
           claude_args: |
             --model ${{ env.DEV_MODEL }}
             --max-turns 250

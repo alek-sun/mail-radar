@@ -37,13 +37,15 @@ export function world(change = () => {}) {
 }
 
 // `script` is a file, or code that gets the module of `module` as `m`.
-export async function run(script, { db = world(), updates = [], env = {}, module } = {}) {
+export async function run(script, { db = world(), updates = [], env = {}, module, prepare = () => {}, args: more = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-test-'));
   const files = { GH_DB: path.join(dir, 'db.json'), CALLS: path.join(dir, 'calls') };
   fs.writeFileSync(files.GH_DB, JSON.stringify(db));
   fs.writeFileSync(files.CALLS, '');
+  // Files the script expects in its home folder.
+  prepare(dir);
   const code = module && `import(${JSON.stringify(pathToFileURL(path.join(scripts, module)).href)}).then(async (m) => { ${script} })`;
-  const args = ['--import', pathToFileURL(path.join(here, 'fake-telegram.mjs')).href, ...(module ? ['-e', code] : [script])];
+  const args = ['--import', pathToFileURL(path.join(here, 'fake-telegram.mjs')).href, ...(module ? ['-e', code] : [script]), ...more];
   try {
     const { failed, out } = await new Promise((resolve) => {
       execFile(process.execPath, args, { env: { PATH: `${path.join(here, 'bin')}${path.delimiter}${process.env.PATH}`, HOME: dir, TMPDIR: dir, GITHUB_REPOSITORY: 'x/y',

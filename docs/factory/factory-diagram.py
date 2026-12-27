@@ -11,7 +11,7 @@ nodes = [
   ('04', 'Developer', ['Writes code and', 'tests; L tasks', 'get a plan first'], 'Opus', 'agent'),
   ('05', 'Publisher', ['Takes the diff,', 'scans it, commits', 'and opens the PR'], 'no model', 'plain'),
   ('06', 'QA browser', ['Runs the UI on', 'demo mail, takes', 'screenshots'], 'Sonnet', 'agent'),
-  ('07', 'You', ['Merge · Rework', 'Open on Mac;', 'conflicts → Opus'], None, 'gate'),
+  ('07', 'You', ['Merge, or check', 'on the Mac and', 'type what’s wrong'], None, 'gate'),
   ('08', 'Writer', ['Updates the docs', 'and screenshots', 'in master'], 'Sonnet', 'agent'),
 ]
 W, H, GAP, X0, Y = 180, 196, 48, 72, 300
@@ -127,7 +127,7 @@ if len(sys.argv) > 2:
       ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
       ('Publisher', 'no model', 'Scans the diff and opens the PR', 'plain'),
       ('QA browser', 'Sonnet', 'Clicks through the UI, sends screenshots', 'agent'),
-      ('You', None, 'Merge · Rework · Open on Mac', 'gate'),
+      ('You', None, 'Merge, or try it on the Mac and type what’s wrong', 'gate'),
       ('Writer', 'Sonnet', 'Updates the docs in master', 'agent'),
     ]
     o = []

@@ -1,7 +1,7 @@
 // Reads Telegram button presses and acts on them: once, or with LISTEN_UNTIL (epoch seconds) until that moment, so that
 // a press is answered in a second or two. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, shorten, proposalButtons, replyTarget, addOwnerNote, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines, usageTotal, dollars } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, shorten, proposalButtons, replyTarget, addOwnerNote, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines, usageTotal, dollars, askButton, lookButtons, taskOf, taskNumbers } from './telegram.mjs';
 import { requestGist } from './factory-gist.mjs';
 import { collect, statusCard, statusButtons, STATUS_MARK } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
@@ -34,14 +34,14 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR (или кнопка «✍️ Что не так» под ним) — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, one message with one item at a time and «‹ 2 из 6 ›» under its buttons.
 // The buttons carry the place and the key of the item they open: after a decision the list is shorter, the key still fits.
 const gitHub = (label, path) => [label, `https://github.com/${repo}/${path}`];
 const listItems = (s) => [
   ...s.prs.map((p) => ({ key: `pr${p.number}`, card: { title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: gitHub('PR в GitHub', `pull/${p.number}`) },
-    buttons: [[['Влить в master', `merge:${p.number}`], ...(p.ready ? [] : [['Доработать', `rework:${p.number}`]]), ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]] })),
+    buttons: [[['Влить в master', `merge:${p.number}`], ...(p.ready ? [] : [['Доработать', `rework:${p.number}`]]), ['Отклонить', `close:${p.number}`]], lookButtons(p.number)] })),
   ...s.plans.map((p) => ({ key: `plan${p.number}`, card: { title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: gitHub('План в GitHub', `issues/${p.number}`) },
     buttons: [[['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]] })),
   ...s.briefs.map((b) => ({ key: `brief${b.number}`, card: { title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: gitHub('Бриф в GitHub', `issues/${b.number}`) },
@@ -344,7 +344,7 @@ async function handle(action, number, extra, message) {
     if (action === 'preview') {
       gh('label', 'create', 'preview', '--repo', repo, '--color', 'd4c5f9', '--description', 'Open on the owner\'s Mac for a check', '--force');
       gh('pr', 'edit', n, '--repo', repo, '--add-label', 'preview');
-      return { note: '🖥 Открою на Mac в течение минуты, если он включён (выдуманные письма, песочница). Закроешь окно — превью уберётся.', buttons: [['Влить в master', `merge:${n}`], ['Отклонить', `close:${n}`]] };
+      return { note: '🖥 Открою на Mac в течение минуты, если он включён. Закроешь окно — превью уберётся. Увидишь проблему — жми «✍️ Что не так».', buttons: [[['Влить в master', `merge:${n}`], ['Отклонить', `close:${n}`]], [askButton(n)]] };
     }
     // factory-rework.yml itself refuses a third round.
     if (action === 'rework') {
@@ -375,7 +375,7 @@ async function setProfile() {
   const PROFILE = {
     name: 'Фабрика Mail Radar',
     short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
-    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 Напиши, что нужно, или /task — дать задачу PM\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на предложение — уточнение, на сообщение о PR — доработка. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 Напиши, что нужно, или /task — дать задачу PM\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на предложение — уточнение, на сообщение о PR или «✍️ Что не так» — доработка. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
   };
   for (const [field, value] of Object.entries(PROFILE)) {
     const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
@@ -448,11 +448,28 @@ async function confirmClose(query, number) {
   await tg('editMessageReplyMarkup', { chat_id: query.message.chat.id, message_id: query.message.message_id,
     reply_markup: { inline_keyboard: [...rows.filter((row) => row !== pages), ...inlineKeyboard([[`⚠️ Точно отклонить PR #${number}`, `closeyes:${number}`]]).inline_keyboard, ...(pages ? [pages] : [])] } });
 }
+// «Что не так»: opens the reply field under a message that names the PR; the answer goes to askRework. The pressed message
+// keeps its buttons: the owner may change their mind.
+async function askWhatIsWrong(query, number) {
+  await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+  const say = (text, more) => tg('sendMessage', { chat_id: query.message.chat.id, text, disable_notification: true, ...more });
+  try {
+    const { state } = ghJson('pr', 'view', number, '--repo', repo, '--json', 'state');
+    if (state !== 'OPEN') return await say(`PR #${number} уже ${state === 'MERGED' ? 'влит' : 'закрыт'}.`);
+    const { issue, title } = taskOf({ pr: number });
+    // replyTarget() finds the PR by these two lines.
+    await say(`✍️ Что не так${title ? `: ${title}` : ` · PR #${number}`}\n${taskNumbers(issue, number)}\n\nОпиши ответом на это сообщение, что исправить: Developer доработает, QA проверит заново. PR виден всем: личного не пиши.`,
+      { reply_parameters: { message_id: query.message.message_id, allow_sending_without_reply: true }, reply_markup: { force_reply: true, input_field_placeholder: 'Что исправить' } });
+  } catch (error) {
+    await say(`Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`).catch(() => {});
+  }
+}
 async function onPress(query) {
   const mine = String(query.from.id) === owner;
   const [action, number, extra] = String(query.data || '').split(':');
   if (mine && query.message && action === 'list') return turnPage(query, Number(number), extra);
   if (mine && query.message && action === 'close') return confirmClose(query, number);
+  if (mine && query.message && action === 'ask') return askWhatIsWrong(query, number);
   listed = null;
   let note;
   let buttons;
