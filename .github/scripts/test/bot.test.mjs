@@ -255,6 +255,19 @@ describe('decisions on a PR', parallel, () => {
   });
 });
 
+describe('«Остановить»', parallel, () => {
+  const stop = (run) => bot(press('stop:7'), { db: world((d) => { d.run = run; }) });
+  it('cancels a run of the factory, whatever its run-name is', async () => {
+    const r = await stop({ path: '.github/workflows/factory-implement.yml', name: 'Implement proposal #69', status: 'in_progress' });
+    assert.deepEqual(r.gh, ['run cancel 7 --repo x/y']);
+    assert.match(r.tg.at(-1).text, /Останавливаю/);
+  });
+  it('leaves a finished run and other workflows alone', async () => {
+    assert.deepEqual((await stop({ path: '.github/workflows/factory-qa.yml', status: 'completed' })).gh, []);
+    assert.deepEqual((await stop({ path: '.github/workflows/telegram-poll.yml', name: 'Factory Telegram buttons', status: 'in_progress' })).gh, []);
+  });
+});
+
 describe('the status', parallel, () => {
   const waits = async (...runs) => buttons((await bot(message('/status'), { db: world((d) => d.runs.push(...runs)) })).tg[0]).flat();
   it('merges only a PR that passed QA and left the old tests alone', async () => {

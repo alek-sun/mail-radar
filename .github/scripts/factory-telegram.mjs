@@ -280,7 +280,8 @@ async function handle(action, number, extra, message) {
   }
   if (action === 'stop') {
     const run = ghJson('api', `repos/${repo}/actions/runs/${n}`);
-    if (!/^Factory /.test(run.name)) return 'Это не запуск фабрики.';
+    // By the file: a run-name replaces run.name in the API.
+    if (!/\/factory-[\w-]+\.yml$/.test(String(run.path).split('@')[0])) return 'Это не запуск фабрики.';
     if (run.status === 'completed') return 'Запуск уже закончился.';
     gh('run', 'cancel', n, '--repo', repo);
     return '⏹ Останавливаю запуск: ветка и PR остаются как есть, задачу можно запустить снова.';
