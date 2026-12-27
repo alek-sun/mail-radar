@@ -53,7 +53,7 @@ const $ = selector => document.querySelector(selector);
 
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone.
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mkt-sender, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .hidden-event-text, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-raw, .owl-debug pre, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .hidden-event-text, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-raw, .owl-debug pre, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {
@@ -1917,6 +1917,7 @@ function openCalendarForm(anchor, mail, event) {
 
 // «⋯» at an event: what can be done with its whole letter, in words. One menu for «Ближайшие события» and the day popover.
 const archiveMailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="M9 13h6"/></svg>';
+const restoreMailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>';
 const trashMailIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
 const eventMenu = $('#event-menu');
 eventMenu.innerHTML = `<button class="menu-item" type="button" role="menuitem" tabindex="-1" data-action="archive">${archiveMailIcon}<span>Переместить письмо в архив</span></button>
@@ -2785,6 +2786,24 @@ function renderMutedSenders() {
   }));
 }
 
+// The sender, the headline and the offer link are the same on both kinds of cards, so a click does the same in every tab.
+// The sender: a button that leaves only their letters; plain text without a name, or when the list is already theirs.
+function cardSender(item) {
+  const content = `<svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span class="mail-sender-name">${escapeText(item.senderName || '')}</span>`;
+  return senderOf(item) && senderOf(item) !== openSender()
+    ? `<button type="button" class="mail-sender" title="Показать только письма этого отправителя">${content}</button>`
+    : `<span class="mail-sender">${content}</span>`;
+}
+// `tr()` here: the page's own translation skips the headline, its tooltip included.
+const cardHeadline = item => `<a class="mail-headline-link" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="${escapeText(tr('Открыть в Gmail'))}">${escapeText(item.headline || item.subject || 'Важное письмо')}</a>`;
+// The seller's page, only for a mailing with a valid http(s) link.
+function cardOffer(item) {
+  let url;
+  try { url = new URL(item.url); } catch { return ''; }
+  if (!/^https?:$/.test(url.protocol)) return '';
+  return `<a class="offer-link" href="${escapeText(url.href)}" target="_blank" rel="noreferrer nofollow" title="${escapeText(`Перейти к предложению: ${url.host}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg><span class="offer-label">Открыть предложение</span></a>`;
+}
+
 // One short line per offer: sender, the gain, last day and promo code; a click opens the same details as on a letter.
 function renderMarketingCard(item, archived = false) {
   const card = document.createElement('article');
@@ -2795,16 +2814,18 @@ function renderMarketingCard(item, archived = false) {
   const untilText = item.until ? `до ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${item.until}T12:00:00`)).replace('.', '')}` : '';
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
   card.innerHTML = `<div class="mkt-row">
-      <a class="mkt-sender" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="Открыть письмо в Gmail">${escapeText(item.senderName || '')}</a>
-      <a class="mkt-headline" href="${escapeText(/^https?:\/\//i.test(item.url || '') ? item.url : gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer nofollow" title="${escapeText(item.url ? `Перейти к предложению: ${(() => { try { return new URL(item.url).host; } catch { return ''; } })()}` : 'Открыть письмо в Gmail')}">${escapeText(item.headline || item.subject || '')}</a>
+      ${cardSender(item)}
+      <span class="mkt-headline">${cardHeadline(item)}</span>
       ${untilText ? `<span class="mkt-until${until?.soon ? ' is-soon' : ''}" title="Последний день предложения">${escapeText(untilText)}</span>` : ''}
       ${item.code ? `<button type="button" class="mkt-code" title="Скопировать промокод">${escapeText(item.code)}</button>` : ''}
       ${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}
-      <div class="mail-title-actions"><button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="${archived ? 'm9 14 3 3 3-3' : 'M9 13h6'}"/></svg></button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg></button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      ${cardOffer(item)}
+      <div class="mail-title-actions"><button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
     </div>
     ${item.details ? `<p class="mkt-details">${escapeText(item.details)}</p>` : ''}
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
+  card.querySelector('button.mail-sender')?.addEventListener('click', () => showSender(item));
   const unsub = card.querySelector('.mkt-unsub');
   if (!canUnsubscribe(item)) unsub.remove();
   else unsub.addEventListener('click', () => unsubscribeMarketing(item));
@@ -2836,11 +2857,7 @@ function renderMailCard(item, archived = false) {
   const isRead = item.isRead === true;
   card.className = `card${archived ? ' archived-mail' : ''}${!isRead ? ' unread-mail' : ''}`;
   const actionLabel = archived ? 'Вернуть в список' : 'В архив';
-  const archiveIcon = archived
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l1 4H3l1-4Z"/><path d="M5 9v10h14V9"/><path d="m9 14 3 3 3-3"/><path d="M12 12v5"/></svg>'
-    : archiveMailIcon;
   const category = categoryOf(item);
-  const viewUrl = escapeText(gmailUrl(item.viewUrl) || '#');
   card.dataset.category = category;
   const nearestEvent = archived ? null : nearestUpcomingEvent(item.events);
   // The card chip is only for the coming week; later events stay in the calendar.
@@ -2852,15 +2869,9 @@ function renderMailCard(item, archived = false) {
   // Answered: the reply buttons stay, but quiet like the other actions (index.html, `.is-replied`).
   card.classList.toggle('is-replied', Boolean(item.replied));
   const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
-  const senderIcon = '<svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
-  const senderName = `<span class="mail-sender-name">${escapeText(item.senderName || '')}</span>`;
-  // A button that leaves only this sender's letters; plain text without a name, or when the list is already theirs.
-  const sender = senderOf(item) && senderOf(item) !== openSender()
-    ? `<button type="button" class="mail-sender" title="Показать только письма этого отправителя">${senderIcon}${senderName}</button>`
-    : `<span class="mail-sender">${senderIcon}${senderName}</span>`;
-  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline"><a class="mail-headline-link" href="${viewUrl}" target="_blank" rel="noreferrer" title="Открыть в Gmail">${escapeText(item.headline || item.subject || 'Важное письмо')}</a></h2>
-    <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archiveIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta">${sender}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}</p>
+  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${cardHeadline(item)}</h2>
+    <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
+    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
@@ -4529,7 +4540,8 @@ function createMarketingControls(visible) {
   remove.disabled = !visible.length;
   remove.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg><span>Удалить все</span>${visible.length ? `<span class="bulk-count">${visible.length}</span>` : ''}`;
   remove.title = 'Перенести в корзину Gmail все письма, которые сейчас видны в «Маркетинге»';
-  remove.addEventListener('click', () => trashAllMarketing(visible.map(item => item.id), remove));
+  // Exactly the letters on screen; one already on its way out stays with its own move.
+  remove.addEventListener('click', () => trashAllMarketing(visible.filter(item => !['archive', 'trash'].includes(leavingIds.get(item.id))).map(item => item.id), remove));
   // Pausing skips the marketing stage of every check; the offers already picked stay in the list.
   const pause = document.createElement('button');
   pause.type = 'button';
