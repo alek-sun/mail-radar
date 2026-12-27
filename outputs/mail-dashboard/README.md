@@ -36,6 +36,10 @@ A letter received less than 24 hours ago with a sign-in or confirmation code get
 
 The eye button on an event (in **Upcoming events**, in the day popover and in the letter details) hides that one event from the site calendar. The letter, Gmail and Google Calendar do not change. **Undo** in the notice or **Hidden events** under the list brings it back. In the letter details a hidden event stays, dimmed, with **Show in calendar**; letters in **Archive** and **Deleted** have no such button, because their events are not in the calendar. The marks are stored per account in `.data/accounts/<id>/hidden-events.json`; archiving or trashing the letter still removes its matched events from Google Calendar, hidden ones included. The **⋯** button next to the eye acts on the whole letter: **Move email to the archive** or **Move email to the Gmail bin**, both with **Undo**.
 
+## Likes and dislikes
+
+Facts in **On this day** and the bubbles of the owl and the mouse have 👍 and 👎. A rated text leaves the page at once, whatever the rating (**Undo** brings it back), and a disliked one is replaced with another. A disliked text is not shown again, and neither is a new model text that shares at least 60% of its word stems (`similarShare` in `feedback.js`); built-in lines are matched exactly by their Russian source text. Topics with more likes come up more often: the weight is `(2 + likes) / (2 + dislikes)`, limited to 0.25–3. Ratings of mail facts are stored in `.data/accounts/<id>/feedback.json`, the rest in `.data/feedback.json` (`GET`, `POST`, `DELETE /api/feedback`). **⋯ → More → Likes and dislikes** turns the buttons off in this browser; earlier ratings still count. **⋯ → More → Clear ratings** removes them all. The order and visibility of letters do not depend on ratings.
+
 ## Time spent on mail
 
 The line **Mail this week** under the clock counts active time only: each input on the page keeps the count going for up to 2 minutes. The page reports intervals to `POST /api/mail-time`; the server stores seconds per day for the last 35 days in `.data/mail-time.json`, shared by all accounts.

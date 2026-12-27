@@ -8,7 +8,8 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { calendarEventKey, carryHiddenEvents, filterExcludedEvents, hideEvent, normalizeCalendarEvents, normalizeSummaryDateYear, pruneHiddenEvents, restoreExcludedEvents, showEvent } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
+import { examplesForModel, feedbackLimits, feedbackSources, feedbackStore, feedbackTopics, isRejected, orderByWeight, rateText, ratingOf, topicList, topicOf, topicWeight } from './feedback.js';
+import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
@@ -107,6 +108,7 @@ function accountState(id) {
       mutedSendersPath: path.join(dir, 'muted-senders.json'),
       hiddenEventsPath: path.join(dir, 'hidden-events.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
+      feedbackPath: path.join(dir, 'feedback.json'),
       mailFactsPending: null,
       statsLock: Promise.resolve(),
       lastRefreshAt: 0,
@@ -1430,7 +1432,7 @@ async function ollamaCall(messages, schema, numPredict, temperature = 0, model =
 // picked and put into short Russian lines by the local model. Only the date leaves the computer.
 const dayFactsDir = path.join(dataDir, 'day-facts');
 const appIconDir = path.join(dataDir, 'app-icon');
-const dayFactsVersion = 9;
+const dayFactsVersion = 10;
 const publicHolidayYears = new Map();
 const dayFactsPending = new Map();
 // Wars, disasters, crimes and other heavy topics are left out before the model sees the list.
@@ -1650,23 +1652,51 @@ async function recordMailMeta(items) {
   });
 }
 // Once a day the model reads a short summary of the year's statistics and writes a new set of facts for the owl.
-const owlFactsPrompt = 'Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте и привычках человека, с которым она говорит. Тебе дана готовая сводка: почта за неделю, прошлую неделю, месяц, прошлый месяц, квартал и год (сколько писем, важные, реклама, события, категории, отправители, домены, языки, длина писем, вложения, новые отправители, частые слова, часы пик); изменения за неделю в процентах; то, как человек пользуется сайтом (заходы, минуты на странице, время до первого действия и до разбора новых писем, действия с письмами, горячие клавиши, вкладки, часы активности, скорость реакции); и заметное (рекорды, серия заходов, новые слова недели). Напиши 20 разных фактов. Бери сравнения периодов, перемены, рекорды, закономерности, необычные слова и привычки; не пиши простые подсчёты вроде «пришло 20 писем». Используй только числа и слова из сводки, ничего не выдумывай и не пересчитывай; сравнивай периоды, только если в обоих не меньше 5 дней с данными (поле «дней_с_данными»), и помни, с какого дня ведётся статистика. Каждый факт — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном. Пиши живым разговорным языком, как сказала бы вслух подруга, а не как отчёт: без канцелярита и без вывода через запятую — никаких «что свидетельствует о», «что говорит о», «что указывает на», «что показывает», «что отражает», «составляет», «совершено», «осуществляется», «является». Хорошо: «Важных писем на этой неделе вдвое больше, чем на прошлой.», «По сове ты кликаешь чаще, чем архивируешь письма: 407 раз против 354.», «Чаще всего ты заглядываешь сюда в час дня.» Плохо: «Клики по сове совершены 407 раз, что говорит о твоём любопытстве к интерфейсу.» Пиши без ласковых обращений и без форм, по которым видно пол собеседника. Обращайся к человеку на «ты» («твоя почта», «ты чаще заходишь по вечерам») и никогда не называй его пользователем. Не ставь глаголы с «ты» в прошедшее время (не «ты получил», не «ты архивировала») — пиши «тебе пришло», «в архив ушло», «ты архивируешь».';
+const owlFactsPrompt = `Ты помогаешь сове из почтового помощника Mail Radar находить интересное в почте и привычках человека, с которым она говорит. Тебе дана готовая сводка: почта за неделю, прошлую неделю, месяц, прошлый месяц, квартал и год (сколько писем, важные, реклама, события, категории, отправители, домены, языки, длина писем, вложения, новые отправители, частые слова, часы пик); изменения за неделю в процентах; то, как человек пользуется сайтом (заходы, минуты на странице, время до первого действия и до разбора новых писем, действия с письмами, горячие клавиши, вкладки, часы активности, скорость реакции); и заметное (рекорды, серия заходов, новые слова недели). Напиши 20 разных фактов. Бери сравнения периодов, перемены, рекорды, закономерности, необычные слова и привычки; не пиши простые подсчёты вроде «пришло 20 писем». Используй только числа и слова из сводки, ничего не выдумывай и не пересчитывай; сравнивай периоды, только если в обоих не меньше 5 дней с данными (поле «дней_с_данными»), и помни, с какого дня ведётся статистика. Каждый факт — одно предложение по-русски до 110 знаков, с правильным согласованием чисел, спокойным и немного ироничным тоном. Пиши живым разговорным языком, как сказала бы вслух подруга, а не как отчёт: без канцелярита и без вывода через запятую — никаких «что свидетельствует о», «что говорит о», «что указывает на», «что показывает», «что отражает», «составляет», «совершено», «осуществляется», «является». Хорошо: «Важных писем на этой неделе вдвое больше, чем на прошлой.», «По сове ты кликаешь чаще, чем архивируешь письма: 407 раз против 354.», «Чаще всего ты заглядываешь сюда в час дня.» Плохо: «Клики по сове совершены 407 раз, что говорит о твоём любопытстве к интерфейсу.» Пиши без ласковых обращений и без форм, по которым видно пол собеседника. Обращайся к человеку на «ты» («твоя почта», «ты чаще заходишь по вечерам») и никогда не называй его пользователем. Не ставь глаголы с «ты» в прошедшее время (не «ты получил», не «ты архивировала») — пиши «тебе пришло», «в архив ушло», «ты архивируешь». Для каждого факта верни text и topic — ключ его темы: ${topicList('mail')}. Если рядом со сводкой есть «оценки_человека», учти их так, как там сказано.`;
+// Facts as the model returns them: a text and the key of its topic.
+const factsSchema = source => ({ type: 'object', properties: { facts: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, topic: { type: 'string', enum: Object.keys(feedbackTopics[source]) } }, required: ['text', 'topic'], additionalProperties: false } } }, required: ['facts'], additionalProperties: false });
+// The small model sometimes answers in the language of its source (an English article). Such texts are translated; one that
+// still is not in `lang` becomes an empty string, and the caller leaves it out.
+const isForeignText = (text, lang = uiLanguage) => isOtherLanguage(text, languageInfo(lang).model);
+async function textsInLanguage(label, texts, lang) {
+  const foreign = texts.filter(text => isForeignText(text, lang));
+  if (!foreign.length) return texts;
+  const schema = { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } } }, required: ['lines'], additionalProperties: false };
+  const data = await taskJson(label, [
+    { role: 'system', content: `Переведи строки на ${languageInfo(lang).model} язык. Верни в lines ровно столько же строк, в том же порядке, каждая — перевод своей строки. Сохрани смысл, числа и имена, ничего не добавляй и не объединяй, без пояснений и кавычек. Строка — короткий факт, название праздника или реплика: пиши естественно, как сказал бы носитель языка. Названия фильмов, книг и компаний можно оставить как есть.` },
+    { role: 'user', content: JSON.stringify({ lines: foreign }) }
+  ], schema, 100 + foreign.length * 120).catch(() => ({}));
+  const lines = Array.isArray(data.lines) && data.lines.length === foreign.length ? data.lines.map(line => String(line).trim()) : [];
+  const translated = new Map(foreign.map((text, index) => [text, lines[index] && !isForeignText(lines[index], lang) ? lines[index] : '']));
+  return texts.map(text => translated.get(text) ?? text);
+}
+// The stored facts keep the rejected ones, so «Отменить» brings them back; every answer leaves them out.
+async function owlMailFactsAnswer({ facts, topics = [], debug, day }) {
+  const rated = await loadFeedback(acct().feedbackPath);
+  // Facts of an older version were stored without topics.
+  const kept = facts.map((text, index) => ({ text, topic: topicOf('mail', topics[index]) })).filter(fact => !isRejected(rated, 'mail', fact.text));
+  return { facts: kept.map(fact => fact.text), topics: kept.map(fact => fact.topic), debug, day, account: acct().id };
+}
 async function owlMailFacts({ force = false } = {}) {
   const stats = await updateMailStats();
   const today = localDay(new Date());
-  if (!force && stats.factsDay === today && (stats.factsLang || 'ru') === uiLanguage && stats.facts?.length) return { facts: stats.facts.map(plainFact), debug: stats.factsDebug, day: stats.factsDay };
-  const summary = prune(statsForModel(stats)) || {};
-  const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
+  // The language may change while the model writes: the facts are kept under the one they were asked in.
+  const lang = uiLanguage;
+  if (!force && stats.factsDay === today && (stats.factsLang || 'ru') === lang && stats.facts?.length && !stats.facts.some(fact => isForeignText(fact))) return owlMailFactsAnswer({ facts: stats.facts.map(plainFact), topics: stats.factsTopics, debug: stats.factsDebug, day: stats.factsDay });
+  const request = { ...(prune(statsForModel(stats)) || {}), ...examplesForModel(await loadFeedback(acct().feedbackPath), 'mail', lang) };
   const started = Date.now();
-  const messages = [{ role: 'system', content: owlFactsPrompt }, { role: 'user', content: JSON.stringify(summary) }];
-  const data = await taskJson('Пишет факты дня для совы', messages, schema, 1_800, 0.3);
+  const messages = [{ role: 'system', content: owlFactsPrompt }, { role: 'user', content: JSON.stringify(request) }];
+  const data = await taskJson('Пишет факты дня для совы', messages, factsSchema('mail'), 2_400, 0.3);
   // Past tense after «ты» shows a gender («ты получил»): such facts are dropped.
   const gendered = /(^|[\s,])ты\s+(\S+\s+)?[а-яё]+(л|ла|ло)([\s,.!?]|$)/i;
-  const facts = (data.facts || []).map(plainFact).filter(fact => fact && fact.length <= 160 && !gendered.test(fact)).slice(0, 20);
-  const debug = { model: modelName, ms: Date.now() - started, system: owlFactsPrompt, user: JSON.stringify(summary, null, 1), raw: JSON.stringify(data.facts, null, 1), bytes: JSON.stringify(summary).length };
+  const texts = await textsInLanguage('Пишет факты дня для совы', (data.facts || []).map(fact => String(fact.text || '')), lang);
+  const written = texts.map((text, index) => ({ text: plainFact(text), topic: topicOf('mail', data.facts[index].topic) })).filter(({ text }) => text && text.length <= 160 && !gendered.test(text)).slice(0, 20);
+  const facts = written.map(fact => fact.text);
+  const topics = written.map(fact => fact.topic);
+  const debug = { model: modelName, ms: Date.now() - started, system: owlFactsPrompt, user: JSON.stringify(request, null, 1), raw: JSON.stringify(data.facts, null, 1), bytes: JSON.stringify(request).length };
   // Saved under the lock on a fresh read, so activity recorded meanwhile is kept.
-  if (facts.length) await withStatsLock(async () => { const current = await loadMailStats(); delete current.factsKey; delete current.factsAt; Object.assign(current, { facts, factsDay: today, factsLang: uiLanguage, factsDebug: debug }); await saveMailStats(current); });
-  return { facts, debug, day: today };
+  if (facts.length) await withStatsLock(async () => { const current = await loadMailStats(); delete current.factsKey; delete current.factsAt; Object.assign(current, { facts, factsTopics: topics, factsDay: today, factsLang: lang, factsDebug: debug }); await saveMailStats(current); });
+  return owlMailFactsAnswer({ facts, topics, debug, day: today });
 }
 
 // Wikipedia card for an owl colouring: summary, photo and range map from the Russian article (only the article name is sent),
@@ -1724,13 +1754,18 @@ async function owlFactsFromModel(seen = []) {
   if (!response.ok) throw new Error(`Wikipedia ${response.status}`);
   const article = String((await response.json()).query?.pages?.[0]?.extract || '').replace(/\n{2,}/g, '\n').slice(0, 6000);
   if (article.length < 300) throw new Error(`Нет статьи: ${species}`);
-  const schema = { type: 'object', properties: { facts: { type: 'array', items: { type: 'string' } } }, required: ['facts'], additionalProperties: false };
+  const lang = uiLanguage;
+  const rated = await loadFeedback();
+  const examples = examplesForModel(rated, 'owl', lang);
   const messages = [
-    { role: 'system', content: 'Ты помогаешь сове из почтового помощника Mail Radar рассказывать интересные факты о совах. Тебе дан текст статьи из Википедии. Сделай 5 разных удивительных фактов строго по этому тексту: ничего не добавляй от себя, не обобщай на всех сов то, что сказано об одном виде, не придумывай рекордов и сравнений, которых нет в тексте. Русские названия видов бери только из словаря «названия»; вид, которого нет в словаре, не называй (пиши «родственный вид» или обойдись без него). Каждый факт — одно предложение по-русски до 110 знаков, спокойным и немного ироничным тоном, будто сова рассказывает о родне. Без ласковых обращений и без форм, по которым видно пол собеседника. Не повторяй уже рассказанные факты.' },
-    { role: 'user', content: JSON.stringify({ вид: species, название_вида: owlNamesRu[species] || species, названия: owlNamesRu, уже_рассказано: seen.slice(-20), статья: article }) }
+    { role: 'system', content: `Ты помогаешь сове из почтового помощника Mail Radar рассказывать интересные факты о совах. Тебе дан текст статьи из Википедии. Сделай 5 разных удивительных фактов строго по этому тексту: ничего не добавляй от себя, не обобщай на всех сов то, что сказано об одном виде, не придумывай рекордов и сравнений, которых нет в тексте. Русские названия видов бери только из словаря «названия»; вид, которого нет в словаре, не называй (пиши «родственный вид» или обойдись без него). Каждый факт — одно предложение по-русски до 110 знаков, спокойным и немного ироничным тоном, будто сова рассказывает о родне. Без ласковых обращений и без форм, по которым видно пол собеседника. Не повторяй уже рассказанные факты. Для каждого факта верни text и topic — ключ его темы: ${topicList('owl')}. Если есть «оценки_человека», учти их так, как там сказано.` },
+    { role: 'user', content: JSON.stringify({ вид: species, название_вида: owlNamesRu[species] || species, названия: owlNamesRu, уже_рассказано: seen.slice(-20), ...examples, статья: article }) }
   ];
-  const data = await taskJson('Готовит факты о совах', messages, schema, 600, 0.4);
-  const drafted = (data.facts || []).map(fact => String(fact).trim()).filter(fact => fact && fact.length <= 160).slice(0, 5);
+  const data = await taskJson('Готовит факты о совах', messages, factsSchema('owl'), 800, 0.4);
+  const texts = await textsInLanguage('Готовит факты о совах', (data.facts || []).map(fact => String(fact.text || '').trim()), lang);
+  const written = texts.map((text, index) => ({ text, topic: topicOf('owl', data.facts[index].topic) }))
+    .filter(({ text }) => text && text.length <= 160 && !isRejected(rated, 'owl', text)).slice(0, 5);
+  const drafted = written.map(fact => fact.text);
   // Second pass: each fact is checked against the same article; what the text does not support is dropped.
   const checkSchema = { type: 'object', properties: { checks: { type: 'array', items: { type: 'object', properties: { index: { type: 'integer' }, supported: { type: 'boolean' } }, required: ['index', 'supported'], additionalProperties: false } } }, required: ['checks'], additionalProperties: false };
   const check = drafted.length ? await taskJson('Готовит факты о совах', [
@@ -1738,21 +1773,24 @@ async function owlFactsFromModel(seen = []) {
     { role: 'user', content: JSON.stringify({ названия: owlNamesRu, утверждения: drafted.map((text, index) => ({ index, text })), статья: article }) }
   ], checkSchema, 300, 0) : { checks: [] };
   const supported = new Set((check.checks || []).filter(item => item.supported).map(item => item.index));
-  const facts = drafted.filter((_, index) => supported.has(index));
+  const facts = written.filter((_, index) => supported.has(index));
   const rejected = drafted.filter((_, index) => !supported.has(index));
-  return { facts, debug: { model: modelName, ms: Date.now() - started, species, rejected, system: messages[0].content, user: JSON.stringify({ вид: species, уже_рассказано: seen.slice(-20), статья: `${article.slice(0, 300)}…` }), raw: `${JSON.stringify(data.facts, null, 1)}\n\nОТБРОШЕНО ПРОВЕРКОЙ ПО СТАТЬЕ:\n${JSON.stringify(rejected, null, 1)}` } };
+  return { facts: facts.map(fact => fact.text), topics: facts.map(fact => fact.topic), debug: { model: modelName, ms: Date.now() - started, species, rejected, system: messages[0].content, user: JSON.stringify({ вид: species, уже_рассказано: seen.slice(-20), ...examples, статья: `${article.slice(0, 300)}…` }), raw: `${JSON.stringify(data.facts, null, 1)}\n\nОТБРОШЕНО ПРОВЕРКОЙ ПО СТАТЬЕ:\n${JSON.stringify(rejected, null, 1)}` } };
 }
 
 async function owlLineFromModel({ state, recent, mailFacts = [] }) {
   const schema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
   const started = Date.now();
+  const lang = uiLanguage;
   const messages = [
     // The system prompt is the user's own text, kept word for word in owl-prompt.txt.
     { role: 'system', content: await fs.readFile(path.join(root, 'owl-prompt.txt'), 'utf8') },
-    { role: 'user', content: JSON.stringify({ состояние: owlStates[state] || owlStates.asleep, недавние_реплики: recent, ...(mailFacts.length ? { наблюдения_о_почте: mailFacts } : {}) }) }
+    { role: 'user', content: JSON.stringify({ состояние: owlStates[state] || owlStates.asleep, недавние_реплики: recent, ...(mailFacts.length ? { наблюдения_о_почте: mailFacts } : {}), ...examplesForModel(await loadFeedback(), 'line', lang) }) }
   ];
   const data = await taskJson('Придумывает реплику совы', messages, schema, 120, 0.95);
-  let text = String(data.text || '').replace(/^[«"'\s]+|[»"'\s]+$/g, '');
+  let [text] = await textsInLanguage('Придумывает реплику совы', [String(data.text || '').replace(/^[«"'\s]+|[»"'\s]+$/g, '')], lang);
+  // The person chose another language meanwhile.
+  if (lang !== uiLanguage) text = '';
   // Too long: keep whole sentences that fit.
   if (text.length > 150) text = (text.slice(0, 150).match(/^.*[.!?…](?=\s|$)/s)?.[0] || text.slice(0, 147) + '…');
   // Debug for the temporary widget on the page: what the model was asked, its raw answer and how long it took.
@@ -1766,9 +1804,13 @@ const owlLineStockSize = 3;
 const owlLineMaxAgeMs = 2 * 60 * 60 * 1000;
 let owlLineContext = { recent: [], mailFacts: [] };
 let owlLineRefilling = false;
+// Several lines in a row that cannot be shown (rejected or in another language): the model rests for a while.
+const owlLinePauseMs = 10 * 60 * 1000;
+let owlLinesRejected = 0;
+let owlLinePausedUntil = 0;
 const modelIdle = () => ollamaActive === 0 && !preparing() && ![...accountStates.values()].some(state => state.refreshInProgress);
 async function refillOwlLines() {
-  if (owlLineRefilling || !modelIdle()) return;
+  if (owlLineRefilling || Date.now() < owlLinePausedUntil || !modelIdle()) return;
   for (const [state, lines] of owlLineStock) owlLineStock.set(state, lines.filter(line => Date.now() - line.at < owlLineMaxAgeMs));
   const state = Object.keys(owlStates).sort((a, b) => (owlLineStock.get(a)?.length || 0) - (owlLineStock.get(b)?.length || 0))[0];
   if ((owlLineStock.get(state)?.length || 0) >= owlLineStockSize) return;
@@ -1778,7 +1820,13 @@ async function refillOwlLines() {
     if (!model?.available || !model.modelReady) return;
     const have = (owlLineStock.get(state) || []).map(line => line.text);
     const line = await owlLineFromModel({ state, recent: [...owlLineContext.recent, ...have].slice(-10), mailFacts: owlLineContext.mailFacts });
-    if (line.text && !have.includes(line.text)) owlLineStock.set(state, [...(owlLineStock.get(state) || []), { ...line, at: Date.now() }]);
+    // The ratings are read after the model has answered: a line may have been rejected meanwhile.
+    if (!line.text || isRejected(await loadFeedback(), 'line', line.text)) {
+      if (++owlLinesRejected >= 3) { owlLinesRejected = 0; owlLinePausedUntil = Date.now() + owlLinePauseMs; }
+      return;
+    }
+    owlLinesRejected = 0;
+    if (!have.includes(line.text)) owlLineStock.set(state, [...(owlLineStock.get(state) || []), { ...line, at: Date.now() }]);
   } catch { } finally { owlLineRefilling = false; }
 }
 setInterval(() => void refillOwlLines(), 20_000).unref();
@@ -1786,7 +1834,8 @@ setInterval(() => void refillOwlLines(), 20_000).unref();
 const withIds = (items, prefix) => items.map((item, index) => ({ id: `${prefix}${index + 1}`, ...item }));
 
 // «Этот день» for the country of the interface language: its public holidays (date.nager.at, plus Dutch and Russian
-// observances kept here), up to two world days and three facts of the date, local ones first.
+// observances kept here), up to two world days and up to six facts of the date, local ones first. The page shows three; the
+// others take the places of the ones the person rates.
 async function buildDayFacts(date, avoid = []) {
   const year = Number(date.slice(0, 4));
   const place = languageInfo(uiLanguage);
@@ -1796,36 +1845,51 @@ async function buildDayFacts(date, avoid = []) {
   const country = place.country.toLowerCase();
   const base = { date, version: dayFactsVersion, lang: uiLanguage, country, localHolidays, holidays: [], facts: [], complete: Boolean(wiki) };
   if (!wiki) return base;
+  const rated = await loadFeedback();
   const schema = {
     type: 'object',
     properties: {
       localHolidays: { type: 'array', items: { type: 'string' } },
       holidays: { type: 'array', items: { type: 'string' } },
-      facts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'], additionalProperties: false } }
+      facts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, topic: { type: 'string', enum: Object.keys(feedbackTopics.day) } }, required: ['id', 'text', 'topic'], additionalProperties: false } }
     },
     required: ['localHolidays', 'holidays', 'facts'],
     additionalProperties: false
   };
   try {
     const data = await taskJson('Пишет заметки о дне в календаре', [
-      { role: 'system', content: `Ты готовишь листок отрывного календаря «Этот день». Страна читателя — ${place.countryName}, все тексты пиши ${place.prep} языке. Используй только переданные данные, ничего не добавляй от себя. localHolidays: праздники этой страны из входных данных ${place.prep} языке; если оригинальное название на другом языке, оставь его в скобках, например «День короля (Koningsdag)»; убери повторы. holidays: до 2 широко известных праздников или памятных дней из списка holidays, без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: ровно 3 факта этого числа, самых интересных для человека, который любит культуру, искусство, фотографию, IT, историю и лингвистику (языки, письменность, словари). Бери прежде всего события на эти темы — выставки, фильмы, книги, изобретения, компьютеры и интернет, фотография, археология, языки; спорт и политику — только если ничего другого нет; рождения — не больше одного и только очень известных людей из этих областей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы. Факт из списка local (о стране читателя) ставь первым, если он по этим темам. Для каждого факта верни id строки из данных и text — одно короткое предложение до 80 знаков, без года, без оценок, преувеличений и восклицаний.` },
+      { role: 'system', content: `Ты готовишь листок отрывного календаря «Этот день». Страна читателя — ${place.countryName}, все тексты пиши ${place.prep} языке. Используй только переданные данные, ничего не добавляй от себя. localHolidays: праздники этой страны из входных данных ${place.prep} языке; если оригинальное название на другом языке, оставь его в скобках, например «День короля (Koningsdag)»; убери повторы. holidays: до 2 широко известных праздников или памятных дней из списка holidays, без скобок, без религиозных святых и малоизвестных дней; если ничего заметного нет — пустой массив. facts: 6 разных фактов этого числа (меньше — только если подходящих строк не хватает), самых интересных для человека, который любит культуру, искусство, фотографию, IT, историю и лингвистику (языки, письменность, словари). Бери прежде всего события на эти темы — выставки, фильмы, книги, изобретения, компьютеры и интернет, фотография, археология, языки; спорт и политику — только если ничего другого нет; рождения — не больше одного и только очень известных людей из этих областей; смерти не бери. Не бери войны, сражения, теракты, катастрофы, преступления, болезни и другие тяжёлые темы. Факт из списка local (о стране читателя) ставь первым, если он по этим темам, дальше — от самых интересных. Для каждого факта верни id строки из данных, topic — ключ его темы (${topicList('day')}) и text — одно короткое предложение до 80 знаков, без года, без оценок, преувеличений и восклицаний.` },
       // On «Перегенерировать» the facts shown before are passed as already_shown, so the model picks others.
       { role: 'user', content: JSON.stringify({ date, country: place.countryName, localHolidays, holidays: wiki.holidays, local: withIds(wiki.local, 'l'), events: withIds(wiki.events, 'e'), births: withIds(wiki.births, 'b'), ...(avoid.length ? { already_shown: avoid, note: 'Эти факты уже показаны: выбери другие строки.' } : {}) }) }
-    ], schema, 900, avoid.length ? 0.7 : 0);
+    ], schema, 1_400, avoid.length ? 0.7 : 0);
     // Year and the country mark come from the source line, not from the model.
     const sources = new Map([...withIds(wiki.local, 'l'), ...withIds(wiki.events, 'e'), ...withIds(wiki.births, 'b')].map(item => [item.id, item]));
     const local = (data.localHolidays || []).map(String).filter(Boolean).slice(0, 3);
+    const picked = (data.facts || []).filter(item => item.text && sources.has(item.id));
+    const worldDays = (data.holidays || []).map(String);
+    const texts = await textsInLanguage('Пишет заметки о дне в календаре', [...picked.map(item => String(item.text)), ...worldDays], base.lang);
+    const written = picked.map((item, index) => ({ year: sources.get(item.id).year, text: texts[index].slice(0, 160), topic: topicOf('day', item.topic), country: item.id.startsWith('l') ? country : '' })).filter(fact => fact.text);
+    const facts = written.filter(fact => !isRejected(rated, 'day', fact.text)).slice(0, 6);
     return {
       ...base,
+      // No fact came in the right language: asked again later, not kept for the day.
+      complete: written.length > 0 || !picked.length,
       localHolidays: local,
       // A world holiday that is already among the country's ones is not repeated.
-      holidays: (data.holidays || []).map(String).filter(Boolean).filter(name => ![...local, ...localHolidays].some(other => String(other).toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(String(other).toLowerCase()))).slice(0, 2),
-      facts: (data.facts || []).filter(item => item.text && sources.has(item.id)).slice(0, 3).map(item => ({ year: sources.get(item.id).year, text: String(item.text).slice(0, 160), country: item.id.startsWith('l') ? country : '' }))
+      holidays: texts.slice(picked.length).filter(Boolean).filter(name => ![...local, ...localHolidays].some(other => String(other).toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(String(other).toLowerCase()))).slice(0, 2),
+      facts: orderByWeight(facts, fact => topicWeight(rated, 'day', fact.topic))
     };
   } catch {
-    // No model: the country's lines in English are still better than nothing.
-    return { ...base, facts: wiki.local.slice(0, 3).map(item => ({ ...item, country })), complete: false };
+    // No model: the source lines are English, so only an English page shows them, as they are.
+    return { ...base, facts: base.lang === 'en' ? wiki.local.slice(0, 6).map(item => ({ ...item, topic: 'other', country })) : [], complete: false };
   }
+}
+
+// Rejected facts stay in the file, so «Отменить» brings them back, but do not leave the server; `hidden` says how many.
+async function allowedDayFacts(data) {
+  const rated = await loadFeedback();
+  const facts = data.facts.filter(fact => !isRejected(rated, 'day', fact.text));
+  return { ...data, facts, hidden: data.facts.length - facts.length };
 }
 
 async function dayFacts(date, { regenerate = false } = {}) {
@@ -1833,11 +1897,16 @@ async function dayFacts(date, { regenerate = false } = {}) {
   let avoid = [];
   try {
     const saved = JSON.parse(await fs.readFile(file, 'utf8'));
-    if (saved.version === dayFactsVersion && (saved.lang || 'ru') === uiLanguage && !regenerate) return saved;
-    avoid = (saved.facts || []).map(fact => fact.text);
+    if (saved.version === dayFactsVersion && (saved.lang || 'ru') === uiLanguage && !regenerate && !saved.facts.some(fact => isForeignText(fact.text))) return allowedDayFacts(saved);
+    // Other facts than the three on the page and the rated ones; a candidate nobody has seen may still come.
+    const rated = await loadFeedback();
+    const unseen = new Set((await allowedDayFacts(saved)).facts.filter(fact => !ratingOf(rated, 'day', fact.text)).slice(3).map(fact => fact.text));
+    avoid = saved.facts.map(fact => fact.text).filter(text => !unseen.has(text));
   } catch { }
-  if (!dayFactsPending.has(date)) {
-    dayFactsPending.set(date, (async () => {
+  // Facts being written in the language before this one are not an answer.
+  const key = `${date} ${uiLanguage}`;
+  if (!dayFactsPending.has(key)) {
+    dayFactsPending.set(key, (async () => {
       try {
         const facts = await buildDayFacts(date, regenerate ? avoid : []);
         if (facts.complete) {
@@ -1845,10 +1914,10 @@ async function dayFacts(date, { regenerate = false } = {}) {
           await fs.writeFile(file, JSON.stringify(facts), { mode: 0o600 });
         }
         return facts;
-      } finally { dayFactsPending.delete(date); }
+      } finally { dayFactsPending.delete(key); }
     })());
   }
-  return dayFactsPending.get(date);
+  return allowedDayFacts(await dayFactsPending.get(key));
 }
 
 async function classifyHeadersWithOllama(items) {
@@ -2768,6 +2837,9 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'owl-lines.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  if (req.method === 'GET' && url.pathname === '/feedback.js') {
+    return send(res, 200, await fs.readFile(path.join(root, 'feedback.js')), { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
   // Installable app: Chrome then shows notifications from «Mail Radar» instead of the page address.
   if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
     return send(res, 200, await fs.readFile(path.join(root, 'manifest.webmanifest')), { 'Content-Type': 'application/manifest+json; charset=utf-8' });
@@ -2864,7 +2936,7 @@ async function route(req, res) {
     setTimeout(() => runBackgroundRefresh([id]), 0);
     return send(res, 302, '', { Location: `/?account=${encodeURIComponent(id)}`, 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
-  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown', '/api/mail-time'].includes(url.pathname)) return globalRoute(req, res, url);
+  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown', '/api/mail-time', '/api/feedback'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
   return withAccount(accountId, async () => {
@@ -2926,7 +2998,8 @@ async function accountRoute(req, res, url) {
       const { id } = acct();
       accountList = accountList.filter(account => account.id !== id);
       await saveAccounts();
-      await fs.rm(path.join(accountsDir, id), { recursive: true, force: true });
+      // In turn with the ratings: one being written now must not bring the folder back.
+      await inFeedbackTurn(() => fs.rm(path.join(accountsDir, id), { recursive: true, force: true }));
       accountStates.delete(id);
     }
     return json(res, 200, { connected: false, accounts: publicAccounts() });
@@ -3205,8 +3278,12 @@ async function accountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/owl-mail-facts') {
     try {
       const state = acct();
-      state.mailFactsPending ??= owlMailFacts({ force: url.searchParams.get('force') === '1' }).finally(() => { state.mailFactsPending = null; });
-      return json(res, 200, await state.mailFactsPending);
+      // Facts being written in the language before this one are not an answer.
+      if (state.mailFactsPending?.lang !== uiLanguage) {
+        const pending = { lang: uiLanguage, facts: owlMailFacts({ force: url.searchParams.get('force') === '1' }).finally(() => { if (state.mailFactsPending === pending) state.mailFactsPending = null; }) };
+        state.mailFactsPending = pending;
+      }
+      return json(res, 200, await state.mailFactsPending.facts);
     } catch (error) { return json(res, 503, { error: error.message }); }
   }
   if (req.method === 'POST' && url.pathname === '/api/owl-line') {
@@ -3753,7 +3830,71 @@ function recordMailTime(intervals) {
   return run;
 }
 
+// Likes and dislikes (feedback.js): facts about the mail are rated in the account's own folder and go away with it, the
+// rest is shared by all accounts.
+const sharedFeedbackPath = path.join(dataDir, 'feedback.json');
+const feedbackPathOf = (source, accountId) => source === 'mail' ? accountState(accountId).feedbackPath : sharedFeedbackPath;
+const allFeedbackPaths = () => [sharedFeedbackPath, ...accountList.map(account => accountState(account.id).feedbackPath)];
+async function loadFeedback(file = sharedFeedbackPath) {
+  try { return feedbackStore(JSON.parse(await fs.readFile(file, 'utf8'))); }
+  catch (error) {
+    // No file yet, or a damaged one: there are no ratings.
+    if (error.code === 'ENOENT' || error instanceof SyntaxError) return feedbackStore(null);
+    throw error;
+  }
+}
+const countFeedback = async () => (await Promise.all(allFeedbackPaths().map(loadFeedback))).reduce((sum, store) => sum + store.ratings.length, 0);
+// One writer at a time; the file is replaced whole, so a crash leaves the previous one.
+let feedbackQueue = Promise.resolve();
+function inFeedbackTurn(action) {
+  const run = feedbackQueue.then(action);
+  feedbackQueue = run.catch(() => {});
+  return run;
+}
+const hasAccount = id => accountList.some(account => account.id === id);
+// Answers null when the account of a mail fact is gone meanwhile.
+function changeFeedback(rating, accountId) {
+  return inFeedbackTurn(async () => {
+    if (rating.source === 'mail' && !hasAccount(accountId)) return null;
+    const file = feedbackPathOf(rating.source, accountId);
+    const store = rateText(await loadFeedback(file), rating);
+    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(store), { mode: 0o600 });
+    await fs.rename(`${file}.tmp`, file);
+    return store;
+  });
+}
+const clearFeedback = () => inFeedbackTurn(() => Promise.all(allFeedbackPaths().map(file => fs.rm(file, { force: true }))));
+
+async function feedbackRoute(req, res, url) {
+  if (req.method === 'GET') {
+    // An unknown account is an error, not the first one: its ratings must not pass for another's.
+    const account = url.searchParams.get('account') || req.headers['x-mail-account'] || '';
+    if (account && !hasAccount(account)) return json(res, 404, { error: 'Не найдено.' });
+    const stores = await Promise.all([loadFeedback(), ...(account ? [loadFeedback(accountState(account).feedbackPath)] : [])]);
+    return json(res, 200, { account, ratings: stores.flatMap(store => store.ratings), total: await countFeedback() });
+  }
+  if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
+  if (req.method === 'DELETE') {
+    await clearFeedback();
+    return json(res, 200, { total: 0 });
+  }
+  let body;
+  try { body = await readJsonBody(req, 4_096); } catch { }
+  const { source, text, rating } = body || {};
+  if (!feedbackSources.includes(source) || ![1, 0, -1].includes(rating) || typeof text !== 'string' || !text.trim() || text.length > feedbackLimits.text) return json(res, 400, { error: 'Не удалось прочитать запрос.' });
+  const account = source === 'mail' ? String(body.account || '') : '';
+  const store = source === 'mail' && !hasAccount(account) ? null
+    : await changeFeedback({ source, text, topic: body.topic, lang: isLanguage(body.lang) ? body.lang : uiLanguage, rating }, account);
+  if (!store) return json(res, 404, { error: 'Не найдено.' });
+  // What was made ahead of time must not bring a rejected text back either.
+  if (source === 'line') for (const [state, lines] of owlLineStock) owlLineStock.set(state, lines.filter(line => !isRejected(store, 'line', line.text)));
+  if (source === 'mail') owlLineContext.mailFacts = owlLineContext.mailFacts.filter(fact => !isRejected(store, 'mail', fact));
+  return json(res, 200, { total: await countFeedback() });
+}
+
 async function globalRoute(req, res, url) {
+  if (url.pathname === '/api/feedback' && ['GET', 'POST', 'DELETE'].includes(req.method)) return feedbackRoute(req, res, url);
   if (req.method === 'GET' && url.pathname === '/api/mail-time') return json(res, 200, mailTimeWeek(await loadMailTime()));
   if (req.method === 'POST' && url.pathname === '/api/mail-time') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });

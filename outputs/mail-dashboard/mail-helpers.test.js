@@ -701,3 +701,14 @@ test('a date without its day number keeps the punctuation of the language', () =
   assert.deepEqual(rest('nl-NL'), ['', 'december']);
   assert.deepEqual(rest('de-DE', { withYear: true }), ['.', 'Dezember 2026']);
 });
+
+test('a text of the model in another language than the interface', async () => {
+  const { isOtherLanguage } = await import('./mail-helpers.js');
+  for (const text of ['An exhibition of early colour photographs opens', 'World Museum Day', 'City Energy writes most often: 6 emails this month.', 'Сова is a nocturnal bird of prey']) assert.equal(isOtherLanguage(text, 'русский'), true, text);
+  for (const text of ['', '1905', 'Вышла Microsoft Windows 95', 'Чаще всех пишет City Energy: 6 писем за месяц.', 'День короля (Koningsdag)', 'Журнал The New Yorker напечатал первый номер']) assert.equal(isOtherLanguage(text, 'русский'), false, text);
+  assert.equal(isOtherLanguage('Открылся музей фотографии', 'английский'), true);
+  assert.equal(isOtherLanguage('The owl is one of the birds that you can hear at night', 'немецкий'), true);
+  assert.equal(isOtherLanguage('Die Eule ist nicht nur in der Nacht wach', 'немецкий'), false);
+  // Too short to be sure: left as it is.
+  assert.equal(isOtherLanguage('Tag der Museen', 'английский'), false);
+});

@@ -1234,7 +1234,7 @@
     .day-holidays { display: flex; flex-wrap: wrap; gap: 6px; }
     .day-holiday { padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
     .day-facts-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
-    .day-fact { display: grid; grid-template-columns: 2.9em minmax(0, 1fr); gap: 8px; color: var(--text-body); font-size: 13px; line-height: 1.4; }
+    .day-fact { display: grid; grid-template-columns: 2.9em minmax(0, 1fr) auto; gap: 8px; color: var(--text-body); font-size: 13px; line-height: 1.4; }
     .day-fact-year { color: var(--text-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
     .day-facts-empty { margin: 0; color: var(--text-muted); font-size: 12.5px; }
     /* Tear-off calendar sheet under the today block (openTodaySheet()): it unrolls down from the date and tears off on close. */
@@ -1778,21 +1778,49 @@
     .menu-dev .menu-section-title, .menu-dev .menu-theme > span:first-of-type { white-space: nowrap; }
     .menu-owl .menu-range { flex: none; width: 130px; margin: 0 0 0 auto; accent-color: var(--accent-bg); }
     /* The owl's speech bubble (showOwlFact()): a pixel-framed note above her head with a stepped tail. */
-    .owl-bubble { position: absolute; z-index: 55; max-width: min(280px, calc(100vw - 16px)); padding: 8px 11px; background: var(--surface); color: var(--text); font-size: 13px; line-height: 1.4; box-shadow: 0 -2px 0 0 var(--text-2), 0 2px 0 0 var(--text-2), -2px 0 0 0 var(--text-2), 2px 0 0 0 var(--text-2), 0 8px 18px #1720332e; cursor: pointer; transform-origin: var(--tail, 30px) 100%; animation: bubble-pop .32s steps(4) both; }
+    .owl-bubble { position: absolute; z-index: 55; display: flex; align-items: center; gap: 4px 8px; max-width: min(280px, calc(100vw - 16px)); padding: 8px 11px; background: var(--surface); color: var(--text); font-size: 13px; line-height: 1.4; box-shadow: 0 -2px 0 0 var(--text-2), 0 2px 0 0 var(--text-2), -2px 0 0 0 var(--text-2), 2px 0 0 0 var(--text-2), 0 8px 18px #1720332e; cursor: pointer; transform-origin: var(--tail, 30px) 100%; animation: bubble-pop .32s steps(4) both; }
     .owl-bubble::before, .owl-bubble::after { content: ""; position: absolute; left: calc(var(--tail, 30px) - 4px); width: 8px; height: 4px; background: var(--text-2); }
     .owl-bubble::before { bottom: -6px; }
     .owl-bubble::after { bottom: -10px; left: calc(var(--tail, 30px) - 2px); width: 4px; }
-    .owl-bubble.is-leaving { animation: bubble-out .3s steps(3) both; }
+    .owl-bubble.is-leaving { pointer-events: none; animation: bubble-out .3s steps(3) both; }
+    .owl-bubble-text { min-width: 0; }
     .owl-bubble.is-side { padding: 6px 9px; font-size: 12px; line-height: 1.35; transform-origin: 0 var(--tail-y, 20px); }
     /* Where the plaque has no free space (a phone), the shelf and the status line step aside while the owl talks. */
     #progress.owl-talk-shelf .owl-scene .owl-shelf, #progress.owl-talk-phase .progress-phase { visibility: hidden; }
     .owl-bubble.is-side::before { top: calc(var(--tail-y, 20px) - 4px); bottom: auto; left: -6px; width: 4px; height: 8px; }
     .owl-bubble.is-side::after { top: calc(var(--tail-y, 20px) - 2px); bottom: auto; left: -10px; width: 4px; height: 4px; }
     /* The mouse's own small bubble. */
-    .owl-bubble.is-mouse { padding: 4px 8px; font-size: 12px; font-weight: 600; pointer-events: none; }
+    .owl-bubble.is-mouse { padding: 4px 8px; font-size: 12px; font-weight: 600; }
+    /* Under the plaque, where the owl's bubble is in the way (a phone): the tail points up. */
+    .owl-bubble.is-below { transform-origin: var(--tail, 30px) 0; }
+    .owl-bubble.is-below::before { top: -6px; bottom: auto; }
+    .owl-bubble.is-below::after { top: -10px; bottom: auto; }
     @keyframes bubble-pop { from { opacity: 0; transform: scale(.6) translateY(6px); } 60% { opacity: 1; transform: scale(1.05); } to { transform: none; } }
     @keyframes bubble-out { to { opacity: 0; transform: translateY(-6px); } }
     @media (prefers-reduced-motion: reduce) { .owl-bubble, .owl-bubble.is-leaving { animation: none; } }
+    /* 👍 and 👎 (rateButtons()) of a fact of the day and of the owl's and the mouse's bubbles: quiet until pressed. */
+    .rate-buttons { display: inline-flex; flex: none; gap: 2px; }
+    .rate-button { position: relative; display: inline-grid; place-items: center; width: 26px; height: 24px; min-height: 0; padding: 0; border-radius: 6px; background: transparent; color: var(--text-muted); }
+    .rate-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+    .rate-button.is-dislike svg { transform: rotate(180deg); }
+    .rate-button:hover { background: var(--surface-3); color: var(--text); }
+    .rate-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+    .rate-button.is-dislike[aria-pressed="true"] { background: var(--danger-soft); color: var(--danger); }
+    .rate-button[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .25; }
+    /* «Лайки и дизлайки» switched off in the menu. */
+    :root[data-ratings="off"] .rate-buttons { display: none; }
+    /* Into the padding, so a bubble or a fact of one line stays low. */
+    .owl-bubble .rate-buttons { margin: -3px -5px -3px auto; }
+    .day-fact .rate-buttons { align-self: start; margin: -1px 0; }
+    @media (max-width: 620px) {
+      .day-fact .rate-buttons { align-self: center; margin: 0; }
+      .day-fact .rate-button { width: 44px; height: 44px; }
+      /* The buttons go under the owl's words; low ones with a 44 px touch area, or the bubble would not fit her plaque. */
+      .owl-bubble.is-side { flex-wrap: wrap; }
+      .owl-bubble.is-side .owl-bubble-text { flex: 1 0 100%; }
+      .owl-bubble .rate-button { width: 44px; height: 30px; }
+      .owl-bubble .rate-button::after { content: ""; position: absolute; inset: -4px 0 -10px; }
+    }
     /* Attachments in the mail details: a chip per file that opens it in a new tab. */
     .details-attachments ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
     .details-attachments li::before { content: none !important; }
@@ -2133,6 +2161,10 @@
             <details class="menu-section" data-section="more">
               <summary class="menu-section-title">Ещё</summary>
             <a class="menu-item" id="github-link" href="https://github.com/alek-sun/mail-dashboard" target="_blank" rel="noreferrer" role="menuitem"><svg class="menu-github" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>Исходный код на GitHub</span></a>
+            <div class="menu-theme menu-ratings" role="group" aria-labelledby="ratings-label" aria-describedby="ratings-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h4v9H4zM8 11l4-7c1.7 1.7 2 3.4 1.5 6H20l-1.7 10H8"/></svg><span id="ratings-label">Лайки и дизлайки</span><span class="menu-theme-options"><button type="button" data-ratings-choice="on" aria-pressed="true">Вкл</button><button type="button" data-ratings-choice="off" aria-pressed="false">Выкл</button></span></div>
+            <p class="menu-restore-note" id="ratings-note">Кнопки оценки у фактов, совы и мышки. Если выключить, прежние оценки продолжат действовать.</p>
+            <button class="menu-item menu-restore" id="clear-feedback" type="button" role="menuitem" aria-describedby="clear-feedback-note" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h4v9H4zM8 11l4-7c1.7 1.7 2 3.4 1.5 6H20l-1.7 10H8M4 3l17 18"/></svg><span>Очистить оценки</span></button>
+            <p class="menu-restore-note" id="clear-feedback-note">Лайки и дизлайки фактов, совы и мышки. Писем это не касается.</p>
             </details>
           </div>
         </details>
