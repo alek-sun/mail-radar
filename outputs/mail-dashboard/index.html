@@ -335,7 +335,7 @@
     button:active:not(:disabled), .button:active { transform: scale(.97); }
     /* Controls and labels are not text to copy; mail text, event titles and fields stay selectable. */
     button, .button, label, kbd, summary, .brand, .status-chip, .account-tabs, .toolbar, .shortcut-bar, .category-tabs, .list-toolbar, .day-group-title,
-    .mail-title-actions, .mail-meta time, .event-chip, .calendar-head, .calendar-grid, .calendar-events-head, .calendar-event-day, .calendar-event-links, .today-block, .menu-list, .toast {
+    .mail-title-actions, .mail-meta time, .attach-chip, .event-chip, .calendar-head, .calendar-grid, .calendar-events-head, .calendar-event-day, .calendar-event-links, .today-block, .menu-list, .toast {
       -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
     }
     :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -1392,6 +1392,10 @@
     .card :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time) { gap: 6px; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-weight: 500; }
     .card :is(.mail-meta, .mkt-row) .mail-sender { max-width: 100%; color: var(--text); font-weight: 600; }
     .mail-sender-name { overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+    /* The time and the paperclip of a letter with attachments wrap together, so the paperclip never stands alone on a line. */
+    .mail-when { display: inline-flex; flex: none; gap: 6px; }
+    .attach-chip { display: inline-grid; flex: none; width: 24px; height: 24px; place-items: center; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+    .attach-chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     /* The sender as a button: the same chip, it only lights up under the pointer. */
     .card :is(.mail-meta, .mkt-row) button.mail-sender { position: relative; font-size: inherit; font-weight: 600; }
     .card :is(.mail-meta, .mkt-row) button.mail-sender:hover { border-color: var(--accent); color: var(--accent); }

@@ -11,6 +11,7 @@ export const at = (daysAgo, hour, minute = 0) => { const date = new Date(now - d
 export const day = offset => { const date = new Date(now + offset * 864e5); return date.toLocaleDateString('sv-SE'); };
 let n = 0;
 // Ids start with "demo": assertDemo() relies on it. signInCode: '482913' shows «Скопировать код» (the server finds the code).
+// attach: true shows the paperclip; the demo details have one attachment, so an opened letter gets it too.
 export const letter = (fields) => ({ id: `demo${String(++n).padStart(6, '0')}`, threadId: `demo${n}`, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/', isRead: true, isNew: false, canReply: false, senderEmail: `${String(fields.senderName || 'sender').toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`, ...fields });
 
 export const messages = [
@@ -20,11 +21,11 @@ export const messages = [
   letter({ senderName: 'Google', subject: 'Security alert', date: at(1, 22, 5), headline: 'New sign-in from a Mac', summary: 'Your Google account was signed in on a new Mac in Berlin. If it was not you, change your password.', category: 'security' }),
   letter({ senderName: 'City Energy', subject: 'December bill', date: at(1, 14, 20), headline: 'Electricity bill: €48.20', summary: 'The December bill is €48.20, due by the 28th. Autopay is not set up.', category: 'finance', events: [{ date: day(7), title: 'Pay the electricity bill', kind: 'deadline', location: '' }] }),
   letter({ senderName: 'Alex Smith', subject: 'Flat keys', date: at(1, 11, 2), headline: 'Picking up the flat keys', summary: 'Alex will leave the keys with the concierge on Friday after 18:00 and asks you to confirm that works.', category: 'appointments', events: [{ date: day(5), time: '18:00', title: 'Pick up the keys from the concierge', kind: 'reminder', location: '' }], canReply: true }),
-  letter({ senderName: 'Deutsche Bahn', subject: 'Ihre Reise', date: at(2, 16, 45), headline: 'Train ticket Berlin — Munich', summary: 'ICE 1007 leaves on the 29th at 07:34 from Hauptbahnhof, coach 8, seat 45.', category: 'appointments', events: [{ date: day(9), time: '07:34', title: 'Train to Munich', kind: 'travel', location: 'Berlin Hbf' }] }),
+  letter({ senderName: 'Deutsche Bahn', subject: 'Ihre Reise', date: at(2, 16, 45), headline: 'Train ticket Berlin — Munich', summary: 'ICE 1007 leaves on the 29th at 07:34 from Hauptbahnhof, coach 8, seat 45.', category: 'appointments', attach: true,events: [{ date: day(9), time: '07:34', title: 'Train to Munich', kind: 'travel', location: 'Berlin Hbf' }] }),
   letter({ senderName: 'University', subject: 'Exam', date: at(3, 10, 0), headline: 'Statistics exam moved', summary: 'The statistics exam moved to 14 January, 9:00, room 3.12. Register by 5 January.', category: 'appointments', events: [{ date: day(25), time: '09:00', title: 'Statistics exam', kind: 'deadline', location: 'Room 3.12' }] }),
   letter({ senderName: 'Parcel24', subject: 'Delivery', date: at(3, 9, 15), headline: 'Parcel arrives on Wednesday', summary: 'Order #4821 will be delivered on Wednesday between 10 and 14. If nobody is home, it goes to a neighbour.', category: 'other' })
 ];
-export const hiddenMessages = Array.from({ length: 6 }, (_, i) => letter({ senderName: 'Shop', subject: 'Receipt', date: at(5 + i, 12), headline: `Receipt for order #${310 + i}`, summary: 'Payment went through, the receipt is attached.', category: 'finance' }));
+export const hiddenMessages = Array.from({ length: 6 }, (_, i) => letter({ senderName: 'Shop', subject: 'Receipt', date: at(5 + i, 12), headline: `Receipt for order #${310 + i}`, summary: 'Payment went through, the receipt is attached.', category: 'finance', attach: true }));
 export const customCategories = [
   { id: 'c1', name: 'Home & bills', keyword: 'home and bills', description: 'Utility bills, rent, the building management.', icon: 'home', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[1].id, messages[4].id, messages[5].id] },
   { id: 'c2', name: 'Trips', keyword: 'trips', description: 'Tickets, hotels, bookings.', icon: 'suitcase', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[6].id] }

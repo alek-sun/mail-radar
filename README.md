@@ -176,6 +176,7 @@ This adds **Mail Radar** to your *Applications* folder. Open it and allow its no
 
 - **Read a letter:** click its card to see details. **Show original** shows the full text with its links.
 - **Find a letter:** type in the search field above the list. It looks through the open tab. If other tabs, the archive or the bin have matches too, **Also found in** below the list shows how many; click one to open it with the same search.
+- **Spot attachments:** a paperclip next to the time means the letter has attachments. It is a guess until you open the details; then the card shows what the letter really has.
 - **Copy a sign-in code:** when a letter brings a one-time code, its card shows the code with **Copy code** for 24 hours. If the app is not sure which number is the code, it shows nothing.
 - **Deals:** the **Marketing** tab shows each offer in one line. **Open offer** (the ↗ button on a wide screen) goes to the shop's site; the button is there when the mailing has a link. The headline opens the letter in Gmail, and a click anywhere else on the line shows the details. The same mailing has **Open offer** in other tabs too.
 - **See one sender's letters:** click the sender's name on a card, in **Marketing** too. The open tab shows only their letters, and **From: name** appears above the list. **Archive these** archives all the letters shown, with one **Undo**. Press × or `Esc` to get the full list back. Senders with exactly the same name are shown together.

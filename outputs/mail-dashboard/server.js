@@ -1020,7 +1020,7 @@ async function refreshImportantMail() {
         snippet: item.snippet || '',
         promoLabel: (item.labelIds || []).includes('CATEGORY_PROMOTIONS'),
         bulk: Boolean(header(item, 'List-Unsubscribe')),
-        // Only for the statistics: rough size and whether the letter has attachments.
+        // Rough size (only for the statistics) and whether the letter seems to have attachments (statistics and the paperclip).
         size: Number(item.sizeEstimate) || 0,
         attach: item.payload?.mimeType === 'multipart/mixed',
         viewUrl: `https://mail.google.com/mail/u/0/#all/${item.threadId || listed.threadId || item.id}`
@@ -2989,6 +2989,12 @@ async function accountRoute(req, res, url) {
     // «Скопировать код» for a day: read from the saved excerpt for this answer only, never stored. In every category, because
     // a letter with a code does not always land in «Безопасность». '' tells the page that there is none (any more).
     for (const item of [...messages, ...hiddenMessages]) item.signInCode = signInCode({ subject: item.subject || cache[item.id]?.subject, snippet: cache[item.id]?.snippet, date: item.date });
+    // The paperclip on the card: the rough flag of the check, or the real attachment list once the details have been read.
+    // A letter whose flag is not in the cache (any more) goes without the field.
+    for (const item of [...messages, ...hiddenMessages, ...marketingMessages, ...trashedMessages]) {
+      const details = acct().detailsCache.get(item.id);
+      item.attach = details ? details.attachments.length > 0 : cache[item.id]?.attach;
+    }
     return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, mutedSenders: await loadMutedSenders(), hiddenEvents: await loadHiddenEvents(), lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {

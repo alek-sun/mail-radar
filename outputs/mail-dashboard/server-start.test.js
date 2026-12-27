@@ -1,5 +1,5 @@
 // The real server on a copy of its files in a temporary folder: which built-in category tabs an install starts with,
-// and the one-time codes in the list of letters.
+// and the one-time codes and attachment flags in the list of letters.
 // No account here has a token, so nothing goes to the network.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -95,6 +95,22 @@ test('the list carries the one-time code of a fresh letter and stores it nowhere
   assert.deepEqual(Object.fromEntries([...messages, ...hiddenMessages].map(item => [item.id, item.signInCode])), { fresh: '482913', other: '482913', old: '', two: '', archived: '482913' });
   for (const file of await fs.readdir(app.data, { recursive: true, withFileTypes: true })) {
     if (file.isFile()) assert.ok(!(await fs.readFile(path.join(file.parentPath, file.name), 'utf8')).includes('signInCode'), file.name);
+  }
+});
+
+test('every list carries the attachment flag of the cache, and nothing where it is unknown', async t => {
+  const letter = id => ({ id, threadId: id, senderName: 'Acme', senderEmail: 'anna@acme.example', subject: 'Contract', date: new Date(Date.now() - 3_600_000).toISOString(), headline: 'Contract', summary: 'The contract to sign.', category: 'other', categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/' });
+  const lists = { messages: ['file', 'plain', 'old'], hiddenMessages: ['archived'], marketingMessages: ['offer'], trashedMessages: ['trashed', 'gone'] };
+  const flags = { file: true, plain: false, old: undefined, archived: true, offer: true, trashed: true };
+  const cache = Object.fromEntries(Object.entries(flags).map(([id, attach]) => [id, { ...letter(id), important: true, attach }]));
+  const app = await install(t, {
+    'important-mail.json': JSON.stringify({ messages: lists.messages.map(letter), hiddenMessages: lists.hiddenMessages.map(letter), marketingMessages: lists.marketingMessages.map(letter) }),
+    'summary-cache.json': JSON.stringify(cache)
+  });
+  await fs.writeFile(path.join(app.data, 'accounts', 'main', 'trashed-mail.json'), JSON.stringify(lists.trashedMessages.map(id => ({ item: letter(id), wasHidden: false, trashedAt: new Date().toISOString() }))));
+  const answer = await (await fetch(`${app.base}/api/messages`)).json();
+  for (const [name, ids] of Object.entries(lists)) {
+    assert.deepEqual(Object.fromEntries(answer[name].map(item => [item.id, item.attach])), Object.fromEntries(ids.map(id => [id, flags[id]])), name);
   }
 });
 

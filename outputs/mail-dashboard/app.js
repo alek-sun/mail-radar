@@ -1045,9 +1045,19 @@ function withPendingRestore(list, target = 'messages') {
   return pending.length ? [...list, ...pending].sort(byDateDesc) : list;
 }
 const restoreTarget = item => item.marketing ? 'marketing' : 'messages';
+// Attachments: id → the server's rough flag. Kept apart from the lists, because answers to archive, trash and the like
+// come without it. The attachment list in the loaded details is exact and wins.
+const attachFlags = new Map();
+function hasAttachments(id) {
+  const details = detailsById.get(id);
+  return details?.status === 'ready' ? Boolean(details.data.attachments?.length) : attachFlags.get(id) === true;
+}
 // The lists from a server answer (or the local ones again), with everything still on its way kept where it is going.
 function applyServerLists(result = {}) {
   const outOf = list => notLeaving(list, ['archive', 'trash', 'restore']);
+  for (const list of [result.messages, result.hiddenMessages, result.marketingMessages, result.trashedMessages]) {
+    for (const mail of list || []) if (typeof mail.attach === 'boolean') attachFlags.set(mail.id, mail.attach);
+  }
   allMessages = withKnownReadStatus(withPendingRestore(outOf(result.messages || allMessages), 'messages'));
   hiddenMessages = withKnownReadStatus(withPendingRestore(withPendingArchive(outOf(result.hiddenMessages || hiddenMessages).concat()), 'hidden'));
   marketingMessages = withKnownReadStatus(withPendingRestore(outOf(result.marketingMessages || marketingMessages), 'marketing'));
@@ -2875,7 +2885,7 @@ function renderMailCard(item, archived = false) {
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${cardHeadline(item)}</h2>
     <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${codeChip}${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
+    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><span class="mail-when"><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time></span>${codeChip}${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
@@ -2896,6 +2906,7 @@ function renderMailCard(item, archived = false) {
   replyButton?.addEventListener('click', () => openReplyPopover(replyButton, item));
   if (replyInline.has(item.id)) renderReplyDraft(card, item);
   syncReplyMark(card);
+  syncAttachMark(card);
   const actionButton = card.querySelector('.mail-action');
   actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
@@ -2962,6 +2973,14 @@ function syncReplyMark(card) {
   const mark = card.querySelector('.draft-chip');
   if (!card.querySelector('.mail-reply-local') || !savedReply(card.dataset.messageId)) mark?.remove();
   else if (!mark) card.querySelector('.mail-meta').insertAdjacentHTML('beforeend', '<span class="event-chip draft-chip" title="Ответ сохранён в этом браузере. Его откроет «Быстрый ответ» или «Ответить»"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg>Неотправленный ответ</span>');
+}
+// The paperclip next to the time, put in and taken out in place when the loaded details know better. The compact rows of
+// «Маркетинг» have no place for it.
+const attachmentIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.6 1.6 0 0 1-2.3-2.3l7.3-7.3"/></svg>';
+function syncAttachMark(card) {
+  const mark = card.querySelector('.attach-chip');
+  if (!hasAttachments(card.dataset.messageId)) mark?.remove();
+  else if (!mark) card.querySelector('.mail-when')?.insertAdjacentHTML('beforeend', `<span class="attach-chip" role="img" aria-label="Есть вложения" title="Есть вложения">${attachmentIcon}</span>`);
 }
 // Saved replies of whole accounts (disconnected ones).
 function forgetReplies(ofAccount) {
@@ -3680,7 +3699,6 @@ function fillDetails(card) {
   const { summary, points, actions, attachments = [] } = state.data;
   // Attachments open from Gmail in a new tab (PDF, pictures, text) or download (anything else); nothing is stored.
   const sizeText = bytes => bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`;
-  const attachmentIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.6 1.6 0 0 1-2.3-2.3l7.3-7.3"/></svg>';
   const attachmentList = attachments.length ? `<section class="details-attachments"><h4>Вложения</h4><ul>${attachments.map(file => `<li><a class="details-attachment" href="/api/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.id)}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type)}" target="_blank" rel="noopener" title="Открыть «${escapeText(file.name)}»">${attachmentIcon}<span class="details-attachment-name">${escapeText(file.name)}</span><span class="details-attachment-size">${sizeText(file.size)}</span></a></li>`).join('')}</ul></section>` : '';
   const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${linkifyText(text.trim())}</p>`).join('');
   const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${linkifyText(text)}</li>`).join('')}</ul></section>` : '';
@@ -3698,7 +3716,12 @@ async function loadDetails(id, { retry = false } = {}) {
   try {
     // The local model may need a while, especially while a mail check uses it.
     const data = await api(`/api/messages/${encodeURIComponent(id)}/details`, { method: 'POST', signal: AbortSignal.timeout(240_000) });
+    // The paperclip is corrected on the card itself, so the list need not be rebuilt for it.
+    const inSync = listSignature() === renderedSignature;
     detailsById.set(id, { status: 'ready', data });
+    const card = findCard(id);
+    if (card) syncAttachMark(card);
+    if (inSync) renderedSignature = listSignature();
   } catch (error) {
     detailsById.set(id, { status: 'error', error: error.message.startsWith('Локальный сервер долго отвечает') ? 'Модель не успела ответить. Попробуйте ещё раз.' : error.message });
   }
@@ -4279,7 +4302,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
-const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.signInCode || ''}`);
+const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.signInCode || ''}:${hasAttachments(mail.id) ? 1 : 0}`);
 function listSignature() {
   return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
