@@ -5,7 +5,7 @@ import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, sho
 import { requestGist } from './factory-gist.mjs';
 import { collect, statusCard, statusButtons, STATUS_MARK } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
-import { outsideOf, viewOutside, refusal, markOutside, shaOf, outsideCard, outsideButtons, reviewButton, leaveButtons } from './factory-outside.mjs';
+import { outsideOf, outsideSubtitle, viewOutside, refusal, markOutside, shaOf, outsideCard, outsideButtons, reviewButton, leaveButtons, notesOf, addNotes, takenPr } from './factory-outside.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextTask, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
@@ -47,7 +47,7 @@ const listItems = (s) => [
     buttons: [[['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]] })),
   ...s.briefs.map((b) => ({ key: `brief${b.number}`, card: { title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: gitHub('Бриф в GitHub', `issues/${b.number}`) },
     buttons: [[['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]] })),
-  ...s.outside.map((p) => ({ key: `out${p.number}`, card: outsideCard(p), buttons: outsideButtons(p) })),
+  ...s.outside.map((p) => ({ key: `out${p.number}`, card: outsideCard(p, notesOf(p.number)), buttons: outsideButtons(p) })),
   ...s.queue.map((p, i) => ({ key: `queue${p.number}`, card: { title: p.title, subtitle: `#${p.number} · 🕒 ${i + 1}-я в очереди${i === 0 && s.queueWaits ? ` · ${s.queueWaits}` : ''}`, link: gitHub('GitHub', `issues/${p.number}`) },
     buttons: queueButtons(p.number) })),
   ...s.proposals.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number}`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
@@ -95,10 +95,20 @@ async function sendOutside(n) {
   }
   const p = viewOutside(n);
   if (refusal(p)) return refusal(p);
-  markOutside(n, {});
+  markOutside(n, { skip: undefined });
   const known = collect().outside.find((x) => x.number === p.number);
-  await send(card(outsideCard(known || p)), outsideButtons(known || p), { silent: true });
+  await send(card(outsideCard(known || p, notesOf(n))), outsideButtons(known || p), { silent: true });
   return null;
+}
+// The owner's words about an outside PR: kept until «Взять в фабрику»; once it is in the factory they start a rework there.
+function noteOutside(n, text) {
+  const taken = takenPr(n);
+  if (taken) return askRework(String(taken), text);
+  const p = viewOutside(n);
+  if (refusal(p)) return refusal(p);
+  addNotes(n, text);
+  const known = collect().outside.find((x) => x.number === p.number);
+  return { note: `📝 Записал к PR #${n}. Developer сделает это после «Взять в фабрику», QA проверит. Автору я это не пересылаю.`, buttons: outsideButtons(known || p) };
 }
 
 // The task is in the queue: starts it if nothing is ahead of it, otherwise says its place and what it waits for.
@@ -458,7 +468,7 @@ async function onMessage(message) {
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
       : prNumber && !text.startsWith('/') ? askRework(prNumber, text)
       : issueNumber && !text.startsWith('/') ? addNote(issueNumber, text)
-      : outsideNumber && !text.startsWith('/') ? `PR #${outsideNumber} пока у автора: напиши ему в GitHub. Возьмёшь в фабрику — правки по твоим словам сделает Developer.`
+      : outsideNumber && !text.startsWith('/') ? noteOutside(outsideNumber, text)
       : command === '/pr' ? await sendOutside(text.match(/^\/pr(?:@\S+)?\s+#?(\d+)/)?.[1])
       : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
       : command === '/gist' ? requestGist()
@@ -510,12 +520,25 @@ async function askWhatIsWrong(query, number) {
     await say(`Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`).catch(() => {});
   }
 }
+// «Добавить доработки» under an outside PR: the same, but the answer goes to noteOutside.
+async function askNotes(query, number) {
+  const taken = takenPr(number);
+  if (taken) return askWhatIsWrong(query, String(taken));
+  await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+  const p = viewOutside(number);
+  const no = refusal(p);
+  // replyTarget() finds the PR by the second line.
+  await tg('sendMessage', { chat_id: query.message.chat.id, disable_notification: true,
+    text: no || `✍️ Доработки: ${shorten(p.title, 120)}\n${outsideSubtitle(p)}\n\nОпиши ответом на это сообщение, что изменить: Developer сделает это после «Взять в фабрику». Текст виден всем на GitHub: личного не пиши.`,
+    ...(no ? {} : { reply_parameters: { message_id: query.message.message_id, allow_sending_without_reply: true }, reply_markup: { force_reply: true, input_field_placeholder: 'Что изменить' } }) });
+}
 async function onPress(query) {
   const mine = String(query.from.id) === owner;
   const [action, number, extra] = String(query.data || '').split(':');
   if (mine && query.message && action === 'list') return turnPage(query, Number(number), extra);
   if (mine && query.message && action === 'close') return confirmClose(query, number);
   if (mine && query.message && action === 'extclose') return confirmClose(query, number, true);
+  if (mine && query.message && action === 'extask') return askNotes(query, number);
   if (mine && query.message && action === 'ask') return askWhatIsWrong(query, number);
   listed = null;
   let note;

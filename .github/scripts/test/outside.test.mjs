@@ -71,6 +71,35 @@ describe('the owner decides on an outside PR', parallel, () => {
     assert.deepEqual(buttons(back.tg[0])[0], ['ext:80']);
     assert.deepEqual(back.state.outside, { 80: {} });
   });
+  describe('adds changes of their own', parallel, () => {
+    const CARD = '✅ Чужой PR проверен: X\nчужой PR #80 · kim · файлов: 2, +5 −1\n\nPR #57';
+    it('by a reply to the report, before it is taken', async () => {
+      const r = await bot([message('кнопку <!-- синей -->', { reply: CARD }), message('без тени', { reply: CARD })], { db: withPr({}, (d) => d.runs.push(reviewed)) });
+      assert.deepEqual(r.state.outside[80].notes, ['кнопку <!-- синей -->', 'без тени']);
+      assert.ok(r.gh.every((c) => c.startsWith('issue edit 31')));
+      assert.deepEqual(buttons(r.tg.at(-1)), [['take:80:1', 'ext:80'], ['extask:80'], ['extskip:80', 'extclose:80']]);
+      // The words are not printed to the public log, and skipping or /pr keeps them.
+      assert.doesNotMatch(r.out, /синей/);
+      const kept = await bot([press('extskip:80'), message('/pr 80')], { db: r.db });
+      assert.equal(kept.state.outside[80].notes.length, 2);
+      assert.match(kept.tg.at(-1).text, /Твои доработки[\s\S]*без тени/);
+    });
+    it('by the button, whose question is answered the same way', async () => {
+      const asked = (await bot(press('extask:80'), { db: withPr() })).tg.find((c) => c.tg === 'sendMessage');
+      assert.equal(asked.reply_markup.force_reply, true);
+      assert.deepEqual((await bot(message('шире', { reply: asked.text }), { db: withPr() })).state.outside[80].notes, ['шире']);
+    });
+    it('as a rework once it is in the factory', async () => {
+      const taken = () => withPr({}, (d) => { Object.assign(d.issue(1), { labels: ['outside'], body: '<!-- factory-outside {"pr":80,"head":"x"} -->' }); });
+      const r = await bot(message('шире', { reply: CARD }), { db: taken() });
+      assert.match(r.gh[0], /^pr comment 57 .*Owner's request\n\nшире/);
+      assert.match(r.gh[1], /^workflow run factory-rework\.yml .*pr=57 -f request=true/);
+      assert.match((await bot(press('extask:80'), { db: taken() })).tg.at(-1).text, /PR #57/);
+    });
+    it('not to a closed PR', async () => {
+      assert.deepEqual((await bot(message('шире', { reply: CARD }), { db: withPr({ state: 'CLOSED' }) })).gh, []);
+    });
+  });
   it('/list and the status offer to take it only once its current commit is reviewed', async () => {
     const list = async (more, runs) => buttons((await bot(message('/pr'), { db: withPr(more, (d) => d.runs.push(...runs)) })).tg[0])[0];
     assert.deepEqual(await list({}, []), ['ext:80']);
@@ -89,11 +118,6 @@ describe('the owner decides on an outside PR', parallel, () => {
   it('a branch named like the factory\'s does not hold the queue', async () => {
     const r = await run('console.log("blocker", m.blocker())', { module: 'factory-queue.mjs', args: ['x'], db: world((d) => { d.prs = [outside({ headRefName: 'factory/issue-9' })]; }) });
     assert.match(r.out, /blocker null/);
-  });
-  it('a reply to its message goes nowhere', async () => {
-    const r = await bot(message('поправь', { reply: '🛂 X\nчужой PR #80 · kim · файлов: 2' }), { db: withPr() });
-    assert.deepEqual(r.gh, []);
-    assert.match(r.tg[0].text, /напиши ему в GitHub/);
   });
   it('rejecting the factory\'s copy leaves the original to a decision of its own', async () => {
     const r = await bot(press('closeyes:57'), { db: withPr({}, (d) => { Object.assign(d.issue(1), { labels: ['outside'], body: '<!-- factory-outside {"pr":80,"head":"x"} -->' }); }) });
@@ -115,7 +139,7 @@ describe('the report of a review', parallel, () => {
   };
   it('offers to take a good one and not a dangerous one', async () => {
     const good = (await report({ ...facts, review: REVIEW, checks: { tests: 'true', i18n: 'false' } })).tg[0];
-    assert.deepEqual(buttons(good), [['take:80:5', 'ext:80'], ['extskip:80', 'extclose:80']]);
+    assert.deepEqual(buttons(good), [['take:80:5', 'ext:80'], ['extask:80'], ['extskip:80', 'extclose:80']]);
     assert.match(good.text, /Тесты ✅ · переводы ❌/);
     assert.doesNotMatch(good.text, /undefined/);
     const bad = (await report({ ...facts, review: { ...REVIEW, verdict: 'unsafe' }, checks: {} })).tg[0];
@@ -208,8 +232,12 @@ describe('taking and merging on a real git', () => {
     assert.equal(git('log', '-1', '--format=%an|%(trailers:key=Factory-outside-pr,valueonly)', squash()), 'Irina Fediaeva|');
     git('switch', '-q', 'master');
   });
-  it('leaves the conflict to the Developer', async () => {
-    const pr = (await take('clash')).db.prs.at(-1);
+  it('leaves the conflict to the Developer and hands over the owner\'s changes', async () => {
+    const r = await take('clash', { change: (d) => d.state({ outside: { 80: { notes: ['шире', 'без тени'] } } }) });
+    const pr = r.db.prs.at(-1);
+    assert.deepEqual(pr.comments.slice(1), ["## Owner's request\n\nшире", "## Owner's request\n\nбез тени"]);
+    assert.match(r.gh.filter((c) => c.startsWith('pr comment') || c.startsWith('workflow')).at(-1), /^workflow run factory-rework/);
+    assert.match(r.tg[0].text, /доработки переданы[\s\S]*шире/);
     git('fetch', '-q', 'origin', `${pr.headRefName}:clashed`);
     assert.match(git('show', 'clashed:b.txt'), /<<<<<<<[\s\S]*>>>>>>>/);
     assert.match(pr.comments[0], /### Conflict with master[\s\S]*CONFLICT.*b\.txt/);

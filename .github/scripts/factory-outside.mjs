@@ -47,19 +47,30 @@ export const outsideSubtitle = (p) => `чужой PR #${p.number} · ${p.author?
 export const reviewButton = (n, label = 'Проверить') => [label, `ext:${n}`];
 export const leaveButtons = (n) => [['Пропустить', `extskip:${n}`], ['Отклонить', `extclose:${n}`]];
 export const takeButton = (n, run) => ['Взять в фабрику', `take:${n}:${run}`];
-export const outsideButtons = (p) => [p.review ? [takeButton(p.number, p.review), reviewButton(p.number, 'Проверить снова')] : [reviewButton(p.number)], leaveButtons(p.number)];
+export const notesButton = (n) => ['✍️ Добавить доработки', `extask:${n}`];
+export const outsideButtons = (p) => [...(p.review ? [[takeButton(p.number, p.review), reviewButton(p.number, 'Проверить снова')], [notesButton(p.number)]] : [[reviewButton(p.number)]]), leaveButtons(p.number)];
 
-export const outsideCard = (p) => ({
+export const outsideCard = (p, notes = []) => ({
   title: `🛂 ${shorten(p.title, 120)}`,
   subtitle: outsideSubtitle(p),
   text: p.review ? 'Проверен, ждёт решения: отчёт пришёл отдельным сообщением.' : 'Ещё не проверен.',
+  sections: [{ title: 'Твои доработки', lines: notes.map((t) => shorten(t, 140)) }],
   link: ['PR в GitHub', url(p.number)],
 });
 
-// `outside` in the factory state: the PRs the owner was told about; { skip: true } after «Пропустить».
-export function markOutside(n, value) {
+// `outside` in the factory state: the PRs the owner was told about; { skip: true } after «Пропустить», { notes } — what the
+// owner wants changed, oldest first. The notes go to the Developer and QA with `take`.
+export function markOutside(n, patch) {
   const { state } = readState();
-  writeState({ ...state, outside: { ...state.outside, [n]: value } });
+  writeState({ ...state, outside: { ...state.outside, [n]: { ...state.outside?.[n], ...patch } } });
+}
+export const notesOf = (n) => readState().state.outside?.[n]?.notes || [];
+export const addNotes = (n, text) => markOutside(n, { notes: [...notesOf(n), text.trim()] });
+// The factory's PR made from an outside one, if it is open.
+export function takenPr(n) {
+  const issue = ghJson('issue', 'list', '--repo', repo, '--state', 'open', '--label', OUTSIDE_LABEL, '--limit', '50', '--json', 'number,body')
+    .find((i) => outsideOf(i.body)?.pr === Number(n));
+  return issue && ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--head', `factory/issue-${issue.number}`, '--json', 'number,author').find((p) => p.author?.is_bot)?.number;
 }
 export const skippedOutside = (state) => Object.entries(state.outside || {}).filter(([, v]) => v.skip).map(([n]) => Number(n));
 
@@ -193,10 +204,10 @@ async function report() {
       { title: 'Проверки', lines: [`Тесты ${mark(checks.tests)} · переводы ${mark(checks.i18n)}`, r.conflict ? '⚠️ Конфликт с master — разберёт Developer' : ''] },
       { title: 'Что доделать', lines: (v.todo_ru || []).slice(0, 5).map((t) => shorten(t, 140)) },
     ],
-    note: canTake(r) ? '«Взять в фабрику» — Developer доделает, QA проверит в браузере, потом решишь, вливать ли. Дальше код автора запускается рядом с токеном Claude: если сомневаешься, сначала посмотри изменения.'
+    note: canTake(r) ? '«Взять в фабрику» — Developer доделает, QA проверит в браузере, потом решишь, вливать ли. Свои доработки добавь до этого: ответом на это сообщение или кнопкой. После «Взять» код автора запускается рядом с токеном Claude: если сомневаешься, сначала посмотри изменения.'
       : 'Взять его фабрика не даст.',
     link: ['Изменения в GitHub', url(n, '/files')],
-  }), [canTake(r) ? [takeButton(n, run), reviewButton(n, 'Проверить снова')] : [reviewButton(n, 'Проверить снова')], leaveButtons(n)]);
+  }), canTake(r) ? outsideButtons({ number: n, review: run }) : [[reviewButton(n, 'Проверить снова')], leaveButtons(n)]);
 }
 
 // Downloads the review the owner decided on; only a run of this workflow on master counts.
@@ -255,6 +266,7 @@ async function take() {
     ruBlock(v.title_ru, v.summary_ru), outsideBlock(n, r.head)].join('\n\n') }).trim().split('/').pop());
   const branch = `factory/issue-${issue}`;
   let pr;
+  let notes = [];
   try {
     const author = authorOf(p);
     const message = [title, '', `Closes #${issue}`, '', `Factory-outside-pr: ${n}`, `Factory-outside-head: ${r.head}`, ...coAuthors(n, author.login)].join('\n');
@@ -270,6 +282,9 @@ async function take() {
     const review = [REVIEW_HEADING, `Of #${n} at ${r.head}.`, `### Security\n${v.security_en}`, `### Findings\n${v.findings_en || '—'}`, `### To finish\n${todo}`,
       ...(conflict ? [`### Conflict with master\nThe files hold the conflict markers.\n\n\`\`\`\n${conflict}\n\`\`\``] : [])].join('\n\n');
     execFileSync('gh', ['pr', 'comment', pr, '--repo', repo, '--body-file', '-'], { input: review, encoding: 'utf8' });
+    // Read only now: a note written while this job runs still gets in, a later one goes straight to the new PR.
+    notes = notesOf(n);
+    for (const text of notes) execFileSync('gh', ['pr', 'comment', pr, '--repo', repo, '--body-file', '-'], { input: `## Owner's request\n\n${text}`, encoding: 'utf8' });
     gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`, '-f', 'request=outside');
   } catch (error) {
     // Nothing half-made stays behind, so that «Повторить» starts clean.
@@ -281,6 +296,7 @@ async function take() {
     title: `▶ Чужой PR в фабрике: ${shorten(v.title_ru, 120)}`,
     subtitle: `предложение #${issue} · PR #${pr}`,
     text: `Developer доделывает${conflict ? ' и разбирает конфликт с master' : ''}, потом QA проверит в браузере. Пришлю итог с кнопками.`,
+    sections: [{ title: 'Твои доработки переданы', lines: notes.map((t) => shorten(t, 140)) }],
     note: `Исходный PR #${n} закрою с благодарностью автору, когда этот будет влит.`,
     link: ['PR фабрики', url(pr)],
   }));
