@@ -1,4 +1,5 @@
-// The real server on a copy of its files in a temporary folder: which built-in category tabs an install starts with.
+// The real server on a copy of its files in a temporary folder: which built-in category tabs an install starts with,
+// and the one-time codes in the list of letters.
 // No account here has a token, so nothing goes to the network.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -82,6 +83,19 @@ test('the row of basic categories goes away for good', async t => {
   assert.deepEqual(await closed.settings({ suggestCategories: false }), { hiddenCategories: all, suggestCategories: false });
   await closed.start();
   assert.deepEqual(await closed.settings(), { hiddenCategories: all, suggestCategories: false });
+});
+
+test('the list carries the one-time code of a fresh letter and stores it nowhere', async t => {
+  const letter = (id, hoursAgo, category = 'security') => ({ id, threadId: id, senderName: 'Acme', senderEmail: 'no-reply@acme.example', subject: 'Sign in to Acme', date: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), headline: 'Sign-in code', summary: 'A code to sign in.', category, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/' });
+  const letters = [letter('fresh', 1), letter('other', 2, 'other'), letter('old', 25), letter('two', 1)];
+  const archived = letter('archived', 3);
+  const cache = Object.fromEntries([...letters, archived].map(item => [item.id, { ...item, important: true, snippet: item.id === 'two' ? 'Your code: 482913 or 591827' : 'Your sign-in code is 482913.' }]));
+  const app = await install(t, { 'important-mail.json': JSON.stringify({ messages: letters, hiddenMessages: [archived], hiddenById: { archived: archived.date } }), 'summary-cache.json': JSON.stringify(cache) });
+  const { messages, hiddenMessages } = await (await fetch(`${app.base}/api/messages`)).json();
+  assert.deepEqual(Object.fromEntries([...messages, ...hiddenMessages].map(item => [item.id, item.signInCode])), { fresh: '482913', other: '482913', old: '', two: '', archived: '482913' });
+  for (const file of await fs.readdir(app.data, { recursive: true, withFileTypes: true })) {
+    if (file.isFile()) assert.ok(!(await fs.readFile(path.join(file.parentPath, file.name), 'utf8')).includes('signInCode'), file.name);
+  }
 });
 
 test('an existing install keeps its tabs', async t => {

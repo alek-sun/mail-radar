@@ -1013,11 +1013,11 @@ function renderCalendarEvent(event) {
 }
 
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
-// Answers to archive, trash and the like carry the saved letters without the read state, «can reply» and «replied»: all
-// are taken from what the page already knows. «Replied» never goes back, so a late answer cannot undo it.
+// Answers to archive, trash and the like carry the saved letters without the read state, «can reply», «replied» and the
+// one-time code: all are taken from what the page already knows. «Replied» never goes back, so a late answer cannot undo it.
 function withKnownReadStatus(list) {
   const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages, ...trashedMessages].map(item => [item.id, item]));
-  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, replied: item.replied === true || known.get(item.id)?.replied === true, senderEmail: item.senderEmail || known.get(item.id)?.senderEmail || '' }));
+  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, signInCode: item.signInCode ?? known.get(item.id)?.signInCode, replied: item.replied === true || known.get(item.id)?.replied === true, senderEmail: item.senderEmail || known.get(item.id)?.senderEmail || '' }));
 }
 
 function findCard(id) {
@@ -2869,14 +2869,22 @@ function renderMailCard(item, archived = false) {
   // Answered: the reply buttons stay, but quiet like the other actions (index.html, `.is-replied`).
   card.classList.toggle('is-replied', Boolean(item.replied));
   const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
+  // A one-time code of a letter under a day old (`signInCode` from the server).
+  const codeChip = item.signInCode && activeCategory !== 'trash'
+    ? `<button type="button" class="code-chip"><span class="code-value">${escapeText(item.signInCode)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg><span>Скопировать код</span></button>`
+    : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${cardHeadline(item)}</h2>
     <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
+    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time>${codeChip}${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
   card.querySelector('button.mail-sender')?.addEventListener('click', () => showSender(item));
   card.querySelector('.mkt-unsub')?.addEventListener('click', () => unsubscribeMarketing(item));
+  card.querySelector('.code-chip')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(item.signInCode); showToast(`Код ${item.signInCode} скопирован.`); }
+    catch { setMessage('Не удалось скопировать код.', 'error'); }
+  });
   const trashButton = card.querySelector('.mail-trash');
   trashButton.addEventListener('click', async () => {
     trashButton.disabled = true;
@@ -4271,7 +4279,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
-const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}`);
+const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.signInCode || ''}`);
 function listSignature() {
   return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }

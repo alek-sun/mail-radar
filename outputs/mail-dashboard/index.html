@@ -1399,12 +1399,17 @@
     .offer-link { position: relative; display: inline-flex; flex: none; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 600; line-height: 1; text-decoration: none; white-space: nowrap; }
     .offer-link:hover { border-color: var(--accent); background: var(--accent-soft); }
     .offer-link svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    /* «Скопировать код» on a letter with a one-time code: the same chip, dashed like a promo code; the code itself stands out. */
+    .code-chip { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px dashed var(--border-strong); border-radius: 999px; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 500; line-height: 1; white-space: nowrap; }
+    .code-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .code-chip svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .code-value { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
     /* The plate carries padding and background; the clamped text inside it, so a cut line never peeks into the padding. */
     .card .summary-plate { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
     /* A letter without a summary yet (a mailing an own category took) shows no empty plate. */
     .card .summary-plate:has(> .ai-summary:empty) { display: none; }
     .card .ai-summary { color: var(--text-2); }
-    :root[data-style="mono"] .card :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time, .event-chip, .offer-link) { font-size: 12.5px; }
+    :root[data-style="mono"] .card :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time, .event-chip, .offer-link, .code-chip) { font-size: 12.5px; }
     .ai-summary mark.fact { padding: 0; background: none; color: var(--text); font-weight: 600; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; }
@@ -1574,8 +1579,8 @@
       .sender-chip-clear { width: 40px; height: 38px; }
       /* A taller touch area around the low chips; the wrapped rows stand apart, so it does not cover the row next to it. */
       .card :is(.mail-meta, .mkt-row) button.mail-sender::after { content: ""; position: absolute; inset: -8px 0; }
-      .offer-link::after { content: ""; position: absolute; inset: -11px 0; }
-      .mkt-row, .card .mail-meta:has(> .offer-link) { row-gap: 12px; }
+      :is(.offer-link, .code-chip)::after { content: ""; position: absolute; inset: -11px 0; }
+      .mkt-row, .card .mail-meta:has(> :is(.offer-link, .code-chip)) { row-gap: 12px; }
     }
     /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus.
        «Подробнее», the calendar navigation and «Архивировать прочитанные» stay visible but muted: text at least 4.5:1, icons 3:1. */

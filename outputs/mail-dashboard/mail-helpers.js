@@ -605,6 +605,79 @@ export function startState({ status, failure = '', messagesLoaded = false, lette
 export const hideCategoryTabs = (html, hidden) => html.replace(/(<button class="category-tab" id="category-tab-([a-z]+)")(?: hidden)?/g,
   (match, tab, category) => tab + (hidden.includes(category) ? ' hidden' : ''));
 
+// A one-time code (signing in, confirming) in the subject or Gmail's excerpt, for «Скопировать код» on the card. Only next
+// to clear words in the interface languages: «code is 123456», «Код: 1234», «123456 is your … code». Better none than a wrong
+// one: order numbers, years, amounts and two different candidates give ''.
+const signInCodeMs = 24 * 60 * 60_000;
+const wholeWords = (...parts) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.map(part => part.source).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+// Always a one-time code.
+const sureCodeWords = wholeWords(
+  /(?:verification|security|sign[ -]?in|log[ -]?in|authentication|authori[sz]ation|one[ -]time|single[ -]use|2fa|two[ -]factor)(?: (?:verification|security|sign[ -]?in|log[ -]?in))? (?:pass)?code/u,
+  /one[ -]time (?:password|pin)|passcode|otp/u,
+  /(?:одноразов|проверочн)\p{L}+ (?:код|парол)\p{L}{0,2}|код\p{L}{0,2} (?:для )?(?:подтверждения|проверки|безопасности|входа|авторизации|верификации)/u,
+  /(?:verifizierungs|sicherheits|einmal|anmelde|login)-?code|einmal(?:passwort|kennwort)/u,
+  /(?:verificatie|beveiligings|inlog|login)-?code|eenmalige? (?:code|wachtwoord)/u,
+  /code (?:de (?:v[ée]rification|s[ée]curit[ée]|connexion)|à usage unique)|mot de passe à usage unique/u,
+  /c[óo]digo de (?:verificaci[óo]n|seguridad|inicio de sesi[óo]n|un solo uso)|contraseña de un solo uso/u
+);
+// A plain «code» can be another kind of code: not in a letter about discounts or bookings, and not with these words around it.
+const plainCodeWords = wholeWords(/(?:confirmation |access |bestätigungs|zugangs|bevestigings|toegangs)?code|код(?:а|ом|у|е)?|c[óo]digo/u);
+const otherCodeBefore = /(?<!\p{L})(?:promo|discount|coupon|gift|voucher|zip|postal|post|error|qr|country|area|source|tracking|order|product|item|bar|dress|referral|invite|invitation|pick-?up|collection|sort|swift|status|промо|штрих|почтов\p{L}+)[ -]?$/iu;
+const otherCodeAfter = /^ (?:promo|postal|de (?:r[ée]duction|descuento|r[ée]servation|reserva|suivi|retrait|recogida|pa[íi]s)|d['’]erreur|de error|скидки|купона|ошибки|товара|заказа|страны|города|получения|выдачи|бронирования)/iu;
+const otherCodeLetter = /\d ?%|promo|discount|coupon|voucher|gift card|booking|reservation|flight|itinerary|hotel|промо|скидк|купон|брони|рейс|rabatt|gutschein|buchung|flug|korting|boeking|reservering|vlucht|réduction|réservation|descuento|cupón|reserva|vuelo/iu;
+// What another number belongs to: «order 48213», «Rechnung: 48213», «№ 48213».
+const numberOwners = /(?:[#№]|(?<![\p{L}\p{N}])(?:order|invoice|receipt|card|ending(?: in| with)?|ticket|case|number|no|nr|num|ref|reference|phone|tel|call|customer|booking|reservation|flight|room|parcel|shipment|tracking|transaction|zip|version|year|amount|total|bestellung|bestellnummer|auftrag|rechnung|karte|kundennummer|nummer|sendung|telefon|betrag|bestelling|bestelnummer|factuur|kaart|klantnummer|pakket|telefoon|bedrag|pedido|factura|tarjeta|n[úu]mero|tel[ée]fono|referencia|importe|env[íi]o|commande|facture|carte|num[ée]ro|t[ée]l[ée]phone|r[ée]f[ée]rence|montant|colis|заказ\p{L}*|сч[её]т\p{L}*|карт\p{L}*|номер\p{L}*|телефон\p{L}*|договор\p{L}*|заявк\p{L}*|накладн\p{L}*|посылк\p{L}*|сумм\p{L}*|брон\p{L}*|рейс\p{L}*|обращени\p{L}*|тел))/u;
+const ownerInside = new RegExp(`${numberOwners.source}(?![\\p{L}\\p{N}])`, 'iu');
+// «account 48213» is a number of its own, «sign in to your account: 482913» is not.
+const ownerJustBefore = new RegExp(`(?:${numberOwners.source}[ .:–—-]*|${/(?<!\p{L})(?:account|id|konto|rekening|compte|cuenta|аккаунт\p{L}*) /u.source})["'«“(]*$`, 'iu');
+// 4–8 digits, «123 456», «123-456», «G-123456», or 5–8 capitals and digits together; not a part of something longer.
+const codeToken = /(?<![\p{L}\p{N}_.,/+*#№$€£₽-]|\d )(?:(?:G|FB)-)?(\d{3}[ -]\d{3}|\d{4,8}|(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z\d]{5,8})(?![\p{L}\p{N}_/%*$€£₽@]|[.,:-][\p{L}\p{N}]| \d{3})/gu;
+const isAmount = /^ ?(?:[%$€£₽]|(?:usd|eur|euros?|gbp|rub|dollars?|руб\p{L}*|евро|р)(?!\p{L}))/iu;
+// Between the word and the number: nothing, punctuation, or words ending in «:» or «is».
+const joinsCode = /^(?:(?![.!?] ).){0,60}?(?:[:=–—]|(?<!\p{L})(?:is|are|ist|lautet|est|es|это))[ "'«“(]*$|^[ :=–—"'«“(-]*$/iu;
+const codeOwnSentence = /^[^.!?\d]{0,80}(?:[.!?] )?$/u;
+const startsCode = /(?:^|[\p{P}|>]|(?<!\p{L})(?:use|enter|type|введите|используйте|verwenden sie|nutze|gib|gebruik|utilisez|saisissez|entrez|usa|introduce)) ?["'«“(]*$/iu;
+const belongsToCode = /^["'»”)]* ?(?:is|as|ist|als|est|comme|es|como|это|как|your|ваш\p{L}*|тво\p{L}*|dein\p{L}*|ihr\p{L}*|votre|ton|su|tu|je|jouw|uw|[–—:-]) (?:(?![.!?] )[^\d,]){0,50}$/iu;
+
+function codesIn(value, plainAllowed) {
+  // Gmail escapes the excerpt: «&#8217;» must not read as a number.
+  const text = String(value || '').replace(/&#?\w+;/g, ' ').replace(/[\u00ad\u034f\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const wordsOf = list => [...text.matchAll(list)].map(match => ({ start: match.index, end: match.index + match[0].length }));
+  const plain = !plainAllowed ? [] : wordsOf(plainCodeWords).filter(word => !otherCodeBefore.test(text.slice(0, word.start)) && !otherCodeAfter.test(text.slice(word.end)));
+  const words = [...wordsOf(sureCodeWords), ...plain];
+  if (!words.length) return [];
+  const found = [];
+  let last = null;
+  for (const match of text.matchAll(codeToken)) {
+    const code = match[1].replace(/[ -]/g, '');
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    if (/^(?:19|20)\d\d$/.test(code) || isAmount.test(after) || ownerJustBefore.test(before)) continue;
+    // «Your code: 1111 or 2222»: the second one counts too.
+    const listed = last !== null && /^ ?(?:[,/]|or|and|или|и|oder|und|of|en|ou|et|o|y)? ?$/iu.test(text.slice(last, match.index));
+    if (listed || words.some(word => {
+      if (word.end <= match.index) {
+        const gap = text.slice(word.end, match.index);
+        // Six digits are a one-time code even after a few more words or as the next sentence.
+        return joinsCode.test(gap) || (/^\d{6}$/.test(code) && codeOwnSentence.test(gap) && !ownerInside.test(gap));
+      }
+      const end = match.index + match[0].length;
+      return word.start >= end && startsCode.test(before) && belongsToCode.test(text.slice(end, word.start));
+    })) {
+      found.push(code);
+      last = text.length - after.length;
+    }
+  }
+  return found;
+}
+
+export function signInCode({ subject = '', snippet = '', date = '' } = {}, now = Date.now()) {
+  if (!(now - Date.parse(date) < signInCodeMs)) return '';
+  const plainAllowed = !otherCodeLetter.test(`${subject} ${snippet}`);
+  const codes = new Set([subject, snippet].flatMap(text => codesIn(text, plainAllowed)));
+  return codes.size === 1 ? [...codes][0] : '';
+}
+
 // «2 ч 40 мин», «2 ч», «40 мин».
 export function formatMinutes(minutes) {
   const hours = Math.floor(minutes / 60);

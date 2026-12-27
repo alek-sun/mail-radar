@@ -9,6 +9,7 @@ import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 import { startState } from './mail-helpers.js';
 import { dayAndMonth } from './mail-helpers.js';
+import { signInCode } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -630,6 +631,63 @@ test('active time: a part made longer while it was being sent is sent again', ()
 
 test('minutes as hours and minutes', () => {
   assert.deepEqual([0, 1, 59, 60, 160].map(formatMinutes), ['0 мин', '1 мин', '59 мин', '1 ч', '2 ч 40 мин']);
+});
+
+const codeLetter = (subject, snippet = '', hoursAgo = 1) => signInCode({ subject, snippet, date: new Date(now - hoursAgo * 3_600_000).toISOString() }, now.getTime());
+
+test('a one-time code next to clear words is found', () => {
+  for (const [code, subject, snippet] of [
+    ['482913', 'Your verification code is 482913'],
+    ['482913', 'Your sign-in code', 'Use 482913 as your sign-in code. It expires in 10 minutes.'],
+    ['482913', '482913 is your Acme code', 'Hi Anna, your code: 482913. Never share it.'],
+    ['482913', 'G-482913 is your Google verification code'],
+    ['482913', 'Sign in to Acme', 'Enter this code to sign in to your account: 482 913 This code is valid for 10 minutes'],
+    ['482913', 'Acme', 'Your one-time passcode is 482-913.'],
+    ['482913', 'Confirm your email', 'Enter the code below to confirm your address. 482913 If you did not ask for it, ignore this email.'],
+    ['482913', 'Your verification code', 'Your verification code Hi Anna, use it to finish signing in 482913 Thanks'],
+    ['R7K2P', 'Your access code', 'Here is your security code: R7K2P'],
+    ['1234', 'Код подтверждения: 1234'],
+    ['4821', 'Вход в Acme', 'Ваш код для входа — 4821. Никому его не сообщайте.'],
+    ['482913', 'Acme', '482913 — ваш код подтверждения'],
+    ['482913', 'Одноразовый пароль', 'Одноразовый пароль: 482913'],
+    ['482913', 'Ihr Bestätigungscode', 'Ihr Bestätigungscode lautet 482913'],
+    ['482913', 'Acme', '482913 ist dein Sicherheitscode'],
+    ['482913', 'Je verificatiecode', 'Je verificatiecode is: 482913'],
+    ['482913', 'Acme', 'Votre code de vérification est : 482913'],
+    ['482913', 'Acme', 'Tu código de verificación es 482913'],
+    ['482913', 'Your verification code for the card ending in 1234 is 482913'],
+    ['482913', 'Booking.com: your verification code', 'Your verification code is 482913'],
+    ['482913', 'Acme', 'Don&#8217;t share this code: 482913']
+  ]) assert.equal(codeLetter(subject, snippet), code, `${subject} | ${snippet || ''}`);
+});
+
+test('other numbers are not taken for a one-time code', () => {
+  for (const [subject, snippet] of [
+    ['Security alert', 'New sign-in from a Mac in Berlin on 27 December 2026.'],
+    ['Order 482913 confirmed', 'Your order 482913 is on its way.'],
+    ['Your code for order 482913'], ['Verification code sent', 'We sent a code to your phone. Order: 482913'],
+    ['Ваш код отправлен', 'Код отправлен в приложение. Номер заказа: 482913'],
+    ['Your verification code', '© 2026 Acme'], ['Security code: 2026'],
+    ['Your code', 'The code is €4821'], ['Your code', 'Your code: 4821 EUR'], ['Код: 1500 ₽'], ['Код: 1500 руб.'], ['Your code: 1,234.50'],
+    ['Your promo code: 48213'], ['Use code 48213 for 20% off'], ['Ваш промокод: 48213'], ['Ваш код скидки: 48213'], ['Dein Rabattcode: 48213'], ['Zip code: 94105'], ['Error code: 5031'], ['Код ошибки: 5031'],
+    ['Your flight', 'Confirmation code: R7K2PQ'],
+    ['Your code', 'Your code was sent by text message. Questions? Call +31 20 123 4567'],
+    ['Your verification code', 'Verification code for your account 482913'],
+    ['Your security code', 'The security code of the card ending in 1234 was entered.'],
+    ['Your verification code', 'Your verification code: https://acme.example/482913'],
+    ['Decode 482913'], ['', ''], ['482913']
+  ]) assert.equal(codeLetter(subject, snippet), '', `${subject} | ${snippet || ''}`);
+  assert.equal(signInCode(), '');
+});
+
+test('two different candidates or an old letter give no code', () => {
+  assert.equal(codeLetter('Your code: 482913', 'Your code: 591827'), '');
+  assert.equal(codeLetter('Acme', 'Your code: 1111 or 2222'), '');
+  assert.equal(codeLetter('Acme', 'Your codes are below. Code: 482913, 591827'), '');
+  assert.equal(codeLetter('Acme', 'Your code: 482913 591827'), '');
+  assert.equal(codeLetter('Your code: 482913', '', 23.9), '482913');
+  assert.equal(codeLetter('Your code: 482913', '', 24), '');
+  assert.equal(signInCode({ subject: 'Your code: 482913' }), '');
 });
 
 test('a date without its day number keeps the punctuation of the language', () => {
