@@ -123,6 +123,7 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/workflows/factory-*.yml`, `pm-daily.yml`, `qa-weekly.yml`, `qa-push.yml`, `telegram-poll.yml` | the workflows |
 | `.github/scripts/factory-publish.mjs` | issues, PR comments and Telegram reports from agent JSON |
 | `.github/scripts/factory-telegram.mjs` | owner's buttons and commands |
+| `.github/scripts/test/`, `bot-tests.yml` | the bot's tests against a fake GitHub and a fake Telegram, on every push that changes it |
 | `.github/scripts/factory-alerts.mjs` | reports failed Actions runs from each Telegram poll; a failed poll only after three in a row |
 | `.github/scripts/factory-progress.mjs` | the live stage message of each running task |
 | `.github/scripts/factory-status.mjs`, `factory-pin.mjs` | what runs and what waits: the pinned message, `/status`, `/list` |

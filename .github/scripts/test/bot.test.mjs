@@ -1,0 +1,252 @@
+// The Telegram bot against a fake GitHub and a fake Telegram: node --test '.github/scripts/test/*.test.mjs'
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { bot, run, world, message, press, buttons, scripts, root, PLAN } from './helpers.mjs';
+
+const CARD = 'Синяя кнопка\n#55 · 2–3 дня\n\nСуть.';
+const STATUS = '🙋 ждут тебя: 3\n\n🔀 PR #57 · можно влить\n🧭 Бриф #9\n🏭 Статус фабрики · обновлено 10:00';
+const PAGES = ['list:0:pr57', 'list:1:pr58'];
+const parallel = { concurrency: 4 };
+const accepted = (db) => { db.issue(55).labels.push('accepted'); };
+
+describe('replies go to the task the message is about', parallel, () => {
+  const comment = (n) => new RegExp(`^pr comment ${n} .*Owner's request`);
+  it('a PR report starts a rework', async () => {
+    const r = await bot(message('сделай синей', { reply: '✅ Проверки пройдены: X\nпредложение #1 · PR #57 · после доработки 1\n\nт' }));
+    assert.match(r.gh[0], comment(57));
+    assert.match(r.gh[1], /^workflow run factory-rework\.yml .*pr=57 -f request=true/);
+  });
+  it('a report without a title still names its PR', async () => {
+    const r = await bot(message('ещё', { reply: '❌ Доработка сорвалась · PR #57\nPR #57 · круг 1' }));
+    assert.match(r.gh[0], comment(57));
+  });
+  it('a queued card that mentions another PR does not touch that PR', async () => {
+    const r = await bot(message('без тени', { reply: 'Синяя кнопка\n#55\n\n⏳ 1 · Начну, когда PR #57 будет влит' }));
+    assert.ok(!r.gh.some((c) => /57/.test(c)));
+    assert.match(r.issue(55).body, /без тени/);
+  });
+  for (const [name, reply] of [['the status', STATUS], ['the digest', '☀️ Фабрика: утро\nза последние сутки\n\nPR #57\nБриф #9']]) {
+    it(`${name} is about no task`, async () => {
+      const r = await bot(message('ок', { reply }));
+      assert.deepEqual(r.gh, []);
+      assert.deepEqual(buttons(r.tg[0]), [['newtask:1', 'newtask:0']]);
+    });
+  }
+  it('an answer to a brief goes to the brief', async () => {
+    const db = world((d) => d.issues.push({ number: 54, labels: ['brief'], body: '' }));
+    const r = await bot(message('да, синяя', { reply: '🧭 Бриф #54: нужны уточнения\nраунд 1\nPR #57' }), { db });
+    assert.match(r.gh[0], /^issue comment 54 .*Owner's answer/);
+    assert.match(r.gh[1], /^workflow run factory-brief\.yml .*issue=54/);
+  });
+});
+
+describe('notes on a proposal', parallel, () => {
+  const note = (text, change, reply = CARD) => bot(message(text, { reply }), { db: world(change) });
+  it('is kept in the body before the hidden blocks, which still work', async () => {
+    const { issue, tg } = await note('но без\nтени <!-- x');
+    const { body } = issue(55);
+    assert.match(body, /## Owner's notes\nThey win over the text above\.\n\n- но без\n {2}тени &lt;!-- x\n\n---\nDecision/);
+    assert.match(body, /<!-- factory-ru \{.*\} -->/);
+    assert.match(body, /<!-- factory-tg \{"root":3\} -->/);
+    assert.deepEqual(buttons(tg[0]), [['impl:55', 'later:55', 'reject:55']]);
+  });
+  it('a second note joins the first', async () => {
+    const r = await bot([message('раз', { reply: CARD }), message('два', { reply: CARD })]);
+    assert.match(r.issue(55).body, /- раз\n- два\n/);
+    assert.equal(r.issue(55).body.match(/Owner's notes/g).length, 1);
+  });
+  it('a queued task keeps the queue buttons', async () => {
+    const r = await note('x', (d) => { accepted(d); d.state({ tasks: [55] }); });
+    assert.deepEqual(buttons(r.tg[0])[0], ['qfirst:55', 'qnow:55']);
+  });
+  it('is refused while the Developer works', async () => {
+    const r = await note('поздно', (d) => { accepted(d); d.runs.push('Implement proposal #55'); });
+    assert.deepEqual(r.gh, []);
+    assert.match(r.tg[0].text, /Не записал/);
+  });
+  it('becomes a rework once there is a PR', async () => {
+    const r = await note('правь', (d) => { accepted(d); d.prs.push({ number: 70, headRefName: 'factory/issue-55' }); });
+    assert.match(r.gh.at(-1), /^workflow run factory-rework\.yml .*pr=70/);
+  });
+  it('offers a new plan when the plan is written', async () => {
+    const r = await note('иначе', (d) => { accepted(d); d.issue(55).comments = [PLAN]; }, '📋 План: X\nпредложение #55 · задача большая');
+    assert.deepEqual(buttons(r.tg[0]), [['replan:55', 'plan:55']]);
+  });
+  it('offers another start after a failure', async () => {
+    const r = await note('иначе', accepted, '❌ Реализация сорвалась: X\nпредложение #55');
+    assert.equal(buttons(r.tg[0])[0][0], 'retry:55');
+  });
+  it('is refused on a closed proposal', async () => {
+    const r = await note('x', (d) => { d.issue(55).state = 'CLOSED'; });
+    assert.deepEqual(r.gh, []);
+  });
+});
+
+describe('plain messages', parallel, () => {
+  it('a text is offered as a task and is not printed to the public log', async () => {
+    const r = await bot(message('секретное слово'));
+    assert.deepEqual(buttons(r.tg[0]), [['newtask:1', 'newtask:0']]);
+    assert.equal(r.tg[0].reply_parameters.message_id, 7);
+    assert.doesNotMatch(r.out, /секретное/);
+  });
+  it('a photo caption is offered too', async () => {
+    const r = await bot(message(null, { caption: 'съехала', photo: [{}] }));
+    assert.match(r.tg[0].text, /Картинку я не передаю/);
+  });
+  for (const [name, rest, answer] of [['a photo', { photo: [{}] }, /Картинки/], ['a voice message', { voice: {} }, /Голосовые/], ['a sticker', { sticker: {} }, /только текст/]]) {
+    it(`${name} without text gets an explanation`, async () => assert.match((await bot(message(null, rest))).tg[0].text, answer));
+  }
+  for (const [name, rest] of [['the other pictures of an album', { photo: [{}], media_group_id: '1' }], ['a pin', { pinned_message: {} }]]) {
+    it(`${name}: silence`, async () => assert.deepEqual((await bot(message(null, rest))).tg, []));
+  }
+  it('an unknown command gets the help', async () => assert.match((await bot(message('/start'))).tg[0].text, /\/task/));
+  it('«Да» starts a brief with the text or the caption', async () => {
+    const r = await bot([press('newtask:1', { source: { text: 'хочу кнопку' } }), press('newtask:1', { source: { caption: 'подпись' } })]);
+    assert.match(r.gh[0], /^workflow run factory-brief\.yml .*task=хочу кнопку$/);
+    assert.match(r.gh[1], /task=подпись$/);
+  });
+  it('«Нет» or a deleted text starts nothing', async () => {
+    assert.deepEqual((await bot([press('newtask:0', { source: { text: 'x' } }), press('newtask:1')])).gh, []);
+  });
+});
+
+describe('/list', parallel, () => {
+  it('is one message with pages', async () => {
+    const { tg } = await bot(message('/list'));
+    assert.equal(tg.length, 1);
+    assert.match(tg[0].text, /Первая/);
+    assert.deepEqual(buttons(tg[0]).at(-1), PAGES);
+    assert.equal(tg[0].reply_markup.inline_keyboard.at(-1)[0].text, '1 из 4');
+  });
+  it('turns to the item of the button', async () => {
+    const { tg } = await bot(press('list:2:plan60', { keyboard: [PAGES] }));
+    const edit = tg.find((c) => c.tg === 'editMessageText');
+    assert.match(edit.text, /Большая задача/);
+    assert.deepEqual(buttons(edit).at(-1), ['list:1:pr58', 'list:2:plan60', 'list:3:idea55']);
+  });
+  it('shows the last item when the one asked for is gone', async () => {
+    const { tg } = await bot(press('list:9:pr999', { keyboard: [PAGES] }));
+    assert.match(tg.at(-1).text, /Синяя кнопка/);
+  });
+  it('says so when nothing waits any more', async () => {
+    const { tg } = await bot(press('list:0:pr57', { keyboard: [PAGES] }), { db: world((d) => { d.issues.length = 1; d.prs = []; }) });
+    assert.match(tg.at(-1).text, /ничего не ждёт/);
+  });
+  it('keeps the pages after a decision and is not kept as a queue message', async () => {
+    const r = await bot(press('impl:55', { keyboard: [['impl:55'], PAGES] }), { db: world((d) => d.state({ tasks: [60] })) });
+    assert.deepEqual(buttons(r.tg.at(-1)).at(-1), PAGES);
+    assert.deepEqual(r.state.tasks, [60, 55]);
+    assert.equal(r.state.cards, undefined);
+  });
+  it('a proposal pressed outside a list is kept as a queue message', async () => {
+    const r = await bot(press('impl:55'), { db: world((d) => d.state({ tasks: [60] })) });
+    assert.equal(r.state.cards[0].task, 55);
+    assert.match(r.tg.at(-1).text, /2-я/);
+  });
+});
+
+describe('decisions on a PR', parallel, () => {
+  it('«Отклонить» first asks, and the pages stay last', async () => {
+    const r = await bot(press('close:57', { keyboard: [['merge:57', 'close:57'], PAGES] }));
+    assert.deepEqual(r.gh, []);
+    assert.deepEqual(buttons(r.tg.at(-1)), [['merge:57'], ['closeyes:57'], PAGES]);
+  });
+  it('the second press closes the PR and frees the proposal', async () => {
+    const r = await bot(press('closeyes:57'));
+    assert.equal(r.pr(57).state, 'CLOSED');
+    assert.ok(!r.issue(1).labels.includes('accepted'));
+    assert.deepEqual(buttons(r.tg.at(-1)), [['impl:1', 'later:1'], ['reject:1']]);
+  });
+  it('«Влить» names the next task of the queue', async () => {
+    const r = await bot(press('merge:57'), { db: world((d) => d.state({ tasks: [55] })) });
+    assert.match(r.gh[0], /^workflow run factory-merge\.yml .*pr=57 -f action=merge/);
+    assert.match(r.tg.at(-1).text, /Дальше по очереди: #55 «Синяя кнопка»/);
+  });
+  it('a stranger can do nothing', async () => {
+    const r = await bot([press('closeyes:57', { from: 2 }), press('list:0:pr57', { from: 2 }), message('/list', { from: 2 })]);
+    assert.deepEqual(r.gh, []);
+    assert.deepEqual(r.tg.filter((c) => c.tg !== 'answerCallbackQuery'), []);
+  });
+});
+
+describe('the status', parallel, () => {
+  const waits = async (...runs) => buttons((await bot(message('/status'), { db: world((d) => d.runs.push(...runs)) })).tg[0]).flat();
+  it('merges only a PR that passed QA and left the old tests alone', async () => {
+    assert.deepEqual(await waits(), ['merge:57', 'cards:58', 'plan:60', 'cards:0']);
+  });
+  it('hides a PR while its implementation or rework runs', async () => {
+    assert.ok(!(await waits('Implement proposal #1')).includes('merge:57'));
+    assert.ok(!(await waits('Rework PR #57')).includes('merge:57'));
+    assert.ok((await waits('Implement proposal #12')).includes('merge:57'));
+  });
+  it('keeps its text after a press and loses only that button', async () => {
+    const r = await bot(press('merge:57', { text: STATUS, keyboard: [['merge:57'], ['plan:60']] }));
+    assert.ok(!r.tg.some((c) => c.tg === 'editMessageText'));
+    assert.deepEqual(buttons(r.tg.find((c) => c.tg === 'editMessageReplyMarkup')), [['plan:60']]);
+  });
+  it('opens the proposals and a PR as cards below', async () => {
+    const r = await bot([press('cards:0', { text: STATUS }), press('cards:58', { text: STATUS })]);
+    const sent = r.tg.filter((c) => c.tg === 'sendMessage');
+    assert.match(sent[0].text, /Синяя кнопка/);
+    assert.ok(buttons(sent[1])[0].includes('rework:58'));
+  });
+});
+
+describe('listening', parallel, () => {
+  it('answers every message that comes later within a second and a half', async () => {
+    const r = await bot([{ ...message('/start'), at: 1000 }, { ...message('/start'), at: 2500 }], { env: { LISTEN_UNTIL: String(Math.ceil(Date.now() / 1000) + 5) } });
+    assert.equal(r.tg.length, 2);
+    for (const [i, sent] of [1000, 2500].entries()) assert.ok(r.tg[i].at >= sent && r.tg[i].at < sent + 1500, `sent at ${sent}, answered at ${r.tg[i].at} ms`);
+  });
+  it('a lost answer does not run the task twice or stop the next one', async () => {
+    const r = await bot([message('/task А'), message('/task Б')], { env: { TG_FAIL: 'sendMessage' } });
+    assert.deepEqual(r.gh.map((c) => c.at(-1)), ['А', 'Б']);
+  });
+});
+
+describe('the gist', parallel, () => {
+  const MODULE = { module: 'factory-gist.mjs' };
+  const asked = (labels, gist) => ({ ...MODULE, db: world((d) => { d.issue(31).labels.push(...labels); d.state({ tasks: [5], gist }); }) });
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+  it('/gist and the button leave a request and drop the old answer', async () => {
+    for (const update of [message('/gist'), press('gist:0')]) {
+      const r = await bot(update, { db: world((d) => d.issue(31).labels.push('gist-failed')) });
+      assert.deepEqual(r.issue(31).labels, ['factory-state', 'gist-sync']);
+      assert.ok(r.state.gist.at);
+    }
+  });
+  it('reports the result once and keeps the rest of the state', async () => {
+    const r = await run('await m.reportGist(); await m.reportGist()', asked(['gist-done'], { at: ago(1) }));
+    assert.equal(r.tg.length, 1);
+    assert.match(r.tg[0].text, /обновлён/);
+    assert.deepEqual(r.state, { tasks: [5] });
+  });
+  it('says once that the Mac is silent', async () => {
+    const r = await run('await m.reportGist(); await m.reportGist()', asked(['gist-sync'], { at: ago(11) }));
+    assert.equal(r.tg.length, 1);
+    assert.match(r.tg[0].text, /Mac не отвечает/);
+  });
+  const mac = path.join(root, 'outputs/mail-dashboard/mac/factory-preview.mjs');
+  const ask = (change = () => {}) => world((d) => { d.issue(31).labels.push('gist-sync'); d.prs = []; change(d); });
+  it('the Mac updates only the file that differs', async () => {
+    const r = await run(mac, { db: ask() });
+    assert.equal(r.gh.filter((c) => c.startsWith('gist edit')).length, 1);
+    assert.deepEqual(r.gist, { 'PRIVACY.md': 'new\n', 'TERMS.md': 'same\n' });
+    assert.deepEqual(r.issue(31).labels, ['factory-state', 'gist-done']);
+  });
+  it('the Mac reports a failure and never writes an empty file', async () => {
+    for (const change of [(d) => { d.gist = null; }, (d) => { d.files['PRIVACY.md'] = ''; }]) {
+      const r = await run(mac, { db: ask(change) });
+      assert.deepEqual(r.issue(31).labels, ['factory-state', 'gist-failed']);
+      assert.ok(!r.gh.some((c) => c.startsWith('gist edit')));
+    }
+  });
+  it('the Mac does nothing without a request', async () => assert.deepEqual((await run(mac, { db: world((d) => { d.prs = []; }) })).gh, []));
+});
+
+it('usage is one line per agent, whatever its jobs were', async () => {
+  const roles = { developer: { cost: 9 }, rework: { cost: 3.4 }, 'qa-browser': { cost: 2 }, 'qa-review': { cost: 0.04 }, writer: { cost: 0.5 } };
+  const { out } = await run(`console.log(JSON.stringify(m.usageLines(${JSON.stringify(roles)})))`, { module: 'telegram.mjs' });
+  assert.deepEqual(JSON.parse(out), ['Developer — $12', 'QA — $2.0', 'Docs — $0.5']);
+});

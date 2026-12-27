@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Fake `gh` for the bot's tests. The repository it shows is a JSON file (GH_DB, see world() in helpers.mjs); every call is
+// appended to CALLS. Labels, issue bodies and closed PRs change like in GitHub, so a later call sees an earlier one.
+const fs = require('fs');
+const args = process.argv.slice(2);
+const line = args.join(' ');
+const input = line.includes('--body-file -') ? fs.readFileSync(0, 'utf8') : undefined;
+fs.appendFileSync(process.env.CALLS, `${JSON.stringify({ gh: line, ...(input === undefined ? {} : { input }) })}\n`);
+const db = JSON.parse(fs.readFileSync(process.env.GH_DB, 'utf8'));
+const print = (value) => console.log(JSON.stringify(value));
+const all = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
+const bot = { is_bot: true, login: 'app/github-actions' };
+const comment = (body) => ({ author: { login: 'github-actions' }, body });
+const issueOut = (i) => ({ author: bot, state: 'OPEN', title: '', ...i, labels: i.labels.map((name) => ({ name })), comments: (i.comments || []).map(comment) });
+const prOut = (p) => ({ author: bot, state: 'OPEN', title: '', labels: [], ...p, comments: (p.comments || []).map(comment) });
+const [what, verb, id] = args;
+const issue = db.issues.find((i) => String(i.number) === id);
+const pr = db.prs.find((p) => String(p.number) === id);
+
+if (what === 'issue' && verb === 'list') {
+  print(db.issues.filter((i) => (i.state || 'OPEN') === 'OPEN' && all('--label').every((l) => i.labels.includes(l))).map(issueOut));
+} else if (what === 'issue' && verb === 'view') print(issueOut(issue));
+else if (what === 'issue' && verb === 'edit') {
+  if (input !== undefined) issue.body = input;
+  issue.labels = [...new Set([...issue.labels, ...all('--add-label')])].filter((l) => !all('--remove-label').includes(l));
+} else if (what === 'issue' && verb === 'close') issue.state = 'CLOSED';
+else if (what === 'issue' && verb === 'reopen') issue.state = 'OPEN';
+else if (what === 'pr' && verb === 'list') {
+  print(db.prs.filter((p) => (p.state || 'OPEN') === 'OPEN' && all('--head').every((h) => p.headRefName === h)).map(prOut));
+} else if (what === 'pr' && verb === 'view') print(prOut(pr));
+else if (what === 'pr' && verb === 'close') pr.state = 'CLOSED';
+else if (what === 'workflow') console.log('https://github.com/x/y/actions/runs/777');
+else if (what === 'api' && /contents\//.test(line)) process.stdout.write(db.files[line.match(/([\w-]+\.md)/)[1]]);
+else if (what === 'api' && /^api gists\//.test(line)) {
+  if (!db.gist) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+  print({ files: Object.fromEntries(Object.entries(db.gist).map(([name, content]) => [name, { content }])) });
+} else if (what === 'gist') db.gist[all('--filename')[0]] = fs.readFileSync(args.at(-1), 'utf8');
+else if (what === 'api' && /\/runs\b/.test(line)) {
+  const status = line.match(/status=(\w+)/)?.[1];
+  print({ workflow_runs: db.runs.map((title, i) => ({ id: i + 1, display_title: title, status: 'in_progress', created_at: new Date().toISOString(), path: '' }))
+    .filter((r) => (!status || r.status === status) && (!line.includes('factory-implement.yml') || r.display_title.startsWith('Implement'))) });
+}
+fs.writeFileSync(process.env.GH_DB, JSON.stringify(db));

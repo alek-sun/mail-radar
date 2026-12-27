@@ -1,0 +1,29 @@
+name: Bot tests
+# The Telegram bot and the Mac side of its gist button against a fake GitHub and a fake Telegram: no secrets, no real calls.
+
+on:
+  push:
+    branches: [master]
+    paths: ['.github/**', 'outputs/mail-dashboard/mac/factory-preview.mjs']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: bot-tests
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: node --test '.github/scripts/test/*.test.mjs'
