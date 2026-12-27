@@ -1,6 +1,6 @@
 # Mail Radar — Privacy Policy
 
-Last updated: 25 December 2026
+Last updated: 27 December 2026
 
 Mail Radar (OAuth client "Local Gmail Dashboard") is a personal application that runs entirely on the user's own computer. It is not a hosted service: there is no Mail Radar server on the internet, and no data is sent to the developer.
 

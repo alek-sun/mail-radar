@@ -28,6 +28,10 @@ The local model marks appointments, meetings, invitations, reminders, tasks, dea
 
 **Mute sender** in a letter's details hides every letter from that exact address, except letters in Security. The addresses are stored per account in `.data/accounts/<id>/muted-senders.json`. Letters are filtered when the lists are read, not deleted, so unmuting (**⋯ → Mail → Muted senders**) shows them again at once. Gmail labels and Google Calendar events do not change, and bulk actions skip muted letters.
 
+## One-time codes
+
+A letter received less than 24 hours ago with a sign-in or confirmation code gets a **Copy code** button on its card. `signInCode()` in `mail-helpers.js` finds the code by fixed rules in the subject and Gmail excerpt, without the model, each time `GET /api/messages` answers; the code is not stored separately. Nothing is shown when there is more than one candidate, and **Deleted** letters and **Marketing** offers have no button.
+
 ## Hidden calendar events
 
 The eye button on an event (in **Upcoming events**, in the day popover and in the letter details) hides that one event from the site calendar. The letter, Gmail and Google Calendar do not change. **Undo** in the notice or **Hidden events** under the list brings it back. In the letter details a hidden event stays, dimmed, with **Show in calendar**; letters in **Archive** and **Deleted** have no such button, because their events are not in the calendar. The marks are stored per account in `.data/accounts/<id>/hidden-events.json`; archiving or trashing the letter still removes its matched events from Google Calendar, hidden ones included. The **⋯** button next to the eye acts on the whole letter: **Move email to the archive** or **Move email to the Gmail bin**, both with **Undo**.
