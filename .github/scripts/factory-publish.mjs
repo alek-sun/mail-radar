@@ -335,7 +335,7 @@ if (mode === 'proposals') {
   const notes = {
     limit: ['🛑 Лимит доработки', 'Два круга доработки уже были — дальше решаешь ты.'],
     unchanged: ['🤷 Доработка ничего не изменила', shorten(parse('DEV_JSON').summary_ru)],
-    failed: ['❌ Доработка сорвалась', ''],
+    failed: [round === 'outside' ? '❌ Доводка чужого PR сорвалась' : '❌ Доработка сорвалась', ''],
   };
   const [title, text] = notes[status] || notes.failed;
   const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
@@ -344,12 +344,13 @@ if (mode === 'proposals') {
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr}`,
-    subtitle: [taskNumbers(task.issue, pr), round && (round === 'owner' ? 'по твоему комментарию' : `круг ${round}`)].filter(Boolean).join(' · '),
+    subtitle: [taskNumbers(task.issue, pr), round && ({ owner: 'по твоему комментарию', outside: 'до первой проверки QA' }[round] || `круг ${round}`)].filter(Boolean).join(' · '),
     text,
     sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [],
     note: failure ? failureNote(failure) : '',
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
-  }), [...(failure ? [[rerunButton(process.env.GITHUB_RUN_ID)]] : []), [['Влить в master', `merge:${pr}`], ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root });
+  }), [...(failure ? [[rerunButton(process.env.GITHUB_RUN_ID)]] : []), // Another person's PR is not offered for a merge before QA has seen it.
+    [...(round === 'outside' ? [] : [['Влить в master', `merge:${pr}`]]), ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root });
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');

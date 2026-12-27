@@ -104,7 +104,7 @@ export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже 
 // Bot messages about a brief start with this mark and the issue number; a reply to such a message is the owner's answer.
 export const BRIEF_MARK = 'Бриф #';
 
-// What a bot message is about, so that a reply to it goes there: { brief }, { pr } or { issue }. Only the title and the subtitle
+// What a bot message is about, so that a reply to it goes there: { brief }, { pr }, { issue } or { outside } (another person's PR). Only the title and the subtitle
 // name the task; notes below them, the pinned status and the digest mention other PRs and briefs too.
 export function replyTarget(text) {
   const [title = '', subtitle = ''] = String(text || '').split('\n');
@@ -113,6 +113,8 @@ export function replyTarget(text) {
   if (brief) return { brief };
   const pr = (subtitle.match(/^(?:предложение #\d+ · )?PR #(\d+)/) || title.match(/ · PR #(\d+)$/) || title.match(/^❌ Сбой: .*PR #(\d+)/))?.[1];
   if (pr) return { pr };
+  const outside = subtitle.match(/^чужой PR #(\d+)/)?.[1];
+  if (outside) return { outside };
   const issue = subtitle.match(/^(?:предложение )?#(\d+)(?= · |$)/)?.[1];
   return issue ? { issue } : {};
 }
@@ -177,7 +179,7 @@ export function saveTg(issue, patch) {
 const STEP_WHY = {
   'Developer implements': 'Developer писал код', 'Developer reworks': 'Developer дорабатывал', 'Developer resolves': 'Developer разбирал конфликт',
   'Developer plans': 'Developer писал план', 'Tech Writer updates the docs': 'Tech Writer обновлял документы', 'PM proposes': 'PM придумывал предложения',
-  'PM works out the requirements': 'PM писал требования', 'QA reviews feasibility': 'QA оценивал предложения', 'QA audits': 'QA проверял код',
+  'PM works out the requirements': 'PM писал требования', 'QA reviews feasibility': 'QA оценивал предложения', 'QA audits': 'QA проверял код', 'Reviewer reads the PR': 'QA читал чужой PR', 'Take the PR into the factory': 'перенос PR в фабрику',
   'Run checks': 'проверки', 'Check the issue and prepare': 'подготовка задачи', 'Commit and open a PR': 'создание PR',
 };
 export function failureOf(runId) {
@@ -254,10 +256,10 @@ export function resetTime(failure, now = new Date()) {
 // What the agents used since `since`: per role, runs, turns, tokens and the cost at API prices. Read from the «Usage»
 // notices of the agent workflows' runs (claude-error.mjs). Never throws.
 export const AGENT_WORKFLOWS = ['factory-implement.yml', 'factory-rework.yml', 'factory-merge.yml', 'factory-plan.yml', 'factory-qa.yml',
-  'factory-docs.yml', 'factory-brief.yml', 'factory-cleanup.yml', 'pm-daily.yml', 'qa-weekly.yml'];
+  'factory-docs.yml', 'factory-brief.yml', 'factory-cleanup.yml', 'factory-external.yml', 'pm-daily.yml', 'qa-weekly.yml'];
 // The roles as the owner knows them: every kind of work counts for the agent that does it.
 const AGENT_OF = { developer: 'Developer', rework: 'Developer', resolver: 'Developer', planner: 'Developer', cleanup: 'Developer',
-  'qa-browser': 'QA', 'qa-review': 'QA', audit: 'QA', writer: 'Docs', pm: 'PM', 'pm-ux': 'PM', 'pm-brief': 'PM' };
+  'qa-browser': 'QA', 'qa-review': 'QA', audit: 'QA', outside: 'QA', writer: 'Docs', pm: 'PM', 'pm-ux': 'PM', 'pm-brief': 'PM' };
 export function usageSince(since) {
   const roles = {};
   try {

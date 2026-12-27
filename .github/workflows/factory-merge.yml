@@ -220,6 +220,9 @@ jobs:
           # One commit by the owner instead of GitHub's squash; the lease fails if the branch moved since the checks.
           title=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json title --jq .title)
           squashed=$(.github/scripts/factory-squash.sh "$head" "$MASTER_SHA" "$title (#$PR)")
+          # Taken from another person's PR (factory-external.yml): that PR is closed with a thank-you after the merge.
+          outside=$(git log -1 --format='%(trailers:key=Factory-outside-pr,valueonly)' "$squashed" | head -1)
+          taken=$(git log -1 --format='%(trailers:key=Factory-outside-head,valueonly)' "$squashed" | cut -c1-12 | head -1)
           git push -q --force-with-lease="refs/heads/$BRANCH:$head" \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$squashed:refs/heads/$BRANCH"
           git diff --name-only "$MASTER_SHA" "$squashed" | grep -qxE 'outputs/mail-dashboard/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
@@ -228,6 +231,9 @@ jobs:
             if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --rebase --delete-branch --match-head-commit "$squashed"; then
               # «Closes #N» does not fire for a merge made with the workflow token: close the issue here.
               [[ "$BRANCH" =~ ^factory/issue-[0-9]+$ ]] && gh issue close "${BRANCH##*-}" -R "$GITHUB_REPOSITORY" --reason completed -c "Implemented in #$PR." || true
+              if [[ "$outside" =~ ^[0-9]+$ ]] && [ "$(gh pr view "$outside" -R "$GITHUB_REPOSITORY" --json state --jq .state)" = OPEN ]; then
+                gh pr close "$outside" -R "$GITHUB_REPOSITORY" --comment "Thank you! This change is now in \`master\` through #$PR, with you as the author of the commit. It was taken at $taken and finished before the merge (tests, translations, docs, fixes after a check), so the code may differ from this branch." || true
+              fi
               # In a series of merges only the last one runs Docs, so its commit does not conflict with the next PRs.
               newer=$(gh run list -w factory-merge.yml -R "$GITHUB_REPOSITORY" -L 20 --json databaseId,status \
                 --jq "[.[] | select(.databaseId > $GITHUB_RUN_ID and .status != \"completed\")] | length" || echo 0)

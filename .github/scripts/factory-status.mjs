@@ -1,7 +1,8 @@
 // What the factory is doing now and what waits for the owner, from GitHub alone: running runs (their run-name tells the
 // task), open proposals, plans to approve, briefs with questions and PRs to merge. Used by the pinned status message,
 // /status and /list.
-import { repo, ghJson, card, parseRu, BRIEF_MARK, readState, amsterdamTime } from './telegram.mjs';
+import { repo, ghJson, card, shorten, parseRu, BRIEF_MARK, readState, amsterdamTime } from './telegram.mjs';
+import { listOutside, skippedOutside } from './factory-outside.mjs';
 
 // The pinned status is found by this footer line; its first line is the short summary that the pin preview shows.
 export const STATUS_MARK = '🏭 Статус фабрики';
@@ -20,6 +21,8 @@ const runLabel = (run) => {
     [/^Merge PR #(\d+)/, (n) => ({ icon: '🔀', kind: 'Слияние', short: `Слияние PR #${n}`, pr: n })],
     [/^Resolve PR #(\d+)/, (n) => ({ icon: '🧩', kind: 'Разбор конфликта', short: `Конфликт PR #${n}`, pr: n })],
     [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', short: `QA PR #${n}`, pr: n })],
+    [/^Review outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Проверка чужого', short: `Чужой PR #${n}`, outside: n })],
+    [/^Take outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Перенос в фабрику чужого', short: `Чужой PR #${n}`, outside: n })],
     [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу', short: 'Бриф' })],
     [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает`, short: `Бриф #${n}` })],
     [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы', short: 'Docs' })],
@@ -45,8 +48,9 @@ export function collect() {
   const plans = issues.filter((i) => label(i, 'accepted') && !label(i, 'plan-approved')
     && i.comments.some((c) => c.author.login === 'github-actions' && c.body.startsWith('## Implementation plan')));
   const briefs = issues.filter((i) => label(i, 'brief'));
-  const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName,labels,comments')
-    .filter((p) => /^factory\/issue-\d+$/.test(p.headRefName));
+  const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,author,headRefName,labels,comments')
+    // A fork can have a branch with such a name too.
+    .filter((p) => p.author?.is_bot && /^factory\/issue-\d+$/.test(p.headRefName));
   const issueOf = (pr) => pr.headRefName.split('-').pop();
   // A PR waits for the owner once nothing runs on it. An implementation run opens the PR and then checks it in the browser,
   // and its name has only the issue.
@@ -55,22 +59,30 @@ export function collect() {
   // The pause on a Claude usage limit (factory-pause.mjs), if it lasts.
   let pause = null;
   let tasks = [];
+  let skipped = [];
   try {
     const { state } = readState();
     tasks = state.tasks || [];
+    skipped = skippedOutside(state);
     if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
   } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
+  // Other people's PRs that wait for a review or a decision.
+  let outside = [];
+  try {
+    outside = listOutside(issues).filter((p) => !p.isDraft && !skipped.includes(p.number) && !running.some((r) => r.outside === String(p.number)));
+  } catch (error) { console.log(`::warning::Outside PRs: ${String(error.message).split('\n')[0]}`); }
   // The task each run works on, by its Russian title.
   for (const r of running) {
     const pr = r.pr && prs.find((p) => String(p.number) === r.pr);
     const issue = issues.find((i) => String(i.number) === (r.issue || (pr && issueOf(pr))));
     r.title = issue ? ruTitle(issue) : pr?.title;
-    r.ref = r.pr ? `PR #${r.pr}` : r.issue ? `#${r.issue}` : '';
+    r.ref = r.pr || r.outside ? `PR #${r.pr || r.outside}` : r.issue ? `#${r.issue}` : '';
   }
   // The task queue (factory-queue.mjs) and what holds it.
   const implementing = running.find((r) => r.issue && r.kind === 'Реализация');
   return { pause,
     running,
+    outside,
     queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '' }; }),
     queueWaits: pause ? 'ждёт сброса лимита' : implementing ? `идёт #${implementing.issue}` : prs.length ? `ждёт решения по PR #${prs.map((p) => p.number).join(', #')}` : '',
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i), summary: parseRu(i.body).summary })),
@@ -92,6 +104,7 @@ export function statusButtons(s) {
   const rows = [
     ...s.prs.slice(0, 3).map((p) => (p.ready ? [`🔀 Влить PR #${p.number}`, `merge:${p.number}`] : [`🔀 Решить по PR #${p.number}`, `cards:${p.number}`])),
     ...s.plans.slice(0, 3).map((p) => [`📝 Одобрить план #${p.number}`, `plan:${p.number}`]),
+    ...s.outside.slice(0, 2).map((p) => [`🛂 Чужой PR #${p.number}`, `cards:${p.number}`]),
     ...(s.proposals.length ? [[`💡 Решить предложения: ${s.proposals.length}`, 'cards:0']] : []),
   ];
   return rows.length ? rows.map((button) => [button]) : null;
@@ -104,11 +117,12 @@ export function statusCard(s, { at = new Date() } = {}) {
   const active = s.running.filter((r) => !r.queued);
   const queued = s.running.filter((r) => r.queued);
   const shown = s.proposals.slice(0, 3);
-  const total = s.prs.length + s.plans.length + s.briefs.length + s.proposals.length;
+  const total = s.prs.length + s.plans.length + s.briefs.length + s.outside.length + s.proposals.length;
   const waiting = [
     ...s.prs.map((p) => `🔀 PR #${p.number} · ${p.ready ? 'проверки пройдены, можно влить' : 'влить, доработать или отклонить'}${p.preview ? ' · 🖥 открыт на Mac' : ''}${under(p.title)}`),
     ...s.plans.map((p) => `📝 План #${p.number} · одобрить${under(p.title)}`),
     ...s.briefs.map((b) => `🧭 ${BRIEF_MARK}${b.number} · ответить на вопросы PM${under(b.title)}`),
+    ...s.outside.map((p) => `🛂 Чужой PR #${p.number} · ${p.review ? 'проверен, взять или отклонить' : 'проверить'}${under(shorten(p.title, 100))}`),
     ...shown.map((p) => `💡 Предложение #${p.number}${under(p.title)}`),
     ...(s.proposals.length > shown.length ? [`💡 и ещё ${s.proposals.length - shown.length}`] : []),
   ];

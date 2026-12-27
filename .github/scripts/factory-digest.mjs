@@ -21,6 +21,7 @@ const waiting = [
   ...s.prs.map((p) => `PR #${p.number} «${p.title}» — Влить или Отклонить`),
   ...s.plans.map((p) => `План #${p.number} — Одобрить план`),
   ...s.briefs.map((b) => `Бриф #${b.number} — ответ на вопросы PM`),
+  ...s.outside.map((p) => `Чужой PR #${p.number} «${shorten(p.title, 80)}» — ${p.review ? 'Взять или Отклонить' : 'Проверить'}`),
   // Every undecided proposal, whatever day it came: one short line each.
   ...s.proposals.map((p) => `💡 #${p.number} ${shorten(p.title, 80)}`),
 ];

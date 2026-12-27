@@ -12,13 +12,17 @@ const all = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
 const bot = { is_bot: true, login: 'app/github-actions' };
 const comment = (body) => ({ author: { login: 'github-actions' }, body });
 const issueOut = (i) => ({ author: bot, state: 'OPEN', title: '', ...i, labels: i.labels.map((name) => ({ name })), comments: (i.comments || []).map(comment) });
-const prOut = (p) => ({ author: bot, state: 'OPEN', title: '', labels: [], ...p, comments: (p.comments || []).map(comment) });
+const prOut = (p) => ({ author: bot, state: 'OPEN', title: '', labels: [], baseRefName: 'master', ...p, comments: (p.comments || []).map(comment) });
 const [what, verb, id] = args;
 const issue = db.issues.find((i) => String(i.number) === id);
 const pr = db.prs.find((p) => String(p.number) === id);
 
 if (what === 'issue' && verb === 'list') {
   print(db.issues.filter((i) => (i.state || 'OPEN') === 'OPEN' && all('--label').every((l) => i.labels.includes(l))).map(issueOut));
+} else if (what === 'issue' && verb === 'create') {
+  const number = Math.max(...db.issues.map((i) => i.number), ...db.prs.map((p) => p.number)) + 1;
+  db.issues.push({ number, title: all('--title')[0], labels: all('--label'), body: input });
+  console.log(`https://github.com/x/y/issues/${number}`);
 } else if (what === 'issue' && verb === 'view') print(issueOut(issue));
 else if (what === 'issue' && verb === 'edit') {
   if (input !== undefined) issue.body = input;
@@ -28,6 +32,16 @@ else if (what === 'issue' && verb === 'reopen') issue.state = 'OPEN';
 else if (what === 'pr' && verb === 'list') {
   print(db.prs.filter((p) => (p.state || 'OPEN') === 'OPEN' && all('--head').every((h) => p.headRefName === h)).map(prOut));
 } else if (what === 'pr' && verb === 'view') print(prOut(pr));
+else if (what === 'pr' && verb === 'create') {
+  const number = Math.max(...db.issues.map((i) => i.number), ...db.prs.map((p) => p.number)) + 1;
+  db.prs.push({ number, title: all('--title')[0], headRefName: all('--head')[0], body: input });
+  console.log(`https://github.com/x/y/pull/${number}`);
+} else if (what === 'pr' && verb === 'comment') (pr.comments ||= []).push(input ?? all('--body')[0]);
+else if (what === 'run' && verb === 'download') {
+  if (!db.review) process.exit(1);
+  fs.writeFileSync(`${all('-D')[0]}/review.json`, JSON.stringify(db.review));
+} else if (what === 'api' && /^api users\//.test(line)) print({ id: 15, login: verb.split('/')[1], name: 'Kim <x>' });
+else if (what === 'api' && /\/actions\/runs\/\d+$/.test(line)) print({ path: '.github/workflows/factory-external.yml', head_branch: 'master', ...db.run });
 else if (what === 'pr' && verb === 'close') pr.state = 'CLOSED';
 else if (what === 'workflow') console.log('https://github.com/x/y/actions/runs/777');
 else if (what === 'api' && /contents\//.test(line)) process.stdout.write(db.files[line.match(/([\w-]+\.md)/)[1]]);
@@ -37,7 +51,8 @@ else if (what === 'api' && /^api gists\//.test(line)) {
 } else if (what === 'gist') db.gist[all('--filename')[0]] = fs.readFileSync(args.at(-1), 'utf8');
 else if (what === 'api' && /\/runs\b/.test(line)) {
   const status = line.match(/status=(\w+)/)?.[1];
-  print({ workflow_runs: db.runs.map((title, i) => ({ id: i + 1, display_title: title, status: 'in_progress', created_at: new Date().toISOString(), path: '' }))
-    .filter((r) => (!status || r.status === status) && (!line.includes('factory-implement.yml') || r.display_title.startsWith('Implement'))) });
+  // A run is its title, or an object for one that is not going on.
+  print({ workflow_runs: db.runs.map((run, i) => ({ id: i + 1, status: 'in_progress', ...(run.display_title ? run : { display_title: run }), created_at: new Date().toISOString(), path: '' }))
+    .filter((r) => (!status || [r.status, r.conclusion].includes(status)) && (!line.includes('factory-implement.yml') || r.display_title.startsWith('Implement'))) });
 }
 fs.writeFileSync(process.env.GH_DB, JSON.stringify(db));

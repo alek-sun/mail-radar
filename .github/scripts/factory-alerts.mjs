@@ -54,7 +54,8 @@ if (current && previous) {
       try { gh('run', 'rerun', String(run.id), '--failed', '--repo', repo); continue; } catch (error) { console.log(`::warning::Re-run: ${error.message}`); }
     }
     const jobs = ghJson('api', `repos/${repo}/actions/runs/${run.id}/jobs`).jobs;
-    const reported = ['Factory plan', 'Factory brief', 'Factory implement', 'Factory rework', 'Factory merge', 'Factory docs'].includes(run.name)
+    // By the file: a run-name replaces run.name in the API.
+    const reported = /\/factory-(plan|brief|implement|rework|merge|docs|external)\.yml$/.test(String(run.path).split('@')[0])
       && jobs.some((j) => reporters.test(j.name) && j.conclusion === 'success');
     if (reported) continue;
     const failed = jobs.filter((j) => j.conclusion === 'failure').map((j) => {

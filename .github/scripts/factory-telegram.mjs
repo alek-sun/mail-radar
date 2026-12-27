@@ -5,6 +5,7 @@ import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, sho
 import { requestGist } from './factory-gist.mjs';
 import { collect, statusCard, statusButtons, STATUS_MARK } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
+import { outsideOf, viewOutside, refusal, markOutside, shaOf, outsideCard, outsideButtons, reviewButton, leaveButtons } from './factory-outside.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextTask, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
@@ -12,7 +13,7 @@ import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextT
 let lastRunUrl;
 let deferred = [];
 const WORKFLOW_RU = { 'factory-implement.yml': 'реализация', 'factory-plan.yml': 'план', 'factory-rework.yml': 'доработка', 'factory-merge.yml': 'слияние',
-  'factory-docs.yml': 'Docs', 'factory-brief.yml': 'бриф', 'pm-daily.yml': 'PM' };
+  'factory-docs.yml': 'Docs', 'factory-brief.yml': 'бриф', 'pm-daily.yml': 'PM', 'factory-external.yml': 'чужой PR' };
 const dispatch = (...args) => {
   if (pausedUntil()) {
     const number = args.join(' ').match(/(?:issue|pr|brief)=(\d+)/)?.[1];
@@ -34,7 +35,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR (или кнопка «✍️ Что не так» под ним) — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR (или кнопка «✍️ Что не так» под ним) — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/pr 12 — чужой PR: проверить и взять в фабрику\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
 // /list: everything that waits for the owner, one message with one item at a time and «‹ 2 из 6 ›» under its buttons.
 // The buttons carry the place and the key of the item they open: after a decision the list is shorter, the key still fits.
@@ -46,6 +47,7 @@ const listItems = (s) => [
     buttons: [[['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]] })),
   ...s.briefs.map((b) => ({ key: `brief${b.number}`, card: { title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: gitHub('Бриф в GitHub', `issues/${b.number}`) },
     buttons: [[['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]] })),
+  ...s.outside.map((p) => ({ key: `out${p.number}`, card: outsideCard(p), buttons: outsideButtons(p) })),
   ...s.queue.map((p, i) => ({ key: `queue${p.number}`, card: { title: p.title, subtitle: `#${p.number} · 🕒 ${i + 1}-я в очереди${i === 0 && s.queueWaits ? ` · ${s.queueWaits}` : ''}`, link: gitHub('GitHub', `issues/${p.number}`) },
     buttons: queueButtons(p.number) })),
   ...s.proposals.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number}`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
@@ -84,6 +86,20 @@ const runDocs = () => {
   dispatch('factory-docs.yml', '--repo', repo, '-f', 'reason=telegram');
   return '▶ Docs запущен: обновлю документы, скриншоты и гайды агентов и пришлю итог.';
 };
+
+// «/pr 12»: a card of another person's PR, also of a skipped one or a draft; «/pr» shows those that wait.
+async function sendOutside(n) {
+  if (!n) {
+    const first = waitingItems().find((item) => item.key.startsWith('out'));
+    return first ? sendList(first.key) : 'Чужих PR, которые ждут решения, нет. Конкретный — «/pr 12».';
+  }
+  const p = viewOutside(n);
+  if (refusal(p)) return refusal(p);
+  markOutside(n, {});
+  const known = collect().outside.find((x) => x.number === p.number);
+  await send(card(outsideCard(known || p)), outsideButtons(known || p), { silent: true });
+  return null;
+}
 
 // The task is in the queue: starts it if nothing is ahead of it, otherwise says its place and what it waits for.
 const queued = (n, issue) => {
@@ -202,11 +218,30 @@ async function handle(action, number, extra, message) {
   }
   if (action === 'cards') {
     const items = waitingItems();
-    const item = items.find(({ key }) => (n === '0' ? key.startsWith('idea') : key === `pr${n}`));
+    const item = items.find(({ key }) => (n === '0' ? key.startsWith('idea') : key === `pr${n}` || key === `out${n}`));
     if (!item) return n === '0' ? 'Нерешённых предложений нет.' : `PR #${n} уже не ждёт решения.`;
     return (await sendList(item.key)) || '👇 Прислал ниже.';
   }
   if (action === 'gist') return requestGist();
+  if (['ext', 'take', 'extskip', 'extcloseyes'].includes(action)) {
+    const pr = viewOutside(n);
+    if (refusal(pr)) return refusal(pr);
+    if (action === 'ext') {
+      dispatch('factory-external.yml', '--repo', repo, '-f', 'action=review', '-f', `pr=${n}`, '-f', `sha=${shaOf(pr.headRefOid)}`);
+      return '▶ Агент читает изменения, тесты идут отдельно без доступа к секретам. Пришлю отчёт.';
+    }
+    if (action === 'take') {
+      if (!/^\d+$/.test(extra || '')) return { note: 'Сначала проверка.', buttons: [reviewButton(n)] };
+      dispatch('factory-external.yml', '--repo', repo, '-f', 'action=take', '-f', `pr=${n}`, '-f', `run=${extra}`);
+      return '▶ Переношу в ветку фабрики: Developer доделает, QA проверит, пришлю итог.';
+    }
+    if (action === 'extskip') {
+      markOutside(n, { skip: true });
+      return `⏸ Пропущено: PR остаётся открытым. Вернуться — /pr ${n}.`;
+    }
+    gh('pr', 'close', n, '--repo', repo, '--comment', 'Thank you for the contribution. It will not be merged into Mail Radar, so this pull request is closed.');
+    return '✖ PR закрыт, автору написан короткий комментарий.';
+  }
   if (action === 'pm') return runPm(n === '1');
   if (action === 'qa') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state');
@@ -337,6 +372,12 @@ async function handle(action, number, extra, message) {
       // Without this the task stays «accepted» with no PR: hidden from /list and refused by «Сделать».
       const issue = pr.headRefName.match(/^factory\/issue-(\d+)$/)?.[1];
       if (!issue) return '✖ PR закрыт.';
+      // Taken from another person: their PR stays open until the owner decides on it too.
+      const outside = outsideOf(ghJson('issue', 'view', issue, '--repo', repo, '--json', 'body').body);
+      if (outside) {
+        gh('issue', 'close', issue, '--repo', repo, '--reason', 'not planned');
+        return { note: `✖ PR фабрики закрыт. Исходный PR #${outside.pr} ещё открыт.`, buttons: [[reviewButton(outside.pr, 'Проверить снова')], leaveButtons(outside.pr)] };
+      }
       gh('issue', 'edit', issue, '--repo', repo, '--remove-label', 'accepted');
       return { note: `✖ PR закрыт. Что с предложением #${issue}?`, buttons: [[['Сделать заново', `impl:${issue}`], ['Отложить', `later:${issue}`]], [['Отклонить совсем', `reject:${issue}`]]] };
     }
@@ -368,6 +409,7 @@ async function setProfile() {
     { command: 'task', description: 'Задача для PM: продумать и составить требования' },
     { command: 'status', description: 'Что идёт сейчас и что ждёт решения' },
     { command: 'list', description: 'Всё, что ждёт решения, с кнопками' },
+    { command: 'pr', description: 'Чужие PR: проверить и взять в фабрику' },
     { command: 'pm', description: 'Три новых предложения по коду (3–5 минут)' },
     { command: 'pmux', description: 'Три предложения после обхода интерфейса (30–60 минут)' },
   ] }).catch(() => {});
@@ -401,7 +443,7 @@ async function onMessage(message) {
   const command = text.split(/[\s@]/)[0];
   const replyTo = message.reply_to_message?.from?.is_bot ? String(message.reply_to_message.text || '') : '';
   // A reply to a message about a PR: the owner's own request for a rework.
-  const { brief: briefNumber, pr: prNumber, issue: issueNumber } = replyTarget(replyTo);
+  const { brief: briefNumber, pr: prNumber, issue: issueNumber, outside: outsideNumber } = replyTarget(replyTo);
   const task = command === '/task' ? text.replace(/^\/task(@\S+)?\s*/, '') : replyTo.startsWith(NEW_TASK) ? text : null;
   let note;
   let buttons;
@@ -415,6 +457,8 @@ async function onMessage(message) {
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
       : prNumber && !text.startsWith('/') ? askRework(prNumber, text)
       : issueNumber && !text.startsWith('/') ? addNote(issueNumber, text)
+      : outsideNumber && !text.startsWith('/') ? `PR #${outsideNumber} пока у автора: напиши ему в GitHub. Возьмёшь в фабрику — правки по твоим словам сделает Developer.`
+      : command === '/pr' ? await sendOutside(text.match(/^\/pr(?:@\S+)?\s+#?(\d+)/)?.[1])
       : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
       : command === '/gist' ? requestGist()
       : command === '/status' ? await sendStatus()
@@ -439,14 +483,15 @@ async function turnPage(query, place, key) {
     text: page ? page.message.html : '✅ Больше ничего не ждёт решения.', ...(page ? { reply_markup: inlineKeyboard(page.buttons) } : {}) })
     .catch((error) => { if (!/not modified/.test(error.message)) throw error; });
 }
-// Rejecting a PR deletes its branch for good, so «Отклонить» first turns into the button that does it; the rest stays.
-async function confirmClose(query, number) {
-  await tg('answerCallbackQuery', { callback_query_id: query.id, text: 'Ветка с кодом удалится насовсем. Чтобы подтвердить, нажми ещё раз.' }).catch(() => {});
+// Rejecting a PR deletes its branch for good (another person's PR gets a public comment), so «Отклонить» first turns into
+// the button that does it; the rest stays.
+async function confirmClose(query, number, outside = false) {
+  await tg('answerCallbackQuery', { callback_query_id: query.id, text: outside ? 'PR закроется, автор получит комментарий. Чтобы подтвердить, нажми ещё раз.' : 'Ветка с кодом удалится насовсем. Чтобы подтвердить, нажми ещё раз.' }).catch(() => {});
   const pages = pagesOf(query.message);
   const rows = (query.message.reply_markup?.inline_keyboard || [])
     .map((row) => (row === pages ? row : row.filter((b) => b.callback_data !== query.data))).filter((row) => row.length);
   await tg('editMessageReplyMarkup', { chat_id: query.message.chat.id, message_id: query.message.message_id,
-    reply_markup: { inline_keyboard: [...rows.filter((row) => row !== pages), ...inlineKeyboard([[`⚠️ Точно отклонить PR #${number}`, `closeyes:${number}`]]).inline_keyboard, ...(pages ? [pages] : [])] } });
+    reply_markup: { inline_keyboard: [...rows.filter((row) => row !== pages), ...inlineKeyboard([[`⚠️ Точно отклонить PR #${number}`, `${outside ? 'extcloseyes' : 'closeyes'}:${number}`]]).inline_keyboard, ...(pages ? [pages] : [])] } });
 }
 // «Что не так»: opens the reply field under a message that names the PR; the answer goes to askRework. The pressed message
 // keeps its buttons: the owner may change their mind.
@@ -469,6 +514,7 @@ async function onPress(query) {
   const [action, number, extra] = String(query.data || '').split(':');
   if (mine && query.message && action === 'list') return turnPage(query, Number(number), extra);
   if (mine && query.message && action === 'close') return confirmClose(query, number);
+  if (mine && query.message && action === 'extclose') return confirmClose(query, number, true);
   if (mine && query.message && action === 'ask') return askWhatIsWrong(query, number);
   listed = null;
   let note;

@@ -49,8 +49,8 @@ export function blocker() {
   const numberOf = (run) => run.display_title?.match(/#(\d+)/)?.[0] || '';
   const active = runs.find((r) => r.status !== 'completed');
   if (active) return `закончится реализация ${numberOf(active)} и решится её PR`;
-  const pr = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,headRefName')
-    .find((p) => /^factory\/issue-\d+$/.test(p.headRefName));
+  const pr = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,author,headRefName')
+    .find((p) => p.author?.is_bot && /^factory\/issue-\d+$/.test(p.headRefName));
   if (pr) return `PR #${pr.number} будет влит или отклонён`;
   // A run that has just failed may still be re-run or put on pause by the next poll (factory-alerts.mjs).
   const failed = runs.find((r) => r.conclusion === 'failure' && Date.now() - new Date(r.updated_at) < 3 * 60 * 1000);
