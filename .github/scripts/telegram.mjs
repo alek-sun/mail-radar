@@ -99,7 +99,7 @@ export const rejectReasons = { 'not-needed': 'не нужно', exists: 'уже 
 // Bot messages about a brief start with this mark and the issue number; a reply to such a message is the owner's answer.
 export const BRIEF_MARK = 'Бриф #';
 
-// What a bot message is about, so that a reply to it goes there: { brief } or { pr }. Only the title and the subtitle
+// What a bot message is about, so that a reply to it goes there: { brief }, { pr } or { issue }. Only the title and the subtitle
 // name the task; notes below them, the pinned status and the digest mention other PRs and briefs too.
 export function replyTarget(text) {
   const [title = '', subtitle = ''] = String(text || '').split('\n');
@@ -107,7 +107,22 @@ export function replyTarget(text) {
   const brief = `${title}\n${subtitle}`.match(new RegExp(`${BRIEF_MARK}(\\d+)`))?.[1];
   if (brief) return { brief };
   const pr = (subtitle.match(/^(?:предложение #\d+ · )?PR #(\d+)/) || title.match(/ · PR #(\d+)$/) || title.match(/^❌ Сбой: .*PR #(\d+)/))?.[1];
-  return pr ? { pr } : {};
+  if (pr) return { pr };
+  const issue = subtitle.match(/^(?:предложение )?#(\d+)(?= · |$)/)?.[1];
+  return issue ? { issue } : {};
+}
+
+// The owner's notes on a proposal go into the issue body, not into a comment: every agent of the factory reads the body.
+export function addOwnerNote(issue, text) {
+  const { body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'body');
+  const heading = "## Owner's notes";
+  const note = `- ${text.trim().replace(/<!--/g, '&lt;!--').replace(/\s*\n\s*/g, '\n  ')}`;
+  // Before the footer and the hidden blocks, after the earlier notes.
+  const at = [body.indexOf('\n---\nDecision:'), body.search(/\n<!-- factory-/)].filter((i) => i >= 0);
+  const cut = at.length ? Math.min(...at) : body.length;
+  const top = body.slice(0, cut).trimEnd();
+  const next = `${top}${top.includes(`\n${heading}\n`) ? '\n' : `\n\n${heading}\nThey win over the text above.\n\n`}${note}\n\n${body.slice(cut).trimStart()}`;
+  execFileSync('gh', ['issue', 'edit', String(issue), '--repo', repo, '--body-file', '-'], { input: next, encoding: 'utf8' });
 }
 
 // Russian title and summary of a proposal, kept by the publish step in a hidden block at the end of the issue body.

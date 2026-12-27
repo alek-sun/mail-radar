@@ -45,7 +45,7 @@ export function collect() {
   const plans = issues.filter((i) => label(i, 'accepted') && !label(i, 'plan-approved')
     && i.comments.some((c) => c.author.login === 'github-actions' && c.body.startsWith('## Implementation plan')));
   const briefs = issues.filter((i) => label(i, 'brief'));
-  const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName,labels')
+  const prs = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,title,headRefName,labels,comments')
     .filter((p) => /^factory\/issue-\d+$/.test(p.headRefName));
   // A PR waits for the owner once nothing runs on it.
   const busy = new Set(running.map((r) => r.pr).filter(Boolean));
@@ -76,8 +76,24 @@ export function collect() {
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i) })),
     plans: plans.map((i) => ({ number: i.number, title: ruTitle(i) })),
     briefs: briefs.map((i) => ({ number: i.number, title: i.title.replace(/^Brief:\s*/, '') })),
-    prs: prs.filter((p) => !busy.has(String(p.number))).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview') })),
+    prs: prs.filter((p) => !busy.has(String(p.number))).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview'), ready: qaPassed(p) })),
   };
+}
+
+// The last browser check passed (or was not needed) and no existing test was changed: such a PR may be merged from the status.
+const qaPassed = (pr) => {
+  const last = (pr.comments || []).filter((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Browser QA:')).at(-1)?.body || '';
+  return /^## Browser QA: (pass|skipped)/.test(last) && !last.includes('Existing tests changed');
+};
+
+// Buttons of the status message, one per row: the shortest way to each decision. A PR with problems opens its card instead.
+export function statusButtons(s) {
+  const rows = [
+    ...s.prs.slice(0, 3).map((p) => (p.ready ? [`🔀 Влить PR #${p.number}`, `merge:${p.number}`] : [`🔀 Решить по PR #${p.number}`, `cards:${p.number}`])),
+    ...s.plans.slice(0, 3).map((p) => [`📝 Одобрить план #${p.number}`, `plan:${p.number}`]),
+    ...(s.proposals.length ? [[`💡 Решить предложения: ${s.proposals.length}`, 'cards:0']] : []),
+  ];
+  return rows.length ? rows.map((button) => [button]) : null;
 }
 
 // The task's title goes on its own indented line under the run or item.
@@ -89,7 +105,7 @@ export function statusCard(s, { at = new Date() } = {}) {
   const shown = s.proposals.slice(0, 3);
   const total = s.prs.length + s.plans.length + s.briefs.length + s.proposals.length;
   const waiting = [
-    ...s.prs.map((p) => `🔀 PR #${p.number} · влить или доработать${p.preview ? ' · 🖥 открыт на Mac' : ''}${under(p.title)}`),
+    ...s.prs.map((p) => `🔀 PR #${p.number} · ${p.ready ? 'проверки пройдены, можно влить' : 'влить, доработать или отклонить'}${p.preview ? ' · 🖥 открыт на Mac' : ''}${under(p.title)}`),
     ...s.plans.map((p) => `📝 План #${p.number} · одобрить${under(p.title)}`),
     ...s.briefs.map((b) => `🧭 ${BRIEF_MARK}${b.number} · ответить на вопросы PM${under(b.title)}`),
     ...shown.map((p) => `💡 Предложение #${p.number}${under(p.title)}`),
@@ -115,7 +131,7 @@ export function statusCard(s, { at = new Date() } = {}) {
         lines: waiting.length ? waiting : ['ничего'] },
     ],
     note: [
-      s.proposals.length ? 'Предложения: «Сделать», «Отложить» или «Отклонить» — в /list.' : '',
+      s.proposals.length ? 'Предложения — кнопкой ниже или в /list.' : '',
       s.queue.length ? 'Следующая задача начнётся, когда PR предыдущей влит или отклонён; порядок — в /list.' : '',
       s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
       'Кнопки срабатывают за несколько секунд, изредка — до полуминуты.',

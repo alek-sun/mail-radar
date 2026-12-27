@@ -1,8 +1,8 @@
 // Reads Telegram button presses and acts on them: once, or with LISTEN_UNTIL (epoch seconds) until that moment, so that
 // a press is answered in a second or two. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, replyTarget, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
-import { collect, statusCard } from './factory-status.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, replyTarget, addOwnerNote, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
+import { collect, statusCard, statusButtons, STATUS_MARK } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
 
@@ -33,13 +33,15 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Ответ (reply) на сообщение о PR — доработка по твоему комментарию.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
-// /list: everything that waits for the owner, each with its buttons.
-async function sendList() {
-  const s = collect();
+// /list: everything that waits for the owner, each with its buttons. `only`: the undecided proposals (0) or one PR.
+async function sendList(only) {
+  const all = collect();
+  const none = { prs: [], plans: [], briefs: [], queue: [], proposals: [], deferred: [] };
+  const s = only === undefined ? all : only === 0 ? { ...none, proposals: all.proposals } : { ...none, prs: all.prs.filter((p) => p.number === only) };
   const items = [
-    ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
+    ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ...(p.ready ? [] : [['Доработать', `rework:${p.number}`]]), ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
     ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
     ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
     ...s.queue.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), queueButtons(p.number), p.number]),
@@ -108,6 +110,36 @@ const askRework = (n, text) => {
   return `▶ Developer дорабатывает PR #${n} по твоему комментарию, потом QA проверит заново.`;
 };
 
+// The owner's reply to a proposal: a note for the Developer, and the buttons that fit the proposal's stage.
+const addNote = (n, text) => {
+  const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author');
+  const labels = issue.labels.map((l) => l.name);
+  if (!isBot(issue.author) || !labels.includes('feature-proposal')) return `#${n}: не предложение фабрики.`;
+  if (issue.state !== 'OPEN') return `Предложение #${n} уже закрыто, уточнение не записано.`;
+  const queuedNow = tasks().includes(Number(n));
+  const accepted = labels.includes('accepted');
+  if (accepted && !queuedNow) {
+    const pr = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--head', `factory/issue-${n}`, '--json', 'number')[0];
+    if (pr) return askRework(String(pr.number), text);
+    const running = ['in_progress', 'queued'].flatMap((status) => ghJson('api', `repos/${repo}/actions/runs?status=${status}&per_page=30`).workflow_runs)
+      .some((r) => new RegExp(`^(Implement|Plan for) proposal #${n}$`).test(r.display_title));
+    if (running) return `Developer уже работает над #${n} и этого не увидит. Не записал: ответь так же на его результат, когда он придёт.`;
+  }
+  addOwnerNote(n, text);
+  const saved = `📝 Уточнение записано в #${n}, Developer его учтёт.`;
+  if (queuedNow) return { note: saved, buttons: queueButtons(n) };
+  if (!accepted) return { note: saved, buttons: proposalButtons(n) };
+  if (hasPlan(n) && !labels.includes('plan-approved')) return { note: `${saved} План написан без него.`, buttons: [['Сделать план заново', `replan:${n}`], ['Одобрить план', `plan:${n}`]] };
+  return { note: saved, buttons: [['Запустить снова', `retry:${n}`], ['Отложить', `later:${n}`], ['Отклонить', `reject:${n}`]] };
+};
+
+// Plain text: a question under it, so that the text stays in the chat and the button finds it in the replied message.
+const TASK_OFFER = 'Сделать это задачей для PM?';
+const offerTask = (message) => tg('sendMessage', { chat_id: message.chat.id, disable_notification: true,
+  text: `${TASK_OFFER}\nЗадача будет видна всем на GitHub: личного в ней быть не должно.${message.photo ? '\nКартинку я не передаю, только подпись.' : ''}`,
+  reply_parameters: { message_id: message.message_id },
+  reply_markup: inlineKeyboard([['Да, это задача', 'newtask:1'], ['Нет', 'newtask:0']]) });
+
 // /pm proposes from the code alone; /pmux first walks through the interface on demo mail (UX review).
 const runPm = (ux = false) => {
   dispatch('pm-daily.yml', '--repo', repo, ...(ux ? ['-f', 'ux=true'] : []));
@@ -129,9 +161,24 @@ async function sendUsage() {
   return null;
 }
 
+async function sendStatus() {
+  const s = collect();
+  await send(statusCard(s), statusButtons(s), { silent: true });
+  return null;
+}
+
 // Returns the note for the pressed message, or { note, buttons } when the message gets new buttons.
-async function handle(action, number, extra) {
+async function handle(action, number, extra, message) {
   const n = String(number);
+  if (action === 'newtask') {
+    if (n !== '1') return 'Хорошо, не задача.';
+    const source = message?.reply_to_message;
+    const text = String(source?.text || source?.caption || '').trim();
+    if (!text) return 'Исходное сообщение удалено: напиши задачу ещё раз.';
+    runBrief({ task: text });
+    return '▶ PM изучает задачу: пришлёт вопросы или готовые требования.';
+  }
+  if (action === 'cards') return (await sendList(Number(n))) || '👇 Прислал ниже.';
   if (action === 'pm') return runPm(n === '1');
   if (action === 'qa') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state');
@@ -299,7 +346,7 @@ async function setProfile() {
   const PROFILE = {
     name: 'Фабрика Mail Radar',
     short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
-    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 /task — дать задачу PM (можно надиктовать)\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на сообщение о PR — доработка по твоим словам. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 Напиши, что нужно, или /task — дать задачу PM\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на предложение — уточнение, на сообщение о PR — доработка. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
   };
   for (const [field, value] of Object.entries(PROFILE)) {
     const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
@@ -311,34 +358,47 @@ async function setProfile() {
 
 async function onMessage(message) {
   if (String(message.from?.id) !== owner) return;
-  const typed = String(message.text || '').trim();
+  const typed = String(message.text || message.caption || '').trim();
+  if (!typed) {
+    // The other pictures of an album have no caption, and service messages (a pin) have nothing to answer.
+    const what = message.voice || message.audio || message.video_note ? 'Голосовые я не понимаю: надиктуй текст через микрофон на клавиатуре.'
+      : message.photo && !message.media_group_id ? 'Картинки я не читаю: опиши словами, что нужно.'
+      : message.sticker || message.document || message.video ? 'Понимаю только текст: опиши словами, что нужно.' : null;
+    if (what) await tg('sendMessage', { chat_id: message.chat.id, text: what, disable_notification: true });
+    return;
+  }
   const text = WORDS[typed] || typed;
   const command = text.split(/[\s@]/)[0];
   const replyTo = message.reply_to_message?.from?.is_bot ? String(message.reply_to_message.text || '') : '';
   // A reply to a message about a PR: the owner's own request for a rework.
-  const { brief: briefNumber, pr: prNumber } = replyTarget(replyTo);
+  const { brief: briefNumber, pr: prNumber, issue: issueNumber } = replyTarget(replyTo);
   const task = command === '/task' ? text.replace(/^\/task(@\S+)?\s*/, '') : replyTo.startsWith(NEW_TASK) ? text : null;
   let note;
+  let buttons;
   try {
     if (task === '') {
       // Telegram opens the reply field by itself: the task is simply typed as the answer.
       await tg('sendMessage', { chat_id: message.chat.id, text: `${NEW_TASK}: опиши, что нужно, ответом на это сообщение.`, reply_markup: { force_reply: true, input_field_placeholder: 'Что нужно сделать' } });
       return;
     }
-    note = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
+    const result = task ? (runBrief({ task }), '▶ PM изучает задачу: пришлёт вопросы или готовые требования.')
       : briefNumber && !text.startsWith('/') ? answerBrief(briefNumber, text)
       : prNumber && !text.startsWith('/') ? askRework(prNumber, text)
+      : issueNumber && !text.startsWith('/') ? addNote(issueNumber, text)
       : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
-      : command === '/status' ? (await send(statusCard(collect()), null, { silent: true }), null)
+      : command === '/status' ? await sendStatus()
       : command === '/list' ? await sendList()
       : command === '/usage' ? await sendUsage()
-      : HELP;
+      : text.startsWith('/') ? HELP
+      : (await offerTask(message), null);
+    ({ note, buttons } = typeof result === 'object' && result ? result : { note: result });
   } catch (error) {
     note = `Не получилось: ${String(error.message).split('\n')[0].slice(0, 150)}`;
   }
   note = await flushDeferred(note);
-  console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command}: ${note}`);
-  if (note) await tg('sendMessage', { chat_id: message.chat.id, text: note, disable_notification: true, ...(note === HELP ? { reply_markup: KEYBOARD } : {}) });
+  // The run's log is public: the owner's words are not printed.
+  console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command.startsWith('/') ? command : 'text'}: ${note}`);
+  if (note) await tg('sendMessage', { chat_id: message.chat.id, text: note, disable_notification: true, ...(note === HELP ? { reply_markup: KEYBOARD } : buttons ? { reply_markup: inlineKeyboard(buttons) } : {}) });
 }
 async function onPress(query) {
   const mine = String(query.from.id) === owner;
@@ -347,7 +407,7 @@ async function onPress(query) {
   let buttons;
   lastRunUrl = undefined;
   try {
-    const result = mine ? await handle(action, Number(number), extra) : null;
+    const result = mine ? await handle(action, Number(number), extra, query.message) : null;
     ({ note, buttons } = typeof result === 'object' && result ? result : { note: result });
     note = await flushDeferred(note);
   } catch (error) {
@@ -363,6 +423,16 @@ async function onPress(query) {
   }
   // An old press can no longer be answered; the edited message is what matters.
   await tg('answerCallbackQuery', { callback_query_id: query.id, text: note ?? '' }).catch(() => {});
+  // The status keeps its text and its other buttons: the result comes as a message, and only the pressed button goes away
+  // (the next refresh of the pin rebuilds them all).
+  if (mine && String(query.message?.text || '').includes(STATUS_MARK)) {
+    if (action === 'cards') return;
+    await send(`${number === '0' ? '' : `#${number}: `}${note}`, buttons, { silent: true });
+    const rows = (query.message.reply_markup?.inline_keyboard || []).filter((row) => row.every((b) => b.callback_data !== query.data));
+    await tg('editMessageReplyMarkup', { chat_id: query.message.chat.id, message_id: query.message.message_id, reply_markup: { inline_keyboard: rows } })
+      .catch((error) => console.log(`::warning::${error.message}`));
+    return;
+  }
   if (mine && query.message) {
     // «⏳ 13:47 · note · запуск»: when the press was taken, what happened, and a link to the started run.
     // In a message about a queued task the new note replaces the old one.
