@@ -11,6 +11,12 @@ flowchart TD
     Brief["/task from the owner<br/>factory-brief.yml"] -->|questions answered by reply| Brief
     Brief --> P
     Cleanup["Monthly cleanup<br/>factory-cleanup.yml"] --> P
+    Out["Pull request from another person"] --> D4{"Owner: Review / Skip / Reject"}
+    D4 -->|Review| Rev["Read as text by an agent,<br/>tests in a job without secrets<br/>factory-external.yml"]
+    Rev --> D5{"Owner: Take / Skip / Reject"}
+    D5 -->|Take| Copy["Copied on top of master,<br/>its author stays the author"]
+    Copy --> Finish["Developer finishes it: tests,<br/>translations, docs, conflicts<br/>factory-rework.yml"]
+    Finish --> QA
     P["feature-proposal issue<br/>+ QA feasibility review"] --> D1{"Owner: Do / Later / Reject"}
     D1 -->|Later| Later["stays open, deferred"]
     Later -->|Do or Reject from /list| D1
@@ -39,9 +45,10 @@ flowchart TD
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
-| Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
+| Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, an outside PR taken in, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
 | QA (browser) | `factory-qa.yml` | implementation and rework rounds that change the UI | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
 | QA (audit) | `qa-weekly.yml` | Sundays, if the app changed | Sonnet | review the week's diff; problems become one `qa-report` issue |
+| QA (outside PR) | `factory-external.yml` | «Review» on another person's PR | Opus | read the PR as text files; no shell, no edits, no web; return a verdict (`ok`, `concerns`, `unsafe`), findings and what is left to finish |
 | Cleanup | `factory-cleanup.yml` | 1st of the month | Sonnet | propose one removal of duplicated or stale code |
 | Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
@@ -72,10 +79,11 @@ flowchart LR
 - **Tokens**: agent jobs get a read-only `GITHUB_TOKEN` and no Telegram token. Push, PRs, comments, merges and messages happen in separate jobs without a model.
 - **Handover**: the change travels as a git bundle; the publish job takes only the file tree and makes its own commit, so the agent's commits, authors and history are not trusted.
 - **Guards before publishing**: no Claude token in the diff or screenshots; no changes to `.github/`; Docs may change documents only; a merge may keep `.github/` only as in `master` or in the branch.
+- **Outside pull requests**: nobody's code runs next to a secret before the owner has read a review of that exact commit. The reviewing agent works on `master` and gets the PR as plain text, with reading of the working copy as its only tool. The tests run in another job that has no secret at all. A PR that changes the factory, the agents' instructions, git attributes or submodules, or adds a symlink, is refused; so is one with the verdict `unsafe`. New commits need a new review. After «Take» the code is treated like the factory's own, so the review and the owner's look at the diff are the real gate: a review by a model can miss something.
 - **Supply chain**: every action is pinned to a commit SHA.
-- **Input**: agents read only issues and comments written by the factory's own bot; buttons and commands work only for the owner's chat id. Agents never react to `@claude` or to other people's issues in the public repository.
+- **Input**: agents read only issues and comments written by the factory's own bot; buttons and commands work only for the owner's chat id. Agents never react to `@claude` or to other people's issues in the public repository; another person's PR is read only when the owner presses «Review».
 - **Data**: CI has no mail, Gmail tokens or `.env`. Browser QA runs on made-up letters (`tools/demo-mail.mjs`), and real data cannot reach screenshots.
-- **Authorship**: factory commits and PRs carry `Generated-by: factory <role> (<model>)`. In `master` the owner is the author of these commits and `github-actions[bot]` is the co-author (`factory-squash.sh`, `factory-docs.yml`); PRs are opened by the bot.
+- **Authorship**: factory commits and PRs carry `Generated-by: factory <role> (<model>)`. In `master` the owner is the author of these commits (for a PR taken from another person, that person: `factory-squash.sh` reads the `Factory-outside-pr` trailer) and `github-actions[bot]` is the co-author (`factory-squash.sh`, `factory-docs.yml`); PRs are opened by the bot.
 
 ## Owner's controls (Telegram)
 
@@ -85,11 +93,12 @@ flowchart LR
 | Queued task | Do next · Start now (without waiting for the previous PR) · Remove from the queue |
 | Plan (effort L) | Approve plan · Reject · Plan again |
 | PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · What is wrong (or a text reply) = rework by the owner's words · Check again (tests passed but the browser check did not run or got stuck) |
+| Another person's PR | Review · Take into the factory (after a review) · Skip (stays open, `/pr N` brings it back) · Reject (closes it with a short comment, asks for a second press) |
 | Running task | Stop |
 | Failed run | Retry (re-runs the failed jobs; for Docs starts a new run on the current `master`; after a conflict with `master` Docs first does this once by itself) · a failed or empty implementation: Run again / Later / Reject · a failed plan: Plan again / Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
-| Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pm` three more proposals from the code · `/pmux` three proposals after a UI walk-through · `/docs` refresh the docs |
+| Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pr` or `/pr N` other people's PRs · `/pm` three more proposals from the code · `/pmux` three proposals after a UI walk-through · `/docs` refresh the docs |
 
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. They are short, with details left to GitHub. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue; proposal cards show `#N · effort`, work reports label the numbers as proposal and PR.
 
@@ -104,6 +113,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 - **Gist copies**: when a merged factory PR or Docs changes PRIVACY.md or TERMS.md, the owner's Mac copies them to a gist by itself (`/gist` for direct edits in master); the factory's token cannot edit gists.
 - **Buttons in the pinned status**: merge a PR that passed QA, open the card of one that did not, approve a plan, get the undecided proposals.
 - **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks are written at once, and a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
+- **Other people's PRs**: each poll looks for open PRs to `master` by people (not bots) and tells the owner once. «Take» copies the reviewed commit into `factory/issue-N` as one commit on top of `master` and opens the factory's own PR; the Developer finishes it first, then the usual QA, rework and merge follow. A conflict arrives as markers that the Developer resolves. After the merge the original PR is closed with a thank-you; if the factory's copy is rejected, the original stays open for a separate decision.
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: the «What is wrong» button opens the reply field; its answer, or a text reply to any message about a PR, becomes an `## Owner's request` comment of the bot. The Developer (in every rework round) and QA get all requests of the PR (`factory-requests.mjs`): they win over the task and the QA report, and QA says for each one whether it is done. An open Mac preview is replaced with the new version by itself. These rounds are not limited and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
@@ -122,6 +132,7 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 |---|---|
 | `.github/workflows/factory-*.yml`, `pm-daily.yml`, `qa-weekly.yml`, `qa-push.yml`, `telegram-poll.yml` | the workflows |
 | `.github/scripts/factory-publish.mjs` | issues, PR comments and Telegram reports from agent JSON |
+| `.github/scripts/factory-outside.mjs` | other people's PRs: the note, the facts from git, the report, the copy into the factory |
 | `.github/scripts/factory-telegram.mjs` | owner's buttons and commands |
 | `.github/scripts/test/`, `bot-tests.yml` | the bot's tests against a fake GitHub and a fake Telegram, on every push that changes it |
 | `.github/scripts/factory-alerts.mjs` | reports failed Actions runs from each Telegram poll; a failed poll only after three in a row |
