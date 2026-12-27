@@ -10,6 +10,14 @@ import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, 
 import { nextTask } from './factory-queue.mjs';
 import { askGist } from './factory-gist.mjs';
 
+// PRIVACY.md or TERMS.md changed in master: asks the Mac to update the gist, and gives the note and, if it could not ask,
+// the button for the message.
+function gistUpdate(changed) {
+  if (!changed) return {};
+  try { if (askGist()) return { note: '🔄 Копии в Gist обновятся сами.' }; } catch (error) { console.log(`::warning::Gist: ${String(error.message).split('\n')[0]}`); }
+  return { note: '⚠️ Копии в Gist устарели, а попросить Mac не получилось.', buttons: [['🔄 Обновить Gist', 'gist:0']] };
+}
+
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
   const sent = await send(message, proposalButtons(issue));
@@ -285,13 +293,15 @@ if (mode === 'proposals') {
   if (failure) buttons = [[rerunButton(process.env.GITHUB_RUN_ID), ['Отклонить', `close:${pr}`]], [askButton(pr)]];
   if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
   const next = status === 'merged' && nextTask();
+  const copies = gistUpdate(status === 'merged' && process.env.GIST === 'true');
+  buttons ||= copies.buttons;
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
     subtitle: taskNumbers(task.issue, pr),
     text,
     sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [{ title: 'Что сделал Developer', lines: summary ? [shorten(summary)] : [] }],
-    note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : next ? `▶ Дальше по очереди: ${next}, начну сам.` : '',
+    note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : [copies.note, next && `▶ Дальше по очереди: ${next}, начну сам.`].filter(Boolean).join('\n'),
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons, { replyTo: task.root, silent: !buttons });
 } else if (mode === 'docs') {
@@ -311,17 +321,14 @@ if (mode === 'proposals') {
   }
   else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: 'Документы и скриншоты уже соответствуют коду.' }));
   else {
-    let asked = false;
-    if (gist === 'true') {
-      try { asked = askGist(); } catch (error) { console.log(`::warning::Gist: ${String(error.message).split('\n')[0]}`); }
-    }
+    const copies = gistUpdate(gist === 'true');
     await send(card({
       title: '📝 Документы обновлены',
       subtitle: why,
       text: shorten(writer.summary_ru),
-      note: gist !== 'true' ? '' : asked ? '🔄 Копии в Gist обновятся сами.' : '⚠️ Копии в Gist устарели, а попросить Mac не получилось.',
+      note: copies.note,
       link: [`Коммит ${String(sha).slice(0, 7)}`, `https://github.com/${repo}/commit/${sha}`],
-    }), gist === 'true' && !asked ? [['🔄 Обновить Gist', 'gist:0']] : undefined);
+    }), copies.buttons);
   }
 } else if (mode === 'rework-result') {
   const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;

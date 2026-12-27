@@ -171,6 +171,7 @@ jobs:
       actions: write
     outputs:
       status: ${{ steps.push.outputs.status }}
+      gist: ${{ steps.push.outputs.gist }}
     env:
       PR: ${{ inputs.pr }}
       BRANCH: ${{ needs.merge.outputs.branch }}
@@ -221,6 +222,7 @@ jobs:
           squashed=$(.github/scripts/factory-squash.sh "$head" "$MASTER_SHA" "$title (#$PR)")
           git push -q --force-with-lease="refs/heads/$BRANCH:$head" \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$squashed:refs/heads/$BRANCH"
+          git diff --name-only "$MASTER_SHA" "$squashed" | grep -qxE 'outputs/mail-dashboard/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
           # GitHub needs a moment to recompute mergeability after the push. A rebase merge keeps the commit's author.
           for i in 1 2 3 4 5 6; do
             if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --rebase --delete-branch --match-head-commit "$squashed"; then
@@ -248,7 +250,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      issues: read
+      # Asks the owner's Mac to update the gist: a label on the «Factory state» issue.
+      issues: write
       pull-requests: read
       actions: read
       checks: read
@@ -269,5 +272,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STATUS: ${{ needs.publish.result == 'failure' && 'failed' || needs.publish.outputs.status || needs.merge.result == 'success' && needs.merge.outputs.status || 'failed' }}
           DEV_JSON: ${{ needs.merge.outputs.dev }}
+          GIST: ${{ needs.publish.outputs.gist }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/factory-publish.mjs merge-result

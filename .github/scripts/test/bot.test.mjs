@@ -313,11 +313,21 @@ describe('the gist', parallel, () => {
   it('Docs asks for nothing when the copies are still right', async () => {
     const r = await docs('');
     assert.deepEqual(r.gh, []);
-    assert.doesNotMatch(r.tg[0].text, /Gist/);
+    assert.doesNotMatch(r.tg[0].text, /Gist|undefined/);
   });
   it('Docs gives the button when it could not ask', async () => {
     const r = await docs('true', { db: world((d) => { d.issue(31).labels = ['other']; }) });
     assert.deepEqual(buttons(r.tg[0]), [['gist:0']]);
+  });
+  const merged = (status, change) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['merge-result'], db: world(change),
+    env: { STATUS: status, GIST: 'true', PR_URL: 'https://github.com/x/y/pull/57', RUN_URL: 'https://x' } });
+  it('a merged PR that changed the texts asks for it, one that was not merged does not', async () => {
+    const r = await merged('merged');
+    assert.deepEqual(r.issue(31).labels, ['factory-state', 'gist-sync']);
+    assert.match(r.tg[0].text, /обновятся сами/);
+    assert.ok(!r.tg[0].reply_markup);
+    assert.deepEqual((await merged('merge-failed')).issue(31).labels, ['factory-state']);
+    assert.deepEqual(buttons((await merged('merged', (d) => { d.issue(31).labels = ['other']; })).tg[0]), [['gist:0']]);
   });
   it('the poll follows a request of Docs: starts the wait, or reports a result that is already there', async () => {
     const waiting = await run('await m.reportGist()', asked(['gist-sync']));

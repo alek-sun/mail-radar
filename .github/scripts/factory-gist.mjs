@@ -1,11 +1,11 @@
-// The copies of PRIVACY.md and TERMS.md in the owner's gist: updated after Docs changes one of them, and on /gist. The
-// factory's token cannot edit gists, so the owner's Mac does it with its own `gh` (mac/factory-preview.mjs). They talk
+// The copies of PRIVACY.md and TERMS.md in the owner's gist: updated after a merged PR or Docs changes one
+// of them, and on /gist. The factory's token cannot edit gists, so the owner's Mac does it with its own `gh` (mac/factory-preview.mjs). They talk
 // through labels of the "Factory state" issue, which only writers can set: `gist-sync` asks, `gist-done` or `gist-failed` answers.
 import { repo, gh, send, readState, writeState } from './telegram.mjs';
 
 const RESULTS = ['gist-done', 'gist-failed'];
 
-// Only labels, no state: the Docs job runs next to the poll, and two writers of the state would lose each other's changes.
+// Only labels, no state: the report jobs run next to the poll, and two writers of the state would lose each other's changes.
 // reportGist() picks the request up. Returns false when there is no state issue.
 export function askGist() {
   const { issue, labels } = readState();
@@ -27,7 +27,7 @@ export async function reportGist() {
   const { issue, state, labels } = readState();
   const result = RESULTS.find((name) => labels.includes(name));
   if (!state.gist && !result) {
-    // Asked by the Docs job: the ten minutes for the Mac start now.
+    // Asked by a report job: the ten minutes for the Mac start now.
     if (labels.includes('gist-sync')) writeState({ ...state, gist: { at: new Date().toISOString() } });
     return;
   }
