@@ -1,10 +1,11 @@
 // Reads Telegram button presses and acts on them: once, or with LISTEN_UNTIL (epoch seconds) until that moment, so that
 // a press is answered in a second or two. Only presses by the owner (TELEGRAM_CHAT_ID) count:
 // anyone can find the bot and press a button in a forwarded message.
-import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, proposalButtons, replyTarget, addOwnerNote, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines } from './telegram.mjs';
+import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, shorten, proposalButtons, replyTarget, addOwnerNote, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines, usageTotal, dollars } from './telegram.mjs';
+import { requestGist } from './factory-gist.mjs';
 import { collect, statusCard, statusButtons, STATUS_MARK } from './factory-status.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
-import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
+import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextTask, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
 // the start waits in the queue instead (factory-pause.mjs), and the press gets a note about it.
@@ -33,29 +34,49 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
-// /list: everything that waits for the owner, each with its buttons. `only`: the undecided proposals (0) or one PR.
-async function sendList(only) {
-  const all = collect();
-  const none = { prs: [], plans: [], briefs: [], queue: [], proposals: [], deferred: [] };
-  const s = only === undefined ? all : only === 0 ? { ...none, proposals: all.proposals } : { ...none, prs: all.prs.filter((p) => p.number === only) };
-  const items = [
-    ...s.prs.map((p) => [card({ title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: ['PR в GitHub', `https://github.com/${repo}/pull/${p.number}`] }), [[['Влить в master', `merge:${p.number}`], ...(p.ready ? [] : [['Доработать', `rework:${p.number}`]]), ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]]]),
-    ...s.plans.map((p) => [card({ title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: ['План в GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
-    ...s.briefs.map((b) => [card({ title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: ['Бриф в GitHub', `https://github.com/${repo}/issues/${b.number}`] }), [['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]]),
-    ...s.queue.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), queueButtons(p.number), p.number]),
-    ...s.proposals.map((p) => [card({ title: p.title, subtitle: `#${p.number}`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), proposalButtons(p.number)]),
-    ...s.deferred.map((p) => [card({ title: p.title, subtitle: `#${p.number} · ⏸ отложено`, link: ['GitHub', `https://github.com/${repo}/issues/${p.number}`] }), [['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]]),
-  ];
-  if (!items.length) return 'Ничего не ждёт решения.';
-  for (const [message, buttons, waiting] of items.slice(0, 15)) {
-    const sent = await send(message, buttons, { silent: true });
-    // The place in the queue is added and kept current by factory-queue.mjs.
-    if (waiting && sent) track({ task: waiting, id: sent.message_id, text: sent.text, entities: sent.entities || [] });
-  }
-  return items.length > 15 ? `Показаны 15 из ${items.length}.` : null;
+// /list: everything that waits for the owner, one message with one item at a time and «‹ 2 из 6 ›» under its buttons.
+// The buttons carry the place and the key of the item they open: after a decision the list is shorter, the key still fits.
+const gitHub = (label, path) => [label, `https://github.com/${repo}/${path}`];
+const listItems = (s) => [
+  ...s.prs.map((p) => ({ key: `pr${p.number}`, card: { title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: gitHub('PR в GitHub', `pull/${p.number}`) },
+    buttons: [[['Влить в master', `merge:${p.number}`], ...(p.ready ? [] : [['Доработать', `rework:${p.number}`]]), ['Отклонить', `close:${p.number}`]], [['🖥 Открыть на Mac', `preview:${p.number}`]]] })),
+  ...s.plans.map((p) => ({ key: `plan${p.number}`, card: { title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: gitHub('План в GitHub', `issues/${p.number}`) },
+    buttons: [[['Одобрить план', `plan:${p.number}`], ['Отклонить', `reject:${p.number}`]]] })),
+  ...s.briefs.map((b) => ({ key: `brief${b.number}`, card: { title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: gitHub('Бриф в GitHub', `issues/${b.number}`) },
+    buttons: [[['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]] })),
+  ...s.queue.map((p, i) => ({ key: `queue${p.number}`, card: { title: p.title, subtitle: `#${p.number} · 🕒 ${i + 1}-я в очереди${i === 0 && s.queueWaits ? ` · ${s.queueWaits}` : ''}`, link: gitHub('GitHub', `issues/${p.number}`) },
+    buttons: queueButtons(p.number) })),
+  ...s.proposals.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number}`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
+    buttons: [proposalButtons(p.number)] })),
+  ...s.deferred.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number} · ⏸ отложено`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
+    buttons: [[['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]] })),
+];
+// What waits is read once while the owner turns the pages; any other press or message drops it.
+let listed;
+const waitingItems = () => {
+  if (!listed || Date.now() - listed.at > 45000) listed = { at: Date.now(), items: listItems(collect()) };
+  return listed.items;
+};
+// The page with the item `key`, or, when it no longer waits, the one now at its place; null when nothing waits.
+function listPage(key, place = 0) {
+  const items = waitingItems();
+  if (!items.length) return null;
+  const found = items.findIndex((item) => item.key === key);
+  const at = found >= 0 ? found : Math.max(0, Math.min(place, items.length - 1));
+  const to = (i, label) => [label, `list:${i}:${items[i].key}`];
+  const pages = [...(at > 0 ? [to(at - 1, '‹')] : []), to(at, `${at + 1} из ${items.length}`), ...(at < items.length - 1 ? [to(at + 1, '›')] : [])];
+  return { message: card(items[at].card), buttons: [...items[at].buttons, ...(items.length > 1 ? [pages] : [])] };
 }
+async function sendList(key) {
+  const page = listPage(key);
+  if (!page) return 'Ничего не ждёт решения.';
+  await send(page.message, page.buttons, { silent: true });
+  return null;
+}
+// The «‹ 2 из 6 ›» row of a message, if it is a list.
+const pagesOf = (message) => (message?.reply_markup?.inline_keyboard || []).find((row) => row.some((b) => b.callback_data?.startsWith('list:')));
 
 const isBot = (author) => author?.is_bot && author.login === 'app/github-actions';
 
@@ -152,11 +173,12 @@ async function sendUsage() {
   const now = new Date();
   const today = new Date(now.toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' }) + 'T00:00:00+01:00');
   const until = pausedUntil();
+  const section = (name, usage) => ({ title: `${name}: ≈${dollars(usageTotal(usage))}`, lines: usageLines(usage) });
   await send(card({
-    title: '📈 Расход агентов',
-    subtitle: until ? `⏸ пауза по лимиту до ≈${amsterdamTime(until)}` : 'по ценам API: подписка не списывает за токены, но так видно, кто тратит лимит',
-    sections: [{ title: 'Сегодня', lines: usageLines(usageSince(today)) }, { title: '7 дней', lines: usageLines(usageSince(new Date(now - 7 * 864e5))) }],
-    note: 'Остаток лимита подписки и время сброса — claude.ai → Settings → Usage.',
+    title: '💰 Расход агентов',
+    subtitle: until ? `⏸ пауза по лимиту до ≈${amsterdamTime(until)}` : 'по ценам API, с подписки столько не списывают',
+    sections: [section('Сегодня', usageSince(today)), section('7 дней', usageSince(new Date(now - 7 * 864e5)))],
+    note: 'Остаток лимита — claude.ai → Settings → Usage.',
   }), null, { silent: true });
   return null;
 }
@@ -178,7 +200,13 @@ async function handle(action, number, extra, message) {
     runBrief({ task: text });
     return '▶ PM изучает задачу: пришлёт вопросы или готовые требования.';
   }
-  if (action === 'cards') return (await sendList(Number(n))) || '👇 Прислал ниже.';
+  if (action === 'cards') {
+    const items = waitingItems();
+    const item = items.find(({ key }) => (n === '0' ? key.startsWith('idea') : key === `pr${n}`));
+    if (!item) return n === '0' ? 'Нерешённых предложений нет.' : `PR #${n} уже не ждёт решения.`;
+    return (await sendList(item.key)) || '👇 Прислал ниже.';
+  }
+  if (action === 'gist') return requestGist();
   if (action === 'pm') return runPm(n === '1');
   if (action === 'qa') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state');
@@ -300,11 +328,11 @@ async function handle(action, number, extra, message) {
     enqueue(n, { first: action === 'retry' });
     return queued(n, issue);
   }
-  if (action === 'merge' || action === 'resolve' || action === 'rework' || action === 'close' || action === 'preview') {
+  if (action === 'merge' || action === 'resolve' || action === 'rework' || action === 'closeyes' || action === 'preview') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state,headRefName,author');
     if (!isBot(pr.author) || !pr.headRefName.startsWith('factory/')) return `PR #${n}: не PR фабрики.`;
     if (pr.state !== 'OPEN') return `PR #${n}: уже ${pr.state === 'MERGED' ? 'влит' : 'закрыт'}.`;
-    if (action === 'close') {
+    if (action === 'closeyes') {
       gh('pr', 'close', n, '--repo', repo, '--delete-branch', '--comment', 'Rejected from Telegram.');
       // Without this the task stays «accepted» with no PR: hidden from /list and refused by «Сделать».
       const issue = pr.headRefName.match(/^factory\/issue-(\d+)$/)?.[1];
@@ -325,7 +353,8 @@ async function handle(action, number, extra, message) {
     }
     // Merging and resolving run in factory-merge.yml: the branch is first updated with master and checked again.
     dispatch('factory-merge.yml', '--repo', repo, '-f', `pr=${n}`, '-f', `action=${action}`);
-    return action === 'merge' ? '⏳ Обновляю с master, проверяю и вливаю.' : '▶ Агент разбирает конфликт, пришлю итог.';
+    const next = action === 'merge' && nextTask();
+    return action === 'merge' ? `⏳ Обновляю с master, проверяю и вливаю.${next ? ` Дальше по очереди: ${next}.` : ''}` : '▶ Агент разбирает конфликт, пришлю итог.';
   }
   return 'Неизвестная кнопка.';
 }
@@ -357,6 +386,7 @@ async function setProfile() {
 }
 
 async function onMessage(message) {
+  listed = null;
   if (String(message.from?.id) !== owner) return;
   const typed = String(message.text || message.caption || '').trim();
   if (!typed) {
@@ -386,6 +416,7 @@ async function onMessage(message) {
       : prNumber && !text.startsWith('/') ? askRework(prNumber, text)
       : issueNumber && !text.startsWith('/') ? addNote(issueNumber, text)
       : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
+      : command === '/gist' ? requestGist()
       : command === '/status' ? await sendStatus()
       : command === '/list' ? await sendList()
       : command === '/usage' ? await sendUsage()
@@ -400,9 +431,29 @@ async function onMessage(message) {
   console.log(`${message.from.id} ${task !== null ? '/task' : briefNumber ? `answer to brief #${briefNumber}` : command.startsWith('/') ? command : 'text'}: ${note}`);
   if (note) await tg('sendMessage', { chat_id: message.chat.id, text: note, disable_notification: true, ...(note === HELP ? { reply_markup: KEYBOARD } : buttons ? { reply_markup: inlineKeyboard(buttons) } : {}) });
 }
+async function turnPage(query, place, key) {
+  // The answer first: reading what waits takes a few seconds.
+  await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+  const page = listPage(key, place);
+  await tg('editMessageText', { chat_id: query.message.chat.id, message_id: query.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
+    text: page ? page.message.html : '✅ Больше ничего не ждёт решения.', ...(page ? { reply_markup: inlineKeyboard(page.buttons) } : {}) })
+    .catch((error) => { if (!/not modified/.test(error.message)) throw error; });
+}
+// Rejecting a PR deletes its branch for good, so «Отклонить» first turns into the button that does it; the rest stays.
+async function confirmClose(query, number) {
+  await tg('answerCallbackQuery', { callback_query_id: query.id, text: 'Ветка с кодом удалится насовсем. Чтобы подтвердить, нажми ещё раз.' }).catch(() => {});
+  const pages = pagesOf(query.message);
+  const rows = (query.message.reply_markup?.inline_keyboard || [])
+    .map((row) => (row === pages ? row : row.filter((b) => b.callback_data !== query.data))).filter((row) => row.length);
+  await tg('editMessageReplyMarkup', { chat_id: query.message.chat.id, message_id: query.message.message_id,
+    reply_markup: { inline_keyboard: [...rows.filter((row) => row !== pages), ...inlineKeyboard([[`⚠️ Точно отклонить PR #${number}`, `closeyes:${number}`]]).inline_keyboard, ...(pages ? [pages] : [])] } });
+}
 async function onPress(query) {
   const mine = String(query.from.id) === owner;
   const [action, number, extra] = String(query.data || '').split(':');
+  if (mine && query.message && action === 'list') return turnPage(query, Number(number), extra);
+  if (mine && query.message && action === 'close') return confirmClose(query, number);
+  listed = null;
   let note;
   let buttons;
   lastRunUrl = undefined;
@@ -415,7 +466,8 @@ async function onPress(query) {
   }
   console.log(`${query.from.id} ${query.data}: ${note ?? 'ignored (not the owner)'}`);
   // A proposal sent before threads existed: the pressed message becomes the start of its thread.
-  if (mine && query.message && ['impl', 'plan', 'replan'].includes(action)) {
+  const pages = pagesOf(query.message);
+  if (mine && query.message && !pages && ['impl', 'plan', 'replan'].includes(action)) {
     try {
       const { body } = ghJson('issue', 'view', String(number), '--repo', repo, '--json', 'body');
       if (!parseTg(body).root) saveTg(number, { root: query.message.message_id });
@@ -450,9 +502,11 @@ async function onPress(query) {
       ...(entities.length ? { entities } : {}),
       disable_web_page_preview: true,
       // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
-      ...(buttons ? { reply_markup: inlineKeyboard(buttons) } : {}),
+      // A list keeps its pages, so the next item is one press away.
+      ...(buttons || pages ? { reply_markup: { inline_keyboard: [...(buttons ? inlineKeyboard(buttons).inline_keyboard : []), ...(pages ? [pages] : [])] } } : {}),
     }).catch((error) => console.log(`::warning::${error.message}`));
-    if (/^(impl|retry|plan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
+    // A list shows other tasks later, so the queue does not keep its text current.
+    if (!pages && /^(impl|retry|plan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
     else if (known) untrack(known.id);
   }
 }

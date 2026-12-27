@@ -1,6 +1,6 @@
 // The morning note: once a day after 9:00 Amsterdam the poll sends what happened in the last 24 hours, what waits for
 // the owner and what the agents used. The day it was sent is kept in the factory state, so it goes out once.
-import { repo, ghJson, send, card, shorten, readState, writeState, amsterdamTime, usageSince, usageLines, taskOf } from './telegram.mjs';
+import { repo, ghJson, send, card, shorten, readState, writeState, amsterdamTime, usageSince, usageTotal, dollars, taskOf } from './telegram.mjs';
 import { collect } from './factory-status.mjs';
 
 const now = new Date();
@@ -24,6 +24,7 @@ const waiting = [
   // Every undecided proposal, whatever day it came: one short line each.
   ...s.proposals.map((p) => `💡 #${p.number} ${shorten(p.title, 80)}`),
 ];
+const spent = usageTotal(usageSince(since));
 await send(card({
   title: '☀️ Фабрика: утро',
   subtitle: s.pause ? `⏸ пауза по лимиту Claude до ≈${amsterdamTime(s.pause.until)}` : 'за последние сутки',
@@ -35,12 +36,12 @@ await send(card({
     ].concat(merged.length || proposals.length ? [] : ['ничего нового']) },
     { title: `Ждёт тебя${waiting.length ? `: ${waiting.length}` : ''}`, lines: waiting.length ? waiting : ['ничего'] },
     ...(s.queue.length ? [{ title: `Очередь задач: ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${shorten(q.title, 80)}`), numbered: true }] : []),
-    { title: 'Расход агентов за сутки', lines: usageLines(usageSince(since)) },
   ],
   note: [
     s.proposals.length ? 'Решить по предложениям — /list.' : '',
     // Deferred proposals are not listed, only counted.
     s.deferred.length ? `⏸ Отложено: ${s.deferred.length}` : '',
+    spent ? `💰 Расход агентов: ≈${dollars(spent)}` : '',
   ].filter(Boolean).join('\n'),
 }), null, { silent: false });
 if (!dry) writeState({ ...readState().state, digest: today });

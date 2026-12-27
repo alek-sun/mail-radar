@@ -1,6 +1,6 @@
 // Weekly factory summary for Telegram: proposals, decisions, QA verdicts, time from «Сделать» to merge, rework rounds.
 // No model: everything comes from GitHub. Usage: node factory-summary.mjs [days, default 7]
-import { repo, send, ghJson, rejectReasons, card, usageSince, usageLines } from './telegram.mjs';
+import { repo, send, ghJson, rejectReasons, card, usageSince, usageLines, usageTotal, dollars } from './telegram.mjs';
 
 const days = Number(process.argv[2]) || 7;
 const since = new Date(Date.now() - days * 864e5);
@@ -53,28 +53,27 @@ for (const pr of prs) {
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
-const duration = (h) => (h < 24 ? `${Math.round(h)} ч` : `${(h / 24).toFixed(1)} дн`);
-const join = (obj) => Object.entries(obj).map(([k, v]) => `${k} — ${v}`).join(', ') || '—';
-const verdictRu = { pass: 'всё работает', issues: 'есть проблемы', blocked: 'не проверено' };
+const duration = (h) => (h < 0.75 ? `${Math.max(1, Math.round(h * 60))} мин` : h < 24 ? `${Math.round(h)} ч` : `${(h / 24).toFixed(1)} дн`);
 const rejectedTotal = Object.values(rejected).reduce((a, b) => a + b, 0);
+const clean = rounds.filter((n) => n === 0).length;
+const date = (d) => d.toLocaleDateString('ru-RU', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'long' });
+// At API prices: the subscription is not charged per token, but this shows which agents spend the limit.
+const usage = usageSince(since);
 
-const lines = {
-  'Предложения': [
-    `Предложено: ${created}`,
-    `Принято: ${accepted}`,
-    `Отклонено: ${rejectedTotal}${rejectedTotal ? ` (${join(rejected)})` : ''}`,
+// The message has only what helps to decide something; the details go to the run's log.
+console.log(JSON.stringify({ created, accepted, rejected, merged, closed, verdicts, hours, rounds, usage }));
+const message = card({
+  title: '📊 Фабрика за неделю',
+  subtitle: `${date(new Date(since.getTime() + 864e5))} — ${date(new Date())}`,
+  sections: [
+    { title: `✅ Влито: ${merged}`, lines: [
+      hours.length ? `обычно за ${duration(median(hours))} после «Сделать»` : '',
+      rounds.length ? `без доработок — ${clean} из ${rounds.length}` : '',
+      closed ? `готовых PR отклонено — ${closed}` : '',
+    ] },
+    { title: `💡 Предложено: ${created}`, lines: [`принято — ${accepted}`, `отклонено — ${rejectedTotal}`] },
+    { title: `💰 Расход: ≈${dollars(usageTotal(usage))} по ценам API`, lines: usageLines(usage) },
   ],
-  'PR фабрики': [
-    `Влито: ${merged}${closed ? `, закрыто без слияния: ${closed}` : ''}`,
-    `Вердикты QA: ${join(Object.fromEntries(Object.entries(verdicts).map(([k, v]) => [verdictRu[k] || k, v])))}`,
-    `От «Сделать» до слияния: ${hours.length ? `медиана ${duration(median(hours))}` : '—'}`,
-    `Круги доработки во влитых: ${rounds.length ? rounds.join(', ') : '—'}`,
-  ],
-  // At API prices: the subscription is not charged per token, but this shows which roles spend the limit.
-  'Расход агентов': usageLines(usageSince(since)),
-};
-const text = Object.entries(lines).map(([title, items]) => `${title}\n${items.map((l) => `  ${l}`).join('\n')}`).join('\n\n');
-console.log(text);
-if (process.env.DRY_RUN !== '1') {
-  await send(card({ title: '📊 Фабрика за неделю', subtitle: `${days} дн.`, sections: Object.entries(lines).map(([title, items]) => ({ title, lines: items })) }));
-}
+});
+console.log(message.html);
+if (process.env.DRY_RUN !== '1') await send(message);

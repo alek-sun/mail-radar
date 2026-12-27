@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure } from './telegram.mjs';
+import { nextTask } from './factory-queue.mjs';
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
@@ -282,13 +283,14 @@ if (mode === 'proposals') {
   const failure = notes[status] && status !== 'failed' ? null : failureOf(process.env.GITHUB_RUN_ID);
   if (failure) buttons = [[rerunButton(process.env.GITHUB_RUN_ID), ['Отклонить', `close:${pr}`]]];
   if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
+  const next = status === 'merged' && nextTask();
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
     subtitle: taskNumbers(task.issue, pr),
     text,
     sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [{ title: 'Что сделал Developer', lines: summary ? [shorten(summary)] : [] }],
-    note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : '',
+    note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : next ? `▶ Дальше по очереди: ${next}, начну сам.` : '',
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons, { replyTo: task.root, silent: !buttons });
 } else if (mode === 'docs') {
@@ -311,9 +313,9 @@ if (mode === 'proposals') {
     title: '📝 Документы обновлены',
     subtitle: why,
     text: shorten(writer.summary_ru),
-    note: privacy === 'true' ? '⚠️ Изменился PRIVACY.md — обнови Gist (скажи Claude «обнови Gist»).' : '',
+    note: privacy === 'true' ? '⚠️ Изменился PRIVACY.md, копия в Gist устарела.' : '',
     link: [`Коммит ${String(sha).slice(0, 7)}`, `https://github.com/${repo}/commit/${sha}`],
-  }));
+  }), privacy === 'true' ? [['🔄 Обновить Gist', 'gist:0']] : undefined);
 } else if (mode === 'rework-result') {
   const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;
   const notes = {

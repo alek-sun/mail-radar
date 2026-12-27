@@ -4,6 +4,7 @@
 import { pathToFileURL } from 'node:url';
 import { repo, owner, tg, gh, ghJson, send, card, inlineKeyboard, hasTelegram, parseRu, taskOf, proposalButtons, readState, writeState, amsterdamTime } from './telegram.mjs';
 import { pausedUntil } from './factory-pause.mjs';
+import { reportGist } from './factory-gist.mjs';
 
 export const queueButtons = (n) => [[['Сделать следующей', `qfirst:${n}`], ['Начать сейчас', `qnow:${n}`]], [['Убрать из очереди', `qdrop:${n}`]]];
 export const tasks = () => readState().state.tasks || [];
@@ -15,6 +16,17 @@ export function enqueue(n, { first = false } = {}) {
 }
 export function dequeue(n) {
   if (tasks().includes(Number(n))) save(({ tasks: list = [] }) => ({ tasks: list.filter((x) => x !== Number(n)) }));
+}
+
+// «#55 «Title»» of the first task in the queue, for the messages about a merge; empty when the queue is. Never throws.
+export function nextTask() {
+  try {
+    const [n] = tasks();
+    return n ? `#${n} «${taskOf({ issue: n }).title || ''}»` : '';
+  } catch (error) {
+    console.log(`::warning::Next task: ${String(error.message).split('\n')[0]}`);
+    return '';
+  }
 }
 
 // An L proposal gets a plan before any code; the effort comes from the QA review in the issue body.
@@ -135,4 +147,5 @@ export async function advance() {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   await advance();
   await refreshCards();
+  try { await reportGist(); } catch (error) { console.log(`::warning::Gist: ${error.message}`); }
 }

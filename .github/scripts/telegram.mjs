@@ -37,6 +37,7 @@ export function card({ title, subtitle, text, sections = [], link, note }) {
   if (plain(text)) parts.push(esc(plain(text)));
   for (const { title: heading, lines = [], numbered } of sections) {
     const items = lines.map(plain).filter(Boolean);
+    if (!items.length && /\d/.test(heading || '')) parts.push(`<b>${esc(heading)}</b>`);
     if (items.length) parts.push(`${heading ? `<b>${esc(heading)}</b>\n` : ''}${items.map((line, i) => `${numbered ? `${i + 1}.` : '•'} ${esc(line)}`).join('\n')}`);
   }
   if (note) parts.push(esc(plain(note)));
@@ -250,8 +251,9 @@ export function resetTime(failure, now = new Date()) {
 // notices of the agent workflows' runs (claude-error.mjs). Never throws.
 export const AGENT_WORKFLOWS = ['factory-implement.yml', 'factory-rework.yml', 'factory-merge.yml', 'factory-plan.yml', 'factory-qa.yml',
   'factory-docs.yml', 'factory-brief.yml', 'factory-cleanup.yml', 'pm-daily.yml', 'qa-weekly.yml'];
-export const ROLE_RU = { developer: 'Developer', rework: 'доработка', resolver: 'конфликты', planner: 'планы', 'qa-browser': 'QA в браузере',
-  writer: 'Docs', 'pm-brief': 'брифы', pm: 'PM', 'pm-ux': 'PM: обход интерфейса', 'qa-review': 'оценка предложений', audit: 'аудит', cleanup: 'уборка' };
+// The roles as the owner knows them: every kind of work counts for the agent that does it.
+const AGENT_OF = { developer: 'Developer', rework: 'Developer', resolver: 'Developer', planner: 'Developer', cleanup: 'Developer',
+  'qa-browser': 'QA', 'qa-review': 'QA', audit: 'QA', writer: 'Docs', pm: 'PM', 'pm-ux': 'PM', 'pm-brief': 'PM' };
 export function usageSince(since) {
   const roles = {};
   try {
@@ -277,12 +279,14 @@ export function usageSince(since) {
   }
   return roles;
 }
-const mln = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} млн` : `${Math.round(n / 1e3)} тыс`);
-// Lines for a card: «Developer: 3 запуска, 4.2 млн токенов, ≈$18» per role, most expensive first, and the total.
+export const dollars = (n) => (n >= 10 ? `$${Math.round(n)}` : `$${n.toFixed(1)}`);
+export const usageTotal = (roles) => Object.values(roles).reduce((sum, r) => sum + r.cost, 0);
+// Lines for a card: «Developer — $17» per agent, the most expensive first.
 export function usageLines(roles) {
-  const list = Object.entries(roles).sort((a, b) => b[1].cost - a[1].cost);
-  if (!list.length) return ['запусков агентов не было'];
-  const total = list.reduce((t, [, r]) => ({ runs: t.runs + r.runs, tokens: t.tokens + r.tokens, cost: t.cost + r.cost }), { runs: 0, tokens: 0, cost: 0 });
-  return [...list.map(([role, r]) => `${ROLE_RU[role] || role}: ${r.runs} зап., ${mln(r.tokens)} токенов, ≈$${r.cost.toFixed(1)}`),
-    `Всего: ${total.runs} зап., ${mln(total.tokens)} токенов, ≈$${total.cost.toFixed(1)} по ценам API`];
+  const agents = {};
+  for (const [role, r] of Object.entries(roles)) {
+    const name = AGENT_OF[role] || role;
+    agents[name] = (agents[name] || 0) + r.cost;
+  }
+  return Object.entries(agents).sort((a, b) => b[1] - a[1]).map(([name, cost]) => `${name} — ${dollars(cost)}`);
 }
