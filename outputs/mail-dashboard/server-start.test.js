@@ -114,6 +114,107 @@ test('every list carries the attachment flag of the cache, and nothing where it 
   }
 });
 
+// Likes and dislikes: two accounts, `ask` for GET, `rate` for POST.
+const twoAccounts = { 'accounts.json': JSON.stringify({ accounts: [{ id: 'main', email: 'anna@example.com' }, { id: 'work', email: 'work@anna.example' }] }) };
+const feedbackOf = app => ({
+  ask: async (query = '') => (await fetch(`${app.base}/api/feedback${query}`)).json(),
+  rate: (body, headers = {}) => fetch(`${app.base}/api/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) })
+});
+const exists = file => fs.access(file).then(() => true, () => false);
+
+test('ratings are saved, replaced, taken back and cleared', async t => {
+  const app = await install(t, twoAccounts);
+  const { ask, rate } = feedbackOf(app);
+  const line = { source: 'line', text: 'Чай опять остыл.', topic: '', lang: 'ru' };
+  assert.deepEqual(await ask(), { account: '', ratings: [], total: 0 });
+  assert.deepEqual(await (await rate({ ...line, rating: 1 })).json(), { total: 1 });
+  assert.deepEqual(await (await rate({ ...line, rating: -1 })).json(), { total: 1 });
+  await rate({ source: 'owl', text: 'Совы летают бесшумно.', topic: 'body', lang: 'en', rating: 1 });
+  const file = path.join(app.data, 'feedback.json');
+  assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+  await app.start();
+  const { ratings } = await ask();
+  assert.deepEqual(ratings.map(({ at, ...item }) => item), [{ ...line, topic: 'other', rating: -1 }, { source: 'owl', text: 'Совы летают бесшумно.', topic: 'body', lang: 'en', rating: 1 }]);
+  assert.ok(ratings.every(item => Math.abs(Date.now() - item.at) < 60_000));
+  assert.deepEqual(await (await rate({ ...line, rating: 0 })).json(), { total: 1 });
+  await rate({ source: 'mail', text: 'Acme пишет чаще всех.', rating: 1, account: 'work' });
+  assert.equal((await ask()).total, 2);
+  assert.deepEqual(await (await fetch(`${app.base}/api/feedback`, { method: 'DELETE' })).json(), { total: 0 });
+  assert.deepEqual(await ask('?account=work'), { account: 'work', ratings: [], total: 0 });
+  assert.equal(await exists(path.join(app.data, 'accounts', 'work', 'feedback.json')), false);
+});
+
+test('ratings sent at once are all kept', async t => {
+  const app = await install(t);
+  const { ask, rate } = feedbackOf(app);
+  await Promise.all(Array.from({ length: 20 }, (_, index) => rate({ source: 'mouse', text: `Пи ${index}`, rating: 1 })));
+  assert.equal((await ask()).ratings.length, 20);
+});
+
+test('wrong ratings are refused and a damaged file means no ratings', async t => {
+  const app = await install(t, { ...twoAccounts, 'feedback.json': '{ "ratings": [' });
+  const { ask, rate } = feedbackOf(app);
+  assert.deepEqual((await ask()).ratings, []);
+  const good = { source: 'line', text: 'Факт.', rating: 1 };
+  const status = async (...args) => (await rate(...args)).status;
+  for (const wrong of [{ source: 'letter' }, { rating: 2 }, { rating: '1' }, { text: ' ' }, { text: 5 }, { text: 'x'.repeat(301) }, { extra: 'x'.repeat(5_000) }]) {
+    assert.equal(await status({ ...good, ...wrong }), 400, JSON.stringify(wrong).slice(0, 40));
+  }
+  assert.equal(await status('{'), 400);
+  assert.equal(await status(good, { Origin: 'https://evil.example' }), 403);
+  assert.equal((await fetch(`${app.base}/api/feedback`, { method: 'DELETE', headers: { Origin: 'https://evil.example' } })).status, 403);
+  // No fallback to the first account.
+  assert.equal(await status({ ...good, source: 'mail', account: 'gone' }), 404);
+  assert.equal(await status({ ...good, source: 'mail' }), 404);
+  assert.equal((await fetch(`${app.base}/api/feedback?account=gone`)).status, 404);
+  assert.equal(await exists(path.join(app.data, 'accounts', 'gone')), false);
+  assert.deepEqual((await ask()).ratings, []);
+  assert.equal(await status(good), 200);
+  assert.equal((await ask()).ratings.length, 1);
+});
+
+test('ratings of mail facts stay in their account and go away with it', async t => {
+  const app = await install(t, twoAccounts);
+  const { ask, rate } = feedbackOf(app);
+  await rate({ source: 'mail', text: 'Acme пишет чаще всех.', topic: 'senders', rating: -1, account: 'main' });
+  await rate({ source: 'mail', text: 'По вечерам писем меньше.', topic: 'time', rating: 1, account: 'work' });
+  const texts = async query => (await ask(query)).ratings.map(item => item.text);
+  assert.deepEqual(await texts('?account=main'), ['Acme пишет чаще всех.']);
+  assert.deepEqual(await texts('?account=work'), ['По вечерам писем меньше.']);
+  assert.deepEqual(await texts(), []);
+  assert.equal(await exists(path.join(app.data, 'feedback.json')), false);
+
+  // The facts of today are ready, so no model is asked; a fact of the first account rejected there is left out.
+  const today = new Date();
+  const factsDay = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const stats = JSON.stringify({ factsDay, factsLang: 'ru', facts: ['Acme пишет чаще всех.', 'Рекорд — 40 писем за день.'], factsTopics: ['senders', 'records'] });
+  for (const id of ['main', 'work']) await fs.writeFile(path.join(app.data, 'accounts', id, 'mail-stats.json'), stats);
+  const facts = async id => { const { facts, topics, account } = await (await fetch(`${app.base}/api/owl-mail-facts`, { headers: { 'X-Mail-Account': id } })).json(); return { facts, topics, account }; };
+  assert.deepEqual(await facts('main'), { facts: ['Рекорд — 40 писем за день.'], topics: ['records'], account: 'main' });
+  assert.deepEqual(await facts('work'), { facts: ['Acme пишет чаще всех.', 'Рекорд — 40 писем за день.'], topics: ['senders', 'records'], account: 'work' });
+
+  assert.equal((await fetch(`${app.base}/api/disconnect`, { method: 'POST', headers: { 'X-Mail-Account': 'work' } })).status, 200);
+  assert.equal(await exists(path.join(app.data, 'accounts', 'work')), false);
+  assert.equal((await rate({ source: 'mail', text: 'Поздняя оценка.', rating: 1, account: 'work' })).status, 404);
+  assert.equal(await exists(path.join(app.data, 'accounts', 'work')), false);
+  assert.equal((await ask()).total, 1);
+});
+
+test('a rejected fact of the day is left out of the prepared ones, and comes back with the rating taken back', async t => {
+  const app = await install(t, twoAccounts);
+  const { rate } = feedbackOf(app);
+  const texts = ['Открылся музей фотографии', 'Вышел первый номер журнала', 'Представлен новый компьютер', 'Опубликован большой словарь'];
+  const saved = { date: '2024-05-01', version: 10, lang: 'ru', country: 'ru', localHolidays: [], holidays: [], facts: texts.map(text => ({ year: 1950, text, topic: 'art', country: '' })), complete: true };
+  await fs.mkdir(path.join(app.data, 'day-facts'));
+  await fs.writeFile(path.join(app.data, 'day-facts', '2024-05-01.json'), JSON.stringify(saved));
+  const day = async () => { const { facts, hidden } = await (await fetch(`${app.base}/api/day-facts?date=2024-05-01`)).json(); return { texts: facts.map(fact => fact.text), hidden }; };
+  assert.deepEqual(await day(), { texts, hidden: 0 });
+  await rate({ source: 'day', text: texts[1], topic: 'art', rating: -1 });
+  assert.deepEqual(await day(), { texts: texts.filter((_, index) => index !== 1), hidden: 1 });
+  await rate({ source: 'day', text: texts[1], rating: 0 });
+  assert.deepEqual(await day(), { texts, hidden: 0 });
+});
+
 test('an existing install keeps its tabs', async t => {
   const kept = { hiddenCategories: [], suggestCategories: false };
   const cases = {

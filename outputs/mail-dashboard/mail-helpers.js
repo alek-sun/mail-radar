@@ -467,6 +467,16 @@ export function replyTextLanguage(text, letterLanguage = 'русский') {
   }
   return latinLetterLanguage(text, { sure: true }) || (cyrillicLanguages.has(letterLanguage) ? 'другой' : letterLanguage);
 }
+// Whether a text of the model is clearly not in the interface language (`model` in i18n.js: «русский», «английский»…).
+// Names of people, companies and films stay in their own script, so only words that start small are counted.
+export function isOtherLanguage(text, language) {
+  const value = String(text || '');
+  const count = pattern => (value.match(pattern) || []).length;
+  if (language === 'русский') return /[a-z]/i.test(value) && count(/[а-яё]+/gi) <= count(/(?<!\p{L})[a-z]{2,}/gu);
+  if (count(/[а-яё]+/gi) > count(/[a-zà-ÿ]+/gi)) return true;
+  const written = latinLetterLanguage(value, { sure: true });
+  return Boolean(written) && written !== language;
+}
 // «на английском», «на другом языке»; names that do not decline that way are quoted.
 // Whole phrases, so each is one interface text the page can translate.
 const inLanguages = { русский: 'на русском', английский: 'на английском', нидерландский: 'на нидерландском', немецкий: 'на немецком', французский: 'на французском', испанский: 'на испанском', итальянский: 'на итальянском', португальский: 'на португальском', польский: 'на польском', украинский: 'на украинском', другой: 'на другом языке' };

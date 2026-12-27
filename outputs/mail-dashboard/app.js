@@ -1,4 +1,5 @@
-import { owlLine, mouseReplies, owlFacts, fussLines, pixelFussLines } from './owl-lines.js';
+import { owlLine, mouseReplies, owlFacts, owlFactTopics, fussLines, pixelFussLines } from './owl-lines.js';
+import { feedbackStore, isRejected, pickWeighted, rateText, ratingOf, textWeight } from './feedback.js';
 import { owlSpeciesByKey } from './owl-species.js';
 import { languages, isLanguage, language, languageInfo, sentences, setLanguage, tr, uiLocale } from './i18n.js';
 
@@ -40,11 +41,12 @@ function renderLanguageOptions() {
   }));
 }
 renderLanguageOptions();
-// The server learns a language picked here without a click (the browser's), so the model writes in it too.
-fetch('/api/settings').then(response => response.json()).then(settings => {
-  if (settings.uiLanguage && settings.uiLanguage !== language()) void fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
+// The server learns a language picked here without a click (the browser's), so the model writes in it too. Facts and lines
+// are asked for after that, or they would come in the server's previous language.
+const serverKnowsLanguage = fetch('/api/settings').then(response => response.json()).then(async settings => {
+  if (settings.uiLanguage && settings.uiLanguage !== language()) await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, dayAndMonth, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { awaitsReply, busyTimeText, isOtherLanguage, calendarOverlaps, cleanAddress, dayAndMonth, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, startState } from './mail-helpers.js';
 import { calendarEventKey, isHiddenEvent, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
@@ -2144,6 +2146,178 @@ function renderDayPopover() {
   syncEventMenu();
 }
 
+// Likes and dislikes (feedback.js) of what Mail Radar says by itself: facts of the day, the owl, the mouse. The server keeps
+// them, and the page knows them too: a rejected text is gone at once, and the next one is picked by weight.
+let feedback = feedbackStore(null);
+let feedbackTotal = 0; // of all accounts, for «Очистить оценки»
+let feedbackAccount = ''; // the account the owl's facts about the mail belong to
+let feedbackChanges = 0;
+let ratingQueue = Promise.resolve(); // one request at a time: the last press is also the last one on the server
+const savedRatings = new Map(); // what the server has for the texts rated on this page
+async function loadFeedback(account = feedbackAccount) {
+  feedbackAccount = account;
+  await ratingQueue;
+  const changes = feedbackChanges;
+  try {
+    const response = await fetch(`/api/feedback${account ? `?account=${encodeURIComponent(account)}` : ''}`);
+    const data = response.ok ? await response.json() : null;
+    if (!data?.ratings || account !== feedbackAccount) return;
+    // Something was rated meanwhile: this answer is already old.
+    if (changes !== feedbackChanges) return void loadFeedback();
+    feedback = feedbackStore(data);
+    feedbackTotal = data.total || 0;
+    savedRatings.clear();
+    feedbackChanged();
+  } catch { }
+}
+// A target is a rated text: { source, text, topic, lang, account, builtIn }.
+const isAllowed = target => !isRejected(feedback, target.source, target.text, { similar: !target.builtIn });
+function setRating(target, rating) {
+  feedback = rateText(feedback, { ...target, rating });
+  feedbackChanges++;
+  feedbackChanged();
+}
+// Shown at once, then saved. `restore` puts back what the page changed, if the rating was not saved.
+function rate(target, rating, restore) {
+  const key = `${target.source} ${target.text}`;
+  if (!savedRatings.has(key)) savedRatings.set(key, ratingOf(feedback, target.source, target.text));
+  setRating(target, rating);
+  ratingQueue = ratingQueue.then(async () => {
+    try {
+      const { source, text, topic, lang, account } = target;
+      const data = await api('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source, text, topic, lang, account, rating }) });
+      savedRatings.set(key, rating);
+      feedbackTotal = data.total ?? feedbackTotal;
+      renderClearFeedback();
+    } catch {
+      // Pressed again meanwhile: that press has its own request.
+      if (ratingOf(feedback, target.source, target.text) === rating) {
+        restore?.();
+        setRating(target, savedRatings.get(key) || 0);
+      }
+      showToast('Оценка не сохранилась. Попробуйте ещё раз.');
+    }
+  });
+}
+// A rated text leaves the page at once, whatever the rating; «Отменить» brings it back with the rating it had.
+function submitRating(target, rating, restore) {
+  const previous = ratingOf(feedback, target.source, target.text);
+  rate(target, rating, restore);
+  showToast(rating > 0 ? 'Буду показывать такое чаще.' : rating < 0 ? 'Больше не покажу.' : 'Оценка снята.', { actionLabel: 'Отменить', onAction: () => {
+    restore?.();
+    rate(target, previous);
+    // The pressed button goes away with the toast: the focus returns to the text, if it is on the page.
+    [...document.querySelectorAll('.rate-buttons')].find(box => rateTargets.get(box)?.text === target.text)?.querySelector(`[data-rating="${rating || previous}"]`).focus();
+  } });
+}
+const rateTargets = new WeakMap(); // .rate-buttons → its target
+const thumbIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h4v9H4zM8 11l4-7c1.7 1.7 2 3.4 1.5 6H20l-1.7 10H8"/></svg>';
+// 👍 and 👎; a pressed one takes the rating back. `snapshot` is called before the rating and returns `restore`.
+function rateButtons(target, { snapshot, onRate } = {}) {
+  const box = document.createElement('span');
+  box.className = 'rate-buttons';
+  rateTargets.set(box, target);
+  for (const [rating, label] of [[1, 'Нравится'], [-1, 'Не нравится']]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `rate-button${rating < 0 ? ' is-dislike' : ''}`;
+    button.dataset.rating = String(rating);
+    // Translated here: the list of day facts is left alone by the page's translation.
+    button.title = tr(label);
+    button.setAttribute('aria-label', tr(label));
+    button.innerHTML = thumbIcon;
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      const pressed = ratingOf(feedback, target.source, target.text) === rating;
+      // The clearing that still waits would take this rating too: the old ones go first.
+      if (clearFeedbackTimer) clearFeedback();
+      submitRating(target, pressed ? 0 : rating, snapshot?.());
+      onRate?.(pressed ? 0 : rating);
+    });
+    box.append(button);
+  }
+  syncRateButtons(box);
+  return box;
+}
+function syncRateButtons(box) {
+  const target = rateTargets.get(box);
+  const rating = target ? ratingOf(feedback, target.source, target.text) : 0;
+  for (const button of box.children) button.setAttribute('aria-pressed', String(Number(button.dataset.rating) === rating));
+}
+function feedbackChanged() {
+  dropRejectedLines();
+  refreshDayFacts();
+  document.querySelectorAll('.rate-buttons').forEach(syncRateButtons);
+  renderClearFeedback();
+}
+
+// «⋯ → Ещё → Лайки и дизлайки»: switched off, there are no buttons (CSS); the ratings already given still count.
+const ratingsKey = 'mailRadar.ratings';
+let ratingsOn = (() => { try { return localStorage.getItem(ratingsKey) !== 'off'; } catch { return true; } })();
+function applyRatingsOn() {
+  if (ratingsOn) delete document.documentElement.dataset.ratings; else document.documentElement.dataset.ratings = 'off';
+  for (const button of document.querySelectorAll('[data-ratings-choice]')) button.setAttribute('aria-pressed', String((button.dataset.ratingsChoice === 'on') === ratingsOn));
+}
+$('.menu-ratings').addEventListener('click', event => {
+  event.stopPropagation();
+  const button = event.target.closest('[data-ratings-choice]');
+  if (!button) return;
+  ratingsOn = button.dataset.ratingsChoice === 'on';
+  try { if (ratingsOn) localStorage.removeItem(ratingsKey); else localStorage.setItem(ratingsKey, 'off'); } catch { }
+  applyRatingsOn();
+  refreshDayFacts();
+});
+applyRatingsOn();
+
+// «⋯ → Ещё → Очистить оценки»: there is no way back, so it starts only after the undo toast has expired.
+let clearFeedbackTimer = 0;
+let clearFeedbackToast = 0;
+function renderClearFeedback() {
+  $('#clear-feedback').disabled = Boolean(clearFeedbackTimer) || !feedbackTotal;
+}
+$('#clear-feedback').addEventListener('click', () => {
+  if (clearFeedbackTimer) return;
+  clearFeedbackTimer = setTimeout(clearFeedback, 6_000);
+  renderClearFeedback();
+  showToast('Очищаю оценки.', { actionLabel: 'Отменить', onAction: () => {
+    clearTimeout(clearFeedbackTimer);
+    clearFeedbackTimer = 0;
+    renderClearFeedback();
+    showToast('Отменено: оценки остались.');
+  } });
+  clearFeedbackToast = toastSeq;
+});
+// At once on the page, on the server in turn: a rating given after it is also saved after it.
+function clearFeedback() {
+  clearTimeout(clearFeedbackTimer);
+  clearFeedbackTimer = 0;
+  // Its «Отменить» has nothing left to undo.
+  if (clearFeedbackToast === toastSeq) hideToastLine('notice');
+  feedback = feedbackStore(null);
+  feedbackTotal = 0;
+  feedbackChanges++;
+  feedbackChanged();
+  const changes = feedbackChanges;
+  ratingQueue = ratingQueue.then(async () => {
+    try {
+      await api('/api/feedback', { method: 'DELETE' });
+      feedbackTotal = 0;
+      savedRatings.clear();
+      renderClearFeedback();
+      // The rejected facts were left out by the server: they are asked for again. An open sheet with a new rating in it
+      // stays as it is, or its «Отменить» could not put the fact back.
+      dayFactsCache.clear();
+      const block = changes === feedbackChanges && todaySheet?.querySelector('.day-facts');
+      if (block) block.replaceWith(dayFactsBlock(todaySheet.dataset.date));
+      void prepareOwlMailFacts();
+    } catch (error) {
+      setMessage(error.message, 'error');
+      void loadFeedback();
+    }
+  });
+}
+void loadFeedback();
+
 // «Этот день» (today only): Dutch and world holidays and a few facts (/api/day-facts), kept for the session.
 // The first time the facts appear in an opened popover they play in: chips pop, lines slide in, years spin like a slot machine.
 const dayFactsCache = new Map();
@@ -2164,7 +2338,7 @@ function spinYear(element, year) {
 function loadDayFacts(date, regenerate = false) {
   if (dayFactsCache.has(date) && !regenerate) return;
   dayFactsCache.set(date, { status: 'loading' });
-  fetch(`/api/day-facts?date=${date}${regenerate ? '&regenerate=1' : ''}`)
+  serverKnowsLanguage.then(() => fetch(`/api/day-facts?date=${date}${regenerate ? '&regenerate=1' : ''}`))
     .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
     .then(data => {
       dayFactsCache.set(date, { status: 'ok', data });
@@ -2180,9 +2354,39 @@ function loadDayFacts(date, regenerate = false) {
       if (block) block.replaceWith(dayFactsBlock(date));
     });
 }
-function dayFactsBlock(date) {
-  loadDayFacts(date);
-  const entry = dayFactsCache.get(date);
+// The server sends up to six facts; three are shown, the rest are spare. A rated one gives its place to the
+// next spare one and stays away; with «Лайки и дизлайки» switched off only the rejected ones do.
+const dayFactsShownAtOnce = 3;
+let dayFactsOnPage = null; // the entry of the block on the page
+function dayFactPlaces(entry) {
+  const allowed = entry.data.facts.filter(fact => isAllowed({ source: 'day', text: fact.text }) && !(ratingsOn && ratingOf(feedback, 'day', fact.text)));
+  const before = entry.places || allowed.slice(0, dayFactsShownAtOnce);
+  const spare = allowed.filter(fact => !before.includes(fact));
+  const places = before.map(fact => (allowed.includes(fact) ? fact : spare.shift())).filter(Boolean);
+  entry.places = [...places, ...spare.slice(0, dayFactsShownAtOnce - places.length)];
+  entry.hidden = (entry.data.hidden || 0) + entry.data.facts.length - allowed.length;
+  return entry.places;
+}
+function refreshDayFacts() {
+  const block = todaySheet?.querySelector('.day-facts');
+  const entry = dayFactsOnPage;
+  if (!block || !entry) return;
+  const { rendered } = entry;
+  const places = dayFactPlaces(entry);
+  if (places.length === rendered.length && places.every((fact, index) => fact === rendered[index])) return;
+  // The focus stays on the same button of the same place.
+  const focused = [...block.querySelectorAll('.day-fact')].findIndex(item => item.contains(document.activeElement));
+  const button = document.activeElement.dataset?.rating;
+  const next = dayFactsBlock(todaySheet.dataset.date, entry);
+  block.replaceWith(next);
+  if (focused < 0 || !button) return;
+  const items = next.querySelectorAll('.day-fact');
+  (items[Math.min(focused, items.length - 1)]?.querySelector(`[data-rating="${button}"]`) || next.querySelector('.day-facts-again')).focus();
+}
+function dayFactsBlock(date, known = null) {
+  if (!known) loadDayFacts(date);
+  const entry = known || dayFactsCache.get(date);
+  dayFactsOnPage = entry?.data ? entry : null;
   const section = document.createElement('section');
   section.className = 'day-facts';
   section.setAttribute('aria-label', 'Этот день');
@@ -2224,10 +2428,12 @@ function dayFactsBlock(date) {
     }
     section.append(list);
   }
-  if (data.facts.length) {
+  const facts = dayFactPlaces(entry);
+  entry.rendered = facts;
+  if (facts.length) {
     const list = document.createElement('ul');
     list.className = 'day-facts-list';
-    for (const fact of data.facts) {
+    for (const fact of facts) {
       const item = document.createElement('li');
       const country = fact.country || '';
       item.className = `day-fact${country ? ' is-local' : ''}`;
@@ -2244,15 +2450,19 @@ function dayFactsBlock(date) {
       text.rel = 'noreferrer noopener';
       text.title = 'Найти в Google';
       text.textContent = `${flags[country] ? `${flags[country]} ` : ''}${fact.text}`;
-      item.append(year, text);
+      const target = { source: 'day', text: fact.text, topic: fact.topic, lang: data.lang || language() };
+      item.append(year, text, rateButtons(target, { snapshot: () => { const { places } = entry; return () => { entry.places = places; }; } }));
       list.append(item);
     }
     section.append(list);
   }
-  if (!holidays.length && !data.facts.length) {
+  const someHidden = facts.length < dayFactsShownAtOnce && entry.hidden > 0;
+  // Wikipedia or the model did not answer: that is not the same as nothing found.
+  const failed = !data.complete && !facts.length;
+  if (someHidden || failed || (!holidays.length && !facts.length)) {
     const note = document.createElement('p');
     note.className = 'day-facts-empty';
-    note.textContent = 'Ничего примечательного об этом дне не нашлось.';
+    note.textContent = someHidden ? 'Остальные факты скрыты: нажмите «Перегенерировать».' : failed ? 'Факты об этом дне не загрузились. Откройте день ещё раз чуть позже.' : 'Ничего примечательного об этом дне не нашлось.';
     section.append(note);
   }
   // Other facts of the same day: the server asks the model again and keeps the new ones.
@@ -5180,7 +5390,7 @@ function waveHitsHole() {
   waveHitsHole.last = now;
   holeWaves.length = 0;
   peekMouse();
-  setTimeout(() => mouseAnswers(pickLine(pixelFussLines.waves), hole, { pause: 4_000 }) || playMouseSqueak(), 500);
+  setTimeout(() => mouseAnswers(pickMouseLine(pixelFussLines.waves), hole, { pause: 4_000 }) || playMouseSqueak(), 500);
 }
 function barWave(bar, clientX) {
   trackActivity('wave');
@@ -5345,15 +5555,45 @@ function playPropSound(kind) {
 }
 // The owl's speech bubble over her head: a line by her state (model-written or stock), a new one each time.
 let owlBubble = null;
-let owlBubbleTimer = 0;
 let lastOwlFact = '';
+// What is rated when the owl says `text`: where it comes from is found by the text itself.
+const owlTopics = new Map(owlFactTopics); // fact about owls → its topic; the model's facts are added as they come
+const owlModelLines = new Set(); // lines the model wrote; all others are built in
+const countLineStart = /^Эх, мышь бы поймать… а тут ещё /;
+const countLine = (count, word) => `Эх, мышь бы поймать… а тут ещё ${count} ${word}.`;
+function owlTarget(text) {
+  if (owlMailFactsList.includes(text)) return { source: 'mail', text, topic: owlMailTopics.get(text), lang: language(), account: owlMailFactsAccount };
+  if (owlTopics.has(text) || owlFactsSeen.includes(text)) {
+    const builtIn = owlFactTopics.has(text);
+    return { source: 'owl', text, topic: owlTopics.get(text), lang: builtIn ? 'ru' : language(), builtIn };
+  }
+  // The number of letters changes, the line is the same.
+  if (countLineStart.test(text)) return { source: 'line', text: countLine('куча', 'писем'), lang: 'ru', builtIn: true };
+  const builtIn = !owlModelLines.has(text);
+  return { source: 'line', text, lang: builtIn ? 'ru' : language(), builtIn };
+}
+const mouseTarget = text => ({ source: 'mouse', text, lang: 'ru', builtIn: true });
+const isAllowedLine = text => isAllowed(owlTarget(text));
+const targetWeight = target => textWeight(feedback, target.source, target.text, target.topic);
+const owlWeight = text => targetWeight(owlTarget(text));
+// A line of the owl (or, with mouseTarget, of the mouse) that is not rejected, a liked one twice as often; null when none is left.
+function pickLine(list, targetOf = owlTarget) {
+  return pickWeighted(list.filter(text => isAllowed(targetOf(text))), text => targetWeight(targetOf(text))) ?? null;
+}
+const pickMouseLine = list => pickLine(list, mouseTarget);
+// What is ready ahead of time loses the rejected texts too.
+function dropRejectedLines() {
+  for (const list of [...Object.values(owlLineQueue), owlFactsQueue]) {
+    const kept = list.filter(isAllowedLine);
+    if (kept.length < list.length) list.splice(0, list.length, ...kept);
+  }
+}
 // The story: the owl would love to catch the mouse, but the letters keep her busy, so she grumbles.
-const pick = list => list[Math.floor(Math.random() * list.length)];
 function owlGrumble(kind) {
   const left = Math.max(0, (lastProgress?.total || 0) - (lastProgress?.loaded || 0));
   const lines = {
     busy: [
-      `Эх, мышь бы поймать… а тут ещё ${left || 'куча'} ${left ? plural(left, 'письмо', 'письма', 'писем') : 'писем'}.`,
+      left ? countLine(left, plural(left, 'письмо', 'письма', 'писем')) : countLine('куча', 'писем'),
       'Пищит она тут! Вот разберу почту — и доберусь до тебя.',
       'Вижу, вижу тебя, мышь. Некогда мне, письма!',
       'Только на мышь нацелилась — опять конверт. Безобразие!',
@@ -5363,24 +5603,82 @@ function owlGrumble(kind) {
     squeak: ['Не пищи, я работаю!', 'Ш-ш! Письмо читаю.', 'Пищи-пищи. Вот закончу — поговорим.', 'Ух, распищалась тут!'],
     escaped: ['Всё разобрано. А мышь опять сыр утащила — ничего, в другой раз поймаю.', 'Почта по полочкам, а мышь — в норку. Зато письма в порядке.', 'Готово. Мышь опять удрала, хитрюга. Пойду вздремну.']
   }[kind];
-  return pick(lines);
+  return pickLine(lines);
+}
+// How long a bubble stays: the mouse over it or the keyboard focus inside stops the clock, then it goes on with the time left.
+function bubbleClock(bubble, ms, done, stayAwake = () => {}) {
+  let left = ms;
+  let since = 0;
+  let timer = 0;
+  let hovered = false;
+  let stopped = false;
+  const held = () => !stopped && bubble.isConnected && (hovered || Boolean(bubble.querySelector(':focus-visible')));
+  const update = () => {
+    if (stopped) return;
+    clearTimeout(timer);
+    if (since) left = Math.max(0, left - (Date.now() - since));
+    since = 0;
+    if (held()) {
+      stayAwake(5_000);
+      timer = setTimeout(update, 4_000);
+      return;
+    }
+    since = Date.now();
+    stayAwake(left);
+    timer = setTimeout(done, left);
+  };
+  // Only a real mouse hovers: after a tap there is no leaving.
+  bubble.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') { hovered = true; update(); } });
+  bubble.addEventListener('pointerleave', () => { hovered = false; update(); });
+  bubble.addEventListener('focusin', update);
+  bubble.addEventListener('focusout', () => setTimeout(update));
+  update();
+  return {
+    held,
+    stop() { stopped = true; clearTimeout(timer); }
+  };
+}
+// A bubble with a line and its 👍/👎; a click on it puts it out. Only the line is read out, not the buttons. Any
+// rating takes the bubble away at once (`hide(true)`, no fade). 👎 also calls `sayElse`, which returns the bubble with another
+// line, or nothing when there is none left; «Отменить» calls `sayAgain`.
+function speechBubble(text, target, { hide, sayElse, sayAgain }) {
+  const bubble = document.createElement('div');
+  bubble.className = 'owl-bubble';
+  const line = document.createElement('span');
+  line.className = 'owl-bubble-text';
+  line.setAttribute('role', 'status');
+  // In the interface language at once: the bubble is placed by the size of its text.
+  line.textContent = tr(text);
+  line.title = 'Скрыть';
+  const leave = rating => {
+    const byKeyboard = Boolean(bubble.querySelector(':focus-visible'));
+    const next = rating < 0 && sayElse();
+    if (!next) hide(true);
+    else if (byKeyboard) next.querySelector('[data-rating="-1"]').focus();
+  };
+  bubble.append(line, rateButtons(target, { snapshot: () => sayAgain, onRate: leave }));
+  bubble.addEventListener('click', event => { event.stopPropagation(); hide(); });
+  return bubble;
 }
 // Says a line in the bubble; with no text, a fact about the mail (now and then a grumble about the mouse instead).
+// `null` is a group with every line rejected: she keeps silent. `instead`: in place of the bubble that is there now.
 // Time to read a bubble: about 70 ms a character on top of 3 s, 7–14 s for the owl.
 const owlBubbleMs = text => Math.min(14_000, Math.max(7_000, 3_000 + String(text || '').length * 70));
-function showOwlFact(text) {
+function showOwlFact(text, { instead = false } = {}) {
   const scene = document.querySelector('.owl-scene');
-  if (!scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
+  if (text === null || !scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
+  // What she says on her own does not take away a bubble someone is reading.
+  if (text && !instead && owlBubble?.clock.held()) return;
   let toMouse = false;
   if (!text) {
     // What she says depends on her state: asleep (idle strip), busy with a check, or after an error.
     const panel = $('#progress');
     const state = panel.classList.contains('is-error') ? 'error' : mailRefreshActive ? 'busy' : 'asleep';
-    const justWoke = state === 'asleep' && Date.now() - owlWokeAt > 60_000;
+    const justWoke = !instead && state === 'asleep' && Date.now() - owlWokeAt > 60_000;
     if (justWoke) owlWokeAt = Date.now();
     // Plain counts are not told any more: the observations come from the stored statistics (prepareOwlMailFacts()).
     const mailFactsNow = owlMailFactsList;
-    const busyLines = [owlGrumble('busy')];
+    const busyLines = [owlGrumble('busy')].filter(Boolean);
     // Facts come far more often than plain lines: about 85 % of what she says (the day's facts about the mail first, then owl facts).
     const fact = !justWoke && state !== 'error' && Math.random() < 0.85 ? nextOwlFact() : null;
     // A line the local model wrote in advance for this state, if one is ready; otherwise a stock line, so a click is never slow.
@@ -5393,9 +5691,11 @@ function showOwlFact(text) {
     } else {
       let line;
       // Owl facts: the model's fresh batch first, then the checked list; a fact once told is not told again.
-      const facts = owlFactsQueue.length ? [owlFactsQueue[0]] : owlFacts.filter(fact => !owlFactsSeen.includes(fact));
-      for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke, facts }); if (line.text !== lastOwlFact) break; }
-      if (line.text === owlFactsQueue[0]) owlFactsQueue.shift();
+      const facts = owlFactsQueue.length ? owlFactsQueue : owlFacts.filter(fact => !owlFactsSeen.includes(fact));
+      for (let tries = 0; tries < 5; tries++) { line = owlLine(state, { mailFacts: mailFactsNow, busyLines, justWoke, facts, allowed: isAllowedLine, choose: list => pickWeighted(list, owlWeight) }); if (line?.text !== lastOwlFact) break; }
+      // Every line she has for this state is rejected.
+      if (!line) return void prefetchOwlLine(state);
+      if (owlFactsQueue.includes(line.text)) owlFactsQueue.splice(owlFactsQueue.indexOf(line.text), 1);
       if (owlFactsQueue.length < 2) prefetchOwlFacts();
       text = line.text;
       toMouse = Boolean(line.toMouse);
@@ -5406,21 +5706,19 @@ function showOwlFact(text) {
   if ([...owlFacts, ...owlFactsGenerated].includes(text)) rememberOwlFact(text);
   recentOwlLines.push(text);
   if (recentOwlLines.length > 6) recentOwlLines.shift();
+  owlBubble?.clock.stop();
   owlBubble?.remove();
-  // She talks awake: asleep, she opens her eyes while the bubble is shown.
-  wakeOwl(owlBubbleMs(lastOwlFact) + 500);
-  owlBubble = document.createElement('div');
-  owlBubble.className = 'owl-bubble';
-  owlBubble.setAttribute('role', 'status');
-  owlBubble.textContent = lastOwlFact;
-  owlBubble.title = 'Скрыть';
-  // A click on the bubble puts it out.
-  owlBubble.addEventListener('click', event => { event.stopPropagation(); hideOwlBubble(); });
+  const bubble = owlBubble = speechBubble(text, owlTarget(text), {
+    hide: hideOwlBubble,
+    sayElse: () => { showOwlFact('', { instead: true }); return owlBubble === bubble ? null : owlBubble; },
+    sayAgain: () => showOwlFact(text, { instead: true })
+  });
   owlBubble.classList.add('is-side');
   document.body.append(owlBubble);
   placeOwlBubble(owlBubble, scene);
-  clearTimeout(owlBubbleTimer);
-  owlBubbleTimer = setTimeout(hideOwlBubble, owlBubbleMs(lastOwlFact));
+  mouseMakesRoom();
+  // She talks awake: asleep, she opens her eyes while the bubble is shown.
+  owlBubble.clock = bubbleClock(owlBubble, owlBubbleMs(text), hideOwlBubble, ms => wakeOwl(ms + 500));
   if (toMouse) setTimeout(mouseAnswers, 900);
 }
 let owlWokeAt = 0;
@@ -5446,11 +5744,13 @@ async function prefetchOwlFacts() {
   owlFactsFetching = true;
   const entry = owlLogAdd({ kind: 'owlfacts', state: 'asleep', status: 'идёт' });
   try {
+    await serverKnowsLanguage;
     const response = await fetch('/api/owl-facts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: owlFactsSeen.slice(-40) }) });
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
     else {
-      const fresh = (data.facts || []).filter(fact => !owlFactsSeen.includes(fact) && !owlFactsQueue.includes(fact));
+      (data.facts || []).forEach((fact, index) => { if (!owlTopics.has(fact)) owlTopics.set(fact, data.topics?.[index]); });
+      const fresh = (data.facts || []).filter(fact => !owlFactsSeen.includes(fact) && !owlFactsQueue.includes(fact) && isAllowedLine(fact));
       owlFactsQueue.push(...fresh);
       owlFactsGenerated.push(...fresh);
       owlFactsSpecies = data.debug?.species || owlFactsSpecies;
@@ -5461,6 +5761,8 @@ async function prefetchOwlFacts() {
 
 // Observations about the mail, prepared by the model from exact statistics after the mail loads and after each check.
 let owlMailFactsList = [];
+let owlMailFactsAccount = '';
+const owlMailTopics = new Map();
 let owlMailStatsShown = '';
 let owlMailFactsAt = null;
 let owlMailFactsDay = '';
@@ -5471,10 +5773,11 @@ async function prepareOwlMailFacts(force = false) {
   owlMailFactsFetching = true;
   const entry = owlLogAdd({ kind: 'facts', state: 'asleep', status: 'идёт' });
   try {
+    await serverKnowsLanguage;
     const response = await fetch(`/api/owl-mail-facts${force ? '?force=1' : ''}`);
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
-    else { owlMailFactsList = data.facts || []; owlMailStatsShown = data.debug?.user || ''; owlMailFactsAt = new Date(); owlMailFactsDay = data.day || ''; owlMailStatsBytes = data.debug?.bytes || 0; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} фактов за ${owlMailFactsDay}`, debug: data.debug }); }
+    else { owlMailFactsList = data.facts || []; owlMailFactsList.forEach((fact, index) => owlMailTopics.set(fact, data.topics?.[index])); owlMailFactsAccount = data.account || ''; if (owlMailFactsAccount !== feedbackAccount) void loadFeedback(owlMailFactsAccount); owlMailStatsShown = data.debug?.user || ''; owlMailFactsAt = new Date(); owlMailFactsDay = data.day || ''; owlMailStatsBytes = data.debug?.bytes || 0; Object.assign(entry, { status: 'готово', text: `${owlMailFactsList.length} фактов за ${owlMailFactsDay}`, debug: data.debug }); }
   } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); }
   owlMailFactsFetching = false;
   renderOwlLog();
@@ -5483,22 +5786,25 @@ async function prepareOwlMailFacts(force = false) {
 const owlMailFactsTold = new Set();
 function nextOwlFact() {
   // Statistics come first (9 times in 10); once all are told they come round again, skipping the last few lines.
-  if (owlMailFactsList.length && owlMailFactsList.every(fact => owlMailFactsTold.has(fact))) owlMailFactsTold.clear();
-  const mail = owlMailFactsList.filter(fact => !owlMailFactsTold.has(fact) && !recentOwlLines.includes(fact));
+  // The topics the person likes come first more often.
+  const allowed = owlMailFactsList.filter(isAllowedLine);
+  if (allowed.length && allowed.every(fact => owlMailFactsTold.has(fact))) owlMailFactsTold.clear();
+  const mail = allowed.filter(fact => !owlMailFactsTold.has(fact) && !recentOwlLines.includes(fact));
   if (mail.length && Math.random() < 0.9) {
-    const text = mail[Math.floor(Math.random() * mail.length)];
+    const text = pickWeighted(mail, owlWeight);
     owlMailFactsTold.add(text);
     return { text, kind: 'о почте' };
   }
-  // Once more than 200 owl facts have been told, old ones may come back now and then.
-  const old = owlFactsSeen.length > 200 && Math.random() < 0.5 ? owlFactsSeen.filter(fact => !recentOwlLines.includes(fact)) : [];
-  const repeat = old.length ? old[Math.floor(Math.random() * old.length)] : null;
-  const text = repeat || owlFactsQueue.shift() || owlFacts.find(fact => !owlFactsSeen.includes(fact));
+  // Once more than 200 owl facts have been told, old ones may come back now and then: not the model's facts told in another
+  // interface language (the built-in ones are translated). The topics the person likes come more often.
+  const old = owlFactsSeen.length > 200 && Math.random() < 0.5 ? owlFactsSeen.filter(fact => !recentOwlLines.includes(fact) && (owlFacts.includes(fact) || !isOtherLanguage(fact, languageInfo().model))) : [];
+  const text = pickLine(old) || pickLine(owlFactsQueue) || pickLine(owlFacts.filter(fact => !owlFactsSeen.includes(fact)));
+  if (owlFactsQueue.includes(text)) owlFactsQueue.splice(owlFactsQueue.indexOf(text), 1);
   if (owlFactsQueue.length < 2) prefetchOwlFacts();
   return text ? { text, kind: 'о совах' } : null;
 }
 function pickOwlMailFacts() {
-  return [...owlMailFactsList].sort(() => Math.random() - 0.5).slice(0, 3);
+  return owlMailFactsList.filter(isAllowedLine).sort(() => Math.random() - 0.5).slice(0, 3);
 }
 async function prefetchOwlLine(state) {
   if (!owlPrefs.scene || document.documentElement.dataset.style !== 'mono') return;
@@ -5506,54 +5812,113 @@ async function prefetchOwlLine(state) {
   owlLineFetching[state] = true;
   const entry = owlLogAdd({ kind: 'request', state, status: 'идёт', recent: [...recentOwlLines] });
   try {
+    await serverKnowsLanguage;
     const response = await fetch('/api/owl-line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, recent: recentOwlLines, mailFacts: pickOwlMailFacts() }) });
     const data = response.ok ? await response.json() : null;
     if (!response.ok) Object.assign(entry, { status: 'ошибка', error: (await response.json().catch(() => ({}))).error || String(response.status) });
     else Object.assign(entry, { status: data?.text ? 'готово' : 'пусто', text: data?.text, debug: data?.debug, duplicate: recentOwlLines.includes(data?.text) });
-    if (data?.text && !recentOwlLines.includes(data.text)) owlLineQueue[state].push(data.text);
+    if (data?.text) owlModelLines.add(data.text);
+    if (data?.text && !recentOwlLines.includes(data.text) && isAllowedLine(data.text)) owlLineQueue[state].push(data.text);
   } catch (error) { Object.assign(entry, { status: 'ошибка', error: error.message }); } finally { owlLineFetching[state] = false; renderOwlLog(); }
 }
 // The mouse answers back in a little bubble of her own (only when she is on the strip).
 let mouseBubble = null;
+let mouseBubbleAnchor = null; // the mouse or her hole
 // The mouse speaks now and then: at most once in 10 s; when pestered (fuss lines), after 4 s already.
 let lastMouseLine = 0;
-function mouseAnswers(text = '', anchor = null, { pause = 10_000 } = {}) {
+// `null` is a group with every line rejected: she keeps silent (false), as when it is too soon for a word.
+function mouseAnswers(text = '', anchor = null, { pause = 10_000, instead = false } = {}) {
   // From her hole she can answer too: the bubble then points at the hole.
   const mouse = anchor || document.querySelector('.owlet');
   if (!mouse?.offsetWidth || (!anchor && mouse.classList.contains('is-gone')) || (!text && !mailRefreshActive)) return false;
-  if (Date.now() - lastMouseLine < pause) return false;
+  if (!instead && (Date.now() - lastMouseLine < pause || mouseBubble?.clock.held())) return false;
+  const line = text === null ? null : text || pickMouseLine(mouseReplies);
+  if (!line) return false;
+  const hide = (atOnce = false) => { bubble.clock.stop(); if (atOnce) return bubble.remove(); bubble.classList.add('is-leaving'); setTimeout(() => bubble.remove(), 300); };
+  // Another line for the same occasion, or any of her replies.
+  const others = [mouseReplies, ...Object.values(pixelFussLines)].find(list => list.includes(line)) || mouseReplies;
+  const bubble = speechBubble(line, mouseTarget(line), {
+    hide,
+    sayElse: () => mouseAnswers(pickMouseLine(others) || pickMouseLine(mouseReplies), anchor, { instead: true }) && mouseBubble,
+    sayAgain: () => mouseAnswers(line, anchor, { instead: true })
+  });
+  bubble.classList.add('is-mouse');
+  document.body.append(bubble);
+  if (!placeMouseBubble(bubble, mouse)) {
+    bubble.remove();
+    return false;
+  }
   lastMouseLine = Date.now();
+  mouseBubble?.clock.stop();
   mouseBubble?.remove();
-  mouseBubble = document.createElement('div');
-  mouseBubble.className = 'owl-bubble is-mouse';
-  mouseBubble.textContent = text || mouseReplies[Math.floor(Math.random() * mouseReplies.length)];
-  // The bubble stays within the plaque she runs on.
+  mouseBubble = bubble;
+  mouseBubbleAnchor = mouse;
+  playMouseSqueak();
+  bubble.clock = bubbleClock(bubble, Math.min(6_000, Math.max(3_500, 2_000 + line.length * 60)), hide);
+  return true;
+}
+// Where a placed bubble stands in the window, whatever its animation does.
+function bubbleBox(bubble) {
+  const left = parseFloat(bubble.style.left) - window.scrollX;
+  const top = parseFloat(bubble.style.top) - window.scrollY;
+  return { left, top, right: left + bubble.offsetWidth, bottom: top + bubble.offsetHeight };
+}
+// 10 px apart at least: on a phone the touch areas of 👍/👎 reach out of the bubbles.
+function meetsOwlBubble(box) {
+  if (!owlBubble?.isConnected || owlBubble.classList.contains('is-leaving')) return false;
+  const owl = bubbleBox(owlBubble);
+  return box.left < owl.right + 10 && box.right > owl.left - 10 && box.top < owl.bottom + 10 && box.bottom > owl.top - 10;
+}
+// Above the mouse; under the plaque where the owl's bubble is in the way (a phone). False when neither place is free.
+function placeMouseBubble(bubble, mouse) {
+  const rect = mouse.getBoundingClientRect();
+  if (!rect.width) return false;
+  // Never wider than the plaque she runs on.
   const plaque = (mouse.closest('#progress') || document.body).getBoundingClientRect();
   const minLeft = Math.max(8, plaque.left + 8);
   const maxRight = Math.min(window.innerWidth - 8, plaque.right - 8);
-  mouseBubble.style.maxWidth = `${Math.max(120, maxRight - minLeft)}px`;
-  document.body.append(mouseBubble);
-  const rect = mouse.getBoundingClientRect();
   const centre = rect.left + rect.width / 2;
-  const width = mouseBubble.offsetWidth;
-  const left = Math.max(minLeft, Math.min(centre - 14, maxRight - width));
-  mouseBubble.style.left = `${left + window.scrollX}px`;
-  mouseBubble.style.top = `${rect.top + window.scrollY - 4 - mouseBubble.offsetHeight}px`;
-  mouseBubble.style.setProperty('--tail', `${Math.round(Math.max(10, Math.min(width - 10, centre - left)))}px`);
-  playMouseSqueak();
-  const bubble = mouseBubble;
-  const shownMs = Math.min(6_000, Math.max(3_500, 2_000 + bubble.textContent.length * 60));
-  setTimeout(() => { bubble.classList.add('is-leaving'); setTimeout(() => bubble.remove(), 300); }, shownMs);
+  bubble.style.left = '0'; // measured with the whole width free
+  const place = (right, below = false) => {
+    bubble.style.maxWidth = `${Math.max(120, right - minLeft)}px`;
+    const width = bubble.offsetWidth;
+    const height = bubble.offsetHeight;
+    const left = Math.max(minLeft, Math.min(centre - 14, right - width));
+    const top = below ? Math.max(rect.bottom, plaque.bottom) + 10 : rect.top - 4 - height;
+    return { left, top, right: left + width, bottom: top + height };
+  };
+  let box = place(maxRight);
+  // Never over the percent and Stop: aside, to the left of them.
+  const corner = stopCorner();
+  if (corner && box.right > corner.left - 6 && box.left < corner.right + 6 && box.top < corner.bottom + 4 && rect.top - 4 > corner.top - 4) box = place(corner.left - 8);
+  const below = meetsOwlBubble(box);
+  if (below) {
+    box = place(maxRight, true);
+    if (meetsOwlBubble(box)) return false;
+  }
+  bubble.classList.toggle('is-below', below);
+  bubble.style.left = `${box.left + window.scrollX}px`;
+  bubble.style.top = `${box.top + window.scrollY}px`;
+  bubble.style.setProperty('--tail', `${Math.round(Math.max(10, Math.min(box.right - box.left - 10, centre - box.left)))}px`);
   return true;
 }
-function hideOwlBubble() {
-  clearTimeout(owlBubbleTimer);
+// The owl has just begun to speak where the mouse's bubble stands: that one steps aside, or goes when there is no room.
+function mouseMakesRoom() {
+  if (!mouseBubble?.isConnected || mouseBubble.classList.contains('is-leaving') || !meetsOwlBubble(bubbleBox(mouseBubble))) return;
+  if (placeMouseBubble(mouseBubble, mouseBubbleAnchor)) return;
+  mouseBubble.clock.stop();
+  mouseBubble.remove();
+}
+function hideOwlBubble(atOnce = false) {
   const bubble = owlBubble;
   if (!bubble) return;
+  bubble.clock.stop();
+  const remove = () => { bubble.remove(); if (owlBubble === bubble) { owlBubble = null; owlMakesRoom(); } };
+  if (atOnce) return remove();
   bubble.classList.add('is-leaving');
-  setTimeout(() => { bubble.remove(); if (owlBubble === bubble) { owlBubble = null; owlMakesRoom(); } }, 300);
+  setTimeout(remove, 300);
 }
-window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null; owlMakesRoom(); });
+window.addEventListener('resize', () => { owlBubble?.clock.stop(); owlBubble?.remove(); owlBubble = null; owlMakesRoom(); });
 
 // The owl's bubble goes into free space in her plaque: first right of her head above the low shelf, then right of the
 // shelf above the status line. Where nothing is free (a phone), the shelf and then the status line step aside while she talks
@@ -5561,6 +5926,11 @@ window.addEventListener('resize', () => { owlBubble?.remove(); owlBubble = null;
 function owlMakesRoom(...names) {
   const progress = $('#progress');
   for (const name of ['owl-talk-shelf', 'owl-talk-phase']) progress?.classList.toggle(name, names.includes(name));
+}
+// The percent and Stop of a running check: no bubble may cover them. Null while there is no check.
+function stopCorner() {
+  const boxes = [...document.querySelectorAll('#progress .progress-percent, #progress-stop')].map(element => element.getBoundingClientRect()).filter(box => box.width);
+  return boxes.length ? { left: Math.min(...boxes.map(box => box.left)), right: Math.max(...boxes.map(box => box.right)), top: Math.min(...boxes.map(box => box.top)), bottom: Math.max(...boxes.map(box => box.bottom)) } : null;
 }
 function placeOwlBubble(bubble, scene) {
   const progress = scene.closest('#progress');
@@ -5611,8 +5981,13 @@ function placeOwlBubble(bubble, scene) {
     }
     if (place) break;
   }
-  // Nothing clears even then: the old spot to the right of her head.
-  place ??= { box: { left: headRight, top: plaque.top + 6 }, hidden: ['owl-talk-shelf', 'owl-talk-phase'] };
+  // Nothing clears even then: right of her head, below the percent and Stop, over the plaque's lower edge if need be.
+  if (!place) {
+    const right = Math.min(window.innerWidth, plaque.right) - 8;
+    const left = Math.min(headRight, right - 150);
+    bubble.style.maxWidth = `${right - left}px`;
+    place = { box: { left, top: Math.max(plaque.top, stopCorner()?.bottom || 0) + 6 }, hidden: ['owl-talk-shelf', 'owl-talk-phase'] };
+  }
   owlMakesRoom(...place.hidden);
   bubble.style.left = `${place.box.left + window.scrollX}px`;
   bubble.style.top = `${place.box.top + window.scrollY}px`;
@@ -5642,16 +6017,15 @@ function overclicked(kind) {
   lastFuss = now;
   return true;
 }
-const pickLine = list => list[Math.floor(Math.random() * list.length)];
 function pixelFuss(kind) {
   const scene = document.querySelector('.owl-scene');
   const lines = pixelFussLines;
-  const owlSays = text => { owlFussUntil = Date.now() + 3_500; showOwlFact(text); owlLogAdd({ kind: 'shown', state: 'asleep', source: `частые клики: ${kind}`, text }); };
-  if (kind === 'mouse') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => mouseAnswers(pickLine(lines.mouse), null, { pause: 4_000 }), 300); }
-  if (kind === 'cheese') { if (!reducedMotion.matches) replayPoke(document.querySelector('.cheese'), 'is-tumbling', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.cheeseMouse), null, { pause: 4_000 })) owlSays(pickLine(lines.cheese)); }, 300); }
+  const owlSays = text => { if (!text) return; owlFussUntil = Date.now() + 3_500; showOwlFact(text); owlLogAdd({ kind: 'shown', state: 'asleep', source: `частые клики: ${kind}`, text }); };
+  if (kind === 'mouse') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => mouseAnswers(pickMouseLine(lines.mouse), null, { pause: 4_000 }), 300); }
+  if (kind === 'cheese') { if (!reducedMotion.matches) replayPoke(document.querySelector('.cheese'), 'is-tumbling', 900); setTimeout(() => { if (!mouseAnswers(pickMouseLine(lines.cheeseMouse), null, { pause: 4_000 })) owlSays(pickLine(lines.cheese)); }, 300); }
   if (kind === 'pile') { if (!reducedMotion.matches) replayPoke(scene, 'is-scatter', 1_100); setTimeout(() => owlSays(pickLine(lines.pile)), 400); }
   if (kind === 'shelf') { if (!reducedMotion.matches) replayPoke(scene, 'is-quake', 1_100); setTimeout(() => owlSays(pickLine(lines.shelf)), 400); }
-  if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickLine(lines.bar), null, { pause: 4_000 })) owlSays(pickLine(lines.barOwl)); }, 300); }
+  if (kind === 'bar') { if (!reducedMotion.matches) replayPoke(document.querySelector('.owlet'), 'is-dizzy', 900); setTimeout(() => { if (!mouseAnswers(pickMouseLine(lines.bar), null, { pause: 4_000 })) owlSays(pickLine(lines.barOwl)); }, 300); }
 }
 // Pestered at home, the mouse peeks out of the hole: only her head shows, facing the cheese, then she hides again.
 function peekMouse() {
@@ -5679,9 +6053,9 @@ $('.mouse-hole-rim').addEventListener('click', event => {
   let mouseSpoke = false;
   if (overclicked('hole')) {
     if (home) peekMouse();
-    mouseSpoke = mouseAnswers(pickLine(pixelFussLines.holeFuss), hole, { pause: 4_000 });
+    mouseSpoke = mouseAnswers(pickMouseLine(pixelFussLines.holeFuss), hole, { pause: 4_000 });
   }
-  else if (home && Math.random() < 0.4) mouseSpoke = mouseAnswers(pickLine(pixelFussLines.hole), hole);
+  else if (home && Math.random() < 0.4) mouseSpoke = mouseAnswers(pickMouseLine(pixelFussLines.hole), hole);
   if (!mouseSpoke && Date.now() > owlFussUntil && Date.now() - lastKnockRemark > 30_000 && Math.random() < 0.35) {
     lastKnockRemark = Date.now();
     setTimeout(() => showOwlFact(pickLine(pixelFussLines.knockOwl)), 600);
@@ -5700,9 +6074,9 @@ $('.cheese').addEventListener('click', event => {
   if (home) {
     const hole = $('.mouse-hole');
     replayPoke(hole, 'is-awake', 3_000);
-    if (overclicked('crumbs')) { peekMouse(); setTimeout(() => mouseAnswers(pickLine(pixelFussLines.crumbs), hole, { pause: 4_000 }) || playMouseSqueak(), 500); return; }
+    if (overclicked('crumbs')) { peekMouse(); setTimeout(() => mouseAnswers(pickMouseLine(pixelFussLines.crumbs), hole, { pause: 4_000 }) || playMouseSqueak(), 500); return; }
     // A word comes with its own squeak; otherwise, now and then, just a squeak.
-    setTimeout(() => { if (!(Math.random() < 0.5 && mouseAnswers(pickLine(pixelFussLines.crumbs), hole)) && Math.random() < 0.5) playMouseSqueak(); }, 300);
+    setTimeout(() => { if (!(Math.random() < 0.5 && mouseAnswers(pickMouseLine(pixelFussLines.crumbs), hole)) && Math.random() < 0.5) playMouseSqueak(); }, 300);
     return;
   }
   if (!mouse?.offsetWidth) return;
@@ -5733,6 +6107,8 @@ const fussClicks = [];
 let lastFuss = 0;
 let lastFussLine = '';
 document.addEventListener('pointerdown', event => {
+  // Rating several texts in a row is no fuss.
+  if (event.target.closest?.('.rate-button')) return;
   const target = event.target.closest?.('.owl-scene, .owlet, .cheese, #progress, button, a, [role="tab"], summary, .card');
   if (!target) return;
   const now = Date.now();
@@ -5744,8 +6120,9 @@ document.addEventListener('pointerdown', event => {
   lastFuss = now;
   fussClicks.length = 0;
   if (Math.random() < 0.2) return;
-  const lines = fussLines.filter(line => line !== lastFussLine);
-  lastFussLine = lines[Math.floor(Math.random() * lines.length)];
+  const fussLine = pickLine(fussLines.filter(line => line !== lastFussLine));
+  if (!fussLine) return;
+  lastFussLine = fussLine;
   setTimeout(() => {
     const scene = document.querySelector('.owl-scene');
     if (!scene?.offsetWidth) return;
@@ -5824,7 +6201,8 @@ $('#today-block').addEventListener('keydown', event => {
   event.preventDefault();
   event.currentTarget.click();
 });
-document.addEventListener('click', () => closeTodaySheet());
+// «Отменить» in the toast brings a fact back into the open sheet. The path, not closest(): the pressed line may be gone already.
+document.addEventListener('click', event => { if (!event.composedPath().includes($('#toast'))) closeTodaySheet(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeTodaySheet(); });
 $('#calendar-title').title = 'Вернуться к текущему месяцу';
 $('#setup').addEventListener('submit', async event => {

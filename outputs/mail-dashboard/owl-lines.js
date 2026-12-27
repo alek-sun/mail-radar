@@ -3,21 +3,23 @@
 // and would love to catch the mouse but has the mail to sort.
 // Pure data and a picker, so the page (app.js) and the tests can use it.
 
-// Real owl facts, told the granny way.
-export const owlFacts = [
-  'Я голову на 270 градусов поворачиваю. Удобно: и письма видно, и мышь.',
-  'Глаза у нас, сов, в глазницах не двигаются. Вот и кручу головой, как флюгер.',
-  'Мы летаем бесшумно: перья мягкие, с бахромой. Мышь и пискнуть не успеет. Обычно.',
-  'Уши у сов на разной высоте — одно выше другого. Так я точно слышу, где мышь шуршит.',
-  'Эти «ушки» на макушке — просто перья, для красоты. Настоящие уши спрятаны по бокам.',
-  'У сов три века: верхнее, нижнее и прозрачное, чтобы моргать на лету.',
-  'Мелкую добычу мы глотаем целиком, а косточки потом комочком отрыгиваем — погадка называется. Не самая аппетитная тема, прости.',
-  'Сипуха за год съедает около тысячи мышей. А я вот ни одной не поймала, всё письма да письма.',
-  'Самая маленькая сова — эльфовый сыч, весит граммов сорок. Кроха, а туда же — охотник.',
-  'Филин — самая крупная сова в Европе, крылья почти два метра. Солидная птица, уважаю.',
-  'Совы дальнозоркие: под клювом плохо вижу, щетинками нащупываю. Очки бы мне.',
-  'Стая сов по-английски — «парламент». Вот и заседаю тут, письма разбираю.'
-];
+// Real owl facts, told the granny way, by topic (the keys of feedbackTopics.owl in feedback.js). A like or dislike of a
+// built-in text is kept under its Russian text here: an edited text loses its rating.
+export const owlFactTopics = new Map([
+  ['Я голову на 270 градусов поворачиваю. Удобно: и письма видно, и мышь.', 'body'],
+  ['Глаза у нас, сов, в глазницах не двигаются. Вот и кручу головой, как флюгер.', 'senses'],
+  ['Мы летаем бесшумно: перья мягкие, с бахромой. Мышь и пискнуть не успеет. Обычно.', 'body'],
+  ['Уши у сов на разной высоте — одно выше другого. Так я точно слышу, где мышь шуршит.', 'senses'],
+  ['Эти «ушки» на макушке — просто перья, для красоты. Настоящие уши спрятаны по бокам.', 'body'],
+  ['У сов три века: верхнее, нижнее и прозрачное, чтобы моргать на лету.', 'senses'],
+  ['Мелкую добычу мы глотаем целиком, а косточки потом комочком отрыгиваем — погадка называется. Не самая аппетитная тема, прости.', 'hunting'],
+  ['Сипуха за год съедает около тысячи мышей. А я вот ни одной не поймала, всё письма да письма.', 'hunting'],
+  ['Самая маленькая сова — эльфовый сыч, весит граммов сорок. Кроха, а туда же — охотник.', 'size'],
+  ['Филин — самая крупная сова в Европе, крылья почти два метра. Солидная птица, уважаю.', 'size'],
+  ['Совы дальнозоркие: под клювом плохо вижу, щетинками нащупываю. Очки бы мне.', 'senses'],
+  ['Стая сов по-английски — «парламент». Вот и заседаю тут, письма разбираю.', 'people']
+]);
+export const owlFacts = [...owlFactTopics.keys()];
 
 // Small owl remarks, for the user.
 export const grannySayings = [
@@ -97,19 +99,19 @@ export const errorLines = [
 ];
 
 // Picks a line for a state: 'asleep', 'busy' or 'error'. mailFacts and busyLines come from the page (they depend on the mail).
-export function owlLine(state, { mailFacts = [], busyLines = [], justWoke = false, random = Math.random, facts = owlFacts } = {}) {
-  const from = list => list[Math.floor(random() * list.length)];
-  if (state === 'error') return { text: from(errorLines) };
-  if (state === 'asleep' && justWoke) return { text: from(wakeLines) };
-  const roll = random();
-  if (state === 'busy') {
-    if (roll < 0.3) return { text: from(toMouseLines), toMouse: true };
-    if (roll < 0.5 && busyLines.length) return { text: from(busyLines) };
-    if (roll < 0.8 && mailFacts.length) return { text: from(mailFacts) };
-    return { text: from(roll < 0.9 && facts.length ? facts : miceSayings) };
+// `allowed` leaves out what the person rejected, `choose` picks from a list (by default evenly). A group with nothing left
+// gives way to the next one; null when every group is empty.
+export function owlLine(state, { mailFacts = [], busyLines = [], justWoke = false, random = Math.random, facts = owlFacts, allowed = () => true, choose = list => list[Math.floor(random() * list.length)] } = {}) {
+  // Each group with the share of rolls (0–1) up to which it is taken.
+  const groups = state === 'error' ? [[1, errorLines], [1, grannySayings], [1, miceSayings]]
+    : state === 'asleep' && justWoke ? [[1, wakeLines], [1, grannySayings], [1, miceSayings]]
+    : state === 'busy' ? [[0.3, toMouseLines], [0.5, busyLines], [0.8, mailFacts], [0.9, facts], [1, miceSayings]]
+    : [[0.35, mailFacts], [0.65, facts], [0.85, grannySayings], [1, miceSayings]];
+  const roll = groups[0][0] < 1 ? random() : 0;
+  const first = groups.findIndex(([share]) => roll < share);
+  for (const [, group] of [...groups.slice(first), ...groups.slice(0, first)]) {
+    const list = group.filter(allowed);
+    if (list.length) return { text: choose(list), ...(group === toMouseLines ? { toMouse: true } : {}) };
   }
-  if (roll < 0.35 && mailFacts.length) return { text: from(mailFacts) };
-  if (roll < 0.65 && facts.length) return { text: from(facts) };
-  if (roll < 0.85) return { text: from(grannySayings) };
-  return { text: from(miceSayings) };
+  return null;
 }

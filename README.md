@@ -67,7 +67,7 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
 
 <p><img src="docs/screenshots/owl.png" alt="The owl dozes between checks and tells a fact about the mail"></p>
 
-While mail is checked, the owl sorts letters and a mouse carries the progress bar to the cheese. Between checks the owl dozes. Click her and she tells you something about your mail or about owls. She hoots when new letters arrive.
+While mail is checked, the owl sorts letters and a mouse carries the progress bar to the cheese. Between checks the owl dozes. Click her and she tells you something about your mail or about owls. Press 👍 or 👎 on what she says: she repeats what you like more often and drops what you do not. She hoots when new letters arrive.
 
 ### Your look
 
@@ -208,6 +208,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 
 - **Settings:** press **⋯**. The menu has the look (theme, language, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
 - **Language:** **⋯** → **View** → **Language**. The page reloads in the new language at once; the model then translates the cards you already have, which takes a few minutes, and a notice tells you when it is done. The **On this day** sheet (click the clock) shows the holidays of that language's country.
+- **Likes and dislikes:** the facts in **On this day** and what the owl and the mouse say have 👍 and 👎. A text goes away as soon as you rate it. A disliked one gives way to another and does not come back, and topics you like come up more often. To hide the buttons, turn off **⋯** → **More** → **Likes and dislikes**. To start over, press **Clear ratings** there. Your letters are not affected.
 - **Another Gmail account:** press **+** next to your address at the top.
 - **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
 - **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
@@ -220,6 +221,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - It also counts how long you are active on its page, to show the time mail takes this week. Only seconds per day are saved, for the last 35 days.
 - The addresses of senders you mute are saved in the same folder.
 - So are the dates, titles and places of events you hide from the calendar.
+- Your likes and dislikes are saved there too, together with the texts you rated. A rated fact about your mail may contain a sender's name.
 - Replies you have changed but not sent are kept in your browser on this computer for up to 14 days.
 - Some things leave your computer only when you ask for them:
   - **ChatGPT button:** the text of that one letter goes to ChatGPT.

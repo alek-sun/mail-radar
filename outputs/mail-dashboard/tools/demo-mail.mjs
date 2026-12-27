@@ -4,6 +4,7 @@
 //   const page = await openDemo(browser, { width: 1440, mail: { ...demoMail, trashedMessages: [letter({ … })] } });
 
 import { hideEvent, showEvent } from '../calendar-events.js';
+import { feedbackStore, isRejected, rateText } from '../feedback.js';
 import { cleanAddress, hideCategoryTabs, mutedFilter } from '../mail-helpers.js';
 
 const now = Date.now();
@@ -39,7 +40,33 @@ export const original = { text: 'Dear Anna,\n\nPlease confirm your appointment: 
 const monday = -((new Date(now).getDay() + 6) % 7);
 const mailMinutes = [42, 31, 55, 18, 27, 0, 9];
 export const mailTime = { today: day(0), total: mailMinutes.slice(0, 1 - monday).reduce((sum, value) => sum + value, 0), days: mailMinutes.map((minutes, index) => ({ date: day(monday + index), minutes: index <= -monday ? minutes : null })) };
+// In a Russian page everything the model writes is Russian, as from the server; other languages show the English set.
 export const owlFacts = ['Most mail arrives on Mondays between 9 and 11.', '34 emails this week, 9 of them important.', 'City Energy writes most often: 6 emails this month.'];
+const owlFactsRu = ['Больше всего писем приходит по понедельникам, с 9 до 11.', 'За эту неделю пришло 34 письма, важных из них 9.', 'Чаще всех пишет City Energy: 6 писем за месяц.'];
+// The rest of what the model writes for the owl: facts about owls and a line.
+const owlStories = [
+  ['hunting', 'A barn owl can catch a vole in complete darkness, by sound alone.', 'Сипуха ловит полёвку в полной темноте, только на слух.'],
+  ['home', 'Burrowing owls move into holes that prairie dogs have left.', 'Кроличий сыч селится в норах, которые бросили луговые собачки.'],
+  ['voice', 'Young tawny owls beg for food with a hoarse, wheezy call.', 'Птенцы серой неясыти просят еду хриплым, сиплым криком.'],
+  ['family', 'Snowy owls lay more eggs in the years with many lemmings.', 'Белая сова откладывает больше яиц в годы, когда много леммингов.']
+];
+const owlSays = ['The envelopes are sorted, the tea is cold, the mouse is pleased. A normal day.', 'Конверты разложены, чай остыл, мышь довольна. Обычный день.'];
+// «Этот день»: three of the six are shown, the rest take the places of the disliked ones. «Перегенерировать» gives the other set.
+const dayFact = ([year, topic, text, country = '']) => ({ year, topic, text, country });
+export const dayFactSets = [[
+  [1905, 'music', 'The first public concert in the new town hall', 'gb'], [1923, 'photo', 'An exhibition of early colour photographs opens'],
+  [1958, 'tech', 'Engineers present a desktop calculating machine'], [1889, 'language', 'A pocket dictionary of dialects is printed'],
+  [1971, 'film', 'A short animated film wins its first prize'], [1934, 'art', 'A small museum of modern sculpture is founded']
+], [
+  [1967, 'books', 'A library lends its millionth volume', 'gb'], [1912, 'science', 'Astronomers publish a new map of the Moon'], [1983, 'tech', 'A magazine prints its first game listing']
+]].map(set => set.map(dayFact));
+const dayFactSetsRu = [[
+  [1905, 'music', 'В новой ратуше прошёл первый публичный концерт', 'ru'], [1923, 'photo', 'Открылась выставка ранних цветных фотографий'],
+  [1958, 'tech', 'Инженеры показали настольную счётную машину'], [1889, 'language', 'Напечатан карманный словарь диалектов'],
+  [1971, 'film', 'Короткий мультфильм получил свою первую награду'], [1934, 'art', 'Основан небольшой музей современной скульптуры']
+], [
+  [1967, 'books', 'Библиотека выдала миллионную книгу', 'ru'], [1912, 'science', 'Астрономы издали новую карту Луны'], [1983, 'tech', 'Журнал напечатал первый листинг игры']
+]].map(set => set.map(dayFact));
 
 // `settings` of a new install: no built-in tabs, and the row that offers three of them. Without it all the tabs are there.
 export const newInstall = { hiddenCategories: ['security', 'appointments', 'finance', 'other'], suggestCategories: true };
@@ -49,7 +76,9 @@ export const newInstall = { hiddenCategories: ['security', 'appointments', 'fina
 // `calendar` answers /api/calendar/match; to see an overlap, add busy: [{ id, title, start, end }] and covered: { from, to }.
 // Gmail not connected: status { ...demoStatus, connected: false, accounts: [] } with empty lists in `mail`.
 // `failing` is a Set of 'status' and 'messages': these requests answer 500 until deleted from it.
-export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set(), settings = {} } = {}) {
+// `lang` is the page's language: the facts and the owl's lines come in Russian for 'ru' and in English otherwise.
+export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set(), settings = {}, lang = 'en' } = {}) {
+  const russian = lang === 'ru';
   const failure = { status: 500, json: { error: 'Demo failure' } };
   // The catch-all first: Playwright asks the last registered route first.
   await page.route('**/api/**', route => route.fulfill({ json: { ok: true } }));
@@ -103,7 +132,31 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
   await page.route('**/api/models', route => route.fulfill({ json: { current: 'qwen3.5:4b', models: [
     { name: 'qwen3.5:4b', parameterSize: '4.7B', size: 3.4e9 }, { name: 'gemma3:12b', parameterSize: '12.2B', size: 8.1e9 }] } }));
   await page.route('**/api/calendar/match', route => route.fulfill({ json: calendar }));
-  await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: owlFacts, day: day(0) } }));
+  await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: (russian ? owlFactsRu : owlFacts).filter(text => !isRejected(feedback, 'mail', text)), topics: [], day: day(0), account: 'main' } }));
+  await page.route('**/api/owl-facts', route => {
+    const { seen = [] } = route.request().postDataJSON();
+    const fresh = owlStories.map(([topic, english, text]) => ({ topic, text: russian ? text : english })).filter(({ text }) => !seen.includes(text) && !isRejected(feedback, 'owl', text));
+    return route.fulfill({ json: { facts: fresh.map(fact => fact.text), topics: fresh.map(fact => fact.topic), debug: { species: 'Owl' } } });
+  });
+  await page.route('**/api/owl-line', route => {
+    const text = owlSays[russian ? 1 : 0];
+    return route.fulfill({ json: { text: route.request().postDataJSON().recent?.includes(text) || isRejected(feedback, 'line', text) ? '' : text } });
+  });
+  // Likes and dislikes work for the page's lifetime, a reload included.
+  let feedback = feedbackStore(null);
+  await page.route('**/api/feedback*', route => {
+    const method = route.request().method();
+    if (method === 'DELETE') feedback = feedbackStore(null);
+    if (method === 'POST') feedback = rateText(feedback, route.request().postDataJSON());
+    return route.fulfill({ json: { ratings: feedback.ratings, total: feedback.ratings.length } });
+  });
+  let dayFactSet = 0;
+  await page.route('**/api/day-facts*', route => {
+    if (new URL(route.request().url()).searchParams.get('regenerate')) dayFactSet = 1 - dayFactSet;
+    const all = (russian ? dayFactSetsRu : dayFactSets)[dayFactSet];
+    const facts = all.filter(fact => !isRejected(feedback, 'day', fact.text));
+    return route.fulfill({ json: { lang, country: russian ? 'ru' : 'gb', localHolidays: [], holidays: [russian ? 'Всемирный день музеев' : 'World Museum Day'], facts, hidden: all.length - facts.length, complete: true } });
+  });
   await page.route('**/api/progress', route => route.fulfill({ json: busy
     ? { active: true, phase: 'analyzing', status: 'Анализирую полные тексты писем…', percent: 45, total: 100, loaded: 45, analyzed: 45, newMailTotal: 3 }
     : { active: false, phase: 'complete', percent: 100, lastUpdated: mail.lastRefreshAt, prefetch: { running: false } } }));
@@ -124,7 +177,7 @@ export async function openDemo(browser, { base = 'http://127.0.0.1:8765', width 
   const page = await context.newPage();
   page.on('pageerror', error => console.log('page error:', error.message));
   await page.addInitScript(([styleVariant, language]) => { localStorage.setItem('mailRadar.styleVariant', styleVariant); localStorage.setItem('mailRadar.lang', language); HTMLMediaElement.prototype.play = () => Promise.resolve(); }, [style, lang]);
-  await mockApi(page, mock);
+  await mockApi(page, { ...mock, lang });
   await page.goto(base);
   await page.waitForTimeout(2_500);
   await assertDemo(page);
