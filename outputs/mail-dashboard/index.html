@@ -1382,25 +1382,29 @@
     .mail-sender { color: var(--text-2); font-weight: 600; }
     .mail-meta time { font-variant-numeric: tabular-nums; }
     /* Small line icons before the sender and the time, so the meta line reads at a glance. */
-    .mail-meta :is(.mail-sender, .mail-date, time) { display: inline-flex; align-items: center; gap: 5px; }
+    :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time) { display: inline-flex; align-items: center; gap: 5px; }
     .meta-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
     /* Card structure: a quiet meta line, then the summary as its own block with a thin rule; dates, times and sums stand out. */
     /* Card layout: title, then the sender and the time as small chips of one height (like the event chip),
        then the summary on a soft plate. Spacing steps of 4 px: title → 8 → chips → 10 → summary. */
     .card .mail-meta { gap: 6px; margin: 8px 0 10px; font-size: 12.5px; }
-    .card .mail-meta :is(.mail-sender, .mail-date, time, .event-chip) { height: 24px; padding: 0 9px 0 7px; line-height: 1; }
-    .card .mail-meta :is(.mail-sender, .mail-date, time) { gap: 6px; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-weight: 500; }
-    .card .mail-meta .mail-sender { max-width: 100%; color: var(--text); font-weight: 600; }
+    .card :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time, .event-chip) { height: 24px; padding: 0 9px 0 7px; line-height: 1; }
+    .card :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time) { gap: 6px; border: 1px solid var(--border-soft); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-weight: 500; }
+    .card :is(.mail-meta, .mkt-row) .mail-sender { max-width: 100%; color: var(--text); font-weight: 600; }
     .mail-sender-name { overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
     /* The sender as a button: the same chip, it only lights up under the pointer. */
-    .card .mail-meta button.mail-sender { position: relative; font-size: inherit; font-weight: 600; }
-    .card .mail-meta button.mail-sender:hover { border-color: var(--accent); color: var(--accent); }
+    .card :is(.mail-meta, .mkt-row) button.mail-sender { position: relative; font-size: inherit; font-weight: 600; }
+    .card :is(.mail-meta, .mkt-row) button.mail-sender:hover { border-color: var(--accent); color: var(--accent); }
+    /* «Открыть предложение» on a mailing: a chip of the same height; the accent text and the arrow say it leads outside. */
+    .offer-link { position: relative; display: inline-flex; flex: none; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 600; line-height: 1; text-decoration: none; white-space: nowrap; }
+    .offer-link:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .offer-link svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     /* The plate carries padding and background; the clamped text inside it, so a cut line never peeks into the padding. */
     .card .summary-plate { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
     /* A letter without a summary yet (a mailing an own category took) shows no empty plate. */
     .card .summary-plate:has(> .ai-summary:empty) { display: none; }
     .card .ai-summary { color: var(--text-2); }
-    :root[data-style="mono"] .card .mail-meta :is(.mail-sender, .mail-date, time, .event-chip) { font-size: 12.5px; }
+    :root[data-style="mono"] .card :is(.mail-meta, .mkt-row) :is(.mail-sender, .mail-date, time, .event-chip, .offer-link) { font-size: 12.5px; }
     .ai-summary mark.fact { padding: 0; background: none; color: var(--text); font-weight: 600; }
     .ai-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--text-muted); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
     .archive-tab { position: relative; flex: 0 0 auto; }
@@ -1410,11 +1414,9 @@
     .marketing-tab.is-line-start::before { display: none; }
     /* «Маркетинг»: one compact line per offer. */
     .card.is-marketing { padding: 10px 14px 10px 16px; cursor: pointer; }
-    .mkt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
-    .mkt-sender { flex: 0 1 auto; max-width: 14em; overflow: hidden; color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
-    .mkt-sender:hover { color: var(--accent); }
-    .mkt-headline { flex: 1 1 12em; min-width: 0; color: var(--text); font-size: 15px; font-weight: 700; text-decoration: none; }
-    .mkt-headline:hover { color: var(--accent); }
+    .mkt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 12.5px; }
+    .card .mkt-row .mail-sender { flex: 0 1 auto; max-width: 14em; }
+    .mkt-headline { flex: 1 1 12em; min-width: 0; color: var(--text); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
     .mkt-until { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
     .mkt-until.is-soon { background: var(--soon-soft); color: var(--soon); }
     .mkt-unsubscribed { flex: none; padding: 2px 8px; background: var(--success-soft); color: var(--success); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -1422,6 +1424,15 @@
     .mkt-code:hover { border-color: var(--accent); background: var(--accent-soft); }
     .card.is-marketing .mail-title-actions { margin: -4px -8px -4px auto; }
     .mkt-details { margin: 3px 0 0; color: var(--text-muted); font-size: 13.5px; line-height: 1.45; }
+    /* On a wide page the offer button is only its arrow, so the line stays one row: its 28 px come from the sender's icon (18 px)
+       and a lower headline basis, and the row never wraps earlier than without the button. The label stays for screen readers. */
+    @media (min-width: 621px) {
+      .card .mkt-row .mail-sender { max-width: 12.5em; padding-left: 9px; }
+      .mkt-row .meta-icon:not(:has(+ .mail-sender-name:empty)) { display: none; }
+      .mkt-headline { flex-basis: 10em; }
+      .mkt-row .offer-link { justify-content: center; width: 24px; margin-right: -6px; padding: 0; }
+      .mkt-row .offer-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    }
     .custom-tab { flex: 0 0 auto; }
     .is-reordering .category-tab:not(.is-dragging) { transition: transform var(--dur) var(--ease); }
     .category-tab.is-dragging { z-index: 3; cursor: grabbing; transition: none; }
@@ -1561,8 +1572,10 @@
       .search-elsewhere button { min-height: 40px; }
       .sender-chip, .sender-filter .bulk-archive-button { min-height: 40px; }
       .sender-chip-clear { width: 40px; height: 38px; }
-      /* A taller touch area around the low chip. */
-      .card .mail-meta button.mail-sender::after { content: ""; position: absolute; inset: -8px 0; }
+      /* A taller touch area around the low chips; the wrapped rows stand apart, so it does not cover the row next to it. */
+      .card :is(.mail-meta, .mkt-row) button.mail-sender::after { content: ""; position: absolute; inset: -8px 0; }
+      .offer-link::after { content: ""; position: absolute; inset: -11px 0; }
+      .mkt-row, .card .mail-meta:has(> .offer-link) { row-gap: 12px; }
     }
     /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus. */
     .shortcut-menu { position: relative; display: none; }
@@ -1641,9 +1654,9 @@
     /* No faked bold or italic. */
     :root[data-style="mono"] * { font-synthesis: none; }
     /* Interface chrome in the mono font; the body rule below extends it to mail text. */
-    :root[data-style="mono"] :is(h1, .calendar-head h2, .calendar-events-head, .day-group-title, .category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, kbd, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .progress-percent, .px-num, .status, .model-status, .shortcut-label, .mkt-sender, .mkt-until, .event-chip, .toast, .message, .details-link, .calendar-add, input) {
+    :root[data-style="mono"] :is(h1, .calendar-head h2, .calendar-events-head, .day-group-title, .category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, kbd, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .mail-meta, .progress-phase, .progress-percent, .px-num, .status, .model-status, .shortcut-label, .mail-sender, .offer-link, .mkt-until, .event-chip, .toast, .message, .details-link, .calendar-add, input) {
       font-family: var(--pixel-font); -webkit-font-smoothing: var(--ui-smooth); -moz-osx-font-smoothing: unset; letter-spacing: 0; }
-    :root[data-style="mono"] :is(.category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .calendar-overlap, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mkt-sender, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: var(--ui-size); font-weight: var(--ui-weight); }
+    :root[data-style="mono"] :is(.category-tab, .account-tab, .menu-item, .menu-theme, .menu-colors, button, .button, label, .last-updated, .frequency-label, .list-summary, .period-since, .period-value, .calendar-weekday, .calendar-day, .today-date, .event-countdown, .calendar-event-meta, .calendar-overlap, .mail-meta, .progress-phase, .px-num, .status, .model-status, .mail-sender, .offer-link, .mkt-until, .event-chip, .details-link, .calendar-add, input, .toast, .message) { font-size: var(--ui-size); font-weight: var(--ui-weight); }
     :root[data-style="mono"] :is(h1, .calendar-head h2) { font-size: var(--title-size); font-weight: var(--title-weight); }
     :root[data-style="mono"] .today-time { font-family: var(--pixel-font); font-size: var(--clock-size); font-weight: var(--title-weight); -webkit-font-smoothing: var(--ui-smooth); }
     :root[data-style="mono"] .today-date strong { font-size: var(--ui-size); font-weight: var(--title-weight); }
@@ -1709,7 +1722,7 @@
     /* «Моно»: pixel cursors (an arrow, and a hand over things you can click), drawn at 1.5× pixel grids. */
     :root[data-style="mono"] { --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='26' viewBox='0 0 12 17' shape-rendering='crispEdges'%3E%3Cpath fill='%231d2433' d='M0 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM5 5h1v1h-1zM0 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1zM0 8h1v1h-1zM8 8h1v1h-1zM0 9h1v1h-1zM9 9h1v1h-1zM0 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM0 11h1v1h-1zM3 11h1v1h-1zM6 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM0 14h1v1h-1zM5 14h1v1h-1zM8 14h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1z'/%3E%3Cpath fill='%23ffffff' d='M1 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM1 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM6 15h1v1h-1zM7 15h1v1h-1z'/%3E%3C/svg%3E") 0 0, default; --cursor-hand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='24' viewBox='0 0 14 16' shape-rendering='crispEdges'%3E%3Cpath fill='%231d2433' d='M5 0h1v1h-1zM6 0h1v1h-1zM4 1h1v1h-1zM7 1h1v1h-1zM4 2h1v1h-1zM7 2h1v1h-1zM4 3h1v1h-1zM7 3h1v1h-1zM4 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM7 6h1v1h-1zM10 6h1v1h-1zM13 6h1v1h-1zM1 7h1v1h-1zM4 7h1v1h-1zM13 7h1v1h-1zM1 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM13 9h1v1h-1zM2 10h1v1h-1zM12 10h1v1h-1zM3 11h1v1h-1zM12 11h1v1h-1zM3 12h1v1h-1zM11 12h1v1h-1zM4 13h1v1h-1zM11 13h1v1h-1zM4 14h1v1h-1zM11 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM6 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM10 15h1v1h-1zM11 15h1v1h-1z'/%3E%3Cpath fill='%23ffffff' d='M5 1h1v1h-1zM6 1h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM6 11h1v1h-1zM7 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1z'/%3E%3C/svg%3E") 8 0, pointer; }
     :root[data-style="mono"] body { cursor: var(--cursor-arrow); }
-    :root[data-style="mono"] :is(a, button, summary, select, label, [role="button"], [role="tab"], .card, .calendar-day, .category-tab, .account-tab, .owl-scene, .owlet, .today-block, .mkt-headline, input[type="range"], input[type="checkbox"]) { cursor: var(--cursor-hand); }
+    :root[data-style="mono"] :is(a, button, summary, select, label, [role="button"], [role="tab"], .card, .calendar-day, .category-tab, .account-tab, .owl-scene, .owlet, .today-block, input[type="range"], input[type="checkbox"]) { cursor: var(--cursor-hand); }
     :root[data-style="mono"] :is(button, [role="button"]):disabled { cursor: var(--cursor-arrow); }
     :root[data-style="mono"] :is(input:not([type="range"]):not([type="checkbox"]), textarea) { cursor: text; }
     /* «Сова» section in «⋯» (Mono only: «Классический» has no owl). */
