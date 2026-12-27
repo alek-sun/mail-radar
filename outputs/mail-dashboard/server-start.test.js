@@ -40,7 +40,9 @@ async function install(t, files = {}) {
       await stop();
       const port = await freePort();
       app.base = `http://127.0.0.1:${port}`;
-      child = spawn(process.execPath, [path.join(root, 'server.js')], { env: { PATH: process.env.PATH, HOME: root, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      // The same time zone as the test: both must agree on what day it is.
+      const zone = process.env.TZ ? { TZ: process.env.TZ } : {};
+      child = spawn(process.execPath, [path.join(root, 'server.js')], { env: { PATH: process.env.PATH, HOME: root, PORT: String(port), ...zone }, stdio: ['ignore', 'pipe', 'pipe'] });
       let log = '';
       await new Promise((resolve, reject) => {
         for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log += chunk; if (log.includes('Mail Radar: http')) resolve(); });
@@ -193,7 +195,8 @@ test('ratings of mail facts stay in their account and go away with it', async t 
   assert.deepEqual(await facts('main'), { facts: ['Рекорд — 40 писем за день.'], topics: ['records'], account: 'main' });
   assert.deepEqual(await facts('work'), { facts: ['Acme пишет чаще всех.', 'Рекорд — 40 писем за день.'], topics: ['senders', 'records'], account: 'work' });
 
-  assert.equal((await fetch(`${app.base}/api/disconnect`, { method: 'POST', headers: { 'X-Mail-Account': 'work' } })).status, 200);
+  const disconnected = await fetch(`${app.base}/api/disconnect`, { method: 'POST', headers: { 'X-Mail-Account': 'work' } });
+  assert.equal(disconnected.status, 200, await disconnected.text());
   assert.equal(await exists(path.join(app.data, 'accounts', 'work')), false);
   assert.equal((await rate({ source: 'mail', text: 'Поздняя оценка.', rating: 1, account: 'work' })).status, 404);
   assert.equal(await exists(path.join(app.data, 'accounts', 'work')), false);
