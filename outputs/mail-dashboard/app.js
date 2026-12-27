@@ -2804,8 +2804,8 @@ function cardSender(item) {
     ? `<button type="button" class="mail-sender" title="Показать только письма этого отправителя">${content}</button>`
     : `<span class="mail-sender">${content}</span>`;
 }
-// `tr()` here: the page's own translation skips the headline, its tooltip included.
-const cardHeadline = item => `<a class="mail-headline-link" href="${escapeText(gmailUrl(item.viewUrl) || '#')}" target="_blank" rel="noreferrer" title="${escapeText(tr('Открыть в Gmail'))}">${escapeText(item.headline || item.subject || 'Важное письмо')}</a>`;
+// The headline: plain text, so a click on it toggles the details like the rest of the card; Gmail opens from the details.
+const cardHeadline = item => `<span class="mail-headline-text">${escapeText(item.headline || item.subject || 'Важное письмо')}</span>`;
 // The seller's page, only for a mailing with a valid http(s) link.
 function cardOffer(item) {
   let url;
