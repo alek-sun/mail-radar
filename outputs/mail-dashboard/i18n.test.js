@@ -69,3 +69,71 @@ test('sign-in errors and the lines of the owl debug panel leave no Russian in an
     assert.match(translator.tr('Google отменил вход: <b>access_denied</b>'), /<b>access_denied<\/b>$/);
   }
 });
+
+test('English sign-in recovery keeps the account and avoids assuming a test app', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  const address = 'person@example.com';
+  for (const line of [
+    `Доступ Google для ${address} истёк (тестовое приложение выдаёт его на 7 дней). Войти заново — пара кликов.`,
+    `Доступ Google для ${address} истёк: тестовое OAuth-приложение выдаёт его на 7 дней. Нажмите «Войти заново» в шапке — почта снова начнёт проверяться.`
+  ]) {
+    const translated = translator.tr(line);
+    assert.match(translated, /person@example\.com/);
+    assert.match(translated, /sign in again/i);
+    assert.doesNotMatch(translated, /7 days|test app|[А-Яа-яЁё]/i);
+  }
+});
+
+test('English category error preserves the underlying translated detail', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  const message = translator.tr('Не удалось: Локальная модель вернула некорректный ответ.');
+  assert.match(message, /category/i);
+  assert.match(message, /local model/i);
+  assert.doesNotMatch(message, /[А-Яа-яЁё]/);
+});
+
+test('English recovery messages retain model names, commands and email counts', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  const missingModel = translator.tr('В Ollama не найдена модель llama3. Выполните команду: ollama run llama3');
+  assert.match(missingModel, /llama3/);
+  assert.match(missingModel, /ollama run llama3/);
+  assert.match(missingModel, /check mail/i);
+  assert.equal(translator.tr('Не удалось удалить писем: 3.'), 'Emails not moved to the bin: 3.');
+});
+
+test('English deal-search empty state names the available action', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  const action = translator.tr('Возобновить отбор');
+  const notice = translator.tr('Отбор маркетинга приостановлен. Нажмите «Возобновить отбор», чтобы модель снова искала выгодные предложения.');
+  assert.ok(notice.includes(action));
+  assert.match(notice, /paused/i);
+});
+
+test('English archive notice distinguishes Gmail from the Mail Radar calendar', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  const notice = translator.sentences('', 'Письмо и его события перемещены в архив Gmail.', 'Событие удалено из Google Календаря.');
+  assert.match(notice, /Gmail archive/);
+  assert.match(notice, /Mail Radar calendar/);
+  assert.match(notice, /Google Calendar/);
+  assert.doesNotMatch(notice, /[А-Яа-яЁё]/);
+});
+
+test('English reply language label names the language selected by the button', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  assert.equal(translator.tr('Показать по-русски'), 'Show in Russian');
+});
+
+test('English category guidance describes substring matching and model fallback', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  const rules = translator.tr('Слова или части адреса через запятую, регистр не важен. Письмо, где тема или отправитель содержит одно из них, попадает сюда сразу — в том числе из «Маркетинга».');
+  const description = translator.tr('Модель решает по нему для писем, которые не подошли под точные правила.');
+  assert.match(rules, /subject, sender name or address contains/i);
+  assert.match(rules, /ignores case/i);
+  assert.match(description, /emails that don't match the rules/i);
+});
+
+test('English reply confirmation names the action and selected language', () => {
+  const translator = createTranslator('en', JSON.parse(fs.readFileSync(new URL('./i18n/en.json', import.meta.url), 'utf8')));
+  assert.equal(translator.tr('Точно отправить?'), 'Confirm send');
+  assert.equal(translator.tr('Отправить на английском?'), 'Send reply in English?');
+});
