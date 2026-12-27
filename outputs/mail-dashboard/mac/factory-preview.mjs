@@ -2,6 +2,7 @@
 // factory PRs labelled `preview` (the Telegram bot sets the label), copies the PR's branch into a cache folder and opens
 // it in the sandbox (factory-preview.sb + factory-preview-open.mjs) on made-up mail. When the window is closed, the PR
 // is closed or merged, or two hours pass, it stops the preview, deletes the copy and removes the label.
+// It also updates the owner's gist with PRIVACY.md and TERMS.md from master when the bot asks («Обновить Gist»).
 // This file and the two next to it are copies made by install-factory-preview.sh from the local copy, never from a PR.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,6 +22,33 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const notify = (text) => { try { execFileSync('osascript', ['-e', `display notification ${JSON.stringify(text)} with title "Mail Radar"`]); } catch {} };
 
 fs.mkdirSync(cache, { recursive: true });
+
+// The request and the answer are labels of the "Factory state" issue (.github/scripts/factory-gist.mjs).
+const GIST = 'e237fa720b9f6e7fb8a842c464856184';
+function syncGist() {
+  const [request] = JSON.parse(gh('issue', 'list', '--repo', repo, '--state', 'open', '--label', 'factory-state', '--label', 'gist-sync', '--json', 'number,author'))
+    .filter((i) => i.author?.login === 'app/github-actions');
+  if (!request) return;
+  let result = 'gist-done';
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-radar-gist-'));
+  try {
+    const { files } = JSON.parse(gh('api', `gists/${GIST}`));
+    for (const name of ['PRIVACY.md', 'TERMS.md']) {
+      const text = execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/outputs/mail-dashboard/${name}?ref=master`], { encoding: 'utf8' });
+      if (!text.trim() || !files[name]) throw new Error(`${name} is empty in master or missing in the gist`);
+      if (files[name].content === text) continue;
+      fs.writeFileSync(path.join(tmp, name), text);
+      gh('gist', 'edit', GIST, '--filename', name, path.join(tmp, name));
+      log(`gist: ${name} updated`);
+    }
+  } catch (error) {
+    log(`gist failed: ${String(error.stderr || error.message).split('\n')[0]}`);
+    result = 'gist-failed';
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  gh('issue', 'edit', String(request.number), '--repo', repo, '--remove-label', 'gist-sync', '--add-label', result);
+}
+try { syncGist(); } catch (error) { log(`gist request: ${String(error.message).split('\n')[0]}`); }
+
 const prs = JSON.parse(gh('pr', 'list', '--repo', repo, '--state', 'open', '--label', 'preview', '--json', 'number,headRefName,author'))
   .filter((p) => p.author?.login === 'app/github-actions' && /^factory\/issue-\d+$/.test(p.headRefName));
 const wanted = new Map(prs.map((p) => [String(p.number), p]));
