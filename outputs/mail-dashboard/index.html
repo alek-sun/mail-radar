@@ -1577,7 +1577,8 @@
       .offer-link::after { content: ""; position: absolute; inset: -11px 0; }
       .mkt-row, .card .mail-meta:has(> .offer-link) { row-gap: 12px; }
     }
-    /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus. */
+    /* Minimal mode on devices with a mouse or trackpad: rarely used controls stay hidden and slide out on hover or keyboard focus.
+       «Подробнее», the calendar navigation and «Архивировать прочитанные» stay visible but muted: text at least 4.5:1, icons 3:1. */
     .shortcut-menu { position: relative; display: none; }
     .menu-item .menu-github { fill: currentColor; stroke: none; }
     @media (hover: hover) and (pointer: fine) {
@@ -1593,6 +1594,7 @@
 
       /* Mail card actions. */
       .mail-title-actions > * { opacity: 0; transform: translateX(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+      .card:not(:hover, :focus-within, .is-expanded) .mail-title-actions > .mail-expand { color: var(--text-muted); opacity: .8; transform: none; }
       .card:hover .mail-title-actions > *, .card:focus-within .mail-title-actions > *, .card.is-expanded .mail-title-actions > * { opacity: 1; transform: none; }
       /* The reply buttons stay: they mark the letters that wait for an answer. */
       .card:not(.is-replied) .mail-title-actions > :is(.mail-reply-gpt, .mail-reply-local) { opacity: 1; transform: none; }
@@ -1600,8 +1602,11 @@
       /* Period: the slider stays in place but quiet, and comes up on hover, so the buttons in the row do not move. */
       .period-control input[type="range"] { width: 96px; opacity: .35; filter: grayscale(1); transition: filter var(--dur) var(--ease), opacity var(--dur) var(--ease); }
       .period-control:hover input[type="range"], .period-control:focus-within input[type="range"], .list-toolbar:hover .period-control input[type="range"] { opacity: 1; filter: none; }
-      .list-actions { opacity: 0; transition: opacity var(--dur) var(--ease); }
-      .list-toolbar:hover .list-actions, .list-actions:focus-within, .list-toolbar.is-marketing .list-actions { opacity: 1; }
+      /* The buttons about the category itself (edit, delete) come up with the row; archiving read letters is only quieter at rest. */
+      .list-actions > .bulk-archive-button svg { transition: opacity var(--dur) var(--ease); }
+      .list-toolbar:not(.is-marketing, :hover) .list-actions:not(:focus-within) > .bulk-archive-button { color: var(--text-muted); }
+      .list-toolbar:not(.is-marketing, :hover) .list-actions:not(:focus-within) > .bulk-archive-button svg { opacity: .8; }
+      .list-toolbar:not(.is-marketing, :hover) .list-actions:not(:focus-within) > :is(.category-edit, .category-delete) { opacity: 0; }
       /* The rule of an own category («Модель отбирает: …») is the tab's tooltip here; the row under the tabs is not shown. */
       .custom-rule { display: none; }
 
@@ -1616,8 +1621,8 @@
       .calendar-nav button { min-width: 32px; height: 32px; padding: 0 8px; }
       .calendar-expand-icon { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
       #calendar-expand[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-      .calendar-nav { opacity: 0; transform: translateY(-3px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
-      .calendar:hover .calendar-nav, .calendar-nav:focus-within { opacity: 1; transform: none; }
+      /* At rest the buttons lose their plates; the pressed «3 месяца» keeps its accent. */
+      .calendar:not(:hover) .calendar-nav:not(:focus-within) button { background: transparent; color: var(--text-muted); }
       .calendar-event .calendar-event-button { opacity: 0; transition: opacity var(--dur-fast) var(--ease), background .15s, color .15s; }
       .calendar-event:is(:hover, :focus-within, :has(.event-more[aria-expanded="true"])) .calendar-event-button { opacity: 1; }
     }
