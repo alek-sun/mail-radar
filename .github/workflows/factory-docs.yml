@@ -159,7 +159,7 @@ jobs:
       # Starts the one retry after a conflict.
       actions: write
     outputs:
-      privacy: ${{ steps.push.outputs.privacy }}
+      gist: ${{ steps.push.outputs.gist }}
       sha: ${{ steps.push.outputs.sha }}
       retried: ${{ steps.push.outputs.retried }}
     steps:
@@ -191,7 +191,7 @@ jobs:
           if git diff --name-only "$GITHUB_SHA" "$commit" | grep -E '^docs/factory/' || git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
             echo "::error::The docs change touches files other than docs, or docs/factory/: nothing is published"; exit 1
           fi
-          git diff --name-only "$GITHUB_SHA" "$commit" | grep -qx 'outputs/mail-dashboard/PRIVACY.md' && echo privacy=true >> "$GITHUB_OUTPUT"
+          git diff --name-only "$GITHUB_SHA" "$commit" | grep -qxE 'outputs/mail-dashboard/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
           git switch -q --detach "$commit"
           # The same lines changed in master: one new run writes the docs again on the fresh master.
           conflict() {
@@ -223,6 +223,8 @@ jobs:
       contents: read
       actions: read
       checks: read
+      # Asks the owner's Mac to update the gist: a label on the «Factory state» issue.
+      issues: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -239,7 +241,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STATUS: ${{ needs.docs.result == 'success' && needs.publish.result != 'failure' && 'success' || 'failure' }}
           CHANGED: ${{ needs.docs.outputs.changed }}
-          PRIVACY: ${{ needs.publish.outputs.privacy }}
+          GIST: ${{ needs.publish.outputs.gist }}
           SHA: ${{ needs.publish.outputs.sha }}
           REASON: ${{ inputs.reason || 'schedule' }}
           WRITER_JSON: ${{ needs.docs.outputs.writer }}

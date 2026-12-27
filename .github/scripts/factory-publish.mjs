@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, askButton, lookButtons } from './telegram.mjs';
 import { nextTask } from './factory-queue.mjs';
+import { askGist } from './factory-gist.mjs';
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
 async function sendProposal(issue, message) {
@@ -294,7 +295,7 @@ if (mode === 'proposals') {
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons, { replyTo: task.root, silent: !buttons });
 } else if (mode === 'docs') {
-  const { STATUS: status, CHANGED: changed, PRIVACY: privacy, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
+  const { STATUS: status, CHANGED: changed, GIST: gist, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
   const writer = parse('WRITER_JSON');
   const why = reason === 'schedule' ? 'по расписанию' : reason === 'manual' || reason === 'telegram' ? 'по запросу' : `после ${reason}`;
   if (status !== 'success') {
@@ -309,13 +310,19 @@ if (mode === 'proposals') {
     }), [rerunButton(process.env.GITHUB_RUN_ID)]);
   }
   else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: 'Документы и скриншоты уже соответствуют коду.' }));
-  else await send(card({
-    title: '📝 Документы обновлены',
-    subtitle: why,
-    text: shorten(writer.summary_ru),
-    note: privacy === 'true' ? '⚠️ Изменился PRIVACY.md, копия в Gist устарела.' : '',
-    link: [`Коммит ${String(sha).slice(0, 7)}`, `https://github.com/${repo}/commit/${sha}`],
-  }), privacy === 'true' ? [['🔄 Обновить Gist', 'gist:0']] : undefined);
+  else {
+    let asked = false;
+    if (gist === 'true') {
+      try { asked = askGist(); } catch (error) { console.log(`::warning::Gist: ${String(error.message).split('\n')[0]}`); }
+    }
+    await send(card({
+      title: '📝 Документы обновлены',
+      subtitle: why,
+      text: shorten(writer.summary_ru),
+      note: gist !== 'true' ? '' : asked ? '🔄 Копии в Gist обновятся сами.' : '⚠️ Копии в Gist устарели, а попросить Mac не получилось.',
+      link: [`Коммит ${String(sha).slice(0, 7)}`, `https://github.com/${repo}/commit/${sha}`],
+    }), gist === 'true' && !asked ? [['🔄 Обновить Gist', 'gist:0']] : undefined);
+  }
 } else if (mode === 'rework-result') {
   const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;
   const notes = {

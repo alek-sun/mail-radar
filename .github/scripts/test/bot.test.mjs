@@ -301,6 +301,33 @@ describe('the gist', parallel, () => {
       assert.ok(r.state.gist.at);
     }
   });
+  const docs = (gist, options = {}) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['docs'], ...options,
+    env: { STATUS: 'success', CHANGED: 'true', GIST: gist, SHA: 'abcdef123', REASON: 'PR #5', WRITER_JSON: '{"summary_ru":"x"}', RUN_URL: 'https://x', ...options.env } });
+  it('Docs asks for it without the owner and leaves the state to the poll', async () => {
+    const r = await docs('true', { db: world((d) => { d.issue(31).labels.push('gist-failed'); d.state({ tasks: [5] }); }) });
+    assert.deepEqual(r.issue(31).labels, ['factory-state', 'gist-sync']);
+    assert.deepEqual(r.state, { tasks: [5] });
+    assert.match(r.tg[0].text, /обновятся сами/);
+    assert.ok(!r.tg[0].reply_markup);
+  });
+  it('Docs asks for nothing when the copies are still right', async () => {
+    const r = await docs('');
+    assert.deepEqual(r.gh, []);
+    assert.doesNotMatch(r.tg[0].text, /Gist/);
+  });
+  it('Docs gives the button when it could not ask', async () => {
+    const r = await docs('true', { db: world((d) => { d.issue(31).labels = ['other']; }) });
+    assert.deepEqual(buttons(r.tg[0]), [['gist:0']]);
+  });
+  it('the poll follows a request of Docs: starts the wait, or reports a result that is already there', async () => {
+    const waiting = await run('await m.reportGist()', asked(['gist-sync']));
+    assert.ok(waiting.state.gist.at);
+    assert.deepEqual(waiting.state.tasks, [5]);
+    assert.equal(waiting.tg.length, 0);
+    const done = await run('await m.reportGist(); await m.reportGist()', asked(['gist-done']));
+    assert.equal(done.tg.length, 1);
+    assert.deepEqual(done.state, { tasks: [5] });
+  });
   it('reports the result once and keeps the rest of the state', async () => {
     const r = await run('await m.reportGist(); await m.reportGist()', asked(['gist-done'], { at: ago(1) }));
     assert.equal(r.tg.length, 1);

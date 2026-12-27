@@ -101,7 +101,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 
 - **Plain words**: a text or a photo caption without a command is offered as a task for the PM. A reply to a proposal is saved in the issue under "Owner's notes", which every agent reads; a reply to a message about a PR starts a rework.
 - **One message for `/list`**: one item per page with its buttons; the pages stay after a decision. Rejecting a PR asks for a second press, because the branch is deleted.
-- **Gist copies**: «Update Gist» under a Docs note makes the owner's Mac copy PRIVACY.md and TERMS.md to a gist; the factory's token cannot edit gists.
+- **Gist copies**: when Docs changes PRIVACY.md or TERMS.md, the owner's Mac copies them to a gist by itself (`/gist` for other edits); the factory's token cannot edit gists.
 - **Buttons in the pinned status**: merge a PR that passed QA, open the card of one that did not, approve a plan, get the undecided proposals.
 - **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks are written at once, and a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.

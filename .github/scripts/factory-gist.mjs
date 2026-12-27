@@ -1,27 +1,36 @@
-// «Обновить Gist»: the copies of PRIVACY.md and TERMS.md in the owner's gist. The factory's token cannot edit gists,
-// so the owner's Mac does it with its own `gh` (mac/factory-preview.mjs). They talk through labels of
-// the "Factory state" issue, which only writers can set: `gist-sync` asks, `gist-done` or `gist-failed` answers.
-import { repo, gh, ghJson, send, readState, writeState } from './telegram.mjs';
+// The copies of PRIVACY.md and TERMS.md in the owner's gist: updated after Docs changes one of them, and on /gist. The
+// factory's token cannot edit gists, so the owner's Mac does it with its own `gh` (mac/factory-preview.mjs). They talk
+// through labels of the "Factory state" issue, which only writers can set: `gist-sync` asks, `gist-done` or `gist-failed` answers.
+import { repo, gh, send, readState, writeState } from './telegram.mjs';
 
 const RESULTS = ['gist-done', 'gist-failed'];
-const labelsOf = (issue) => ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'labels').labels.map((l) => l.name);
+
+// Only labels, no state: the Docs job runs next to the poll, and two writers of the state would lose each other's changes.
+// reportGist() picks the request up. Returns false when there is no state issue.
+export function askGist() {
+  const { issue, labels } = readState();
+  if (!issue) return false;
+  for (const name of ['gist-sync', ...RESULTS]) gh('label', 'create', name, '--repo', repo, '--color', 'ededed', '--description', 'Gist copies of PRIVACY.md and TERMS.md', '--force');
+  const old = labels.filter((name) => RESULTS.includes(name));
+  gh('issue', 'edit', String(issue), '--repo', repo, '--add-label', 'gist-sync', ...old.flatMap((name) => ['--remove-label', name]));
+  return true;
+}
 
 export function requestGist() {
-  const { issue, state } = readState();
-  if (!issue) return 'Нет issue «Factory state»: Mac не узнает о просьбе.';
-  for (const name of ['gist-sync', ...RESULTS]) gh('label', 'create', name, '--repo', repo, '--color', 'ededed', '--description', 'Gist copies of PRIVACY.md and TERMS.md', '--force');
-  const old = labelsOf(issue).filter((name) => RESULTS.includes(name));
-  gh('issue', 'edit', String(issue), '--repo', repo, '--add-label', 'gist-sync', ...old.flatMap((name) => ['--remove-label', name]));
-  writeState({ ...state, gist: { at: new Date().toISOString() } });
+  if (!askGist()) return 'Нет issue «Factory state»: Mac не узнает о просьбе.';
+  writeState({ ...readState().state, gist: { at: new Date().toISOString() } });
   return '🔄 Обновлю Gist через твой Mac и напишу, когда будет готово. Обычно это пара минут.';
 }
 
 // Each poll: tells how the request ended, or once that the Mac does not answer.
 export async function reportGist() {
-  const { issue, state } = readState();
-  if (!state.gist) return;
-  const labels = labelsOf(issue);
+  const { issue, state, labels } = readState();
   const result = RESULTS.find((name) => labels.includes(name));
+  if (!state.gist && !result) {
+    // Asked by the Docs job: the ten minutes for the Mac start now.
+    if (labels.includes('gist-sync')) writeState({ ...state, gist: { at: new Date().toISOString() } });
+    return;
+  }
   if (result) {
     gh('issue', 'edit', String(issue), '--repo', repo, '--remove-label', result);
     const { gist, ...rest } = state;

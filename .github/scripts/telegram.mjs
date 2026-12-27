@@ -226,9 +226,9 @@ export const quietFailure = (failure) => isLimit(failure) || (isTransient(failur
 // The factory's own state (the pause on a usage limit and what waits for it) lives in a hidden block of one open issue.
 const STATE_MARK = 'factory-state';
 export function readState() {
-  const [issue] = ghJson('issue', 'list', '--repo', repo, '--label', STATE_MARK, '--state', 'open', '--json', 'number,body', '--limit', '1');
+  const [issue] = ghJson('issue', 'list', '--repo', repo, '--label', STATE_MARK, '--state', 'open', '--json', 'number,body,labels', '--limit', '1');
   const json = issue?.body.match(new RegExp(`<!-- ${STATE_MARK} (.*?) -->`, 's'))?.[1];
-  return { issue: issue?.number, state: json ? JSON.parse(json) : {} };
+  return { issue: issue?.number, labels: (issue?.labels || []).map((l) => l.name), state: json ? JSON.parse(json) : {} };
 }
 export function writeState(state) {
   const { issue } = readState();
