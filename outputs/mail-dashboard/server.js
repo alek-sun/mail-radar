@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { calendarEventKey, carryHiddenEvents, filterExcludedEvents, hideEvent, normalizeCalendarEvents, normalizeSummaryDateYear, pruneHiddenEvents, restoreExcludedEvents, showEvent } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
-import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage } from './mail-helpers.js';
+import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { owlSpeciesByKey } from './owl-species.js';
@@ -2986,6 +2986,9 @@ async function accountRoute(req, res, url) {
     // Archive entries rebuilt from `hiddenById` are not in the saved lists, so the unsubscribe route would not find them.
     const savedIds = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
     for (const item of [...messages, ...hiddenMessages]) item.canUnsubscribe = savedIds.has(item.id) && cache[item.id]?.bulk === true;
+    // «Скопировать код» for a day: read from the saved excerpt for this answer only, never stored. In every category, because
+    // a letter with a code does not always land in «Безопасность». '' tells the page that there is none (any more).
+    for (const item of [...messages, ...hiddenMessages]) item.signInCode = signInCode({ subject: item.subject || cache[item.id]?.subject, snippet: cache[item.id]?.snippet, date: item.date });
     return json(res, 200, { messages, hiddenMessages, marketingMessages, trashedMessages, newMessageIds, customCategories, mutedSenders: await loadMutedSenders(), hiddenEvents: await loadHiddenEvents(), lastRefreshAt: saved.lastRefreshAt || acct().lastRefreshAt, truncated: false });
   }
   if (req.method === 'POST' && url.pathname === '/api/new-marks/mark-all') {

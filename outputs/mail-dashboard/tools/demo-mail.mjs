@@ -10,7 +10,7 @@ const now = Date.now();
 export const at = (daysAgo, hour, minute = 0) => { const date = new Date(now - daysAgo * 864e5); date.setHours(hour, minute, 0, 0); return date.toISOString(); };
 export const day = offset => { const date = new Date(now + offset * 864e5); return date.toLocaleDateString('sv-SE'); };
 let n = 0;
-// Ids start with "demo": assertDemo() relies on it.
+// Ids start with "demo": assertDemo() relies on it. signInCode: '482913' shows «Скопировать код» (the server finds the code).
 export const letter = (fields) => ({ id: `demo${String(++n).padStart(6, '0')}`, threadId: `demo${n}`, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/', isRead: true, isNew: false, canReply: false, senderEmail: `${String(fields.senderName || 'sender').toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`, ...fields });
 
 export const messages = [
