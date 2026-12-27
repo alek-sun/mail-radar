@@ -68,11 +68,6 @@ async function owlGif(browser, scheme) {
       ? { active: true, phase: 'analyzing', status, percent, newMailTotal: 0 }
       : { active: false, phase: 'complete', percent: 100, newMailTotal: 0, lastUpdated: new Date().toISOString(), prefetch: { running: false } } });
   });
-  // The last line has no translation without a note after it (app.js, «Почта проверена»).
-  await page.evaluate(() => {
-    const line = document.querySelector('#progress-phase-text');
-    new MutationObserver(() => { if (line.textContent === 'Почта проверена') line.textContent = 'Mail checked'; }).observe(line, { childList: true, characterData: true, subtree: true });
-  });
   await page.addStyleTag({ content: 'main > header { visibility: hidden; }' });
   await page.waitForTimeout(3_500);
   const box = await page.locator('#progress').boundingBox();

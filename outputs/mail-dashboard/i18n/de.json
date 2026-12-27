@@ -831,7 +831,7 @@
  "Почта": "Post",
  "Почта на этой неделе: {0}": "E-Mails diese Woche: {0}",
  "Почта по полочкам, а мышь — в норку. Зато письма в порядке.": "Die Post ist sortiert, die Maus im Loch. Dafür sind die Briefe in Ordnung.",
- "Почта проверена{0}": "E-Mails geprüft{0}",
+ "Почта проверена": "E-Mails geprüft",
  "Правило «{0}» сохранено: письма раскладываются заново.": "Regel „{0}“ gespeichert: E-Mails werden neu sortiert.",
  "Правило категории": "Kategorieregel",
  "Праздник в мире": "Internationaler Feiertag",

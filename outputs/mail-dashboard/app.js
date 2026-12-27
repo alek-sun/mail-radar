@@ -747,11 +747,11 @@ function renderProgress(progress) {
   if (mailRefreshActive) mouse?.classList.remove('is-gone');
   panel.classList.toggle('is-error', failed);
   panel.classList.toggle('is-cancelled', progress?.phase === 'cancelled');
-  const note = progress.truncated ? ` За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
+  const note = progress.truncated ? `За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
   // Only the owl's own words, without a final full stop.
   $('#progress-phase-text').textContent = (failed ? (progress.error || progress.status || 'Не получилось проверить почту')
-    : mailRefreshActive ? `${progress.status || 'Проверяю почту…'}${note}`
-    : progress.phase === 'cancelled' ? 'Проверка остановлена' : `Почта проверена${note}`).replace(/(?<!\.)\.$/, '');
+    : mailRefreshActive ? sentences(progress.status || 'Проверяю почту…', note)
+    : progress.phase === 'cancelled' ? 'Проверка остановлена' : note ? `${tr('Почта проверена')}. ${tr(note)}` : 'Почта проверена').replace(/(?<!\.)\.$/, '');
   setPixelNumber($('#progress-percent'), `${Math.round(progress.percent || 0)}%`);
   setPixelNumber($('#stat-new'), progress.newMailTotal || 0);
   setPixelNumber($('#stat-headers'), progress.headerOnly || 0);

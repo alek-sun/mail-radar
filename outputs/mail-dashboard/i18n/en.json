@@ -834,7 +834,7 @@
  "Почта": "Mail",
  "Почта на этой неделе: {0}": "Mail this week: {0}",
  "Почта по полочкам, а мышь — в норку. Зато письма в порядке.": "Mail's on the shelves, mouse is in its hole. At least the mail is in order.",
- "Почта проверена{0}": "Mail checked{0}",
+ "Почта проверена": "Mail checked",
  "Правило «{0}» сохранено: письма раскладываются заново.": "Rule “{0}” saved: emails are being re-sorted.",
  "Правило категории": "Category rule",
  "Праздник в мире": "World holiday",
