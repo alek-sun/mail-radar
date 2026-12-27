@@ -1,0 +1,66 @@
+# Using Mail Radar
+
+Everything you can do once Mail Radar is [set up](../README.md#setup).
+
+- [Start and stop](#start-and-stop)
+- [Checking mail](#checking-mail)
+- [Working with letters](#working-with-letters)
+- [Replying](#replying)
+- [Settings and the model](#settings-and-the-model)
+
+## Start and stop
+
+- **Start:** open the Mail Radar app. Or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
+- **Stop:** press the power button in the top right corner, or close the Terminal window.
+
+## Checking mail
+
+- Mail is checked automatically. The line next to the owl says when it was last checked and when the next check is.
+- **Check now:** at the very top of the page, pull it down, or swipe up with two fingers on the trackpad.
+- **How often:** **⋯** → **Mail**.
+- **Notifications:** press the bell at the top. A crossed-out bell means notifications are off.
+
+## Working with letters
+
+- **Read a letter:** click its card or headline to see details. **Show original** shows the full text with its links, and **Open in Gmail** opens the letter in Gmail.
+- **Find a letter:** type in the search field above the list. It looks through the open tab. If other tabs, the archive or the bin have matches too, **Also found in** below the list shows how many; click one to open it with the same search.
+- **Spot attachments:** a paperclip next to the time means the letter has attachments. It is a guess until you open the details; then the card shows what the letter really has.
+- **Copy a sign-in code:** when a letter brings a one-time code, its card shows the code with **Copy code** for 24 hours. If the app is not sure which number is the code, it shows nothing.
+- **Deals:** the **Marketing** tab shows each offer in one line. **Open offer** (the ↗ button on a wide screen) goes to the shop's site; the button is there when the mailing has a link. A click anywhere else on the line, the headline too, shows the details. The same mailing has **Open offer** in other tabs too.
+- **See one sender's letters:** click the sender's name on a card, in **Marketing** too. The open tab shows only their letters, and **From: name** appears above the list. **Archive these** archives all the letters shown, with one **Undo**. Press × or `Esc` to get the full list back. Senders with exactly the same name are shown together.
+- **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
+- **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
+- **Mute a sender:** **Mute sender** in a letter's details. Letters from that address no longer show in Mail Radar, now or later. Letters in **Security** still do, and nothing changes in Gmail. To bring a sender back, press **⋯** → **Mail** → **Muted senders**.
+- **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
+- **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
+- **If something fails:** when a letter could not be archived, deleted or brought back, the notice at the bottom says why and has **Try again**. The letter stays where it was.
+- **All shortcuts:** the keyboard button at the top.
+
+## Replying
+
+Letters that wait for an answer have two blue icons. **Awaiting reply** above the list shows only these letters. Once you have answered, the letter leaves this list and gets a **Replied** label. If you answered in Gmail itself, for example on your phone, this happens at the next mail check. The reply icons stay, in grey, in case you want to add something.
+
+1. Press the **pencil**. The app writes a short draft in the letter's language.
+2. To read the draft in Russian, press **RU** in the switch at the top (for example **DE | RU**). Press the letter's language to switch back. For now the second language of the switch is always Russian: drafts are written for a Russian-speaking reader and translated into the letter's language.
+3. To add a question, press one of the phrases under **You can add more**.
+4. To write your own answer, press **Dictate** and speak, or just type.
+5. **Improve** fixes mistakes and matches your earlier letters to this person. **Restore** brings your text back.
+6. If your answer is not in the letter's language, the app offers to translate it.
+7. Press **Send** twice. The reply goes into the same Gmail thread.
+
+You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. To find such letters, press **Unsent reply** above the list: it shows only them, and it is there only when the open tab has at least one. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
+
+The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
+
+## Settings and the model
+
+- **Settings:** press **⋯**. The menu has the look (theme, language, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
+- **Language:** **⋯** → **View** → **Language**. The page reloads in the new language at once; the model then translates the cards you already have, which takes a few minutes, and a notice tells you when it is done. The **On this day** sheet (click the clock) shows the holidays of that language's country.
+- **Likes and dislikes:** the facts in **On this day** and what the owl and the mouse say have 👍 and 👎. A text goes away as soon as you rate it. A disliked one gives way to another and does not come back, and topics you like come up more often. To hide the buttons, turn off **⋯** → **More** → **Likes and dislikes**. To start over, press **Clear ratings** there. Your letters are not affected.
+- **Another Gmail account:** press **+** next to your address at the top.
+- **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
+- **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
+
+---
+
+[← Back to the README](../README.md)

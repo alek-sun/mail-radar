@@ -1,26 +1,43 @@
-<h1 align="center">Mail Radar</h1>
-
-<p align="center"><b>Your Gmail, read by an AI that lives on your own computer.</b><br>
-Only the letters that matter, each in two sentences, with the dates in a calendar.</p>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/banner-dark.png">
+    <img src="docs/screenshots/banner-light.png" alt="Mail Radar: your Gmail, read by an AI that lives on your own computer" width="100%">
+  </picture>
+</h1>
 
 <p align="center">
-  <a href="#setup-about-30-minutes">Setup</a> ·
-  <a href="#everyday-use">Everyday use</a> ·
+  <a href="#your-privacy"><img alt="AI: 100% local" src="https://img.shields.io/badge/AI-100%25_local-2457c5?style=flat-square"></a>
+  <a href="https://ollama.com"><img alt="Runs on Ollama" src="https://img.shields.io/badge/runs_on-Ollama-2457c5?style=flat-square&logo=ollama&logoColor=white"></a>
+  <a href="https://nodejs.org"><img alt="Node.js 22 or newer" src="https://img.shields.io/badge/Node.js-22%2B-2457c5?style=flat-square&logo=nodedotjs&logoColor=white"></a>
+  <img alt="6 languages" src="https://img.shields.io/badge/languages-6-2457c5?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2457c5?style=flat-square"></a>
+</p>
+
+<p align="center"><b>Only the letters that matter, each in two sentences, with the dates in a calendar.</b></p>
+
+<p align="center">
+  <a href="#what-it-does">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#setup">Setup</a> ·
+  <a href="docs/GUIDE.md">User guide</a> ·
   <a href="#your-privacy">Privacy</a> ·
   <a href="#if-something-doesnt-work">Problems</a>
 </p>
 
-<p align="center"><img src="docs/screenshots/overview-light.png" alt="Mail Radar: the owl's strip, letters with short summaries, and a calendar with dates from the letters" width="900"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+    <img src="docs/screenshots/overview-light.png" alt="Mail Radar: the owl's strip, letters with short summaries, and a calendar with dates from the letters" width="900">
+  </picture>
+</p>
 
 <table align="center">
   <tr>
-    <td align="center">🔒 <b>Private</b><br>The AI model runs on your computer.<br>Letters are not sent to an online AI.</td>
-    <td align="center">🆓 <b>Free</b><br>No account,<br>no subscription.</td>
-    <td align="center">🦉 <b>Friendly</b><br>A pixel owl sorts your mail<br>while it is checked.</td>
+    <td align="center" width="33%">🔒 <b>Private</b><br>The AI model runs on your computer.<br>Letters are not sent to an online AI.</td>
+    <td align="center" width="33%">🆓 <b>Free</b><br>No account,<br>no subscription.</td>
+    <td align="center" width="33%">🦉 <b>Friendly</b><br>A pixel owl sorts your mail<br>while it is checked.</td>
   </tr>
 </table>
-
-> The app speaks English, German, Spanish, French, Dutch and Russian. It starts in your browser's language; to switch, press **⋯** → **View** → **Language**. Summaries and the owl's lines follow the chosen language. This guide uses the English interface.
 
 ## What it does
 
@@ -65,15 +82,24 @@ Only the letters that matter, each in two sentences, with the dates in a calenda
 
 ### An owl keeps you company
 
-<p><img src="docs/screenshots/owl.png" alt="The owl dozes between checks and tells a fact about the mail"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/owl-dark.gif">
+    <img src="docs/screenshots/owl-light.gif" alt="Animation: the owl sorts letters with a magnifier while a mouse runs along the progress bar to the cheese; then the owl comments on it" width="900">
+  </picture>
+</p>
 
 While mail is checked, the owl sorts letters and a mouse carries the progress bar to the cheese. Between checks the owl dozes. Click her and she tells you something about your mail or about owls. Press 👍 or 👎 on what she says: she repeats what you like more often and drops what you do not. She hoots when new letters arrive.
+
+### Six languages
+
+The app speaks English, German, Spanish, French, Dutch and Russian. It starts in your browser's language; to switch, press **⋯** → **View** → **Language**. Summaries and the owl's lines follow the chosen language. This guide uses the English interface.
 
 ### Your look
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/overview-dark.png" alt="Dark theme during a mail check"><br>Dark theme</td>
+    <td align="center"><img src="docs/screenshots/overview-dark.png" alt="Dark theme"><br>Dark theme</td>
     <td align="center"><img src="docs/screenshots/classic.png" alt="The plain Classic style"><br>Plain style</td>
   </tr>
   <tr>
@@ -84,16 +110,34 @@ While mail is checked, the owl sorts letters and a mouse carries the progress ba
 
 <p align="center"><sub>All screenshots show made-up letters.</sub></p>
 
-## Setup (about 30 minutes)
+## How it works
+
+```mermaid
+flowchart LR
+    Gmail["📬 Gmail"] -->|new letters| App
+    subgraph Computer["💻 Your computer"]
+        App["Mail Radar"] <-->|reads and summarizes| Model["AI model in Ollama"]
+        App --> Page["Page in your browser:<br/>summaries, reply drafts, dates"]
+    end
+    Page -->|when you press Send| Reply["📬 Gmail thread"]
+    Page -->|when you confirm| Calendar["📅 Google Calendar"]
+```
+
+The model works on your computer, so your letters are not sent to an online AI. What can leave your computer, and when, is listed in [Your privacy](#your-privacy).
+
+## Setup
+
+About **30 minutes**, once.
 
 You need:
 - a Mac (Windows and Linux work too, but these steps are for macOS);
 - a Gmail account;
 - about 5 GB of free disk space for the AI model.
 
-You do this once. There are four steps.
+There are four steps. Click a step to open it.
 
-### Step 1. Install two free programs
+<details>
+<summary><b>Step 1. Install two free programs</b></summary>
 
 1. **Node.js** runs Mail Radar. Go to [nodejs.org](https://nodejs.org), download the **LTS** version (22 or newer) and install it.
 2. **Ollama** runs the AI model. Go to [ollama.com](https://ollama.com), download it, install it and open it. A small llama icon appears in the menu bar.
@@ -105,14 +149,20 @@ You do this once. There are four steps.
 
    Wait until it says *success*. It downloads a few gigabytes.
 
-### Step 2. Download Mail Radar
+</details>
+
+<details>
+<summary><b>Step 2. Download Mail Radar</b></summary>
 
 1. On this GitHub page, press the green **Code** button, then **Download ZIP**.
 2. Open the ZIP file and move the folder to a place you will remember, for example **Documents**.
 
 The app is in the folder `outputs/mail-dashboard` inside it.
 
-### Step 3. Get a Google key
+</details>
+
+<details>
+<summary><b>Step 3. Get a Google key</b></summary>
 
 Google lets an app read your mail only with a key. You make this key yourself, for free, in Google Cloud. It looks technical, but you fill in the form only once.
 
@@ -130,7 +180,10 @@ Google lets an app read your mail only with a key. You make this key yourself, f
 
 Keep the Client secret to yourself. Don't post it or send it to anyone.
 
-### Step 4. Start Mail Radar and connect Gmail
+</details>
+
+<details>
+<summary><b>Step 4. Start Mail Radar and connect Gmail</b></summary>
 
 1. In Terminal, type `cd ` (with a space at the end). Drag the `mail-dashboard` folder from Finder into the Terminal window and press Enter.
 2. Start the app:
@@ -148,7 +201,10 @@ Done. The first check reads your recent mail and can take a few minutes. The owl
 
 All important letters are in one list at first. The row **Add tabs** above it offers **Security**, **Events** and **Finance**: press one to get a tab with those letters. Press × if you don't need them. Later you can add any of them, or your own tab, with **+** at the end of the tabs.
 
-### Optional: a Mac app with notifications
+</details>
+
+<details>
+<summary><b>Optional: a Mac app with notifications</b></summary>
 
 With the Mac app, you start Mail Radar from the Dock instead of Terminal, and you get notifications about important mail. In Terminal, inside the `mail-dashboard` folder, run once:
 
@@ -158,60 +214,17 @@ mac/build-app.sh
 
 This adds **Mail Radar** to your *Applications* folder. Open it and allow its notifications in **System Settings → Notifications**.
 
+</details>
+
 ## Everyday use
 
-### Start and stop
+- **Start:** open the Mail Radar app, or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
+- **Mail is checked automatically.** To check now, pull the page down at the very top.
+- **Click a card** to read the details. The **pencil** writes a reply draft.
+- **Archive** with `Cmd+]`, **delete** with `Cmd+Backspace`. **Undo** is in the notice at the bottom.
+- **Settings** are under **⋯**: theme, language, sounds, the owl and more.
 
-- **Start:** open the Mail Radar app. Or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
-- **Stop:** press the power button in the top right corner, or close the Terminal window.
-
-### Checking mail
-
-- Mail is checked automatically. The line next to the owl says when it was last checked and when the next check is.
-- **Check now:** at the very top of the page, pull it down, or swipe up with two fingers on the trackpad.
-- **How often:** **⋯** → **Mail**.
-- **Notifications:** press the bell at the top. A crossed-out bell means notifications are off.
-
-### Working with letters
-
-- **Read a letter:** click its card or headline to see details. **Show original** shows the full text with its links, and **Open in Gmail** opens the letter in Gmail.
-- **Find a letter:** type in the search field above the list. It looks through the open tab. If other tabs, the archive or the bin have matches too, **Also found in** below the list shows how many; click one to open it with the same search.
-- **Spot attachments:** a paperclip next to the time means the letter has attachments. It is a guess until you open the details; then the card shows what the letter really has.
-- **Copy a sign-in code:** when a letter brings a one-time code, its card shows the code with **Copy code** for 24 hours. If the app is not sure which number is the code, it shows nothing.
-- **Deals:** the **Marketing** tab shows each offer in one line. **Open offer** (the ↗ button on a wide screen) goes to the shop's site; the button is there when the mailing has a link. A click anywhere else on the line, the headline too, shows the details. The same mailing has **Open offer** in other tabs too.
-- **See one sender's letters:** click the sender's name on a card, in **Marketing** too. The open tab shows only their letters, and **From: name** appears above the list. **Archive these** archives all the letters shown, with one **Undo**. Press × or `Esc` to get the full list back. Senders with exactly the same name are shown together.
-- **Archive:** `Cmd+]` or the box icon on the card. In the archive tab, the same key brings a letter back.
-- **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
-- **Mute a sender:** **Mute sender** in a letter's details. Letters from that address no longer show in Mail Radar, now or later. Letters in **Security** still do, and nothing changes in Gmail. To bring a sender back, press **⋯** → **Mail** → **Muted senders**.
-- **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
-- **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
-- **If something fails:** when a letter could not be archived, deleted or brought back, the notice at the bottom says why and has **Try again**. The letter stays where it was.
-- **All shortcuts:** the keyboard button at the top.
-
-### Replying
-
-Letters that wait for an answer have two blue icons. **Awaiting reply** above the list shows only these letters. Once you have answered, the letter leaves this list and gets a **Replied** label. If you answered in Gmail itself, for example on your phone, this happens at the next mail check. The reply icons stay, in grey, in case you want to add something.
-
-1. Press the **pencil**. The app writes a short draft in the letter's language.
-2. To read the draft in Russian, press **RU** in the switch at the top (for example **DE | RU**). Press the letter's language to switch back. For now the second language of the switch is always Russian: drafts are written for a Russian-speaking reader and translated into the letter's language.
-3. To add a question, press one of the phrases under **You can add more**.
-4. To write your own answer, press **Dictate** and speak, or just type.
-5. **Improve** fixes mistakes and matches your earlier letters to this person. **Restore** brings your text back.
-6. If your answer is not in the letter's language, the app offers to translate it.
-7. Press **Send** twice. The reply goes into the same Gmail thread.
-
-You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. To find such letters, press **Unsent reply** above the list: it shows only them, and it is there only when the open tab has at least one. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
-
-The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
-
-### Settings and the model
-
-- **Settings:** press **⋯**. The menu has the look (theme, language, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
-- **Language:** **⋯** → **View** → **Language**. The page reloads in the new language at once; the model then translates the cards you already have, which takes a few minutes, and a notice tells you when it is done. The **On this day** sheet (click the clock) shows the holidays of that language's country.
-- **Likes and dislikes:** the facts in **On this day** and what the owl and the mouse say have 👍 and 👎. A text goes away as soon as you rate it. A disliked one gives way to another and does not come back, and topics you like come up more often. To hide the buttons, turn off **⋯** → **More** → **Likes and dislikes**. To start over, press **Clear ratings** there. Your letters are not affected.
-- **Another Gmail account:** press **+** next to your address at the top.
-- **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
-- **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
+Search, unsubscribing, muting senders, replies, settings: all of it is in the **[user guide](docs/GUIDE.md)**.
 
 ## Your privacy
 
@@ -237,17 +250,49 @@ More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 
 ## If something doesn't work
 
-- **The page says "Couldn't load your mail":** check that Mail Radar is still running on your computer, then press **Try again**. The page also tries again by itself every minute.
-- **"Ollama is not running", or there are no summaries:** open the Ollama app. Check that the llama icon is in the menu bar.
-- **Google asks you to connect again after a week:** while your Google Cloud app is in *Testing* mode, Google keeps access for only 7 days. Press the reconnect button on the page. To stop this, publish the app on the **Audience** page in Google Cloud.
-- **"Address already in use":** Mail Radar is already running. Open [http://localhost:8765](http://localhost:8765), or close the other Terminal window first.
-- **An error about the redirect URI:** in Google Cloud, check that the redirect address is exactly `http://localhost:8765/oauth2callback`.
+<details>
+<summary>The page says "Couldn't load your mail"</summary>
 
-## Removing Mail Radar
+check that Mail Radar is still running on your computer, then press **Try again**. The page also tries again by itself every minute.
+
+</details>
+
+<details>
+<summary>"Ollama is not running", or there are no summaries</summary>
+
+open the Ollama app. Check that the llama icon is in the menu bar.
+
+</details>
+
+<details>
+<summary>Google asks you to connect again after a week</summary>
+
+while your Google Cloud app is in *Testing* mode, Google keeps access for only 7 days. Press the reconnect button on the page. To stop this, publish the app on the **Audience** page in Google Cloud.
+
+</details>
+
+<details>
+<summary>"Address already in use"</summary>
+
+Mail Radar is already running. Open [http://localhost:8765](http://localhost:8765), or close the other Terminal window first.
+
+</details>
+
+<details>
+<summary>An error about the redirect URI</summary>
+
+in Google Cloud, check that the redirect address is exactly `http://localhost:8765/oauth2callback`.
+
+</details>
+
+<details>
+<summary><b>Removing Mail Radar</b></summary>
 
 1. Delete the Mail Radar folder. If you built the Mac app, delete *Mail Radar* from *Applications* too.
 2. Remove its access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 3. If you like, delete the AI model with `ollama rm qwen3.5:4b` and uninstall Ollama.
+
+</details>
 
 ## Agent factory
 
@@ -262,7 +307,7 @@ Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM 
 
 - How the app works: [PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and the [technical README](outputs/mail-dashboard/README.md).
 - The pixel owl: [OWL.md](outputs/mail-dashboard/OWL.md).
-- The screenshots above are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) on demo data.
+- The screenshots are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) and the banner and the animated owl by [`readme-art.mjs`](outputs/mail-dashboard/tools/readme-art.mjs), on demo data.
 
 ## License
 

@@ -1,6 +1,6 @@
 # Mail Radar — technical notes
 
-A step-by-step install guide for non-technical users is in the [repository README](../../README.md). Architecture, processing flow and local state: [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md); the pixel owl: [OWL.md](OWL.md).
+A step-by-step install guide for non-technical users is in the [repository README](../../README.md), and the user guide is [docs/GUIDE.md](../../docs/GUIDE.md). Architecture, processing flow and local state: [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md); the pixel owl: [OWL.md](OWL.md).
 
 Mail Radar runs on `http://localhost:8765`. While the local server is running, it checks non-sent Gmail messages from the selected period (1–30 days, 7 by default, up to 500 messages) plus explicit Mail Radar test messages at the selected interval (one hour by default). For uncached messages, it first checks the sender, subject, date, and Gmail excerpt with a local Ollama model; it downloads full text only for likely-important candidates, then summarizes those messages in batches of three. Results are saved after each batch, and the dashboard polls progress while the background refresh runs. Unchanged messages reuse their local metadata and classification cache. Gmail requests use up to three concurrent workers and retry temporary rate limits with exponential backoff. Important messages from the selected period (1–30 days, default 7) are saved locally. Archiving a message in Mail Radar archives it in Gmail as well, and restoring returns it to the inbox (see below).
 

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { messages, owlFacts, openDemo } from './demo-mail.mjs';
+import { messages, openDemo } from './demo-mail.mjs';
 
 const require = createRequire(path.join(process.cwd(), 'noop.js'));
 const { chromium } = require('playwright');
@@ -20,7 +20,7 @@ const card = index => `.card[data-message-id="${messages[index].id}"]`;
 // Each shot: page size, theme, what to do on the page, and what to cut out (a selector, padded), or the whole viewport.
 const shots = [
   { name: 'overview-light.png', width: 1440, height: 1000, scheme: 'light' },
-  { name: 'overview-dark.png', width: 1440, height: 1000, scheme: 'dark', busy: true },
+  { name: 'overview-dark.png', width: 1440, height: 1000, scheme: 'dark' },
   { name: 'classic.png', width: 1440, height: 1000, scheme: 'light', style: 'classic' },
   { name: 'phone.png', width: 390, height: 844, scheme: 'light', touch: true },
   { name: 'quick-reply.png', width: 1440, height: 1000, scheme: 'light', clip: '.reply-popover', pad: 1,
@@ -34,18 +34,6 @@ const shots = [
     } },
   { name: 'calendar.png', width: 1440, height: 1500, scheme: 'light', clip: ['text=Upcoming events', '.calendar-form'], pad: 16,
     act: async page => { await page.getByText('Add to calendar').first().click(); await page.waitForTimeout(700); } },
-  { name: 'owl.png', width: 1440, height: 1000, scheme: 'light', clip: ['#progress', '.owl-bubble'], pad: 8, css: 'main > header, body > header, .page > header { visibility: hidden; }',
-    act: async page => {
-      // A click on the owl: she does a trick and tells a fact; clicked until the fact is one about the mail.
-      for (let i = 0; i < 12; i++) {
-        await page.locator('.owl-scene').click({ position: { x: 125, y: 70 }, force: true });
-        await page.waitForTimeout(700);
-        const text = await page.locator('.owl-bubble').last().textContent().catch(() => '');
-        if (owlFacts.includes(text)) break;
-        await page.waitForTimeout(800);
-      }
-      await page.waitForTimeout(1_100);
-    } },
   { name: 'settings.png', width: 1440, height: 1100, scheme: 'light', clip: '#more-menu > :not(summary)', pad: 1,
     act: async page => {
       await page.locator('#more-menu > summary').click();
@@ -57,12 +45,11 @@ const only = arg('only', '');
 const browser = await chromium.launch();
 for (const shot of shots.filter(item => !only || item.name.startsWith(only))) {
   const page = await openDemo(browser, { base, width: shot.width, height: shot.height, scheme: shot.scheme, style: shot.style || 'mono', touch: Boolean(shot.touch), busy: Boolean(shot.busy) });
-  if (shot.css) await page.addStyleTag({ content: shot.css });
   await shot.act?.(page);
   if (!shot.act) await page.mouse.move(1, 1);
   let clip;
   if (shot.clip) {
-    // Several selectors: the box that holds them all (the owl's strip with her bubble above it).
+    // Several selectors: the box that holds them all.
     const boxes = await Promise.all([shot.clip].flat().map(selector => page.locator(selector).last().boundingBox()));
     const pad = shot.pad || 0;
     const left = Math.max(0, Math.min(...boxes.map(box => box.x)) - pad);
