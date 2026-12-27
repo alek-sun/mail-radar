@@ -113,14 +113,20 @@ The app speaks English, German, Spanish, French, Dutch and Russian. It starts in
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     Gmail["📬 Gmail"] -->|new letters| App
     subgraph Computer["💻 Your computer"]
         App["Mail Radar"] <-->|reads and summarizes| Model["AI model in Ollama"]
         App --> Page["Page in your browser:<br/>summaries, reply drafts, dates"]
     end
-    Page -->|when you press Send| Reply["📬 Gmail thread"]
+    Page -->|when you press Send| Reply["✉️ Reply in Gmail"]
     Page -->|when you confirm| Calendar["📅 Google Calendar"]
+
+    classDef own fill:#2457c5,stroke:#2457c5,color:#ffffff
+    classDef google fill:#e8eefb,stroke:#4f83e4,color:#172033
+    class App,Model,Page own
+    class Gmail,Reply,Calendar google
+    style Computer fill:transparent,stroke:#4f83e4,stroke-dasharray:4 4
 ```
 
 The model works on your computer, so your letters are not sent to an online AI. What can leave your computer, and when, is listed in [Your privacy](#your-privacy).
