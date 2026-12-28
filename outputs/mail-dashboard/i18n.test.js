@@ -216,6 +216,20 @@ test('the page translator skips a textarea, so its hints are translated where th
   for (const field of fields) assert.doesNotMatch(field, /(?:title|aria-label|placeholder)="[^"$]*[А-Яа-яЁё]/, field);
 });
 
+test('the question before disconnecting an account is whole in every language, also without an address', () => {
+  for (const { code } of languages.filter(item => item.code !== 'ru')) {
+    const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    for (const name of ['person@example.com', translator.tr('этот аккаунт')]) {
+      for (const text of [`Отключить ${name} и удалить его локальные данные Mail Radar? Письма в Gmail не изменятся.`, `Отключить ${name}? Mail Radar перестанет проверять почту, письма в Gmail не изменятся.`]) {
+        const line = translator.tr(text);
+        assert.ok(line.includes(name), `${code}: ${line}`);
+        assert.doesNotMatch(line, /[А-Яа-яЁё]/, code);
+      }
+    }
+    for (const label of ['Отключить аккаунт', 'Отмена']) assert.doesNotMatch(translator.tr(label), /[А-Яа-яЁё]/, code);
+  }
+});
+
 test('the rule of a category reads as a description in every language', () => {
   for (const { code } of languages.filter(item => item.code !== 'ru')) {
     const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
