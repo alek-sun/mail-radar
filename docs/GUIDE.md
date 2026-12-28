@@ -13,7 +13,8 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 
 ## Start and stop
 
-- **Start:** open the Mail Radar app. Or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
+- **Start:** open the Mail Radar app: it is in the *Applications* folder in your home folder, in Launchpad and in Spotlight. Without the app, run `npm start` in `outputs/mail-dashboard` and open [http://localhost:8765](http://localhost:8765).
+- **After moving the Mail Radar folder, or to get the app back:** double-click **Install Mail Radar** in the folder. Your settings and saved mail cards stay.
 - **Stop:** press the power button in the top right corner, or close the Terminal window.
 
 ## Checking mail
