@@ -110,10 +110,10 @@ for i, (x, title, line) in enumerate(steps):
 
 o.append('</g>')
 
-# Telegram: the bot's own messages, translated from Russian
+# Telegram: the bot's own messages
 TY = 1014
 text(64, TY, 'How I run it from Telegram', 27, INK, 600)
-text(R, TY, 'Example: one real change, in the bot’s own format, translated from Russian', 16, MUT, 400, 'end')
+text(R, TY, 'Example: one real change, in the bot’s own format', 16, MUT, 400, 'end')
 CW, BUB, BUBH = 400, '#fff', 240
 rect(64, TY + 28, 1296, 370, '#dbe6f5', LINE)
 def chat(x, head, title, sub, lines, rows):
