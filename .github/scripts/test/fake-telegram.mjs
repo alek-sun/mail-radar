@@ -1,5 +1,5 @@
 // Fake Telegram for the bot's tests, loaded with --import: `UPDATES` holds the updates, each with an optional `at` (ms after
-// the start); calls are appended to CALLS. TG_FAIL names a method that fails once.
+// the start); calls are appended to CALLS. TG_FAIL names a method that fails once, PINNED is the pinned message.
 import fs from 'node:fs';
 
 const start = Date.now();
@@ -20,7 +20,7 @@ globalThis.fetch = async (url, { body }) => {
   } else if (!/My/.test(method)) {
     fs.appendFileSync(process.env.CALLS, `${JSON.stringify({ tg: method, at: Date.now() - start, ...payload })}\n`);
     if (failing === method) { failing = ''; return { json: async () => ({ ok: false, description: 'boom' }) }; }
-    result = { message_id: 900 };
+    result = method === 'getChat' ? { pinned_message: JSON.parse(process.env.PINNED || 'null') } : { message_id: 900 };
   }
   return { json: async () => ({ ok: true, result }) };
 };

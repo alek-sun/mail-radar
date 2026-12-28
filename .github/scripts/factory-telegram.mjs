@@ -3,7 +3,8 @@
 // anyone can find the bot and press a button in a forwarded message.
 import { repo, owner, tg, gh, ghJson, rejectReasons, BRIEF_MARK, card, send, shorten, proposalButtons, replyTarget, addOwnerNote, parseTg, saveTg, inlineKeyboard, amsterdamTime, usageSince, usageLines, usageTotal, dollars, askButton, lookButtons, taskOf, taskNumbers } from './telegram.mjs';
 import { requestGist } from './factory-gist.mjs';
-import { collect, statusCard, statusButtons, STATUS_MARK } from './factory-status.mjs';
+import { collect, STATUS_MARK } from './factory-status.mjs';
+import { pinStatus } from './factory-pin.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
 import { outsideOf, outsideSubtitle, viewOutside, refusal, markOutside, shaOf, outsideCard, outsideButtons, reviewButton, leaveButtons, notesOf, addNotes, takenPr } from './factory-outside.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextTask, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
@@ -211,8 +212,7 @@ async function sendUsage() {
 }
 
 async function sendStatus() {
-  const s = collect();
-  await send(statusCard(s), statusButtons(s), { silent: true });
+  await pinStatus({ move: true });
   return null;
 }
 
@@ -438,6 +438,8 @@ async function setProfile() {
 
 async function onMessage(message) {
   listed = null;
+  // «… pinned a message» after /status says nothing new.
+  if (message.pinned_message && message.from?.is_bot) return void await tg('deleteMessage', { chat_id: message.chat.id, message_id: message.message_id }).catch(() => {});
   if (String(message.from?.id) !== owner) return;
   const typed = String(message.text || message.caption || '').trim();
   if (!typed) {

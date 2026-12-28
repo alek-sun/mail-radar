@@ -8,6 +8,7 @@ import { bot, run, world, message, press, buttons, scripts, root, PLAN } from '.
 
 const CARD = 'Синяя кнопка\n#55 · 2–3 дня\n\nСуть.';
 const STATUS = '🙋 ждут тебя: 3\n\n🔀 PR #57 · можно влить\n🧭 Бриф #9\n🏭 Статус фабрики · обновлено 10:00';
+const sentOf = (r) => r.tg.find((c) => c.tg === 'sendMessage');
 const PAGES = ['list:0:pr57', 'list:1:pr58'];
 const parallel = { concurrency: 4 };
 const accepted = (db) => { db.issue(55).labels.push('accepted'); };
@@ -282,7 +283,7 @@ describe('plans wait in the queue', parallel, () => {
     assert.ok(!r.gh.some((c) => c.startsWith('workflow')));
     assert.deepEqual(r.state.tasks, [55]);
     const status = await bot(message('/status'), { db: r.db });
-    assert.ok(!buttons(status.tg[0]).flat().includes('plan:55'));
+    assert.ok(!buttons(sentOf(status)).flat().includes('plan:55'));
   });
   it('the poll starts the plan in its turn', async () => {
     assert.deepEqual((await advance((d) => d.runs.push('Implement proposal #1'))).gh.filter((c) => c.startsWith('workflow')), []);
@@ -293,9 +294,10 @@ describe('plans wait in the queue', parallel, () => {
     assert.match(r.tg.at(-1).text, /будет готов план #60/);
     assert.deepEqual(r.state.tasks, [55]);
   });
-  it('two runs are named in the first line of the status', async () => {
+  it('two runs are counted in the first line of the status and named below', async () => {
     const r = await bot(message('/status'), { db: world((d) => d.runs.push('Implement proposal #1', 'Plan for proposal #60')) });
-    assert.match(r.tg[0].text, /🔨 Реализация #1 \+ 📝 План #60/);
+    assert.match(sentOf(r).text, /^<b>.*⚙️ 2 в работе.*<\/b>/);
+    assert.match(sentOf(r).text, /🔨 Первая · 0 мин · #1\n📝 Большая задача · план · 0 мин · #60/);
   });
 });
 
@@ -337,9 +339,34 @@ describe('«Остановить»', parallel, () => {
 });
 
 describe('the status', parallel, () => {
-  const waits = async (...runs) => buttons((await bot(message('/status'), { db: world((d) => d.runs.push(...runs)) })).tg[0]).flat();
+  const waits = async (...runs) => buttons(sentOf(await bot(message('/status'), { db: world((d) => d.runs.push(...runs)) }))).flat();
   it('merges only a PR that passed QA and left the old tests alone', async () => {
     assert.deepEqual(await waits(), ['merge:57', 'cards:58', 'plan:60', 'cards:0']);
+  });
+  it('has decisions first, then the work, and no empty sections', async () => {
+    const text = async (change) => sentOf(await bot(message('/status'), { db: world(change) })).text.replace(/ · \d\d:\d\d$/, '');
+    assert.equal(await text((d) => { d.runs.push('Rework PR #58', 'Docs'); d.state({ tasks: [55] }); d.issue(55).labels.push('accepted'); }), [
+      '<b>🙋 2 решения · ⚙️ 2 в работе</b>', '',
+      '<b>Реши</b>', '🔀 Первая — можно влить · PR #57', '📝 Большая задача — одобрить план · #60', '',
+      '<b>В работе</b>', '🔧 Вторая · доработка · 0 мин · PR #58', '📚 Docs обновляет документы · 0 мин', '🕒 В очереди: 1', '',
+      '🏭 Статус фабрики'].join('\n'));
+    assert.equal(await text((d) => { d.issues.length = 1; d.prs = []; }), '<b>✅ Всё спокойно</b>\n\n🏭 Статус фабрики');
+  });
+  it('/status moves the pinned message to the end, the poll edits it in place', async () => {
+    const env = { PINNED: JSON.stringify({ message_id: 40, from: { is_bot: true }, text: STATUS }) };
+    const calls = (r) => r.tg.map((c) => [c.tg, c.message_id].filter(Boolean).join(' '));
+    assert.deepEqual(calls(await bot(message('/status'), { env })), ['getChat', 'sendMessage', 'pinChatMessage 900', 'deleteMessage 40']);
+    assert.deepEqual(calls(await run(path.join(scripts, 'factory-pin.mjs'), { env })), ['getChat', 'editMessageText 40']);
+    const old = await bot(message('/status'), { env: { ...env, TG_FAIL: 'deleteMessage' } });
+    assert.deepEqual(calls(old).slice(3), ['deleteMessage 40', 'unpinChatMessage 40', 'editMessageText 40']);
+    // Somebody else's pinned message stays.
+    const other = { PINNED: JSON.stringify({ message_id: 41, from: { is_bot: false }, text: 'x' }) };
+    assert.deepEqual(calls(await bot(message('/status'), { env: other })), ['getChat', 'sendMessage', 'pinChatMessage 900']);
+  });
+  it('the service message about a pin is removed', async () => {
+    const pin = message(null, { pinned_message: {} });
+    pin.message.from = { id: 99, is_bot: true };
+    assert.deepEqual((await bot(pin)).tg.map((c) => c.tg), ['deleteMessage']);
   });
   it('hides a PR while its implementation or rework runs', async () => {
     assert.ok(!(await waits('Implement proposal #1')).includes('merge:57'));
@@ -517,19 +544,19 @@ describe('the Claude limits', parallel, () => {
 
   it('shows what is left and when each window resets', async () => {
     assert.deepEqual(await windows(limits, at), [
-      { left: 68, text: '🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 68%\n      5 часов · сброс в 22:00' },
-      { left: 15, text: '🟥🟥⬜⬜⬜⬜⬜⬜⬜⬜ 15%\n      неделя · сброс чт в 19:00' },
+      { left: 68, text: '5 часов 68% (до 22:00)' },
+      { left: 15, text: 'неделя 15% (до чт 19:00)' },
     ]);
   });
   it('a window is full again after its reset', async () => {
-    assert.equal((await windows(limits, '2026-12-28T21:30:00Z'))[0].text, '🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100%\n      5 часов · сбросился в 22:00');
+    assert.equal((await windows(limits, '2026-12-28T21:30:00Z'))[0].text, '5 часов 100%');
   });
   it('is in the pinned status, and is left out while nothing is known', async () => {
     const pin = async (state) => (await run(path.join(scripts, 'factory-pin.mjs'), { db: world((d) => d.state(state)) })).tg.find((c) => c.tg === 'sendMessage').text;
     const future = { at: new Date().toISOString(), five_hour: { used: 0.5, resets: Date.now() / 1000 + 3600 } };
     const text = await pin({ limits: future });
     assert.match(text, /^<b>.*🔋 50%<\/b>/);
-    assert.match(text, /<b>🔋 Остаток лимита Claude<\/b>\n🟨🟨🟨🟨🟨⬜⬜⬜⬜⬜ 50%/);
+    assert.match(text, /\n🔋 5 часов 50% \(до /);
     assert.ok(!(await pin({})).includes('🔋'));
   });
   it('an agent run records the last windows it saw', async () => {

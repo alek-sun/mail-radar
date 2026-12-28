@@ -16,24 +16,24 @@ const ruTitle = (issue) => parseRu(issue.body).title || issue.title;
 const runLabel = (run) => {
   const t = run.display_title || run.name;
   const rules = [
-    [/^Implement proposal #(\d+)/, (n) => ({ icon: '🔨', kind: 'Реализация', short: `Реализация #${n}`, issue: n })],
-    [/^Plan for proposal #(\d+)/, (n) => ({ icon: '📝', kind: 'План', short: `План #${n}`, issue: n })],
-    [/^Rework PR #(\d+)/, (n) => ({ icon: '🔧', kind: 'Доработка', short: `Доработка PR #${n}`, pr: n })],
-    [/^Merge PR #(\d+)/, (n) => ({ icon: '🔀', kind: 'Слияние', short: `Слияние PR #${n}`, pr: n })],
-    [/^Resolve PR #(\d+)/, (n) => ({ icon: '🧩', kind: 'Разбор конфликта', short: `Конфликт PR #${n}`, pr: n })],
-    [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', short: `QA PR #${n}`, pr: n })],
-    [/^Review outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Проверка чужого', short: `Чужой PR #${n}`, outside: n })],
-    [/^Take outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Перенос в фабрику чужого', short: `Чужой PR #${n}`, outside: n })],
-    [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу', short: 'Бриф' })],
-    [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает`, short: `Бриф #${n}` })],
-    [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы', short: 'Docs' })],
-    [/^PM proposals with a UI review/, () => ({ icon: '🔍', kind: 'PM обходит интерфейс и готовит предложения', short: 'PM: обход интерфейса' })],
-    [/^PM proposals/, () => ({ icon: '💡', kind: 'PM готовит предложения', short: 'PM' })],
+    [/^Implement proposal #(\d+)/, (n) => ({ icon: '🔨', kind: 'Реализация', issue: n })],
+    [/^Plan for proposal #(\d+)/, (n) => ({ icon: '📝', kind: 'План', issue: n })],
+    [/^Rework PR #(\d+)/, (n) => ({ icon: '🔧', kind: 'Доработка', pr: n })],
+    [/^Merge PR #(\d+)/, (n) => ({ icon: '🔀', kind: 'Слияние', pr: n })],
+    [/^Resolve PR #(\d+)/, (n) => ({ icon: '🧩', kind: 'Разбор конфликта', pr: n })],
+    [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', pr: n })],
+    [/^Review outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Проверка чужого PR', outside: n })],
+    [/^Take outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Перенос чужого PR в фабрику', outside: n })],
+    [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу' })],
+    [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает` })],
+    [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы' })],
+    [/^PM proposals with a UI review/, () => ({ icon: '🔍', kind: 'PM обходит интерфейс и готовит предложения' })],
+    [/^PM proposals/, () => ({ icon: '💡', kind: 'PM готовит предложения' })],
   ];
   for (const [re, fn] of rules) { const m = t.match(re); if (m) return fn(m[1]); }
   // A run-name replaces run.name in the API, so workflows without a matching rule are told apart by their file.
-  return { 'pm-daily.yml': { icon: '💡', kind: 'PM готовит предложения', short: 'PM' }, 'qa-weekly.yml': { icon: '🔎', kind: 'Аудит кода', short: 'Аудит' },
-    'factory-cleanup.yml': { icon: '🧹', kind: 'Уборка кода', short: 'Уборка' } }[String(run.path || '').split('/').pop()] || null;
+  return { 'pm-daily.yml': { icon: '💡', kind: 'PM готовит предложения' }, 'qa-weekly.yml': { icon: '🔎', kind: 'Аудит кода' },
+    'factory-cleanup.yml': { icon: '🧹', kind: 'Уборка кода' } }[String(run.path || '').split('/').pop()] || null;
 };
 
 export function collect() {
@@ -79,7 +79,7 @@ export function collect() {
     const pr = r.pr && prs.find((p) => String(p.number) === r.pr);
     const issue = issues.find((i) => String(i.number) === (r.issue || (pr && issueOf(pr))));
     r.title = issue ? ruTitle(issue) : pr?.title;
-    r.ref = r.pr || r.outside ? `PR #${r.pr || r.outside}` : r.issue ? `#${r.issue}` : '';
+    r.ref = r.pr ? `PR #${r.pr}` : r.outside ? `#${r.outside}` : r.issue ? `#${r.issue}` : '';
   }
   // The task queue (factory-queue.mjs) and what holds it.
   const current = running.find((r) => r.kind === 'Реализация') || running.find((r) => r.kind === 'План');
@@ -117,65 +117,49 @@ export function statusButtons(s) {
 // What is left of the Claude subscription's windows as of the last agent run (factory-limits.mjs). A window whose reset
 // has passed since then is full again.
 const day = (date, options) => new Date(date).toLocaleDateString('ru-RU', { timeZone: 'Europe/Amsterdam', ...options });
-const when = (date, now, options) => (day(date) === day(now) ? `в ${clock(date)}` : `${day(date, options)} в ${clock(date)}`);
 export function limitWindows(limits, now = new Date()) {
   return [['five_hour', '5 часов'], ['seven_day', 'неделя']].filter(([key]) => limits?.[key]).map(([key, name]) => {
     const { used, resets } = limits[key];
     const reset = new Date(resets * 1000);
-    const passed = reset <= now;
-    const left = passed ? 100 : Math.min(100, Math.max(0, Math.round((1 - used) * 100)));
-    // A nearly empty window still shows one square, a used one is never drawn full.
-    const full = left === 100 ? 10 : left === 0 ? 0 : Math.min(9, Math.max(1, Math.round(left / 10)));
-    const bar = (left > 50 ? '🟩' : left > 20 ? '🟨' : '🟥').repeat(full) + '⬜'.repeat(10 - full);
-    return { left, text: `${bar} ${left}%\n      ${name} · ${passed ? 'сбросился' : 'сброс'} ${when(reset, now, { weekday: 'short' })}` };
+    if (reset <= now) return { left: 100, text: `${name} 100%` };
+    const left = Math.min(100, Math.max(0, Math.round((1 - used) * 100)));
+    return { left, text: `${name} ${left}% (до ${day(reset) === day(now) ? '' : `${day(reset, { weekday: 'short' })} `}${clock(reset)})` };
   });
 }
 
-// The task's title goes on its own indented line under the run or item.
-const under = (title) => (title ? `\n      ${title}` : '');
+const plural = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
+// Decisions first, then the work, then the limits; a section with nothing in it is left out.
 export function statusCard(s, { at = new Date() } = {}) {
-  const line = (r) => `${[`${r.icon} ${r.kind}${r.ref ? ` ${r.ref}` : ''}`, r.queued ? '' : `${r.min} мин`].filter(Boolean).join(' · ')}${under(r.title)}`;
   const active = s.running.filter((r) => !r.queued);
   const queued = s.running.filter((r) => r.queued);
-  const shown = s.proposals.slice(0, 3);
-  const total = s.prs.length + s.plans.length + s.briefs.length + s.outside.length + s.proposals.length;
-  const waiting = [
-    ...s.prs.map((p) => `🔀 PR #${p.number} · ${p.ready ? 'проверки пройдены, можно влить' : 'влить, доработать или отклонить'}${p.preview ? ' · 🖥 открыт на Mac' : ''}${under(p.title)}`),
-    ...s.plans.map((p) => `📝 План #${p.number} · одобрить${under(p.title)}`),
-    ...s.briefs.map((b) => `🧭 ${BRIEF_MARK}${b.number} · ответить на вопросы PM${under(b.title)}`),
-    ...s.outside.map((p) => `🛂 Чужой PR #${p.number} · ${p.review ? 'проверен, взять или отклонить' : 'проверить'}${under(shorten(p.title, 100))}`),
-    ...shown.map((p) => `💡 Предложение #${p.number}${under(p.title)}`),
-    ...(s.proposals.length > shown.length ? [`💡 и ещё ${s.proposals.length - shown.length}`] : []),
+  // A run on a task goes by the task's title; the implementation is the usual one, so only its icon tells it.
+  const line = (r) => [`${r.icon} ${r.title || r.kind}`, r.title && r.kind !== 'Реализация' && r.kind.replace(/^[А-Я]/, (c) => c.toLowerCase()), r.queued ? 'запускается' : `${r.min} мин`, r.ref].filter(Boolean).join(' · ');
+  const decisions = [
+    ...s.prs.map((p) => `🔀 ${p.title} — ${p.ready ? 'можно влить' : 'влить, доработать или отклонить'}${p.preview ? ' · 🖥 открыт на Mac' : ''} · PR #${p.number}`),
+    ...s.plans.map((p) => `📝 ${p.title} — одобрить план · #${p.number}`),
+    ...s.briefs.map((b) => `🧭 ${b.title} — ответить на вопросы PM · ${BRIEF_MARK}${b.number}`),
+    ...s.outside.map((p) => `🛂 ${shorten(p.title, 100)} — ${p.review ? 'проверен, взять или отклонить' : 'проверить'} · чужой PR #${p.number}`),
   ];
   const windows = limitWindows(s.limits, at);
-  // One line for the pin preview: what runs (by name when it is one), how long, how much waits and the tighter limit.
+  // One line for the pin preview: what waits, what runs and for how long, and the tighter limit.
   const head = [
     s.pause ? `⏸ пауза до ${amsterdamTime(s.pause.until)}` : '',
-    active.length === 1 ? `${active[0].icon} ${active[0].short || active[0].kind} ${active[0].min} мин`
-      : active.length === 2 ? active.map((r) => `${r.icon} ${r.short || r.kind}`).join(' + ')
-      : active.length ? `⚙️ ${active.length} в работе ${active.map((r) => r.icon).join('')}` : '',
-    queued.length ? `⏳ запускается: ${queued.length}` : '',
-    s.queue.length ? `🕒 задач в очереди: ${s.queue.length}` : '',
-    total ? `🙋 ждут тебя: ${total}` : '',
+    decisions.length ? `🙋 ${plural(decisions.length, 'решение', 'решения', 'решений')}` : '',
+    s.proposals.length ? `💡 ${plural(s.proposals.length, 'идея', 'идеи', 'идей')}` : '',
+    active.length === 1 ? `${active[0].icon} ${active[0].min} мин` : active.length ? `⚙️ ${active.length} в работе` : '',
+    !active.length && queued.length ? '⏳ запускается' : '',
   ].filter(Boolean);
   return card({
-    title: [...(head.length ? head : ['✅ Всё спокойно']), ...(windows.length ? [`🔋 ${Math.min(...windows.map((w) => w.left))}%`] : [])].join('  ·  '),
+    title: [...(head.length ? head : ['✅ Всё спокойно']), ...(windows.length ? [`🔋 ${Math.min(...windows.map((w) => w.left))}%`] : [])].join(' · '),
     sections: [
-      ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
-      { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
-      ...(queued.length ? [{ title: `⏳ Запускается — ${queued.length}`, lines: queued.map(line) }] : []),
-      ...(s.queue.length ? [{ title: `🕒 Очередь задач — ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${q.title}${q.plan ? ' · сначала план' : ''}`), numbered: true }] : []),
-      { title: `🙋 Ждёт тебя${total ? ` — ${total}` : ''}`,
-        lines: waiting.length ? waiting : ['ничего'] },
-      ...(windows.length ? [{ title: `🔋 Остаток лимита Claude`, lines: windows.map((w) => w.text), bare: true }] : []),
+      { title: 'Реши', bare: true, lines: [...decisions, s.proposals.length ? `💡 Предложения: ${s.proposals.length}` : ''] },
+      { title: 'В работе', bare: true, lines: [
+        ...[...active, ...queued].map(line),
+        // What holds the queue is said only when no run above shows it.
+        s.queue.length ? `🕒 В очереди: ${s.queue.length}${!active.length && !queued.length && s.queueWaits ? ` · ${s.queueWaits}` : ''}` : '',
+        s.pause ? `⏸ Лимит Claude: после ≈${amsterdamTime(s.pause.until)} само запустится отложенное (${s.pause.queued})` : '',
+      ] },
     ],
-    note: [
-      windows.length ? `Лимит — по последнему запуску агента ${when(s.limits.at, at, { day: 'numeric', month: 'short' })}.` : '',
-      s.proposals.length ? 'Предложения — кнопкой ниже или в /list.' : '',
-      s.queue.length ? 'Следующая задача начнётся, когда готов план предыдущей или её PR влит либо отклонён; порядок — в /list.' : '',
-      s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
-      'Кнопки срабатывают за несколько секунд, изредка — до полуминуты.',
-      `${STATUS_MARK} · обновлено ${clock(at)}`,
-    ].filter(Boolean).join('\n'),
+    note: [windows.length ? `🔋 ${windows.map((w) => w.text).join(' · ')}` : '', `${STATUS_MARK} · ${clock(at)}`].filter(Boolean).join('\n'),
   });
 }
