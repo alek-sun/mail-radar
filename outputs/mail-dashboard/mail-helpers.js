@@ -611,6 +611,21 @@ export function startState({ status, failure = '', messagesLoaded = false, lette
   return status.configured ? 'connect' : 'setup';
 }
 
+// The checklist that gets the local model ready, from /api/ollama or /api/status; null when all is fine or not known yet.
+// A step is 'done', 'todo' (its turn now), 'busy' or 'wait' (after the step before it).
+export function modelChecklist(status) {
+  if (typeof status?.modelReady !== 'boolean' || (status.available && status.modelReady)) return null;
+  const { available, pull } = status;
+  const installed = Boolean(available || status.installed !== false);
+  return {
+    installed: installed ? 'done' : 'todo',
+    running: available ? 'done' : !installed ? 'wait' : status.starting ? 'busy' : 'todo',
+    model: !available ? 'wait' : pull?.active ? 'busy' : 'todo',
+    // Never 100 while something is still coming.
+    percent: pull?.active && pull.total ? Math.min(99, Math.floor(pull.completed / pull.total * 100)) : 0
+  };
+}
+
 // index.html with the removed built-in tabs hidden from the first paint; the other tabs are shown.
 export const hideCategoryTabs = (html, hidden) => html.replace(/(<button class="category-tab" id="category-tab-([a-z]+)")(?: hidden)?/g,
   (match, tab, category) => tab + (hidden.includes(category) ? ' hidden' : ''));

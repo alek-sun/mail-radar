@@ -77,6 +77,8 @@ export const newInstall = { hiddenCategories: ['security', 'appointments', 'fina
 // `settings` replaces some of the settings (newInstall); tabs added and removed in the demo stay so for the page's lifetime.
 // `calendar` answers /api/calendar/match; to see an overlap, add busy: [{ id, title, start, end }] and covered: { from, to }.
 // Gmail not connected: status { ...demoStatus, connected: false, accounts: [] } with empty lists in `mail`.
+// The model checklist: status { ...demoStatus, modelReady: false, installed: true, canStart: true, platform: 'darwin',
+// pull: { active: true, phase: 'download', completed: 1.2e9, total: 3.4e9, error: '' } }; available: false — Ollama is off.
 // `failing` is a Set of 'status' and 'messages': these requests answer 500 until deleted from it.
 // `lang` is the page's language: the facts and the owl's lines come in Russian for 'ru' and in English otherwise.
 export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set(), settings = {}, lang = 'en' } = {}) {
@@ -103,6 +105,8 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: hideCategoryTabs(html, demoSettings.hiddenCategories) });
   });
   await page.route('**/api/status', route => route.fulfill(failing.has('status') ? failure : { json: status }));
+  // The model checklist asks this one again and again; its buttons get the same state back.
+  await page.route(/\/api\/ollama(\/(start|pull))?$/, route => route.fulfill({ json: Object.fromEntries(['available', 'modelReady', 'modelName', 'installed', 'canStart', 'platform', 'starting', 'startError', 'pull'].map(key => [key, status[key]])) }));
   // Muting works for the page's lifetime: the lists come without the muted senders, as from the server.
   let mutedSenders = mail.mutedSenders || [];
   // So do the events hidden from the calendar.

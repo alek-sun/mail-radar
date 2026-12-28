@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,8 +18,8 @@ const freePort = () => new Promise(resolve => {
   const probe = net.createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
 });
 
-// `files`: what already lies in .data.
-async function install(t, files = {}) {
+// `files`: what already lies in .data; `env`: more variables for the server.
+async function install(t, files = {}, env = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mail-radar-'));
   for (const name of await fs.readdir(source)) {
     if (/\.(js|html|json|txt)$/.test(name) && !name.endsWith('.test.js')) await fs.copyFile(path.join(source, name), path.join(root, name));
@@ -42,7 +43,7 @@ async function install(t, files = {}) {
       app.base = `http://127.0.0.1:${port}`;
       // The same time zone as the test: both must agree on what day it is.
       const zone = process.env.TZ ? { TZ: process.env.TZ } : {};
-      child = spawn(process.execPath, [path.join(root, 'server.js')], { env: { PATH: process.env.PATH, HOME: root, PORT: String(port), ...zone }, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(process.execPath, [path.join(root, 'server.js')], { env: { PATH: process.env.PATH, HOME: root, PORT: String(port), ...zone, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
       let log = '';
       await new Promise((resolve, reject) => {
         for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log += chunk; if (log.includes('Mail Radar: http')) resolve(); });
@@ -216,6 +217,46 @@ test('a rejected fact of the day is left out of the prepared ones, and comes bac
   assert.deepEqual(await day(), { texts: texts.filter((_, index) => index !== 1), hidden: 1 });
   await rate({ source: 'day', text: texts[1], rating: 0 });
   assert.deepEqual(await day(), { texts, hidden: 0 });
+});
+
+test('the model checklist: only the chosen model is downloaded, a reload finds the download, other sites are refused', async t => {
+  const pulls = [];
+  let models = [];
+  let finish;
+  const ollama = http.createServer(async (req, res) => {
+    if (req.url === '/api/tags') return res.end(JSON.stringify({ models }));
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    pulls.push([req.url, JSON.parse(body).model]);
+    res.write('{"status":"pulling a","digest":"sha256:a","total":1000,"completed":250}\n');
+    finish = () => { models = [{ name: 'qwen3.5:4b' }]; res.end('{"status":"success"}\n'); };
+  });
+  const port = await freePort();
+  const app = await install(t, {}, { OLLAMA_PORT: String(port) });
+  t.after(() => { ollama.closeAllConnections(); ollama.close(); });
+  const ask = async (path, options) => { const response = await fetch(app.base + path, options); return { code: response.status, ...await response.json() }; };
+  const post = (path, more) => ask(path, { method: 'POST', ...more });
+
+  const off = await ask('/api/ollama');
+  assert.deepEqual([off.code, off.available, off.modelReady, off.modelName, off.pull], [200, false, false, 'qwen3.5:4b', null]);
+  assert.equal((await post('/api/ollama/pull')).code, 503);
+
+  await new Promise(resolve => ollama.listen(port, '127.0.0.1', resolve));
+  const foreign = { headers: { Origin: 'https://evil.example' } };
+  assert.deepEqual([(await ask('/api/ollama', foreign)).code, (await post('/api/ollama/pull', foreign)).code, (await post('/api/ollama/start', foreign)).code], [403, 403, 403]);
+  assert.equal(pulls.length, 0);
+
+  // A name in the request changes nothing.
+  assert.equal((await post('/api/ollama/pull', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'other:70b' }) })).code, 202);
+  for (let i = 0; i < 100 && !(await ask('/api/ollama')).pull?.total; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal((await post('/api/ollama/pull')).code, 202);
+  const reloaded = await ask('/api/status');
+  assert.deepEqual(reloaded.pull, { active: true, phase: 'download', completed: 250, total: 1000, error: '' });
+  assert.deepEqual(pulls, [['/api/pull', 'qwen3.5:4b']]);
+  finish();
+  for (let i = 0; i < 100 && !(await ask('/api/status')).modelReady; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  const done = await post('/api/ollama/pull');
+  assert.deepEqual([done.modelReady, done.pull, pulls.length], [true, null, 1]);
 });
 
 test('an existing install keeps its tabs', async t => {
