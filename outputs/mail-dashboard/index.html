@@ -406,7 +406,7 @@
     .account-count:empty { display: none; }
     .has-indicator > .account-tab[aria-selected="true"] { background: transparent; box-shadow: none; }
     .account-tabs > .slide-indicator, .category-tabs > .slide-indicator { border-radius: 999px; }
-    .account-add { display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border: 1px dashed var(--border-strong); border-radius: 50%; color: var(--text-muted); text-decoration: none; }
+    .account-add { display: inline-grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px dashed var(--border-strong); border-radius: 50%; background: none; color: var(--text-muted); text-decoration: none; }
     .account-add:hover { border-style: solid; color: var(--accent); background: var(--surface); }
     .account-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     a.menu-item { text-decoration: none; }
@@ -982,6 +982,38 @@
     .setup input, input[type=date] { min-height: 42px; padding: 9px 10px; border: 1px solid var(--border-strong); border-radius: 9px; color: var(--text); background: var(--surface); font: inherit; }
     .setup button { justify-self: start; }
     .setup-help { grid-column: 1 / -1; color: var(--text-muted); font-size: 13px; margin: 0; }
+    /* How to connect Gmail (renderConnect()): two cards, and under them the Google key guide or the app password form. */
+    .connect { scroll-margin-top: 16px; }
+    .connect-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .connect-head h2 { margin: 6px 0 0; font-size: 18px; line-height: 1.3; }
+    .connect-close { display: grid; flex: 0 0 auto; width: 36px; height: 36px; place-items: center; padding: 0; background: none; color: var(--text-muted); }
+    .connect-close:hover { background: var(--surface-3); color: var(--text); }
+    .connect-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .connect-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+    .connect-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+    .connect-card.is-chosen { border-color: var(--accent); }
+    .connect h3 { margin: 0; font-size: 16px; line-height: 1.3; }
+    .connect p, .connect dd { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+    .connect-card dl { display: grid; gap: 10px; margin: 0; }
+    .connect-card dt { margin-bottom: 2px; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+    .connect-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+    .connect-more { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-soft); }
+    .guide-steps { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: guide; }
+    .guide-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 12px; padding: 10px; border: 1px solid transparent; border-radius: var(--radius-md); counter-increment: guide; }
+    .guide-step::before { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid var(--border-strong); border-radius: 50%; color: var(--text-2); font-size: 13px; font-weight: 600; content: counter(guide); }
+    .guide-step.is-current { border-color: var(--accent); background: var(--accent-soft); }
+    .guide-step strong { display: block; margin-bottom: 2px; color: var(--text); font-size: 14px; font-weight: 600; line-height: 26px; }
+    .connect .guide-note { margin-top: 6px; color: var(--text-muted); font-size: 13px; }
+    .guide-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
+    .guide-links a { padding: 4px 0; color: var(--accent); font-size: 14px; font-weight: 600; }
+    .guide-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+    .guide-row code { min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+    .guide-manual { margin-top: 10px; }
+    .guide-manual summary { padding: 4px 0; color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .guide-step .setup { margin-top: 10px; }
+    .connect .setup-help { color: var(--text-muted); font-size: 13px; }
+    .connect .connect-error { grid-column: 1 / -1; color: var(--danger); }
+    .connect-error:empty { display: none; }
     @keyframes refresh-spin { to { transform: rotate(360deg); } }
     label { display: grid; gap: 6px; color: var(--text-muted); font-size: 13px; }
     button, .button { border: 0; border-radius: 9px; padding: 11px 15px; font: inherit; font-size: 14px; font-weight: 600; background: var(--accent-bg); color: white; cursor: pointer; text-decoration: none; }
@@ -1569,6 +1601,10 @@
       .frequency-option { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 5px 0; font-size: 11.5px; }
       .frequency-settings .frequency-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       .setup { grid-template-columns: 1fr; }
+      .connect-close { width: 44px; height: 44px; }
+      .connect-card { padding: 14px; }
+      .guide-step { padding: 10px 6px; }
+      .guide-links a, .guide-manual summary { padding: 10px 0; }
       .panel { padding: 14px; }
       .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; }
       .category-tab { gap: 5px; min-height: 40px; padding: 6px 10px; font-size: 13px; }
@@ -2107,7 +2143,7 @@
 <body>
   <main>
     <header>
-      <div class="brand"><svg class="brand-logo brand-logo-pixel" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" fill="var(--logo)"/><path fill="#fff" d="M2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM13 9h1v1h-1zM2 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM13 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1z"/></svg><svg class="brand-logo brand-logo-classic" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--logo)"/><rect x="12" y="20" width="40" height="28" rx="6" fill="#fff"/><path d="m15 24 17 12.5L49 24" fill="none" stroke="var(--logo)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Mail Radar</h1><button type="button" class="header-current-mail hidden" id="current-email" title="Меню аккаунта" aria-haspopup="menu"></button><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><a class="account-add hidden" id="account-add" href="/auth/start?account=new" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a></div>
+      <div class="brand"><svg class="brand-logo brand-logo-pixel" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" fill="var(--logo)"/><path fill="#fff" d="M2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM13 9h1v1h-1zM2 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM13 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1z"/></svg><svg class="brand-logo brand-logo-classic" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--logo)"/><rect x="12" y="20" width="40" height="28" rx="6" fill="#fff"/><path d="m15 24 17 12.5L49 24" fill="none" stroke="var(--logo)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Mail Radar</h1><button type="button" class="header-current-mail hidden" id="current-email" title="Меню аккаунта" aria-haspopup="menu"></button><nav class="account-tabs hidden" id="account-tabs" role="tablist" aria-label="Аккаунты Gmail"></nav><button type="button" class="account-add hidden" id="account-add" title="Добавить аккаунт Google" aria-label="Добавить аккаунт Google"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
       <div class="header-actions">
         <div class="status-chip">
           <details class="menu model-menu" id="model-menu">
@@ -2229,13 +2265,71 @@
         <p id="start-text"></p>
         <p class="start-reason hidden" id="start-reason"></p>
       </div>
-      <form class="setup hidden" id="setup">
-        <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
-        <label>Client secret<input id="clientSecret" type="password" autocomplete="new-password" required></label>
-        <p class="setup-help">Вставьте значения из Google Cloud. Они сохранятся только на этом компьютере; не отправляйте secret в чат.</p>
-        <button type="submit">Сохранить настройки</button>
-      </form>
-      <a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a>
+      <div class="connect hidden" id="connect-panel" tabindex="-1">
+        <div class="connect-head hidden" id="connect-head">
+          <h2 id="connect-title" tabindex="-1">Как подключить Gmail</h2>
+          <button type="button" class="connect-close" id="connect-close" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div class="connect-cards">
+          <section class="connect-card" id="connect-google-card" aria-labelledby="connect-google-title">
+            <h3 id="connect-google-title">Свой ключ Google</h3>
+            <p>Все возможности. Настройка занимает около 20 минут и нужна один раз.</p>
+            <dl>
+              <div><dt>Что сделать</dt><dd>Создать бесплатный проект в Google Cloud и загрузить сюда файл ключа: семь шагов со ссылками.</dd></div>
+              <div><dt>Что работает</dt><dd>Вся почта и Google Календарь: добавление событий, отметки «В календаре» и проверка пересечений.</dd></div>
+              <div><dt>Чего не будет</dt><dd>Ограничений нет. Доступ к рабочему аккаунту может закрыть администратор.</dd></div>
+            </dl>
+            <div class="connect-actions"><a id="connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a><button type="button" id="open-google-guide" aria-expanded="false" aria-controls="google-guide">Настроить по шагам</button></div>
+          </section>
+          <section class="connect-card" id="connect-password-card" aria-labelledby="connect-password-title">
+            <h3 id="connect-password-title">Пароль приложения</h3>
+            <p>Без Google Cloud. Настройка занимает около пяти минут.</p>
+            <dl>
+              <div><dt>Что сделать</dt><dd>Создать в аккаунте Google отдельный пароль из 16 букв и вставить его сюда. Нужна двухэтапная аутентификация.</dd></div>
+              <div><dt>Что работает</dt><dd>Пересказы, прочитанность, архив, корзина и «Отменить», ответы, отписка, несколько аккаунтов.</dd></div>
+              <div><dt>Чего не будет</dt><dd>Отметок и проверки пересечений в Google Календаре: событие можно только открыть в нём и сохранить. Рабочий аккаунт может не разрешать такие пароли.</dd></div>
+            </dl>
+            <div class="connect-actions"><button type="button" id="open-password-form" aria-expanded="false" aria-controls="password-guide">Подключить паролем приложения</button></div>
+          </section>
+        </div>
+        <section class="connect-more hidden" id="google-guide" aria-labelledby="google-guide-title">
+          <h3 id="google-guide-title">Свой ключ Google по шагам</h3>
+          <ol class="guide-steps">
+          <li class="guide-step" data-step="1" tabindex="-1"><div><strong>Создайте проект</strong><p>Войдите в Google Cloud, назовите проект Mail Radar и нажмите «Create». На следующих шагах вверху страницы должен быть выбран он.</p><div class="guide-links"><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Создать проект</a></div></div></li>
+          <li class="guide-step" data-step="2" tabindex="-1"><div><strong>Включите Gmail API и Calendar API</strong><p>Откройте обе страницы и нажмите на каждой «Enable».</p><div class="guide-links"><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a><a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">Google Calendar API</a></div></div></li>
+          <li class="guide-step" data-step="3" tabindex="-1"><div><strong>Настройте экран согласия</strong><p>Нажмите «Get started», укажите название Mail Radar и свою почту, выберите тип «External».</p><div class="guide-links"><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Открыть экран согласия</a></div><p class="guide-note">Ошибка Google «org_internal» значит, что выбран тип «Internal».</p></div></li>
+          <li class="guide-step" data-step="4" tabindex="-1"><div><strong>Опубликуйте приложение</strong><p>На странице «Audience» нажмите «Publish app». Без этого Google закрывает доступ через 7 дней.</p><div class="guide-links"><a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">Открыть Audience</a></div><p class="guide-note">Если Google пишет «access_denied» и не пускает дальше, приложение ещё не опубликовано.</p></div></li>
+          <li class="guide-step" data-step="5" tabindex="-1"><div><strong>Создайте клиент</strong><p>Нажмите «Create client», выберите тип «Web application» и добавьте этот адрес в «Authorized redirect URIs»:</p><div class="guide-row"><code id="redirect-uri"></code><button type="button" class="secondary" id="copy-redirect">Скопировать адрес перенаправления</button></div><div class="guide-links"><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Открыть Clients</a></div><p class="guide-note">Ошибка Google «redirect_uri_mismatch» значит, что адрес в клиенте отличается от этого.</p></div></li>
+          <li class="guide-step" data-step="6" tabindex="-1"><div><strong>Загрузите файл клиента</strong><p>После создания клиента нажмите «Download JSON» и выберите этот файл здесь. Ключ сохранится только на этом компьютере.</p><div class="guide-row"><button type="button" id="load-google-file">Загрузить файл JSON</button><input class="hidden" id="google-file" type="file" accept="application/json,.json"></div>
+              <p class="connect-error" id="google-file-error" role="alert"></p>
+              <details class="guide-manual"><summary>Ввести значения вручную</summary>
+                <form class="setup" id="setup">
+                  <label>Client ID<input id="clientId" autocomplete="off" required placeholder="…apps.googleusercontent.com"></label>
+                  <label>Client secret<input id="clientSecret" type="password" autocomplete="new-password" required></label>
+                  <p class="setup-help">Вставьте значения из Google Cloud. Они сохранятся только на этом компьютере; не отправляйте secret в чат.</p>
+                  <p class="connect-error" id="google-manual-error" role="alert"></p>
+                  <button type="submit">Сохранить настройки</button>
+                </form>
+              </details></div></li>
+          <li class="guide-step" data-step="7" tabindex="-1"><div><strong>Подключите почту</strong><p>Выберите свой аккаунт и разрешите доступ. Google предупредит, что приложение не проверено: это ваше приложение, нажмите «Advanced» и перейдите к Mail Radar.</p><div class="guide-row"><a id="guide-connect" class="button hidden" href="/auth/start">Подключить Gmail через Google</a><p class="guide-note" id="guide-connect-wait">Сначала загрузите файл клиента на шаге 6.</p></div></div></li>
+          </ol>
+        </section>
+        <section class="connect-more hidden" id="password-guide" aria-labelledby="password-guide-title">
+          <h3 id="password-guide-title">Пароль приложения</h3>
+          <ol class="guide-steps">
+          <li class="guide-step" data-step="1" tabindex="-1"><div><strong>Включите двухэтапную аутентификацию</strong><p>Без неё Google не создаёт пароли приложений.</p><div class="guide-links"><a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">Открыть двухэтапную аутентификацию</a></div></div></li>
+          <li class="guide-step" data-step="2" tabindex="-1"><div><strong>Создайте пароль приложения</strong><p>Назовите его Mail Radar и скопируйте 16 букв: Google покажет их один раз.</p><div class="guide-links"><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Открыть пароли приложений</a></div><p class="guide-note">Если страница недоступна, такие пароли запретил администратор или Дополнительная защита Google.</p></div></li>
+          <li class="guide-step" data-step="3" tabindex="-1"><div><strong>Введите адрес и пароль</strong><p>Mail Radar проверит вход и только потом сохранит пароль.</p><form class="setup" id="password-form">
+                  <label>Адрес Gmail<input id="app-email" type="email" autocomplete="off" required placeholder="name@gmail.com"></label>
+                  <label>Пароль приложения<input id="app-password" type="password" autocomplete="off" spellcheck="false" required></label>
+                  <p class="setup-help">Этот пароль открывает весь почтовый ящик. Он лежит без шифрования в файле, который доступен только вашей учётной записи на этом компьютере, и уходит только на серверы Google. Отозвать его можно в аккаунте Google.</p>
+                  <p class="setup-help hidden" id="password-switch-note">Доступ через ключ Google для этого аккаунта будет заменён паролем. Карточки, скрытые события и отправители останутся.</p>
+                  <p class="connect-error" id="password-error" role="alert"></p>
+                  <button type="submit">Проверить и подключить</button>
+                </form></div></li>
+          </ol>
+        </section>
+      </div>
       <button type="button" class="hidden" id="start-retry">Повторить</button>
     </section>
 

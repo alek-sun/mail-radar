@@ -123,7 +123,7 @@ The model works on your computer, so your letters are not sent to an online AI. 
 
 ## Setup
 
-About **30 minutes**, once.
+About **15 to 30 minutes**, once: it depends on how you connect Gmail.
 
 You need:
 - a Mac (Windows and Linux work too, but these steps are for macOS);
@@ -136,7 +136,7 @@ There are four steps. Click a step to open it.
 <summary><b>Step 1. Install two free programs</b></summary>
 
 1. **Node.js** runs Mail Radar. Go to [nodejs.org](https://nodejs.org), download the **LTS** version (22 or newer) and install it.
-2. **Ollama** runs the AI model. Go to [ollama.com](https://ollama.com), download it, install it and open it. A small llama icon appears in the menu bar. You will download the model itself in step 4, with a button on the Mail Radar page.
+2. **Ollama** runs the AI model. Go to [ollama.com](https://ollama.com), download it, install it and open it. A small llama icon appears in the menu bar. You will download the model itself in step 3, with a button on the Mail Radar page.
 
 </details>
 
@@ -151,28 +151,7 @@ The app is in the folder `outputs/mail-dashboard` inside it.
 </details>
 
 <details>
-<summary><b>Step 3. Get a Google key</b></summary>
-
-Google lets an app read your mail only with a key. You make this key yourself, for free, in Google Cloud. It looks technical, but you fill in the form only once.
-
-1. Open [console.cloud.google.com](https://console.cloud.google.com) and sign in with your Gmail account. Accept the terms if asked.
-2. At the top, open the project list, press **New project**, name it *Mail Radar* and press **Create**. Make sure the new project is selected.
-3. Turn on two services. Open the menu ☰ → **APIs & Services** → **Library**. Search for **Gmail API** and press **Enable**. Do the same for **Google Calendar API**.
-4. Open ☰ → **APIs & Services** → **OAuth consent screen** (it may be called **Google Auth Platform**).
-   - Choose **External** and name the app *Mail Radar*.
-   - Enter your email where asked and save.
-   - Under **Audience** (or **Test users**), add your own Gmail address.
-5. Open **Clients** (or **Credentials** → **Create credentials** → **OAuth client ID**):
-   - Application type: **Web application**.
-   - Under **Authorized redirect URIs**, press **Add URI** and paste exactly: `http://localhost:8765/oauth2callback`
-   - Press **Create**. Google shows a **Client ID** and a **Client secret**. Keep this window open for the next step.
-
-Keep the Client secret to yourself. Don't post it or send it to anyone.
-
-</details>
-
-<details>
-<summary><b>Step 4. Start Mail Radar and connect Gmail</b></summary>
+<summary><b>Step 3. Start Mail Radar</b></summary>
 
 1. Open the **Terminal** app: press `⌘ Space`, type *Terminal*, press Enter. Type `cd ` (with a space at the end). Drag the `mail-dashboard` folder from Finder into the Terminal window and press Enter.
 2. Start the app:
@@ -184,8 +163,30 @@ Keep the Client secret to yourself. Don't post it or send it to anyone.
    Keep this Terminal window open while you use Mail Radar.
 3. Open [http://localhost:8765](http://localhost:8765) in Chrome or Safari.
 4. Under **Set up the local model**, press **Download the model**. It downloads a few gigabytes and the page shows the progress. You can go on with the next step meanwhile.
-5. Paste the **Client ID** and **Client secret** into the form and press the button below it. They are saved only on your computer.
-6. Press **Connect Gmail through Google**, choose your account and allow access. Google may say the app is not verified. It is your own app, so press **Continue**.
+
+</details>
+
+<details>
+<summary><b>Step 4. Connect Gmail</b></summary>
+
+The page shows two ways. You can change the way later, and your saved cards stay.
+
+**App password: about five minutes, no Google Cloud.** Everything works with your mail. Google Calendar is not connected: an event opens in Google Calendar and you save it there. A work account may not allow app passwords.
+
+1. Press **Connect with an app password**.
+2. Follow the links on the page: turn on 2-Step Verification in your Google account, then create an app password named *Mail Radar*.
+3. Type your Gmail address, paste the 16 letters and press **Check and connect**.
+
+An app password opens your whole mailbox, so keep it to yourself. Mail Radar saves it only on your computer.
+
+**Your Google key: about 20 minutes, with Google Calendar.** You make a free key in Google Cloud. It looks technical, but you do it only once.
+
+1. Press **Set up step by step**. The page leads you through seven steps, with a link to the right Google page in each.
+2. In step 5, copy the redirect address with the button. It is `http://localhost:8765/oauth2callback`.
+3. In step 6, load the file you got from Google with **Download JSON**. The key is saved only on your computer.
+4. Press **Connect Gmail through Google**, choose your account and allow access. Google says the app is not verified. It is your own app, so press **Advanced** and go on.
+
+Don't post the file or send it to anyone.
 
 Done. As soon as the model is downloaded, the first check reads your recent mail. It can take a few minutes. The owl shows the progress.
 
@@ -220,6 +221,7 @@ Search, unsubscribing, muting senders, replies, settings: all of it is in the **
 
 - Everything runs on your computer. Only your own computer can open the page (`localhost`).
 - Your letters are read by the AI model in Ollama, on your computer.
+- If you connect Gmail with an app password, it is saved in the `.data` folder in a file only you can read, without encryption, and it goes only to Google's mail servers. Disconnecting the account deletes it.
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
 - When you press **Download the model**, Ollama downloads it from its online library. No mail data goes there.
 - It also counts how long you are active on its page, to show the time mail takes this week. Only seconds per day are saved, for the last 35 days.
@@ -235,7 +237,7 @@ Search, unsubscribing, muting senders, replies, settings: all of it is in the **
   - it marks a letter as read after you have seen it for a second;
   - **archive** moves a letter out of the inbox;
   - **delete** moves it to the Gmail Trash, where Gmail keeps it for 30 days.
-- It adds events to Google Calendar only after you confirm.
+- It adds events to Google Calendar only after you confirm. With an app password it has no access to your calendar: **Open in Google Calendar** sends the event's title, date, time and place to Google when you click it.
 
 More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 
@@ -258,7 +260,7 @@ the page shows what is missing: Ollama is not installed, not running, or the mod
 <details>
 <summary>Google asks you to connect again after a week</summary>
 
-while your Google Cloud app is in *Testing* mode, Google keeps access for only 7 days. Press the reconnect button on the page. To stop this, publish the app on the **Audience** page in Google Cloud.
+while your Google Cloud app is in *Testing* mode, Google keeps access for only 7 days. Press **Sign in again** at the top of the page. To stop this, publish the app: step 4 of the guide on the page, press **+** next to your address to open it.
 
 </details>
 
@@ -272,7 +274,14 @@ Mail Radar is already running. Open [http://localhost:8765](http://localhost:876
 <details>
 <summary>An error about the redirect URI</summary>
 
-in Google Cloud, check that the redirect address is exactly `http://localhost:8765/oauth2callback`.
+in Google Cloud, check that the redirect address is exactly `http://localhost:8765/oauth2callback`. Step 5 of the guide on the page has a button that copies it.
+
+</details>
+
+<details>
+<summary>Google does not accept the app password</summary>
+
+check the address, then create a new app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) and paste all 16 letters. If that page is not available, turn on 2-Step Verification first. In a work account an administrator may have turned app passwords off: use a Google key instead.
 
 </details>
 
@@ -280,7 +289,7 @@ in Google Cloud, check that the redirect address is exactly `http://localhost:87
 <summary><b>Removing Mail Radar</b></summary>
 
 1. Delete the Mail Radar folder. If you built the Mac app, delete *Mail Radar* from *Applications* too.
-2. Remove its access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+2. Remove its access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions), or delete its app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 3. If you like, delete the AI model with `ollama rm qwen3.5:4b` and uninstall Ollama.
 
 </details>

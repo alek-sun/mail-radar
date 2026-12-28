@@ -8,6 +8,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - [Tabs and categories](#tabs-and-categories)
 - [Calendar](#calendar)
 - [Replying](#replying)
+- [Connecting Gmail](#connecting-gmail)
 - [Settings and the model](#settings-and-the-model)
 
 ## Start and stop
@@ -72,12 +73,30 @@ You can stop and come back later. Once you change the text, it is saved in your 
 
 The speech-bubble icon opens ChatGPT with the letter and a ready request instead.
 
+## Connecting Gmail
+
+There are two ways to connect a Gmail account. The page shows both when nothing is connected, and when you press **+** next to your address.
+
+| | Your Google key | App password |
+| --- | --- | --- |
+| Setup | About 20 minutes in Google Cloud | About five minutes in your Google account |
+| Mail: summaries, archive, bin, **Undo**, replies, unsubscribe | Yes | Yes |
+| Google Calendar | Adds events, marks those you have, warns about overlaps | Only **Open in Google Calendar**: you save the event there |
+| You need | A free Google Cloud project | 2-Step Verification |
+
+- **With a Google key:** press **Set up step by step**. Each of the seven steps has a link to the right Google page. **Copy the redirect address** and **Load JSON file** save you typing. If Google shows an error, look for its name under the steps. If an error page of Mail Radar opens, its link takes you back to the step to fix. When the key is saved, further accounts need only **Connect Gmail through Google**.
+- **With an app password:** press **Connect with an app password**, create the password in your Google account and paste its 16 letters with your address. Mail Radar tries it and saves it only if it works. Your normal Google password does not work here, and Mail Radar does not send it anywhere.
+- **What an app password means:** it opens your whole mailbox. It is kept in a file on your computer that only your user account can read, but the file is not encrypted. You can revoke it at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) at any time.
+- **Change the way later:** click your address at the top (or the tab of the open account), then **Change how it connects**. Your cards, hidden events and muted senders stay. Before the change Mail Radar checks that it finds the same letters the new way; if not, nothing changes and it tells you.
+- **"Sign in again" at the top:** Google no longer accepts the saved access. Press it, then sign in or enter a new app password.
+- **Disconnect:** the same menu → **Disconnect account**. The saved access is deleted from your computer. Nothing changes in Gmail.
+
 ## Settings and the model
 
 - **Settings:** press **⋯**. The menu has the look (theme, language, style, font, text size, colour), the owl (kind, sounds, volume), and tools for developers, such as the owl debug panel with tabs for her facts, lines, charts and model requests.
 - **Language:** **⋯** → **View** → **Language**. The page reloads in the new language at once; the model then translates the cards you already have, which takes a few minutes, and a notice tells you when it is done. The **On this day** sheet (click the clock) shows the holidays of that language's country.
 - **Likes and dislikes:** the facts in **On this day** and what the owl and the mouse say have 👍 and 👎. A text goes away as soon as you rate it. A disliked one gives way to another and does not come back, and topics you like come up more often. To hide the buttons, turn off **⋯** → **More** → **Likes and dislikes**. To start over, press **Clear ratings** there. Your letters are not affected.
-- **Another Gmail account:** press **+** next to your address at the top.
+- **Another Gmail account:** press **+** next to your address at the top and choose how to connect it. See [Connecting Gmail](#connecting-gmail).
 - **Disconnect an account:** click your address (with several accounts, the tab of the open one) and choose **Disconnect account**. Letters in Gmail do not change.
 - **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
 - **If the model is missing:** the block **Set up the local model** appears with three steps: Ollama installed, Ollama running, model downloaded. It has a button for the step you are at: a link to ollama.com, **Start Ollama** (on a Mac; on Windows and Linux it says how to start it) or **Download the model**. The download goes on if you reload or close the page, but not if you stop Mail Radar. If something fails, the block says why and has **Try again**. Your letters stay in the list below, and the block goes away when all is ready.

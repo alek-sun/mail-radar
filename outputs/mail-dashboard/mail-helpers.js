@@ -54,11 +54,11 @@ function compactDateTime(date) {
 }
 
 // Ссылка, которая открывает Google Календарь с заполненным событием.
-// Без времени — событие на весь день; со временем из названия — интервал на 1 час в часовом поясе календаря.
-export function googleCalendarUrl(event, { details = '' } = {}) {
+// Без времени — событие на весь день; со временем (`time`, «10:30», или из названия) — интервал на 1 час в часовом поясе календаря.
+export function googleCalendarUrl(event, { details = '', time: knownTime = '' } = {}) {
   const day = parseIsoDay(event?.date);
   if (!day || !event?.title) return '';
-  const time = extractEventTime(event.title);
+  const time = extractEventTime(knownTime) || extractEventTime(event.title);
   let dates;
   if (time) {
     const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), time.hours, time.minutes);
@@ -624,6 +624,35 @@ export function modelChecklist(status) {
     // Never 100 while something is still coming.
     percent: pull?.active && pull.total ? Math.min(99, Math.floor(pull.completed / pull.total * 100)) : 0
   };
+}
+
+// One Gmail address in one form: case, dots and «googlemail.com» make no difference there.
+export function gmailKey(email) {
+  const [name, domain = ''] = String(email || '').trim().toLowerCase().split('@');
+  return /^(?:gmail|googlemail)\.com$/.test(domain) ? `${name.replace(/\./g, '')}@gmail.com` : `${name}@${domain}`;
+}
+
+// The client file of Google Cloud («Download JSON») for step 6 of the guide: { clientId, clientSecret }, or { problem }:
+// 'file' (something else), 'desktop' (a client of another type), 'redirect' (this page's address is not in it).
+export function parseGoogleClient(text, redirectUri) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { problem: 'file' }; }
+  if (data?.installed) return { problem: 'desktop' };
+  const { client_id: clientId, client_secret: clientSecret, redirect_uris: addresses } = data?.web || {};
+  if (typeof clientId !== 'string' || !clientId.endsWith('.apps.googleusercontent.com') || typeof clientSecret !== 'string' || !clientSecret) return { problem: 'file' };
+  if (redirectUri && !(Array.isArray(addresses) && addresses.includes(redirectUri))) return { problem: 'redirect' };
+  return { clientId, clientSecret };
+}
+
+// The step of the Google key guide that fixes an error of Google; 0 when the text says nothing about one.
+export function googleSetupStep(error) {
+  const text = String(error || '');
+  if (/has not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(text)) return 2;
+  if (/org_internal/i.test(text)) return 3;
+  if (/redirect_uri|deleted_client/i.test(text)) return 5;
+  if (/invalid_client|unauthorized_client|client secret/i.test(text)) return 6;
+  if (/access_denied|invalid_grant|insufficient.{0,20}scope/i.test(text)) return 7;
+  return 0;
 }
 
 // index.html with the removed built-in tabs hidden from the first paint; the other tabs are shown.

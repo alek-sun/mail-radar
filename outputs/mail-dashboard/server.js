@@ -8,8 +8,10 @@ import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { calendarEventKey, carryHiddenEvents, filterExcludedEvents, hideEvent, normalizeCalendarEvents, normalizeSummaryDateYear, pruneHiddenEvents, restoreExcludedEvents, showEvent } from './calendar-events.js';
 import { createTranslator, isLanguage, languageInfo } from './i18n.js';
+import { createGmailApi } from './gmail-api.js';
+import { createGmailImap } from './gmail-imap.js';
 import { examplesForModel, feedbackLimits, feedbackSources, feedbackStore, feedbackTopics, isRejected, orderByWeight, rateText, ratingOf, topicList, topicOf, topicWeight } from './feedback.js';
-import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
+import { answeredInThread, busyEvents, cleanAddress, gmailKey, googleSetupStep, hideCategoryTabs, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { createOllamaSetup } from './ollama-setup.js';
@@ -98,6 +100,8 @@ function accountState(id) {
     accountStates.set(id, {
       id,
       tokenPath: path.join(dir, 'token.json'),
+      appPasswordPath: path.join(dir, 'app-password.json'),
+      imapMail: null, // the open mailbox of an app password (passwordMailbox())
       customCategoriesPath: path.join(dir, 'custom-categories.json'),
       calendarRemovedPath: path.join(dir, 'calendar-removed.json'),
       customJob: null,
@@ -174,7 +178,7 @@ function requestAccountId(req, url) {
 async function accountsWithHealth() {
   return Promise.all(publicAccounts().map(async account => ({
     ...account,
-    needsReauth: tokenHealth(await withAccount(account.id, loadToken)).needsReauth,
+    ...await withAccount(account.id, async () => { const { method, needsReauth } = await accountAccess(); return { method, needsReauth }; }),
     newCount: await withAccount(account.id, unreadImportantCount).catch(() => 0)
   })));
 }
@@ -186,7 +190,7 @@ async function unreadImportantCount() {
   const isMuted = await mutedLetters();
   const messages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff && !isMuted(item));
   let unreadIds = null;
-  try { if (await loadToken()) unreadIds = await getUnreadMessageIds(await accessToken()); }
+  try { if ((await accountAccess()).connected) unreadIds = await getUnreadMessageIds(await mailbox()); }
   catch { }
   const storedNewIds = new Set(saved.newMessageIds || []);
   return messages.filter(item => unreadIds ? unreadIds.has(item.id) : storedNewIds.has(item.id)).length;
@@ -270,9 +274,23 @@ const errorPageHead = `<meta charset="utf-8"><meta name="viewport" content="widt
   a { display: inline-block; padding: 10px 15px; border-radius: var(--radius); background: var(--accent-bg); color: #fff; text-decoration: none; }
   a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 </style>`;
-async function htmlError(res, status, message) {
-  const [text, back] = [await serverTr(message), await serverTr('Вернуться на страницу')];
-  send(res, status, `<!doctype html><html lang="${serverTranslator.lang}"><head>${errorPageHead}</head><body><main><p>${escapeHtml(text)}</p><a href="/">${escapeHtml(back)}</a></main></body></html>`, { 'Content-Type': 'text/html; charset=utf-8' });
+// `step`: the step of the Google key guide to fix; the link opens the guide there.
+async function htmlError(res, status, message, step = 0) {
+  const [text, back] = [await serverTr(message), await serverTr(step ? `Вернуться к шагу ${step}` : 'Вернуться на страницу')];
+  send(res, status, `<!doctype html><html lang="${serverTranslator.lang}"><head>${errorPageHead}</head><body><main><p>${escapeHtml(text)}</p><a href="${step ? `/?connect=google&amp;step=${step}` : '/'}">${escapeHtml(back)}</a></main></body></html>`, { 'Content-Type': 'text/html; charset=utf-8' });
+}
+// What Google refused on the way back from its sign-in page, with the step that fixes it (googleSetupStep()).
+const setupStepTexts = {
+  2: 'Google отвечает, что Gmail API в проекте выключен. Включите его на шаге 2 и подключитесь ещё раз.',
+  3: 'Google пускает в это приложение только аккаунты организации. Выберите на шаге 3 тип «External» и подключитесь ещё раз.',
+  5: 'Адрес перенаправления или клиент в Google Cloud не подходит. Проверьте шаг 5 и подключитесь ещё раз.',
+  6: 'Google не узнал Client ID или Client secret. Загрузите файл клиента ещё раз на шаге 6.',
+  7: 'Вход через Google не завершён. Повторите шаг 7 и разрешите доступ к почте.'
+};
+async function setupError(res, status, detail, fallback) {
+  const step = googleSetupStep(detail);
+  if (!step) return htmlError(res, status, fallback);
+  return htmlError(res, status, `${await serverTr(setupStepTexts[step])} ${await serverTr('Ответ Google:')} ${detail}`, step);
 }
 const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const configured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
@@ -297,6 +315,84 @@ async function saveToken(token) {
   await fs.writeFile(acct().tokenPath, JSON.stringify(token, null, 2), { mode: 0o600 });
   await fs.chmod(acct().tokenPath, 0o600);
 }
+
+// The app password of an account that is connected without a Google key: { address, password, expired }. The file is for
+// the owner only; the password is never logged and never sent to the page.
+async function loadAppPassword() {
+  try { return JSON.parse(await fs.readFile(acct().appPasswordPath, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+async function saveAppPassword(secret) {
+  const { appPasswordPath } = acct();
+  await fs.mkdir(path.dirname(appPasswordPath), { recursive: true, mode: 0o700 });
+  await fs.writeFile(appPasswordPath, JSON.stringify(secret, null, 2), { mode: 0o600 });
+  await fs.chmod(appPasswordPath, 0o600);
+}
+// The codes of imap-client.js, smtp-client.js and gmail-imap.js in words.
+const passwordErrorTexts = {
+  auth: 'Google не принял пароль приложения. Проверьте адрес и пароль или создайте новый пароль приложения.',
+  'imap-off': 'В этом аккаунте выключен IMAP. Включите его в настройках Gmail: «Пересылка и POP/IMAP».',
+  'no-all-mail': 'Папка «Вся почта» скрыта от IMAP. В настройках Gmail откройте «Ярлыки» и отметьте для неё «Показывать в IMAP».',
+  'no-trash': 'Папка «Корзина» скрыта от IMAP. В настройках Gmail откройте «Ярлыки» и отметьте для неё «Показывать в IMAP».',
+  blocked: 'Google заблокировал вход с паролем приложения. Откройте Gmail в браузере, подтвердите вход и попробуйте ещё раз. В рабочем аккаунте это мог запретить администратор.',
+  network: 'Нет связи с Google: проверьте интернет и попробуйте ещё раз.',
+  address: 'Письмо нельзя отправить на такой адрес.',
+  'sent-unknown': 'Связь оборвалась во время отправки. Прежде чем отправлять ещё раз, проверьте папку «Отправленные» в Gmail.',
+  'not-found': 'Письма больше нет в Gmail.'
+};
+const passwordErrorText = error => passwordErrorTexts[error.code] || `Google отклонил запрос: ${error.message}`;
+const passwordReauthError = () => Object.assign(new Error('Google больше не принимает пароль приложения. Нажмите «Войти заново» в шапке и введите новый.'), { code: 'reauth' });
+
+// One mailbox per account while its password stays the same: it holds the connection. A refused password is remembered,
+// so the page asks for a new one and Google gets no more attempts; a lost connection changes nothing.
+function passwordMailbox({ address, password }) {
+  const state = acct();
+  if (state.imapMail?.password !== password || state.imapMail.mail.address !== address) {
+    closePasswordMailbox(state);
+    const explain = async error => {
+      if (error.code !== 'auth') return Object.assign(new Error(passwordErrorText(error)), { code: error.code });
+      await withAccount(state.id, async () => { const saved = await loadAppPassword(); if (saved?.password === password) await saveAppPassword({ ...saved, expired: true }); });
+      return passwordReauthError();
+    };
+    state.imapMail = { password, mail: createGmailImap({ address, password, explain }) };
+  }
+  return state.imapMail.mail;
+}
+function closePasswordMailbox(state) {
+  state.imapMail?.mail.close();
+  state.imapMail = null;
+}
+// After a new sign-in or a switch: attachment ids, calendar entries and read marks belong to the old connection.
+function forgetConnection(state, email = null) {
+  closePasswordMailbox(state);
+  state.gmailAccountEmail = email;
+  state.unreadStatusCache = { expiresAt: 0, ids: new Set() };
+  state.gmailReadStatusOverrides.clear();
+  state.detailsCache.clear();
+  state.calendarCache = null;
+}
+
+// Another way to connect must lead to the same letters: up to ten saved ones are looked up by id and compared by subject
+// and date. False when one differs or none is found: switching would then part the cards from their letters.
+async function savedLettersMatch(mail) {
+  const saved = await loadImportantMail();
+  const cache = await loadSummaryCache();
+  const letters = new Map([...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].map(item => [item.id, item]));
+  const checked = [...letters.values()].filter(item => Date.parse(item.date)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  const plain = text => String(text || '').replace(/\s+/g, '');
+  let found = 0;
+  for (const item of checked) {
+    let letter;
+    try { letter = await mail.message(item.id, ['Subject']); }
+    catch (error) { if (error.notFound || error.code === 'not-found') continue; throw error; }
+    const subject = item.subject || cache[item.id]?.subject;
+    if (subject && plain(subject) !== plain(header(letter, 'Subject') || '(без темы)')) return false;
+    if (Math.abs(Number(letter.internalDate) - Date.parse(item.date)) > 60 * 60_000) return false;
+    found++;
+  }
+  return !checked.length || found > 0;
+}
+const switchRefused = 'Mail Radar не нашёл сохранённые письма этого аккаунта при новом способе подключения. Способ не изменён, данные на месте.';
 
 const reauthError = () => Object.assign(new Error('Доступ Google истёк. Нажмите «Войти заново» в шапке, чтобы продолжить проверку почты.'), { code: 'reauth' });
 const testingTokenMs = 7 * 24 * 60 * 60 * 1000;
@@ -340,7 +436,7 @@ const hasCalendarScope = token => String(token?.scope || '').split(/\s+/).includ
 async function getGmailAccountEmail() {
   if (acct().gmailAccountEmail !== null) return acct().gmailAccountEmail;
   try {
-    const profile = await gmail('profile', await accessToken());
+    const profile = await (await mailbox()).profile();
     acct().gmailAccountEmail = profile.emailAddress || '';
     const entry = accountList.find(account => account.id === acct().id);
     if (entry && entry.email !== acct().gmailAccountEmail) {
@@ -355,20 +451,22 @@ async function getGmailAccountEmail() {
   return acct().gmailAccountEmail;
 }
 
-async function gmail(pathname, token, options = {}) {
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${pathname}`, {
-      ...options,
-      headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) }
-    });
-    const result = await response.json().catch(() => ({}));
-    if (response.ok) return result;
-    const errorMessage = result.error?.message || `Gmail API вернул ${response.status}.`;
-    const retryable = response.status === 429 || response.status >= 500 || (response.status === 403 && /rate limit|quota exceeded|too many requests/i.test(errorMessage));
-    if (!retryable || attempt >= 5) throw new Error(errorMessage);
-    const delay = Math.min(30_000, 1_000 * (2 ** attempt)) + Math.floor(Math.random() * 1_000);
-    await new Promise(resolve => setTimeout(resolve, delay));
-  }
+const gmailApi = token => createGmailApi(token, { failed: status => `Gmail API вернул ${status}.` });
+
+// How the current account is connected and what that allows.
+async function accountAccess() {
+  const secret = await loadAppPassword();
+  if (secret) return { method: 'password', connected: true, canModify: true, hasCalendar: false, needsReauth: Boolean(secret.expired), accessExpiresAt: 0 };
+  const token = await loadToken();
+  return { method: token ? 'google' : '', connected: Boolean(token), canModify: hasGmailModifyScope(token), hasCalendar: hasCalendarScope(token), ...tokenHealth(token) };
+}
+
+// The mail of the current account: gmail-api.js with a Google key, gmail-imap.js with an app password.
+async function mailbox() {
+  const secret = await loadAppPassword();
+  if (secret?.expired) throw passwordReauthError();
+  if (secret) return passwordMailbox(secret);
+  return gmailApi(await accessToken());
 }
 
 function header(message, name) {
@@ -526,13 +624,11 @@ async function decideReplyable(items, keepIds = []) {
   const known = await loadReplyable();
   const missing = ids.filter(id => typeof known[id] !== 'boolean').slice(0, 200);
   if (!missing.length) return known;
-  const access = await accessToken();
+  const mail = await mailbox();
   const me = String(await getGmailAccountEmail().catch(() => '')).toLowerCase();
-  const params = new URLSearchParams({ format: 'metadata' });
-  for (const name of ['From', 'Reply-To', 'Subject', 'List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted']) params.append('metadataHeaders', name);
   await mapWithLimit(missing, 5, async id => {
     try {
-      const meta = await gmail(`messages/${encodeURIComponent(id)}?${params}`, access);
+      const meta = await mail.message(id, ['From', 'Reply-To', 'Subject', 'List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted']);
       const address = (/<([^>]+)>/.exec(header(meta, 'Reply-To') || header(meta, 'From'))?.[1] || header(meta, 'Reply-To') || header(meta, 'From') || '').trim().toLowerCase();
       const automatic = (header(meta, 'Auto-Submitted') || 'no').toLowerCase() !== 'no';
       const bulk = /bulk|list|junk/i.test(header(meta, 'Precedence') || '') || Boolean(header(meta, 'List-Unsubscribe') || header(meta, 'List-Id'));
@@ -590,7 +686,7 @@ async function findReplied(ids) {
   const known = await loadReplied();
   const pending = (ids || Object.keys(replyable)).filter(id => replyable[id] === true && !known[id]);
   if (!pending.length) return ids ? undefined : markReplied([]);
-  const access = await accessToken();
+  const mail = await mailbox();
   const saved = await loadImportantMail();
   const cache = await loadSummaryCache();
   const letters = new Map([...(await loadTrashedMail()).map(entry => entry.item), ...(saved.hiddenMessages || []), ...(saved.messages || [])].map(item => [item.id, item]));
@@ -600,7 +696,7 @@ async function findReplied(ids) {
     const date = Date.parse(letters.get(id)?.date || cache[id]?.date || saved.hiddenById?.[id]);
     if (!date) return;
     // Old archive entries may lack the thread.
-    const threadId = letters.get(id)?.threadId || cache[id]?.threadId || (await gmail(`messages/${encodeURIComponent(id)}?format=minimal&fields=threadId`, access).catch(() => null))?.threadId;
+    const threadId = letters.get(id)?.threadId || cache[id]?.threadId || await mail.threadId(id).catch(() => '');
     if (!threadId) return;
     oldest = Math.min(oldest, date);
     threads.set(threadId, [...(threads.get(threadId) || []), id]);
@@ -608,18 +704,14 @@ async function findReplied(ids) {
   const sent = new Set();
   let pageToken = '';
   do {
-    const params = new URLSearchParams({ q: `in:sent after:${Math.floor(oldest / 1000)}`, maxResults: '500', fields: 'messages(threadId),nextPageToken' });
-    if (pageToken) params.set('pageToken', pageToken);
-    const page = await gmail(`messages?${params}`, access);
+    const page = await mail.list({ q: `in:sent after:${Math.floor(oldest / 1000)}`, maxResults: 500, fields: 'messages(threadId),nextPageToken', pageToken });
     for (const item of page.messages || []) sent.add(item.threadId);
     pageToken = page.nextPageToken || '';
   } while (pageToken);
-  const params = new URLSearchParams({ format: 'metadata', fields: 'messages(id,labelIds,internalDate,payload(headers))' });
-  for (const name of ['From', 'Reply-To', 'To', 'Cc', 'In-Reply-To', 'Auto-Submitted', 'Precedence']) params.append('metadataHeaders', name);
   const answered = [];
   await mapWithLimit([...threads].filter(([threadId]) => sent.has(threadId)), 3, async ([threadId, letterIds]) => {
     try {
-      const { messages } = await gmail(`threads/${encodeURIComponent(threadId)}?${params}`, access);
+      const { messages } = await mail.thread(threadId, ['From', 'Reply-To', 'To', 'Cc', 'In-Reply-To', 'Auto-Submitted', 'Precedence']);
       answered.push(...letterIds.filter(id => answeredInThread(messages, id)));
     } catch (error) { console.error(`Проверка ответов: ${error.message}`); }
   });
@@ -858,14 +950,12 @@ async function archiveImportantMessage(id) {
   return { messages: updatedMessages, hiddenMessages: updatedHiddenMessages, marketingMessages: updatedMarketing };
 }
 
-async function getUnreadMessageIds(token, { forceRefresh = false } = {}) {
+async function getUnreadMessageIds(mail, { forceRefresh = false } = {}) {
   if (!forceRefresh && Date.now() < acct().unreadStatusCache.expiresAt) return acct().unreadStatusCache.ids;
   const ids = new Set();
   let pageToken = '';
   do {
-    const params = new URLSearchParams({ q: `is:unread newer_than:${mailPeriodDays}d`, maxResults: '500' });
-    if (pageToken) params.set('pageToken', pageToken);
-    const page = await gmail(`messages?${params}`, token);
+    const page = await mail.list({ q: `is:unread newer_than:${mailPeriodDays}d`, maxResults: 500, pageToken });
     for (const message of page.messages || []) if (message.id) ids.add(message.id);
     pageToken = page.nextPageToken || '';
   } while (pageToken);
@@ -891,22 +981,13 @@ function rememberGmailReadStatus(id, isRead) {
 // Archive in Gmail = remove the INBOX label; returning to the list puts it back.
 async function moveInGmail(ids, { archive }) {
   if (!ids.length) return;
-  if (!hasGmailModifyScope(await loadToken())) throw Object.assign(new Error('Обновите доступ Google, чтобы архивировать письма в Gmail.'), { status: 403 });
-  const access = await accessToken();
-  for (const batch of chunks(ids, 1_000)) {
-    await gmail('messages/batchModify', access, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: batch, [archive ? 'removeLabelIds' : 'addLabelIds']: ['INBOX'] }) });
-  }
+  if (!(await accountAccess()).canModify) throw Object.assign(new Error('Обновите доступ Google, чтобы архивировать письма в Gmail.'), { status: 403 });
+  const mail = await mailbox();
+  for (const batch of chunks(ids, 1_000)) await mail.modify(batch, { [archive ? 'removeLabelIds' : 'addLabelIds']: ['INBOX'] });
 }
 const gmailFailure = (res, error) => json(res, error.status === 403 ? 403 : 502, { error: error.status === 403 ? error.message : `Gmail не выполнил действие: ${error.message}` });
 
-async function setGmailReadStatus(id, isRead, token) {
-  const body = isRead ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] };
-  return gmail(`messages/${encodeURIComponent(id)}/modify`, token, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-}
+const setGmailReadStatus = (mail, id, isRead) => mail.modify(id, { [isRead ? 'removeLabelIds' : 'addLabelIds']: ['UNREAD'] });
 
 async function archiveMessagesWithRemovedEvents() {
   const saved = await loadImportantMail();
@@ -964,7 +1045,7 @@ async function refreshImportantMail() {
   const check = () => { if (abort.signal.aborted) throw Object.assign(new Error('Проверка остановлена.'), { code: 'cancelled' }); };
   const checkStarted = Date.now();
   acct().refreshInProgress = refreshContext.run({ signal: abort.signal }, async () => {
-    const token = await accessToken();
+    const mail = await mailbox();
     const accountEmail = (await getGmailAccountEmail()).toLowerCase();
     const end = Date.now();
     const start = end - periodMs();
@@ -974,9 +1055,7 @@ async function refreshImportantMail() {
     const listedMessages = [];
     let pageToken = '';
     do {
-      const params = new URLSearchParams({ q: query, maxResults: '100' });
-      if (pageToken) params.set('pageToken', pageToken);
-      const page = await gmail(`messages?${params}`, token);
+      const page = await mail.list({ q: query, maxResults: 100, pageToken });
       listedMessages.push(...(page.messages || []));
       pageToken = page.nextPageToken || '';
     } while (pageToken && listedMessages.length < maxMessagesPerCheck);
@@ -1006,9 +1085,7 @@ async function refreshImportantMail() {
     const metadata = await mapWithLimit(needsMetadata, 3, async listed => {
       check();
       updateRefreshProgress({ status: 'Получаю заголовки писем…' });
-      const metadataParams = new URLSearchParams({ format: 'metadata' });
-      for (const name of ['From', 'To', 'Subject', 'Date', 'List-Unsubscribe']) metadataParams.append('metadataHeaders', name);
-      const item = await gmail(`messages/${encodeURIComponent(listed.id)}?${metadataParams}`, token);
+      const item = await mail.message(listed.id, ['From', 'To', 'Subject', 'Date', 'List-Unsubscribe']);
       loaded++;
       updateRefreshProgress({ loaded, percent: 4 + Math.round(24 * loaded / Math.max(listedMessages.length, 1)) });
       const subject = header(item, 'Subject') || '(без темы)';
@@ -1215,7 +1292,7 @@ async function refreshImportantMail() {
       check();
       const withBodies = await mapWithLimit(batch, 3, async item => {
         updateRefreshProgress({ status: `Читаю письмо для анализа: ${item.subject}` });
-        const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
+        const full = await mail.full(item.id);
         return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 6_000) };
       });
       bodyLoaded += withBodies.length;
@@ -1239,9 +1316,7 @@ async function refreshImportantMail() {
       updateRefreshProgress({ phase: 'promo', status: 'Отсеиваю рекламу…', percent: 92 });
       const withoutLabels = promoCandidates.filter(item => typeof cache[item.id].promoLabel !== 'boolean');
       await mapWithLimit(withoutLabels, 3, async item => {
-        const params = new URLSearchParams({ format: 'metadata' });
-        params.append('metadataHeaders', 'List-Unsubscribe');
-        const meta = await gmail(`messages/${encodeURIComponent(item.id)}?${params}`, token);
+        const meta = await mail.message(item.id, ['List-Unsubscribe']);
         cache[item.id] = { ...cache[item.id], promoLabel: (meta.labelIds || []).includes('CATEGORY_PROMOTIONS'), bulk: Boolean(header(meta, 'List-Unsubscribe')) };
       });
       for (const batch of chunks(promoCandidates, 15)) {
@@ -1286,7 +1361,7 @@ async function refreshImportantMail() {
       check();
       updateRefreshProgress({ phase: 'marketing', status: `Читаю предложения: ${marketingDone} из ${marketingBodies.length}…`, percent: 94 });
       const withBodies = await mapWithLimit(batch, 3, async item => {
-        const full = await gmail(`messages/${encodeURIComponent(item.id)}?format=full`, token);
+        const full = await mail.full(item.id);
         return { ...item, body: (decodeBody(full.payload || {}) || item.snippet).slice(0, 4_000), links: extractLinks(full.payload || {}) };
       });
       const offers = await summarizeMarketingWithOllama(withBodies);
@@ -1327,7 +1402,7 @@ async function refreshImportantMail() {
       const fresh = listed.filter(item => !previouslyKnownIds.has(item.id));
       if (fresh.length) {
         try {
-          const unread = await getUnreadMessageIds(token, { forceRefresh: true });
+          const unread = await getUnreadMessageIds(mail, { forceRefresh: true });
           await notifyNewImportantMail(fresh.filter(item => unread.has(item.id)));
         } catch (error) { console.error(`Уведомление не отправлено: ${error.message}`); }
       }
@@ -1349,7 +1424,7 @@ async function refreshImportantMail() {
       return null;
     }
     // Node's «fetch failed» means no network (often right after sleep): said plainly, the next check retries by itself.
-    if (error.message === 'fetch failed') error.message = 'Нет связи с Google: проверьте интернет. Следующая проверка пройдёт сама.';
+    if (error.message === 'fetch failed' || error.code === 'network') error.message = 'Нет связи с Google: проверьте интернет. Следующая проверка пройдёт сама.';
     updateRefreshProgress({ active: false, phase: 'error', status: error.message, error: error.message });
     throw error;
   }
@@ -1365,7 +1440,8 @@ async function runBackgroundRefresh(ids = accountList.map(account => account.id)
   for (const id of ids) {
     await withAccount(id, async () => {
       try {
-        if (!configured() || !await loadToken()) return;
+        const { connected, method } = await accountAccess();
+        if (!connected || (method === 'google' && !configured())) return;
         const model = await ollamaStatus();
         if (!model.available || !model.modelReady) return;
         await refreshImportantMail();
@@ -2433,7 +2509,7 @@ async function messageDetails(id) {
   if (state.detailsCache.has(id)) return state.detailsCache.get(id);
   if (state.detailsPending.has(id)) return state.detailsPending.get(id);
   const job = (async () => {
-    const full = await gmail(`messages/${encodeURIComponent(id)}?format=full`, await accessToken());
+    const full = await (await mailbox()).full(id);
     const body = (decodeBody(full.payload || {}) || full.snippet || '').slice(0, 12_000);
     const schema = {
       type: 'object',
@@ -2476,7 +2552,7 @@ async function messageDetails(id) {
 // The letter's own text, for «Показать оригинал»: straight from Gmail, no model involved, nothing stored.
 const originalTextLimit = 100_000;
 async function originalText(id) {
-  const full = await gmail(`messages/${encodeURIComponent(id)}?format=full`, await accessToken());
+  const full = await (await mailbox()).full(id);
   const code = (match, number) => { try { return String.fromCodePoint(number); } catch { return match; } };
   // The HTML part, when there is one, keeps the links behind words («Подтвердить заказ»); the plain part loses them.
   const findHtml = part => part.mimeType === 'text/html' && part.body?.data ? part : (part.parts || []).map(findHtml).find(Boolean);
@@ -2491,7 +2567,7 @@ async function originalText(id) {
 
 // The letter for a reply: sender, subject, date and up to 6000 characters of text (a ChatGPT link cannot carry more).
 async function replyLetter(id) {
-  const full = await gmail(`messages/${encodeURIComponent(id)}?format=full`, await accessToken());
+  const full = await (await mailbox()).full(id);
   // Spaces, indents and blank lines stay as the sender wrote them: the reply follows the same layout.
   const text = (decodeBody(full.payload || {}) || full.snippet || '').replace(/\r\n/g, '\n').replace(/^\s*\n/, '').trimEnd();
   const from = header(full, 'From');
@@ -2618,10 +2694,10 @@ async function replyTranslate(text, language) {
 async function replyStyleSamples(letter) {
   if (!/^[^\s@<>,"()]+@[^\s@<>,"()]+$/.test(letter.replyTo)) return [];
   try {
-    const token = await accessToken();
-    const list = await gmail(`messages?q=${encodeURIComponent(`in:sent to:${letter.replyTo}`)}&maxResults=3`, token);
+    const mail = await mailbox();
+    const list = await mail.list({ q: `in:sent to:${letter.replyTo}`, maxResults: 3 });
     const texts = await Promise.all((list.messages || []).slice(0, 3).map(async ({ id }) => {
-      const full = await gmail(`messages/${encodeURIComponent(id)}?format=full`, token);
+      const full = await mail.full(id);
       return ownWords(decodeBody(full.payload || {}));
     }));
     return texts.filter(Boolean);
@@ -2680,9 +2756,11 @@ const calendarEnableUrl = () => {
 // Compares events from mail with the primary calendar; the calendar read is cached for 5 minutes. `busy` and `covered`
 // (the range that was read) let the page warn about overlaps, also when the date or time is changed in its form.
 async function calendarMatches() {
-  const token = await loadToken();
-  if (!token) return { status: 'no-account' };
-  if (!hasCalendarScope(token)) return { status: 'no-scope' };
+  const { method, connected, hasCalendar } = await accountAccess();
+  if (!connected) return { status: 'no-account' };
+  // An app password opens the mail only.
+  if (method === 'password') return { status: 'unavailable' };
+  if (!hasCalendar) return { status: 'no-scope' };
   const saved = await loadImportantMail();
   const isMuted = await mutedLetters();
   const pairs = (saved.messages || []).filter(mail => !isMuted(mail)).flatMap(mail => (mail.events || []).map(event => ({ mail, event })));
@@ -2760,7 +2838,8 @@ async function removeMailCalendarEvents(mailId) {
 async function restoreMailCalendarEvents(mailId) {
   const saved = await loadCalendarRemoved();
   const eventIds = saved[mailId] || [];
-  if (!eventIds.length) return { restored: 0 };
+  // With an app password the ids wait for a return to the Google key.
+  if (!eventIds.length || (await accountAccess()).method === 'password') return { restored: 0 };
   const access = await accessToken();
   const left = [];
   let restored = 0;
@@ -2912,35 +2991,28 @@ async function route(req, res) {
     const expires = states.get(state);
     states.delete(state);
     if (!parseCookiesState(req, state) || !expires || expires < Date.now()) return htmlError(res, 400, 'Не удалось проверить вход через Google. Подключите аккаунт ещё раз.');
-    if (url.searchParams.has('error')) return htmlError(res, 400, `Вход через Google не завершён. Подключите аккаунт ещё раз. Подробности: ${url.searchParams.get('error')}`);
+    if (url.searchParams.has('error')) return setupError(res, 400, url.searchParams.get('error'), `Вход через Google не завершён. Подключите аккаунт ещё раз. Подробности: ${url.searchParams.get('error')}`);
     const response = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ code: url.searchParams.get('code') || '', client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri, grant_type: 'authorization_code' })
     });
     const token = await response.json();
-    if (!response.ok) return htmlError(res, 400, token.error_description || token.error || 'Не удалось завершить вход через Google. Подключите аккаунт ещё раз.');
+    if (!response.ok) return setupError(res, 400, [token.error, token.error_description].filter(Boolean).join(': '), token.error_description || token.error || 'Не удалось завершить вход через Google. Подключите аккаунт ещё раз.');
     let email = '';
-    try { email = (await gmail('profile', token.access_token)).emailAddress || ''; }
-    catch (error) { return htmlError(res, 400, `Не удалось определить адрес Gmail: ${error.message}`); }
+    try { email = (await gmailApi(token.access_token).profile()).emailAddress || ''; }
+    catch (error) { return setupError(res, 400, error.message, `Не удалось определить адрес Gmail: ${error.message}`); }
     // The chosen Google account decides the target: an existing account with this address or a new one.
-    for (const account of accountList) if (!account.email) await withAccount(account.id, getGmailAccountEmail);
-    const existing = accountList.find(account => account.email.toLowerCase() === email.toLowerCase());
-    const id = existing?.id || randomBytes(4).toString('hex');
-    await withAccount(id, async () => {
-      const previous = await loadToken();
-      await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000, obtainedAt: Date.now() });
-      acct().gmailAccountEmail = email;
-      acct().unreadStatusCache = { expiresAt: 0, ids: new Set() };
-      acct().gmailReadStatusOverrides.clear();
-    });
-    if (!existing) {
-      accountList.push({ id, email });
-      await saveAccounts();
-    }
-    setTimeout(() => runBackgroundRefresh([id]), 0);
+    let id;
+    try {
+      id = await connectAccount(email, 'google', gmailApi(token.access_token), async () => {
+        const previous = await loadToken();
+        await saveToken({ ...token, refresh_token: token.refresh_token || previous?.refresh_token, expiry_date: Date.now() + token.expires_in * 1000, obtainedAt: Date.now() });
+        await fs.rm(acct().appPasswordPath, { force: true });
+      });
+    } catch (error) { return htmlError(res, 409, error.message); }
     return send(res, 302, '', { Location: `/?account=${encodeURIComponent(id)}`, 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
-  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/ollama', '/api/ollama/start', '/api/ollama/pull', '/api/notifications/test', '/api/shutdown', '/api/mail-time', '/api/feedback'].includes(url.pathname)) return globalRoute(req, res, url);
+  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/connect/app-password', '/api/models', '/api/ollama', '/api/ollama/start', '/api/ollama/pull', '/api/notifications/test', '/api/shutdown', '/api/mail-time', '/api/feedback'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
   return withAccount(accountId, async () => {
@@ -2954,10 +3026,61 @@ async function route(req, res) {
   });
 }
 
+// Puts a tested sign-in (OAuth or an app password) into the account with this address, or into a new one. `save` writes
+// the new secret and deletes the other one; until then nothing of the account has changed.
+async function connectAccount(email, method, mail, save) {
+  for (const account of accountList) if (!account.email) await withAccount(account.id, getGmailAccountEmail);
+  const existing = accountList.find(account => gmailKey(account.email) === gmailKey(email));
+  const id = existing?.id || randomBytes(4).toString('hex');
+  await withAccount(id, async () => {
+    const state = acct();
+    // An account from before app passwords has no `method`: it was connected through Google.
+    const before = (await accountAccess()).method || existing?.method || 'google';
+    const switching = Boolean(existing) && before !== method;
+    if (switching && (state.refreshInProgress || state.updatingMailState)) throw new Error('Дождитесь завершения текущей операции и повторите попытку.');
+    if (switching) state.updatingMailState = true;
+    try {
+      if (switching && !await savedLettersMatch(mail)) throw new Error(switchRefused);
+      await save();
+      forgetConnection(state, email);
+    } finally { if (switching) state.updatingMailState = false; }
+  });
+  if (existing) existing.method = method;
+  else accountList.push({ id, email, method });
+  await saveAccounts();
+  setTimeout(() => runBackgroundRefresh([id]), 0);
+  return id;
+}
+
+// «Проверить и подключить»: both servers must accept the password before it is saved.
+async function connectAppPassword(req, res) {
+  if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
+  let values;
+  try { values = await readJsonBody(req, 2_000); }
+  catch { return json(res, 400, { error: 'Не удалось сохранить настройки подключения. Попробуйте ещё раз.' }); }
+  const address = String(values?.email || '').trim().toLowerCase();
+  if (!/^[\x21-\x7e]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(address) || /[<>"\\(),:;]/.test(address)) return json(res, 400, { error: 'Проверьте адрес Gmail.', field: 'email' });
+  // Google shows it in groups of four. Anything else, an ordinary password above all, is not sent anywhere.
+  const password = String(values?.password || '').replace(/\s+/g, '').toLowerCase();
+  if (!/^[a-z]{16}$/.test(password)) return json(res, 400, { error: 'Пароль приложения — это 16 латинских букв. Обычный пароль от Google здесь не подойдёт.', field: 'password' });
+  const mail = createGmailImap({ address, password });
+  try {
+    try { await mail.test(); }
+    catch (error) { return json(res, 400, { error: passwordErrorText(error) }); }
+    const id = await connectAccount(address, 'password', mail, async () => {
+      await saveAppPassword({ address, password });
+      await fs.rm(acct().tokenPath, { force: true });
+    });
+    return json(res, 200, { connected: true, accountId: id });
+  } catch (error) {
+    return json(res, 409, { error: passwordErrorTexts[error.code] || error.message });
+  } finally { mail.close(); }
+}
+
 async function noAccountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaSetup.snapshot();
-    return json(res, 200, { configured: configured(), connected: false, canModifyGmail: false, emailAddress: '', ...model, googleCloudUrl: googleCloudUrl(), lastRefreshAt: 0, accounts: [], accountId: '' });
+    return json(res, 200, { configured: configured(), redirectUri, method: '', connected: false, canModifyGmail: false, emailAddress: '', ...model, googleCloudUrl: googleCloudUrl(), lastRefreshAt: 0, accounts: [], accountId: '' });
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') return json(res, 200, { messages: [], hiddenMessages: [], newMessageIds: [], lastRefreshAt: 0, truncated: false });
   if (req.method === 'GET' && url.pathname === '/api/progress') return json(res, 200, initialRefreshProgress());
@@ -2985,18 +3108,18 @@ async function accountRoute(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     const model = await ollamaSetup.snapshot();
-    const token = await loadToken();
-    const connected = Boolean(token);
+    const { connected } = await accountAccess();
     if (!connected) acct().gmailAccountEmail = null;
     const emailAddress = connected ? await getGmailAccountEmail() : '';
-    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), canUseCalendar: hasCalendarScope(token), ...tokenHealth(token), emailAddress, ...model, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: await accountsWithHealth(), accountId: acct().id });
+    // Read after the address: asking Google for it may show that the access is gone.
+    const { method, canModify, hasCalendar, needsReauth, accessExpiresAt } = await accountAccess();
+    return json(res, 200, { configured: configured(), redirectUri, method, connected, canModifyGmail: canModify, canUseCalendar: hasCalendar, needsReauth, accessExpiresAt, emailAddress, ...model, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: await accountsWithHealth(), accountId: acct().id });
   }
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     await fs.rm(acct().tokenPath, { force: true });
-    acct().gmailAccountEmail = null;
-    acct().unreadStatusCache = { expiresAt: 0, ids: new Set() };
-    acct().gmailReadStatusOverrides.clear();
+    await fs.rm(acct().appPasswordPath, { force: true });
+    forgetConnection(acct());
     // With several accounts, disconnecting removes the account and its local cache; the last one keeps its data.
     if (accountList.length > 1) {
       const { id } = acct();
@@ -3015,7 +3138,7 @@ async function accountRoute(req, res, url) {
     const storedNewIds = new Set(saved.newMessageIds || []);
     let unreadIds = null;
     try {
-      if (await loadToken()) unreadIds = await getUnreadMessageIds(await accessToken());
+      if ((await accountAccess()).connected) unreadIds = await getUnreadMessageIds(await mailbox());
     } catch (error) {
       console.error(`Не удалось синхронизировать прочитанность писем: ${error.message}`);
     }
@@ -3080,8 +3203,7 @@ async function accountRoute(req, res, url) {
     acct().updatingMailState = true;
     try {
       const saved = await loadImportantMail();
-      const tokenInfo = await loadToken();
-      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.' });
+      if (!(await accountAccess()).canModify) return json(res, 403, { error: 'Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.' });
       const cache = await loadSummaryCache();
       // Letters of muted senders keep everything as it is: their place, their Gmail labels and their «new» mark.
       const isMuted = await mutedLetters(cache);
@@ -3133,14 +3255,8 @@ async function accountRoute(req, res, url) {
       const restoredMessages = [...messagesById.values()].sort((a, b) => b.date.localeCompare(a.date));
       const messageIds = new Set([...restoredMessages.map(item => item.id).filter(id => !mutedIds.has(id)), ...Object.keys(hiddenById)]);
       const newMessageIds = [...messageIds];
-      const token = await accessToken();
-      for (const batch of chunks(newMessageIds, 1_000)) {
-        await gmail('messages/batchModify', token, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: batch, addLabelIds: ['UNREAD'] })
-        });
-      }
+      const mail = await mailbox();
+      for (const batch of chunks(newMessageIds, 1_000)) await mail.modify(batch, { addLabelIds: ['UNREAD'] });
       acct().unreadStatusCache = { expiresAt: 0, ids: new Set() };
       for (const id of newMessageIds) rememberGmailReadStatus(id, false);
       await saveSummaryCache(cache);
@@ -3164,10 +3280,8 @@ async function accountRoute(req, res, url) {
       const saved = await loadImportantMail();
       const exists = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])].some(item => item.id === id) || Object.hasOwn(saved.hiddenById || {}, id);
       if (!exists) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
-      const tokenInfo = await loadToken();
-      if (!hasGmailModifyScope(tokenInfo)) return json(res, 403, { error: 'Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.' });
-      const token = await accessToken();
-      await setGmailReadStatus(id, values.isRead, token);
+      if (!(await accountAccess()).canModify) return json(res, 403, { error: 'Нажмите «Обновить доступ Gmail», чтобы менять статус прочитанности писем.' });
+      await setGmailReadStatus(await mailbox(), id, values.isRead);
       await withMailFileLock(async () => {
         const current = await loadImportantMail();
         const newMessageIds = new Set(current.newMessageIds || []);
@@ -3203,7 +3317,7 @@ async function accountRoute(req, res, url) {
       const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
       const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
       if (!eligible.length) return jsonLists(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
-      const unreadIds = await getUnreadMessageIds(await accessToken(), { forceRefresh: true });
+      const unreadIds = await getUnreadMessageIds(await mailbox(), { forceRefresh: true });
       const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));
       if (!archivedMessages.length) return jsonLists(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const archivedIds = new Set(archivedMessages.map(item => item.id));
@@ -3316,7 +3430,7 @@ async function accountRoute(req, res, url) {
   }
   if (req.method === 'POST' && url.pathname === '/api/calendar/events') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Календарь меняется только с этой локальной страницы.' });
-    if (!hasCalendarScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы добавлять события в календарь.' });
+    if (!(await accountAccess()).hasCalendar) return json(res, 403, { error: 'Обновите доступ Google, чтобы добавлять события в календарь.' });
     let values;
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось добавить событие в календарь. Попробуйте ещё раз.' }); }
@@ -3534,7 +3648,7 @@ async function accountRoute(req, res, url) {
       const text = typeof values?.text === 'string' ? values.text.replace(/\r\n/g, '\n') : '';
       if (!text.trim()) return json(res, 400, { error: 'Напишите ответ перед отправкой.' });
       if (text.length > 20_000) return json(res, 400, { error: 'Ответ слишком длинный. Сократите его до 20000 символов.' });
-      if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы отправлять ответы.' });
+      if (!(await accountAccess()).canModify) return json(res, 403, { error: 'Обновите доступ Google, чтобы отправлять ответы.' });
       const to = typeof values.to === 'string' && /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(values.to.trim()) ? values.to.trim() : letter.replyTo;
       if (!/^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(to)) return json(res, 400, { error: 'Не удалось определить адрес для ответа.' });
       const me = await getGmailAccountEmail();
@@ -3545,8 +3659,8 @@ async function accountRoute(req, res, url) {
         'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
         Buffer.from(text).toString('base64').replace(/.{76}/g, '$&\r\n')
       ].join('\r\n');
-      try { await gmail('messages/send', await accessToken(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url'), threadId: letter.threadId }) }); }
-      catch (error) { return json(res, 502, { error: `Gmail не отправил ответ: ${error.message}` }); }
+      try { await (await mailbox()).send({ raw, threadId: letter.threadId }); }
+      catch (error) { return json(res, 502, { error: error.code === 'sent-unknown' ? error.message : `Gmail не отправил ответ: ${error.message}` }); }
       // The reply is gone whatever happens to the mark: a failure here must not look like a failed sending.
       await markReplied([id]).catch(error => console.error(`Проверка ответов: ${error.message}`));
       return json(res, 200, { sent: true, to });
@@ -3606,7 +3720,7 @@ async function accountRoute(req, res, url) {
     const saved = await loadImportantMail();
     if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
     let data;
-    try { data = await gmail(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`, await accessToken()); }
+    try { data = await (await mailbox()).attachment(id, attachmentId); }
     catch (error) { return json(res, 502, { error: error.message }); }
     const name = (url.searchParams.get('name') || 'attachment').replace(/[\r\n"]/g, '').slice(0, 200);
     const type = url.searchParams.get('type') || 'application/octet-stream';
@@ -3642,11 +3756,9 @@ async function accountRoute(req, res, url) {
     const id = decodeURIComponent(unsubscribeMatch[1]);
     const saved = await loadImportantMail();
     if (![...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || [])].some(item => item.id === id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
-    const access = await accessToken();
-    const params = new URLSearchParams({ format: 'metadata' });
-    for (const name of ['List-Unsubscribe', 'List-Unsubscribe-Post']) params.append('metadataHeaders', name);
+    const mail = await mailbox();
     let meta;
-    try { meta = await gmail(`messages/${encodeURIComponent(id)}?${params}`, access); }
+    try { meta = await mail.message(id, ['List-Unsubscribe', 'List-Unsubscribe-Post']); }
     catch (error) { return gmailFailure(res, error); }
     const plan = parseListUnsubscribe(header(meta, 'List-Unsubscribe'), header(meta, 'List-Unsubscribe-Post'));
     if (!plan) return json(res, 404, { error: 'В письме нет ссылки для отписки. Откройте его и отпишитесь вручную.' });
@@ -3659,7 +3771,7 @@ async function accountRoute(req, res, url) {
         if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(plan.to)) return json(res, 400, { error: 'Адрес для отписки недействителен. Откройте письмо и найдите другой способ отписаться.' });
         const me = await getGmailAccountEmail();
         const raw = [`From: ${me}`, `To: ${plan.to}`, `Subject: =?UTF-8?B?${Buffer.from(plan.subject.slice(0, 200)).toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', plan.body.slice(0, 500)].join('\r\n');
-        await gmail('messages/send', access, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
+        await mail.send({ raw });
       }
     } catch (error) {
       return json(res, 502, { error: `Не удалось отписаться: ${error.message}` });
@@ -3676,7 +3788,7 @@ async function accountRoute(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/messages/trash-many') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Удаление разрешено только с этой локальной страницы.' });
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
-    if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
+    if (!(await accountAccess()).canModify) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
     let values;
     try { values = await readJsonBody(req); }
     catch { return json(res, 400, { error: 'Не удалось обработать письма. Попробуйте ещё раз.' }); }
@@ -3689,9 +3801,9 @@ async function accountRoute(req, res, url) {
       const marketingIds = new Set((saved.marketingMessages || []).filter(item => !isMuted(item)).map(item => item.id));
       // Only mail Mail Radar shows in «Маркетинг» can be removed this way.
       const ids = requested.filter(id => marketingIds.has(id));
-      const access = await accessToken();
+      const mail = await mailbox();
       const done = (await mapWithLimit(ids, 3, async id => {
-        try { await gmail(`messages/${encodeURIComponent(id)}/trash`, access, { method: 'POST' }); return id; }
+        try { await mail.trash(id); return id; }
         catch { return null; }
       })).filter(Boolean);
       return await withMailFileLock(async () => {
@@ -3714,11 +3826,11 @@ async function accountRoute(req, res, url) {
     if (acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
     const id = decodeURIComponent(trashMatch[1]);
     const toTrash = trashMatch[2] === 'trash';
-    if (!hasGmailModifyScope(await loadToken())) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
+    if (!(await accountAccess()).canModify) return json(res, 403, { error: 'Обновите доступ Google, чтобы удалять письма.' });
     if (!toTrash && !(await loadTrashedMail()).some(entry => entry.item.id === id)) return json(res, 404, { error: 'Письмо уже нельзя вернуть из корзины здесь: откройте корзину Gmail.' });
     acct().updatingMailState = true;
     try {
-      try { await gmail(`messages/${encodeURIComponent(id)}/${toTrash ? 'trash' : 'untrash'}`, await accessToken(), { method: 'POST' }); }
+      try { await (await mailbox())[toTrash ? 'trash' : 'untrash'](id); }
       catch (error) { return gmailFailure(res, error); }
       const calendar = toTrash
         ? await removeMailCalendarEvents(id).catch(error => ({ removed: 0, error: error.message }))
@@ -4040,6 +4152,7 @@ async function globalRoute(req, res, url) {
     if (intervalChanged) scheduleBackgroundRefresh();
     return json(res, 200, settingsResponse());
   }
+  if (req.method === 'POST' && url.pathname === '/api/connect/app-password') return connectAppPassword(req, res);
   if (req.method === 'POST' && url.pathname === '/api/setup') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Настройка разрешена только с этой локальной страницы.' });
     const chunks = [];
@@ -4060,6 +4173,10 @@ async function globalRoute(req, res, url) {
     const envPath = path.join(root, '.env');
     await fs.writeFile(envPath, envText, { mode: 0o600 });
     await fs.chmod(envPath, 0o600);
+    // The tokens belong to the key they were given to: with another one each account signs in again.
+    if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_ID !== clientId) {
+      for (const account of accountList) await withAccount(account.id, async () => { const token = await loadToken(); if (token) await saveToken({ ...token, expired: true }); });
+    }
     process.env.GOOGLE_CLIENT_ID = clientId;
     process.env.GOOGLE_CLIENT_SECRET = clientSecret;
     return json(res, 200, { configured: true });
