@@ -54,6 +54,7 @@ else if (what === 'api' && /\/runs\b/.test(line)) {
   const status = line.match(/status=(\w+)/)?.[1];
   // A run is its title, or an object for one that is not going on.
   print({ workflow_runs: db.runs.map((run, i) => ({ id: i + 1, status: 'in_progress', ...(run.display_title ? run : { display_title: run }), created_at: new Date().toISOString(), path: '' }))
-    .filter((r) => (!status || [r.status, r.conclusion].includes(status)) && (!line.includes('factory-implement.yml') || r.display_title.startsWith('Implement'))) });
+    .filter((r) => (!status || [r.status, r.conclusion].includes(status)) && (!line.includes('factory-implement.yml') || r.display_title.startsWith('Implement'))
+      && (!line.includes('factory-plan.yml') || r.display_title.startsWith('Plan'))) });
 }
 fs.writeFileSync(process.env.GH_DB, JSON.stringify(db));

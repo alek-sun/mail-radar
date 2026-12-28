@@ -8,7 +8,7 @@ if (!hasTelegram()) process.exit(0);
 // Stages by job name, in order; the first job that has not finished is the current one.
 const FLOWS = {
   implement: { re: /^Implement proposal #(\d+)/, kind: 'issue', title: 'Реализация', stages: [['implement', 'Developer пишет код и проверяет'], ['publish', 'PR'], ['qa / qa', 'QA в браузере'], ['qa / report', 'Итог']] },
-  plan: { re: /^Plan for proposal #(\d+)/, kind: 'issue', title: 'План', stages: [['plan', 'Developer изучает код и пишет план'], ['publish', 'План в issue']] },
+  plan: { re: /^Plan for proposal #(\d+)/, kind: 'issue', title: 'План', note: 'Только план, код не меняется. ', stages: [['plan', 'Developer изучает код и пишет план'], ['publish', 'План в issue']] },
   rework: { re: /^Rework PR #(\d+)/, kind: 'pr', title: 'Доработка', stages: [['rework', 'Developer дорабатывает'], ['publish', 'Push в ветку'], ['qa / qa', 'QA в браузере'], ['qa / report', 'Итог']] },
   merge: { re: /^(?:Merge|Resolve) PR #(\d+)/, kind: 'pr', title: 'Слияние', stages: [['merge', 'Обновление с master и проверки'], ['publish', 'Push и слияние'], ['report', 'Итог']] },
   qa: { re: /^QA PR #(\d+)/, kind: 'pr', title: 'Проверка QA', stages: [['qa', 'QA в браузере'], ['report', 'Итог']] },
@@ -40,7 +40,7 @@ function render(flow, run, jobs, issueTitle, numbers, ended) {
   });
   const head = ended ? (run.conclusion === 'success' ? '✅' : run.conclusion === 'cancelled' ? '⏹' : '❌') : '⏳';
   const total = minutes(run.run_started_at || run.created_at, ended ? run.updated_at : Date.now());
-  const tail = ended ? (run.conclusion === 'success' ? 'Готово — итог ниже.' : run.conclusion === 'cancelled' ? 'Остановлено.' : 'Сорвалось — подробности в запуске.') : 'Обновляется каждую минуту.';
+  const tail = ended ? (run.conclusion === 'success' ? 'Готово — итог ниже.' : run.conclusion === 'cancelled' ? 'Остановлено.' : 'Сорвалось — подробности в запуске.') : `${flow.note || ''}Обновляется каждую минуту.`;
   return [`<b>${head} ${esc(flow.title)}: ${esc(issueTitle)}</b>`, `<i>${esc(numbers)} · ${total} мин</i>`, '', ...lines, '', esc(tail), `<a href="${esc(run.html_url)}">Запуск в GitHub</a>`].join('\n');
 }
 

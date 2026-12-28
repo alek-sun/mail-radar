@@ -49,7 +49,7 @@ const listItems = (s) => [
     buttons: [[['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]] })),
   ...s.outside.map((p) => ({ key: `out${p.number}`, card: outsideCard(p, notesOf(p.number)), buttons: outsideButtons(p) })),
   ...s.queue.map((p, i) => ({ key: `queue${p.number}`, card: { title: p.title, subtitle: `#${p.number} · 🕒 ${i + 1}-я в очереди${i === 0 && s.queueWaits ? ` · ${s.queueWaits}` : ''}`, link: gitHub('GitHub', `issues/${p.number}`) },
-    buttons: queueButtons(p.number) })),
+    buttons: queueButtons(p.number, p.plan) })),
   ...s.proposals.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number}`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
     buttons: [proposalButtons(p.number)] })),
   ...s.deferred.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number} · ⏸ отложено`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
@@ -119,12 +119,13 @@ const queued = (n, issue) => {
     dequeue(n);
     return { note: `Задача опирается на #${base.number}, а та закрыта без реализации.`, buttons: proposalButtons(n) };
   }
-  const note = waitNote(n, base);
+  const plan = needsPlan(issue);
+  const note = waitNote(n, base, plan);
   if (!note) {
-    lastRunUrl = start(n);
-    return '▶ Реализация запущена, пришлю PR.';
+    lastRunUrl = start(n, plan);
+    return plan ? '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.' : '▶ Реализация запущена, пришлю PR.';
   }
-  return { note, buttons: queueButtons(n) };
+  return { note, buttons: queueButtons(n, plan) };
 };
 const hasPlan = (n) => ghJson('issue', 'view', n, '--repo', repo, '--json', 'comments').comments
   .some((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Implementation plan'));
@@ -159,7 +160,7 @@ const askRework = (n, text) => {
 
 // The owner's reply to a proposal: a note for the Developer, and the buttons that fit the proposal's stage.
 const addNote = (n, text) => {
-  const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author');
+  const issue = ghJson('issue', 'view', n, '--repo', repo, '--json', 'state,labels,author,body');
   const labels = issue.labels.map((l) => l.name);
   if (!isBot(issue.author) || !labels.includes('feature-proposal')) return `#${n}: не предложение фабрики.`;
   if (issue.state !== 'OPEN') return `Предложение #${n} уже закрыто, уточнение не записано.`;
@@ -174,7 +175,7 @@ const addNote = (n, text) => {
   }
   addOwnerNote(n, text);
   const saved = `📝 Уточнение записано в #${n}, Developer его учтёт.`;
-  if (queuedNow) return { note: saved, buttons: queueButtons(n) };
+  if (queuedNow) return { note: saved, buttons: queueButtons(n, needsPlan(issue)) };
   if (!accepted) return { note: saved, buttons: proposalButtons(n) };
   if (hasPlan(n) && !labels.includes('plan-approved')) return { note: `${saved} План написан без него.`, buttons: [['Сделать план заново', `replan:${n}`], ['Одобрить план', `plan:${n}`]] };
   return { note: saved, buttons: [['Запустить снова', `retry:${n}`], ['Отложить', `later:${n}`], ['Отклонить', `reject:${n}`]] };
@@ -332,7 +333,8 @@ async function handle(action, number, extra, message) {
         return queued(n, issue);
       }
       const base = missingBase(issue);
-      if (base) return { note: `Пока нельзя: задача опирается на #${base.number}, он ещё не влит.`, buttons: queueButtons(n) };
+      if (base) return { note: `Пока нельзя: задача опирается на #${base.number}, он ещё не влит.`, buttons: queueButtons(n, needsPlan(issue)) };
+      if (needsPlan(issue)) return { note: 'Вне очереди нельзя: задаче сначала нужен план, он пишется в свою очередь.', buttons: queueButtons(n, true) };
       dispatch('factory-implement.yml', '--repo', repo, '-f', `issue=${n}`);
       dequeue(n);
       return '▶ Реализация запущена вне очереди, пришлю PR. Если он разойдётся с другим PR, конфликт разберёт Developer при слиянии.';
@@ -347,8 +349,9 @@ async function handle(action, number, extra, message) {
     if (action === 'plan' || action === 'replan') {
       if (!labels.includes('accepted') || labels.includes('plan-approved')) return `#${n}: план здесь не нужен.`;
       if (action === 'replan') {
-        dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
-        return '▶ Developer пишет план заново.';
+        if (!needsPlan(issue)) return `#${n}: план здесь не нужен.`;
+        enqueue(n, { first: true });
+        return queued(n, issue);
       }
       if (!hasPlan(n)) return `#${n}: плана в issue нет.`;
       gh('label', 'create', 'plan-approved', '--repo', repo, '--color', '0e8a16', '--description', 'The owner approved the plan', '--force');
@@ -362,14 +365,9 @@ async function handle(action, number, extra, message) {
       return '⏸ Отложено: предложение в /list → «Отложено», оттуда его можно сделать или отклонить.';
     }
     const place = tasks().indexOf(Number(n)) + 1;
-    if (place && action !== 'retry') return { note: `#${n}: уже в очереди, ${place}-я.`, buttons: queueButtons(n) };
+    if (place && action !== 'retry') return { note: `#${n}: уже в очереди, ${place}-я.`, buttons: queueButtons(n, needsPlan(issue)) };
     if (labels.includes('accepted') && action !== 'retry') return `#${n}: уже в работе. Если реализация закончилась ничем, под её итогом есть «Запустить снова».`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []));
-    // A plan is written at once; a part of a brief first waits in the queue for the part it builds on.
-    if (needsPlan(issue) && !missingBase(issue)) {
-      dispatch('factory-plan.yml', '--repo', repo, '-f', `issue=${n}`);
-      return '▶ Задача большая: Developer сначала пишет план, пришлю его на одобрение.';
-    }
     // «Запустить снова» keeps its turn: the task goes to the front.
     enqueue(n, { first: action === 'retry' });
     return queued(n, issue);
@@ -593,7 +591,7 @@ async function onPress(query) {
       ...(buttons || pages ? { reply_markup: { inline_keyboard: [...(buttons ? inlineKeyboard(buttons).inline_keyboard : []), ...(pages ? [pages] : [])] } } : {}),
     }).catch((error) => console.log(`::warning::${error.message}`));
     // A list shows other tasks later, so the queue does not keep its text current.
-    if (!pages && /^(impl|retry|plan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
+    if (!pages && /^(impl|retry|plan|replan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
     else if (known) untrack(known.id);
   }
 }

@@ -253,6 +253,52 @@ describe('/list', parallel, () => {
   });
 });
 
+describe('plans wait in the queue', parallel, () => {
+  const large = (d) => { d.prs = []; d.issue(55).body = `effort: **L**\n${d.issue(55).body}`; };
+  const go = (data, change = () => {}) => bot(press(data), { db: world((d) => { large(d); change(d); }) });
+  const advance = (change) => run('await m.advance()', { module: 'factory-queue.mjs', args: ['x'], db: world((d) => { large(d); accepted(d); d.state({ tasks: [55] }); change(d); }) });
+  it('starts at once when nothing is ahead', async () => {
+    const r = await go('impl:55');
+    assert.match(r.gh.join(), /workflow run factory-plan\.yml .*issue=55/);
+    assert.deepEqual(r.state.tasks, []);
+    assert.equal(r.state.started.plan, true);
+  });
+  for (const [name, title] of [['an implementation', 'Implement proposal #1'], ['another plan', 'Plan for proposal #60']]) {
+    it(`waits for ${name} and cannot skip the queue`, async () => {
+      const r = await go('impl:55', (d) => d.runs.push(title));
+      assert.ok(!r.gh.some((c) => c.startsWith('workflow')));
+      assert.deepEqual(r.state.tasks, [55]);
+      assert.match(r.tg.at(-1).text, /Начну с плана, когда/);
+      assert.deepEqual(buttons(r.tg.at(-1)), [['qfirst:55'], ['qdrop:55']]);
+    });
+  }
+  it('an old «Начать сейчас» does not start it', async () => {
+    const r = await go('qnow:55', (d) => { accepted(d); d.state({ tasks: [55] }); });
+    assert.ok(!r.gh.some((c) => c.startsWith('workflow')));
+    assert.deepEqual(r.state.tasks, [55]);
+  });
+  it('«Сделать план заново» waits too, and the old plan is not offered', async () => {
+    const r = await go('replan:55', (d) => { accepted(d); d.issue(55).comments = [PLAN]; d.runs.push('Implement proposal #1'); });
+    assert.ok(!r.gh.some((c) => c.startsWith('workflow')));
+    assert.deepEqual(r.state.tasks, [55]);
+    const status = await bot(message('/status'), { db: r.db });
+    assert.ok(!buttons(status.tg[0]).flat().includes('plan:55'));
+  });
+  it('the poll starts the plan in its turn', async () => {
+    assert.deepEqual((await advance((d) => d.runs.push('Implement proposal #1'))).gh.filter((c) => c.startsWith('workflow')), []);
+    assert.match((await advance(() => {})).gh.join('\n'), /workflow run factory-plan\.yml .*issue=55/);
+  });
+  it('an implementation waits for a running plan', async () => {
+    const r = await bot(press('impl:55'), { db: world((d) => { d.prs = []; d.runs.push('Plan for proposal #60'); }) });
+    assert.match(r.tg.at(-1).text, /будет готов план #60/);
+    assert.deepEqual(r.state.tasks, [55]);
+  });
+  it('two runs are named in the first line of the status', async () => {
+    const r = await bot(message('/status'), { db: world((d) => d.runs.push('Implement proposal #1', 'Plan for proposal #60')) });
+    assert.match(r.tg[0].text, /🔨 Реализация #1 \+ 📝 План #60/);
+  });
+});
+
 describe('decisions on a PR', parallel, () => {
   it('«Отклонить» first asks, and the pages stay last', async () => {
     const r = await bot(press('close:57', { keyboard: [['merge:57', 'close:57'], PAGES] }));

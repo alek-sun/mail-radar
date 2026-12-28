@@ -3,6 +3,7 @@
 // /status and /list.
 import { repo, ghJson, card, shorten, parseRu, BRIEF_MARK, readState, amsterdamTime } from './telegram.mjs';
 import { listOutside, skippedOutside } from './factory-outside.mjs';
+import { needsPlan } from './factory-queue.mjs';
 
 // The pinned status is found by this footer line; its first line is the short summary that the pin preview shows.
 export const STATUS_MARK = '🏭 Статус фабрики';
@@ -79,15 +80,16 @@ export function collect() {
     r.ref = r.pr || r.outside ? `PR #${r.pr || r.outside}` : r.issue ? `#${r.issue}` : '';
   }
   // The task queue (factory-queue.mjs) and what holds it.
-  const implementing = running.find((r) => r.issue && r.kind === 'Реализация');
+  const current = running.find((r) => r.kind === 'Реализация') || running.find((r) => r.kind === 'План');
   return { pause,
     running,
     outside,
-    queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '' }; }),
-    queueWaits: pause ? 'ждёт сброса лимита' : implementing ? `идёт #${implementing.issue}` : prs.length ? `ждёт решения по PR #${prs.map((p) => p.number).join(', #')}` : '',
+    queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '', plan: Boolean(i && needsPlan(i)) }; }),
+    queueWaits: pause ? 'ждёт сброса лимита' : current ? `идёт ${current.kind.toLowerCase()} #${current.issue}` : prs.length ? `ждёт решения по PR #${prs.map((p) => p.number).join(', #')}` : '',
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i), summary: parseRu(i.body).summary })),
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i), summary: parseRu(i.body).summary })),
-    plans: plans.map((i) => ({ number: i.number, title: ruTitle(i) })),
+    // A plan that waits to be written again is not offered for approval.
+    plans: plans.filter((i) => !tasks.includes(i.number)).map((i) => ({ number: i.number, title: ruTitle(i) })),
     briefs: briefs.map((i) => ({ number: i.number, title: i.title.replace(/^Brief:\s*/, '') })),
     prs: prs.filter((p) => !busy(p)).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview'), ready: qaPassed(p) })),
   };
@@ -130,6 +132,7 @@ export function statusCard(s, { at = new Date() } = {}) {
   const head = [
     s.pause ? `⏸ пауза до ${amsterdamTime(s.pause.until)}` : '',
     active.length === 1 ? `${active[0].icon} ${active[0].short || active[0].kind} ${active[0].min} мин`
+      : active.length === 2 ? active.map((r) => `${r.icon} ${r.short || r.kind}`).join(' + ')
       : active.length ? `⚙️ ${active.length} в работе ${active.map((r) => r.icon).join('')}` : '',
     queued.length ? `⏳ запускается: ${queued.length}` : '',
     s.queue.length ? `🕒 задач в очереди: ${s.queue.length}` : '',
@@ -141,13 +144,13 @@ export function statusCard(s, { at = new Date() } = {}) {
       ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
       { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
       ...(queued.length ? [{ title: `⏳ Запускается — ${queued.length}`, lines: queued.map(line) }] : []),
-      ...(s.queue.length ? [{ title: `🕒 Очередь задач — ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${q.title}`), numbered: true }] : []),
+      ...(s.queue.length ? [{ title: `🕒 Очередь задач — ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${q.title}${q.plan ? ' · сначала план' : ''}`), numbered: true }] : []),
       { title: `🙋 Ждёт тебя${total ? ` — ${total}` : ''}`,
         lines: waiting.length ? waiting : ['ничего'] },
     ],
     note: [
       s.proposals.length ? 'Предложения — кнопкой ниже или в /list.' : '',
-      s.queue.length ? 'Следующая задача начнётся, когда PR предыдущей влит или отклонён; порядок — в /list.' : '',
+      s.queue.length ? 'Следующая задача начнётся, когда готов план предыдущей или её PR влит либо отклонён; порядок — в /list.' : '',
       s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',
       'Кнопки срабатывают за несколько секунд, изредка — до полуминуты.',
       `${STATUS_MARK} · обновлено ${clock(at)}`,

@@ -21,10 +21,10 @@ flowchart TD
     D1 -->|Later| Later["stays open, deferred"]
     Later -->|Do or Reject from /list| D1
     D1 -->|Reject + reason| X1["closed, rejected:reason"]
-    D1 -->|Do, effort L| Plan["Developer writes a plan<br/>factory-plan.yml"]
+    Queue -->|effort L, no plan yet| Plan["Developer writes a plan<br/>factory-plan.yml"]
     Plan --> D2{"Owner: Approve plan"}
     D2 --> Queue
-    D1 -->|Do, effort S/M| Queue["Task queue, one at a time<br/>factory-queue.mjs"]
+    D1 -->|Do| Queue["Task queue, one at a time<br/>factory-queue.mjs"]
     Queue -->|previous PR merged or closed| Impl["Developer implements<br/>factory-implement.yml"]
     Impl --> QA["Checks + browser QA<br/>factory-qa.yml"]
     QA -->|issues or failed checks, round 1| Rework["Developer reworks<br/>factory-rework.yml"]
@@ -44,7 +44,7 @@ flowchart TD
 | PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/pm` and `/pmux` always bring 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions with lettered options or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
-| Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
+| Developer (plan) | `factory-plan.yml` | the queue, for an L proposal | Opus | read code, return a plan |
 | Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, an outside PR taken in, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
 | QA (browser) | `factory-qa.yml` | implementation and rework rounds that change the UI | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
 | QA (audit) | `qa-weekly.yml` | Sundays, if the app changed | Sonnet | review the week's diff; problems become one `qa-report` issue |
@@ -90,7 +90,7 @@ flowchart LR
 | Where | Buttons and commands |
 |---|---|
 | Proposal | Do · Later · Reject → reason: not needed / exists / too big / other · Bring back |
-| Queued task | Do next · Start now (without waiting for the previous PR) · Remove from the queue |
+| Queued task | Do next · Start now (without waiting for the previous PR; not for a task that still needs a plan) · Remove from the queue |
 | Plan (effort L) | Approve plan · Reject · Plan again |
 | PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · What is wrong (or a text reply) = rework by the owner's words · Check again (tests passed but the browser check did not run or got stuck) |
 | Another person's PR | Review · Take into the factory (after a review) · Add changes (or a text reply): the owner's own wishes, handed over with the PR · Skip (stays open, `/pr N` brings it back) · Reject (closes it with a short comment, asks for a second press) |
@@ -112,7 +112,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 - **One message for `/list`**: one item per page with its buttons; the pages stay after a decision. Rejecting a PR asks for a second press, because the branch is deleted.
 - **Gist copies**: when a merged factory PR or Docs changes PRIVACY.md or TERMS.md, the owner's Mac copies them to a gist by itself (`/gist` for direct edits in master); the factory's token cannot edit gists.
 - **Buttons in the pinned status**: merge a PR that passed QA, open the card of one that did not, approve a plan, get the undecided proposals.
-- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks are written at once, and a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
+- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks wait for their turn too and hold the queue while they are written, but not while they wait for approval; a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
 - **Other people's PRs**: each poll looks for open PRs to `master` by people (not bots) and tells the owner once. «Take» copies the reviewed commit into `factory/issue-N` as one commit on top of `master` and opens the factory's own PR; the Developer finishes it first, then the usual QA, rework and merge follow. The owner's replies to messages about the PR are kept in the "Factory state" issue until then and become `## Owner's request` comments on the new PR; after that a reply starts a rework at once. A conflict arrives as markers that the Developer resolves. After the merge the original PR is closed with a thank-you; if the factory's copy is rejected, the original stays open for a separate decision.
 - **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; a second round needs the button. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: the «What is wrong» button opens the reply field; its answer, or a text reply to any message about a PR, becomes an `## Owner's request` comment of the bot. The Developer (in every rework round) and QA get all requests of the PR (`factory-requests.mjs`): they win over the task and the QA report, and QA says for each one whether it is done. An open Mac preview is replaced with the new version by itself. These rounds are not limited and carry a `Factory-owner-request: 1` trailer.
