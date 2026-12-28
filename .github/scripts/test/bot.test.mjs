@@ -101,6 +101,10 @@ describe('«Что не так» under a PR', parallel, () => {
     const env = { ISSUE: '1', PR: '57', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true', CHECKS_OK: 'true', DEV_JSON: '{"summary_ru":"x"}', RUN_URL: 'https://x' };
     const report = await run(publish, { args: ['implemented'], env: { ...env, QA_JSON: '{"verdict":"pass"}' } });
     assert.deepEqual(buttons(report.tg.at(-1)), [['merge:57', 'close:57'], ['ask:57', 'preview:57']]);
+    // The checks are listed only when something is wrong.
+    assert.doesNotMatch(report.tg.at(-1).text, /<b>Проверки<\/b>/);
+    const changed = await run(publish, { args: ['implemented'], env: { ...env, QA_JSON: '{"verdict":"pass"}', TESTS_CHANGED: 'a.test.js' } });
+    assert.match(changed.tg.at(-1).text, /<b>Проверки<\/b>\n[\s\S]*a\.test\.js/);
     const rework = await run(publish, { args: ['rework-result'], env: { ...env, STATUS: 'unchanged', ROUND: 'owner' } });
     assert.ok(buttons(rework.tg.at(-1)).flat().includes('ask:57'));
   });
@@ -209,6 +213,13 @@ describe('plain messages', parallel, () => {
     it(`${name}: silence`, async () => assert.deepEqual((await bot(message(null, rest))).tg, []));
   }
   it('an unknown command gets the help', async () => assert.match((await bot(message('/start'))).tg[0].text, /\/task/));
+  it('/ideas asks where to look, the buttons and the old commands start the PM', async () => {
+    const asked = await bot(message('/ideas'));
+    assert.deepEqual([asked.gh, buttons(asked.tg[0])], [[], [['pm:0', 'pm:1']]]);
+    const r = await bot([press('pm:0'), press('pm:1'), message('/pm'), message('/pmux')]);
+    assert.deepEqual(r.gh.map((c) => c.includes('ux=true')), [false, true, false, true]);
+    assert.ok(r.gh.every((c) => c.startsWith('workflow run pm-daily.yml')));
+  });
   it('«Да» starts a brief with the text or the caption', async () => {
     const r = await bot([press('newtask:1', { source: { text: 'хочу кнопку' } }), press('newtask:1', { source: { caption: 'подпись' } })]);
     assert.match(r.gh[0], /^workflow run factory-brief\.yml .*task=хочу кнопку$/);

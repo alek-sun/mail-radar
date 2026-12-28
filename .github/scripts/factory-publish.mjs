@@ -151,7 +151,7 @@ if (mode === 'proposals') {
   const issueUrl = `https://github.com/${repo}/issues/${brief}`;
   const closeButton = ['Отменить бриф', `briefclose:${brief}`];
   if (status !== 'success' || !pm.requirements_en) {
-    await send(card({ title: `🧭 ${BRIEF_MARK}${brief}: PM не справился`, link: ['Журнал запуска', runUrl] }), [['Попробовать снова', `brief:${brief}`], closeButton]);
+    await send(card({ title: `🧭 ${BRIEF_MARK}${brief}: PM не справился`, link: ['Журнал запуска', runUrl] }), [['Повторить', `brief:${brief}`], closeButton]);
     process.exit(0);
   }
   const questions = pm.questions || [];
@@ -217,9 +217,9 @@ if (mode === 'proposals') {
       title: `🤷 Ничего не изменено: ${task.title || `#${issue}`}`,
       subtitle: taskNumbers(issue),
       text: shorten(dev.summary_ru, 260),
-      note: 'Что дальше: «Запустить снова» — ещё раз, когда причина устранена (например, влита нужная задача); «Отложить» — вернуться позже; «Отклонить» — не делать.',
+      note: 'Что дальше: «Повторить» — ещё раз, когда причина устранена (например, влита нужная задача); «Отложить» — вернуться позже; «Отклонить» — не делать.',
       link: ['Журнал запуска', runUrl],
-    }), [['Запустить снова', `retry:${issue}`], ['Отложить', `later:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
+    }), [['Повторить', `retry:${issue}`], ['Отложить', `later:${issue}`], ['Отклонить', `reject:${issue}`]], { replyTo: task.root });
   } else {
     const pr = issueNumber(prUrl);
     const qa = parse('QA_JSON');
@@ -254,7 +254,8 @@ if (mode === 'proposals') {
       subtitle: `${taskNumbers(issue, pr)}${rounds ? ` · после доработки ${rounds}` : ''}`,
       text: shorten(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
       sections: [
-        { title: 'Проверки', lines: [
+        // Said only when something is wrong: the title already tells that all passed.
+        { title: 'Проверки', lines: checksPassed && ['pass', 'skipped'].includes(qa.verdict) && !testsChanged.length ? [] : [
           `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '⚠️ не проверен', skipped: '— не нужен, интерфейс не менялся' }[qa.verdict] || '⚠️ не запустился'}`,
           ...(testsChanged.length ? [`⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
         ] },
@@ -386,10 +387,10 @@ if (mode === 'proposals') {
     title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`,
     subtitle: taskNumbers(process.env.ISSUE),
     sections: [{ title: 'Почему', lines: failure.lines },
-      ...(process.env.WIP_FILES ? [{ title: 'Сделанное сохранено', lines: [`файлов: ${process.env.WIP_FILES} — «Запустить снова» продолжит с этого места, а не с нуля`] }] : [])],
-    note: failureNote(failure, '«Запустить снова» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.'),
+      ...(process.env.WIP_FILES ? [{ title: 'Сделанное сохранено', lines: [`файлов: ${process.env.WIP_FILES} — «Повторить» продолжит с этого места, а не с нуля`] }] : [])],
+    note: failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.'),
     link: ['Журнал запуска', process.env.RUN_URL],
-  }), [['Запустить снова', `retry:${process.env.ISSUE}`], ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root });
+  }), [['Повторить', `retry:${process.env.ISSUE}`], ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root });
 } else {
   throw new Error(`Unknown mode: ${mode}`);
 }

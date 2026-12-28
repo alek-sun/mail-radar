@@ -36,7 +36,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR (или кнопка «✍️ Что не так» под ним) — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/pr 12 — чужой PR: проверить и взять в фабрику\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
+const HELP = 'Напиши, что нужно, — предложу сделать это задачей для PM. Ответ (reply) на моё сообщение — уточнение или доработка.\n\n/status — что решить и что в работе\n/list — решения по одному, с кнопками\n/task — задача для PM\n/ideas — новые предложения\n/pr 12 — чужой PR\n\nРедко: /docs — обновить документы, /gist — копии PRIVACY.md и TERMS.md, /usage — расход агентов.';
 
 // /list: what waits for the owner's decision, one message with one item at a time and «‹ 2 из 6 ›» under its buttons. The
 // queue and the deferred proposals are lists of their own, opened by the buttons in its last row.
@@ -188,7 +188,7 @@ const addNote = (n, text) => {
   if (queuedNow) return { note: saved, buttons: queueButtons(n, needsPlan(issue)) };
   if (!accepted) return { note: saved, buttons: proposalButtons(n) };
   if (hasPlan(n) && !labels.includes('plan-approved')) return { note: `${saved} План написан без него.`, buttons: [['Сделать план заново', `replan:${n}`], ['Одобрить план', `plan:${n}`]] };
-  return { note: saved, buttons: [['Запустить снова', `retry:${n}`], ['Отложить', `later:${n}`], ['Отклонить', `reject:${n}`]] };
+  return { note: saved, buttons: [['Повторить', `retry:${n}`], ['Отложить', `later:${n}`], ['Отклонить', `reject:${n}`]] };
 };
 
 // Plain text: a question under it, so that the text stays in the chat and the button finds it in the replied message.
@@ -198,6 +198,8 @@ const offerTask = (message) => tg('sendMessage', { chat_id: message.chat.id, dis
   reply_parameters: { message_id: message.message_id },
   reply_markup: inlineKeyboard([['Да, это задача', 'newtask:1'], ['Нет', 'newtask:0']]) });
 
+// /ideas asks how to look for ideas; its buttons do the same as /pm and /pmux.
+const askIdeas = () => ({ note: '💡 PM найдёт три новых предложения. Где искать?', buttons: [['По коду · 5 мин', 'pm:0'], ['В интерфейсе · до часа', 'pm:1']] });
 // /pm proposes from the code alone; /pmux first walks through the interface on demo mail (UX review).
 const runPm = (ux = false) => {
   dispatch('pm-daily.yml', '--repo', repo, ...(ux ? ['-f', 'ux=true'] : []));
@@ -215,7 +217,6 @@ async function sendUsage() {
     title: '💰 Расход агентов',
     subtitle: until ? `⏸ пауза по лимиту до ≈${amsterdamTime(until)}` : 'по ценам API, с подписки столько не списывают',
     sections: [section('Сегодня', usageSince(today)), section('7 дней', usageSince(new Date(now - 7 * 864e5)))],
-    note: 'Остаток лимита — claude.ai → Settings → Usage.',
   }), null, { silent: true });
   return null;
 }
@@ -375,9 +376,9 @@ async function handle(action, number, extra, message) {
     }
     const place = tasks().indexOf(Number(n)) + 1;
     if (place && action !== 'retry') return { note: `#${n}: уже в очереди, ${place}-я.`, buttons: queueButtons(n, needsPlan(issue)) };
-    if (labels.includes('accepted') && action !== 'retry') return `#${n}: уже в работе. Если реализация закончилась ничем, под её итогом есть «Запустить снова».`;
+    if (labels.includes('accepted') && action !== 'retry') return `#${n}: уже в работе. Если реализация закончилась ничем, под её итогом есть «Повторить».`;
     gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []));
-    // «Запустить снова» keeps its turn: the task goes to the front.
+    // «Повторить» keeps its turn: the task goes to the front.
     enqueue(n, { first: action === 'retry' });
     return queued(n, issue);
   }
@@ -422,20 +423,19 @@ const listenUntil = Number(process.env.LISTEN_UNTIL || 0) * 1000;
 // The menu and the profile are set by the first, short pass of each poll.
 if (!listenUntil) await setProfile();
 async function setProfile() {
-  // The bot's command menu; /docs and /usage still work when typed. Repeating it is harmless and keeps it in place.
+  // The bot's command menu; /docs, /gist, /usage, /pm and /pmux still work when typed. Repeating it is harmless and keeps it in place.
   await tg('setMyCommands', { commands: [
-    { command: 'task', description: 'Задача для PM: продумать и составить требования' },
-    { command: 'status', description: 'Что идёт сейчас и что ждёт решения' },
-    { command: 'list', description: 'Всё, что ждёт решения, с кнопками' },
-    { command: 'pr', description: 'Чужие PR: проверить и взять в фабрику' },
-    { command: 'pm', description: 'Три новых предложения по коду (3–5 минут)' },
-    { command: 'pmux', description: 'Три предложения после обхода интерфейса (30–60 минут)' },
+    { command: 'status', description: 'Что решить и что в работе' },
+    { command: 'list', description: 'Решения по одному, с кнопками' },
+    { command: 'task', description: 'Задача для PM' },
+    { command: 'ideas', description: 'Новые предложения от PM' },
+    { command: 'pr', description: 'Чужие PR: проверить и взять' },
   ] }).catch(() => {});
   // The bot's name and texts in its profile and in an empty chat; set only when they differ, so polls stay cheap.
   const PROFILE = {
     name: 'Фабрика Mail Radar',
     short_description: 'Агенты Claude делают Mail Radar, ты решаешь кнопками: задачи, предложения, проверки, слияния.',
-    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n🧭 Напиши, что нужно, или /task — дать задачу PM\n📊 /status — что идёт сейчас и что ждёт тебя\n📋 /list — всё, что ждёт решения\n💡 /pm — три новых предложения\n🔍 /pmux — предложения после обхода интерфейса\n📝 /docs — обновить документы\n\nОтвет на предложение — уточнение, на сообщение о PR или «✍️ Что не так» — доработка. «🖥 Открыть на Mac» — посмотреть изменение у себя.',
+    description: 'Здесь агенты Claude присылают предложения и готовые изменения Mail Radar, а ты решаешь кнопками.\n\n📊 /status — что решить и что в работе\n📋 /list — решения по одному\n🧭 /task или просто текст — задача для PM\n💡 /ideas — новые предложения\n\nОтвет на моё сообщение — уточнение или доработка.',
   };
   for (const [field, value] of Object.entries(PROFILE)) {
     const method = field === 'name' ? 'Name' : field === 'short_description' ? 'ShortDescription' : 'Description';
@@ -479,7 +479,7 @@ async function onMessage(message) {
       : issueNumber && !text.startsWith('/') ? addNote(issueNumber, text)
       : outsideNumber && !text.startsWith('/') ? noteOutside(outsideNumber, text)
       : command === '/pr' ? await sendOutside(text.match(/^\/pr(?:@\S+)?\s+#?(\d+)/)?.[1])
-      : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
+      : command === '/ideas' ? askIdeas() : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
       : command === '/gist' ? requestGist()
       : command === '/status' ? await sendStatus()
       : command === '/list' ? await sendList()
