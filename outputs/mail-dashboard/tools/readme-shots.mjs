@@ -35,12 +35,16 @@ const shots = [
   { name: 'phone.png', width: 390, height: 844, scheme: 'light', touch: true },
   { name: 'quick-reply.png', width: 1440, height: 1000, scheme: 'light', clip: '.reply-popover', pad: 1,
     act: async page => { await page.locator(`${card(1)} .mail-reply-local`).click(); await page.waitForTimeout(1_200); } },
-  { name: 'details.png', width: 1440, height: 1800, scheme: 'light', clip: card(2), pad: 6,
+  { name: 'details.png', width: 1440, height: 2200, scheme: 'light', clip: card(2), pad: 6,
     act: async page => {
       await page.locator(card(2)).click({ position: { x: 300, y: 40 } });
       await page.waitForSelector(`${card(2)} .details-original-toggle`);
       await page.locator(`${card(2)} .details-original-toggle`).click();
       await page.waitForTimeout(800);
+      // The clicks scroll the page, and the sticky header would cover the card's top.
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(400);
     } },
   { name: 'calendar.png', width: 1440, height: 1500, scheme: 'light', clip: ['text=Upcoming events', '.calendar-form'], pad: 16,
     act: async page => { await page.getByText('Add to calendar').first().click(); await page.waitForTimeout(700); } },
