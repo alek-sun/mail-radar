@@ -26,6 +26,10 @@ test('rejected lines are left out, and an empty group gives way to the next', ()
   assert.equal(owlLine('asleep', { random: fixed(0.5), choose: list => list.at(-1) }).text, owlFacts.at(-1));
 });
 
+test('the owl speaks of a failed check without the formal «вы»', () => {
+  for (const line of errorLines) assert.doesNotMatch(line, /(?:йте|ите|ьте)(?:сь)?(?![а-яё])/i, line);
+});
+
 test('every built-in owl fact has a topic', () => {
   assert.equal(owlFacts.length, 12);
   for (const [text, topic] of owlFactTopics) assert.ok(topic !== 'other' && topic in feedbackTopics.owl, text);

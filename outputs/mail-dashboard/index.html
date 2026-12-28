@@ -1121,7 +1121,7 @@
     /* One row that never wraps: «Отправить» on the left, small icon buttons (copy, expand or Gmail) on the right. */
     .reply-draft-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
     .reply-draft-more { display: inline-flex; gap: 2px; margin-left: auto; }
-    .reply-draft-actions .reply-draft-send { min-width: 11em; justify-content: center; white-space: nowrap; }
+    .reply-draft-actions .reply-draft-send { min-width: min(calc(var(--question-length, 20) * 1ch + 18px), 100% - 58px); justify-content: center; white-space: nowrap; }
     /* Phrases the reply can take on: a click adds one to the end. */
     .reply-suggestions { gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); }
     .reply-suggestions-label { flex: 1 0 100%; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
