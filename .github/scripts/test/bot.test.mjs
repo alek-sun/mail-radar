@@ -464,6 +464,13 @@ describe('fewer messages', parallel, () => {
     assert.deepEqual(stuck.tg.map((c) => c.tg), ['deleteMessage', 'editMessageText']);
     assert.match(stuck.issue(1).body, /"active":false/);
   });
+  it('the weekly summary has one line about the open QA audits', async () => {
+    const week = (change) => run(path.join(scripts, 'factory-summary.mjs'), { db: world((d) => { d.issues.length = 1; d.prs = []; change(d); }) });
+    const report = (number, n) => ({ number, labels: ['qa-report'], title: `QA audit 2026-12-27: ${n} problem(s)`, body: '' });
+    const { text } = (await week((d) => d.issues.push(report(64, 3), report(18, 6)))).tg[0];
+    assert.match(text, /q=is%3Aopen\+label%3Aqa-report">🔎 Аудит QA: проблем — 9, открытых отчётов — 2<\/a>$/);
+    assert.doesNotMatch((await week(() => {})).tg[0].text, /Аудит/);
+  });
   // DRY_RUN sends at any hour.
   const morning = (change) => run(path.join(scripts, 'factory-digest.mjs'), { env: { DRY_RUN: '1' }, db: world(change) });
   it('the morning note is sent only when there is something to tell', async () => {

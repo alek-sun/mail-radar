@@ -60,8 +60,12 @@ const date = (d) => d.toLocaleDateString('ru-RU', { timeZone: 'Europe/Amsterdam'
 // At API prices: the subscription is not charged per token, but this shows which agents spend the limit.
 const usage = usageSince(since);
 
+// QA audits nobody has closed yet; the number of problems is in the title («QA audit 2026-12-27: 3 problem(s)»).
+const audits = ghJson('issue', 'list', '--repo', repo, '--label', 'qa-report', '--state', 'open', '--limit', '50', '--json', 'title');
+const problems = audits.reduce((sum, a) => sum + Number(a.title.match(/: (\d+) problem/)?.[1] || 0), 0);
+
 // The message has only what helps to decide something; the details go to the run's log.
-console.log(JSON.stringify({ created, accepted, rejected, merged, closed, verdicts, hours, rounds, usage }));
+console.log(JSON.stringify({ created, accepted, rejected, merged, closed, verdicts, hours, rounds, usage, audits: audits.length, problems }));
 const message = card({
   title: '📊 Фабрика за неделю',
   subtitle: `${date(new Date(since.getTime() + 864e5))} — ${date(new Date())}`,
@@ -74,6 +78,7 @@ const message = card({
     { title: `💡 Предложено: ${created}`, lines: [`принято — ${accepted}`, `отклонено — ${rejectedTotal}`] },
     { title: `💰 Расход: ≈${dollars(usageTotal(usage))} по ценам API`, lines: usageLines(usage) },
   ],
+  ...(audits.length ? { link: [`🔎 Аудит QA: проблем — ${problems}, открытых отчётов — ${audits.length}`, `https://github.com/${repo}/issues?q=is%3Aopen+label%3Aqa-report`] } : {}),
 });
 console.log(message.html);
 if (process.env.DRY_RUN !== '1') await send(message);

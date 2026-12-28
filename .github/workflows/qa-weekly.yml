@@ -131,7 +131,8 @@ jobs:
 
   # No model: the week's numbers come from GitHub and go to Telegram.
   summary:
-    needs: audit
+    # After the report, so that its new issue is counted.
+    needs: [audit, report]
     if: always() && needs.audit.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
