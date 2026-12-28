@@ -239,7 +239,35 @@ describe('/list', parallel, () => {
   });
   it('says so when nothing waits any more', async () => {
     const { tg } = await bot(press('list:0:pr57', { keyboard: [PAGES] }), { db: world((d) => { d.issues.length = 1; d.prs = []; }) });
-    assert.match(tg.at(-1).text, /ничего не ждёт/);
+    assert.match(tg.at(-1).text, /Ничего не ждёт решения/);
+    assert.ok(!tg.at(-1).reply_markup);
+  });
+  // #55 is in the queue, #60 is deferred.
+  const lists = (d) => { d.issue(55).labels.push('accepted'); d.issue(60).labels = ['feature-proposal', 'deferred']; d.state({ tasks: [55] }); };
+  const OTHERS = ['list:0:queue', 'list:0:later'];
+  it('keeps the queue and the deferred proposals apart from the decisions', async () => {
+    const { tg } = await bot(message('/list'), { db: world(lists) });
+    assert.deepEqual(buttons(tg[0]).slice(-2), [PAGES, OTHERS]);
+    assert.deepEqual(tg[0].reply_markup.inline_keyboard.at(-1).map((b) => b.text), ['🕒 Очередь: 1', '⏸ Отложенное: 1']);
+    const open = async (key) => (await bot(press(`list:0:${key}`, { keyboard: [PAGES, OTHERS] }), { db: world(lists) })).tg.find((c) => c.tg === 'editMessageText');
+    const queue = await open('queue');
+    assert.match(queue.text, /Синяя кнопка[\s\S]*1-я в очереди/);
+    assert.deepEqual(buttons(queue), [['qfirst:55', 'qnow:55'], ['qdrop:55'], ['list:0:main', 'list:0:later']]);
+    const later = await open('later');
+    assert.match(later.text, /Большая задача[\s\S]*отложено/);
+    assert.deepEqual(buttons(later), [['impl:60', 'reject:60'], ['list:0:main', 'list:0:queue']]);
+    // The task has left the queue since: the same list says it is empty.
+    assert.match((await bot(press('list:0:queue55', { keyboard: [OTHERS] }))).tg.at(-1).text, /Очередь пуста/);
+  });
+  it('without decisions still leads to the queue', async () => {
+    const { tg } = await bot(message('/list'), { db: world((d) => { lists(d); d.prs = []; }) });
+    assert.match(tg[0].text, /Ничего не ждёт решения/);
+    assert.deepEqual(buttons(tg[0]), [OTHERS]);
+  });
+  it('a decision keeps both rows of the list', async () => {
+    const keyboard = [['merge:57', 'close:57'], PAGES, OTHERS];
+    assert.deepEqual(buttons((await bot(press('close:57', { keyboard }))).tg.at(-1)), [['merge:57'], ['closeyes:57'], PAGES, OTHERS]);
+    assert.deepEqual(buttons((await bot(press('merge:57', { keyboard }))).tg.at(-1)), [PAGES, OTHERS]);
   });
   it('keeps the pages after a decision and is not kept as a queue message', async () => {
     const r = await bot(press('impl:55', { keyboard: [['impl:55'], PAGES] }), { db: world((d) => d.state({ tasks: [60] })) });

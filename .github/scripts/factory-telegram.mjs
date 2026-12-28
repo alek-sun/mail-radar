@@ -38,10 +38,11 @@ const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' 
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
 const HELP = 'Просто напиши, что нужно, — спрошу, сделать ли это задачей для PM.\nОтвет (reply) на предложение — уточнение для Developer, на сообщение о PR (или кнопка «✍️ Что не так» под ним) — доработка.\n\nКоманды (и кнопки под полем ввода):\n/task — задача для PM: продумает и составит требования\n/status — что идёт сейчас и что ждёт тебя\n/list — всё, что ждёт решения, с кнопками\n/usage — расход агентов за сегодня и неделю\n/pm — три новых предложения сейчас, по коду\n/pmux — сначала PM пройдёт по интерфейсу на демо-письмах: три предложения и все замечания в issue\n/pr 12 — чужой PR: проверить и взять в фабрику\n/docs — обновить документы, скриншоты и гайды агентов\n/gist — обновить копии PRIVACY.md и TERMS.md в Gist\n\nНа вопросы PM отвечай ответом (reply) на его сообщение.';
 
-// /list: everything that waits for the owner, one message with one item at a time and «‹ 2 из 6 ›» under its buttons.
+// /list: what waits for the owner's decision, one message with one item at a time and «‹ 2 из 6 ›» under its buttons. The
+// queue and the deferred proposals are lists of their own, opened by the buttons in its last row.
 // The buttons carry the place and the key of the item they open: after a decision the list is shorter, the key still fits.
 const gitHub = (label, path) => [label, `https://github.com/${repo}/${path}`];
-const listItems = (s) => [
+const listItems = (s) => ({ main: [
   ...s.prs.map((p) => ({ key: `pr${p.number}`, card: { title: p.title, subtitle: `предложение #${p.issue} · PR #${p.number} · ждёт слияния`, link: gitHub('PR в GitHub', `pull/${p.number}`) },
     buttons: [[['Влить в master', `merge:${p.number}`], ...(p.ready ? [] : [['Доработать', `rework:${p.number}`]]), ['Отклонить', `close:${p.number}`]], lookButtons(p.number)] })),
   ...s.plans.map((p) => ({ key: `plan${p.number}`, card: { title: p.title, subtitle: `предложение #${p.number} · план ждёт одобрения`, link: gitHub('План в GitHub', `issues/${p.number}`) },
@@ -49,37 +50,45 @@ const listItems = (s) => [
   ...s.briefs.map((b) => ({ key: `brief${b.number}`, card: { title: b.title, subtitle: `${BRIEF_MARK}${b.number} · ответь на вопросы PM ответом на его сообщение`, link: gitHub('Бриф в GitHub', `issues/${b.number}`) },
     buttons: [[['На усмотрение PM', `brief:${b.number}`], ['Отменить бриф', `briefclose:${b.number}`]]] })),
   ...s.outside.map((p) => ({ key: `out${p.number}`, card: outsideCard(p, notesOf(p.number)), buttons: outsideButtons(p) })),
-  ...s.queue.map((p, i) => ({ key: `queue${p.number}`, card: { title: p.title, subtitle: `#${p.number} · 🕒 ${i + 1}-я в очереди${i === 0 && s.queueWaits ? ` · ${s.queueWaits}` : ''}`, link: gitHub('GitHub', `issues/${p.number}`) },
-    buttons: queueButtons(p.number, p.plan) })),
   ...s.proposals.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number}`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
     buttons: [proposalButtons(p.number)] })),
-  ...s.deferred.map((p) => ({ key: `idea${p.number}`, card: { title: p.title, subtitle: `#${p.number} · ⏸ отложено`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
+], queue: [
+  ...s.queue.map((p, i) => ({ key: `queue${p.number}`, card: { title: p.title, subtitle: `#${p.number} · 🕒 ${i + 1}-я в очереди${i === 0 && s.queueWaits ? ` · ${s.queueWaits}` : ''}`, link: gitHub('GitHub', `issues/${p.number}`) },
+    buttons: queueButtons(p.number, p.plan) })),
+], later: [
+  ...s.deferred.map((p) => ({ key: `later${p.number}`, card: { title: p.title, subtitle: `#${p.number} · ⏸ отложено`, text: shorten(p.summary, 140), link: gitHub('GitHub', `issues/${p.number}`) },
     buttons: [[['Сделать', `impl:${p.number}`], ['Отклонить', `reject:${p.number}`]]] })),
-];
+] });
 // What waits is read once while the owner turns the pages; any other press or message drops it.
 let listed;
 const waitingItems = () => {
   if (!listed || Date.now() - listed.at > 45000) listed = { at: Date.now(), items: listItems(collect()) };
   return listed.items;
 };
-// The page with the item `key`, or, when it no longer waits, the one now at its place; null when nothing waits.
+const EMPTY = { main: '✅ Ничего не ждёт решения', queue: 'Очередь пуста', later: 'Отложенного нет' };
+// The page with the item `key`, or, when it is no longer there, the one now at its place. The key also names the list:
+// «queue…» and «later…» are the queue and the deferred proposals, anything else is what waits for a decision.
 function listPage(key, place = 0) {
-  const items = waitingItems();
-  if (!items.length) return null;
+  const lists = waitingItems();
+  const name = /^(queue|later)/.exec(key || '')?.[0] || 'main';
+  const items = lists[name];
+  const others = [['main', '‹ К решениям'], ['queue', `🕒 Очередь: ${lists.queue.length}`], ['later', `⏸ Отложенное: ${lists.later.length}`]]
+    .filter(([other]) => other !== name && lists[other].length).map(([other, label]) => [label, `list:0:${other}`]);
+  const more = others.length ? [others] : [];
+  if (!items.length) return { message: card({ title: EMPTY[name] }), buttons: more };
   const found = items.findIndex((item) => item.key === key);
   const at = found >= 0 ? found : Math.max(0, Math.min(place, items.length - 1));
   const to = (i, label) => [label, `list:${i}:${items[i].key}`];
   const pages = [...(at > 0 ? [to(at - 1, '‹')] : []), to(at, `${at + 1} из ${items.length}`), ...(at < items.length - 1 ? [to(at + 1, '›')] : [])];
-  return { message: card(items[at].card), buttons: [...items[at].buttons, ...(items.length > 1 ? [pages] : [])] };
+  return { message: card(items[at].card), buttons: [...items[at].buttons, ...(items.length > 1 ? [pages] : []), ...more] };
 }
 async function sendList(key) {
-  const page = listPage(key);
-  if (!page) return 'Ничего не ждёт решения.';
-  await send(page.message, page.buttons, { silent: true });
+  const { message, buttons } = listPage(key);
+  await send(message, buttons.length ? buttons : null, { silent: true });
   return null;
 }
-// The «‹ 2 из 6 ›» row of a message, if it is a list.
-const pagesOf = (message) => (message?.reply_markup?.inline_keyboard || []).find((row) => row.some((b) => b.callback_data?.startsWith('list:')));
+// The rows of a message that turn the pages of a list or open another one; empty when it is not a list.
+const pagesOf = (message) => (message?.reply_markup?.inline_keyboard || []).filter((row) => row.some((b) => b.callback_data?.startsWith('list:')));
 
 const isBot = (author) => author?.is_bot && author.login === 'app/github-actions';
 
@@ -91,7 +100,7 @@ const runDocs = () => {
 // «/pr 12»: a card of another person's PR, also of a skipped one or a draft; «/pr» shows those that wait.
 async function sendOutside(n) {
   if (!n) {
-    const first = waitingItems().find((item) => item.key.startsWith('out'));
+    const first = waitingItems().main.find((item) => item.key.startsWith('out'));
     return first ? sendList(first.key) : 'Чужих PR, которые ждут решения, нет. Конкретный — «/pr 12».';
   }
   const p = viewOutside(n);
@@ -228,10 +237,10 @@ async function handle(action, number, extra, message) {
     return '▶ PM изучает задачу: пришлёт вопросы или готовые требования.';
   }
   if (action === 'cards') {
-    const items = waitingItems();
-    const item = items.find(({ key }) => (n === '0' ? key.startsWith('idea') : key === `pr${n}` || key === `out${n}`));
+    const item = waitingItems().main.find(({ key }) => (n === '0' ? key.startsWith('idea') : key === `pr${n}` || key === `out${n}`));
     if (!item) return n === '0' ? 'Нерешённых предложений нет.' : `PR #${n} уже не ждёт решения.`;
-    return (await sendList(item.key)) || '👇 Прислал ниже.';
+    await sendList(item.key);
+    return '👇 Прислал ниже.';
   }
   if (action === 'gist') return requestGist();
   if (['ext', 'take', 'extskip', 'extcloseyes'].includes(action)) {
@@ -362,7 +371,7 @@ async function handle(action, number, extra, message) {
     if (action === 'later') {
       gh('label', 'create', 'deferred', '--repo', repo, '--color', 'bfd4f2', '--description', 'Postponed by the owner', '--force');
       gh('issue', 'edit', n, '--repo', repo, '--add-label', 'deferred', ...(labels.includes('accepted') ? ['--remove-label', 'accepted'] : []));
-      return '⏸ Отложено: предложение в /list → «Отложено», оттуда его можно сделать или отклонить.';
+      return '⏸ Отложено. Вернуться к нему — /list, кнопка «Отложенное».';
     }
     const place = tasks().indexOf(Number(n)) + 1;
     if (place && action !== 'retry') return { note: `#${n}: уже в очереди, ${place}-я.`, buttons: queueButtons(n, needsPlan(issue)) };
@@ -491,7 +500,7 @@ async function turnPage(query, place, key) {
   await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
   const page = listPage(key, place);
   await tg('editMessageText', { chat_id: query.message.chat.id, message_id: query.message.message_id, parse_mode: 'HTML', disable_web_page_preview: true,
-    text: page ? page.message.html : '✅ Больше ничего не ждёт решения.', ...(page ? { reply_markup: inlineKeyboard(page.buttons) } : {}) })
+    text: page.message.html, ...(page.buttons.length ? { reply_markup: inlineKeyboard(page.buttons) } : {}) })
     .catch((error) => { if (!/not modified/.test(error.message)) throw error; });
 }
 // Rejecting a PR deletes its branch for good (another person's PR gets a public comment), so «Отклонить» first turns into
@@ -500,9 +509,9 @@ async function confirmClose(query, number, outside = false) {
   await tg('answerCallbackQuery', { callback_query_id: query.id, text: outside ? 'PR закроется, автор получит комментарий. Чтобы подтвердить, нажми ещё раз.' : 'Ветка с кодом удалится насовсем. Чтобы подтвердить, нажми ещё раз.' }).catch(() => {});
   const pages = pagesOf(query.message);
   const rows = (query.message.reply_markup?.inline_keyboard || [])
-    .map((row) => (row === pages ? row : row.filter((b) => b.callback_data !== query.data))).filter((row) => row.length);
+    .map((row) => (pages.includes(row) ? row : row.filter((b) => b.callback_data !== query.data))).filter((row) => row.length);
   await tg('editMessageReplyMarkup', { chat_id: query.message.chat.id, message_id: query.message.message_id,
-    reply_markup: { inline_keyboard: [...rows.filter((row) => row !== pages), ...inlineKeyboard([[`⚠️ Точно отклонить PR #${number}`, `${outside ? 'extcloseyes' : 'closeyes'}:${number}`]]).inline_keyboard, ...(pages ? [pages] : [])] } });
+    reply_markup: { inline_keyboard: [...rows.filter((row) => !pages.includes(row)), ...inlineKeyboard([[`⚠️ Точно отклонить PR #${number}`, `${outside ? 'extcloseyes' : 'closeyes'}:${number}`]]).inline_keyboard, ...pages] } });
 }
 // «Что не так»: opens the reply field under a message that names the PR; the answer goes to askRework. The pressed message
 // keeps its buttons: the owner may change their mind.
@@ -554,7 +563,7 @@ async function onPress(query) {
   console.log(`${query.from.id} ${query.data}: ${note ?? 'ignored (not the owner)'}`);
   // A proposal sent before threads existed: the pressed message becomes the start of its thread.
   const pages = pagesOf(query.message);
-  if (mine && query.message && !pages && ['impl', 'plan', 'replan'].includes(action)) {
+  if (mine && query.message && !pages.length && ['impl', 'plan', 'replan'].includes(action)) {
     try {
       const { body } = ghJson('issue', 'view', String(number), '--repo', repo, '--json', 'body');
       if (!parseTg(body).root) saveTg(number, { root: query.message.message_id });
@@ -590,10 +599,10 @@ async function onPress(query) {
       disable_web_page_preview: true,
       // Without reply_markup Telegram removes the old buttons, so a decision cannot be pressed twice.
       // A list keeps its pages, so the next item is one press away.
-      ...(buttons || pages ? { reply_markup: { inline_keyboard: [...(buttons ? inlineKeyboard(buttons).inline_keyboard : []), ...(pages ? [pages] : [])] } } : {}),
+      ...(buttons || pages.length ? { reply_markup: { inline_keyboard: [...(buttons ? inlineKeyboard(buttons).inline_keyboard : []), ...pages] } } : {}),
     }).catch((error) => console.log(`::warning::${error.message}`));
     // A list shows other tasks later, so the queue does not keep its text current.
-    if (!pages && /^(impl|retry|plan|replan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
+    if (!pages.length && /^(impl|retry|plan|replan|q\w+)$/.test(action) && tasks().includes(Number(number))) track({ task: Number(number), id: query.message.message_id, ...base, note });
     else if (known) untrack(known.id);
   }
 }

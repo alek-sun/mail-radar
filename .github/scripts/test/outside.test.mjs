@@ -66,7 +66,7 @@ describe('the owner decides on an outside PR', parallel, () => {
     const skipped = await bot(press('extskip:80'), { db: withPr() });
     assert.deepEqual(skipped.gh.filter((c) => !c.startsWith('issue edit 31')), []);
     const status = await bot(message('/status'), { db: skipped.db });
-    assert.doesNotMatch(status.tg[0].text, /Чужой PR/);
+    assert.doesNotMatch(status.tg.find((c) => c.tg === 'sendMessage').text, /чужой PR/i);
     const back = await bot(message('/pr #80'), { db: skipped.db });
     assert.deepEqual(buttons(back.tg[0])[0], ['ext:80']);
     assert.deepEqual(back.state.outside, { 80: {} });
@@ -105,8 +105,8 @@ describe('the owner decides on an outside PR', parallel, () => {
     assert.deepEqual(await list({}, []), ['ext:80']);
     assert.deepEqual(await list({}, [reviewed]), ['take:80:1', 'ext:80']);
     assert.deepEqual(await list({ headRefOid: 'f'.repeat(40) }, [reviewed]), ['ext:80']);
-    const status = (await bot(message('/status'), { db: withPr() })).tg[0];
-    assert.match(status.text, /Чужой PR #80 · проверить/);
+    const status = (await bot(message('/status'), { db: withPr() })).tg.find((c) => c.tg === 'sendMessage');
+    assert.match(status.text, /🛂 .* — проверить · чужой PR #80/);
     const opened = await bot(press('cards:80', { text: '🏭 Статус фабрики' }), { db: withPr() });
     assert.match(opened.tg.find((c) => c.tg === 'sendMessage').text, /чужой PR #80 · kim/);
   });
