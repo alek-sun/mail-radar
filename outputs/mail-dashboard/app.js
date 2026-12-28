@@ -47,7 +47,7 @@ const serverKnowsLanguage = fetch('/api/settings').then(response => response.jso
   if (settings.uiLanguage && settings.uiLanguage !== language()) await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
 import { awaitsReply, busyTimeText, isOtherLanguage, calendarOverlaps, cleanAddress, dayAndMonth, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
-import { createActiveTime, formatMinutes, startState } from './mail-helpers.js';
+import { createActiveTime, formatMinutes, modelChecklist, startState } from './mail-helpers.js';
 import { calendarEventKey, isHiddenEvent, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
@@ -2697,6 +2697,7 @@ const setupHint = () => !gmailStatus ? ''
   : !gmailStatus.configured ? 'Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.'
   : !gmailStatus.connected ? 'Подключите почту через Google, чтобы загружать письма.' : '';
 function renderStartBlock() {
+  renderModelSetup();
   const letters = allMessages.length + hiddenMessages.length + marketingMessages.length + trashedMessages.length;
   const state = startState({ status: gmailStatus, failure: loadFailure, messagesLoaded, letters });
   // Unchanged texts are not written again: the block is a live region.
@@ -2724,26 +2725,139 @@ function renderStartBlock() {
   startShown = state;
 }
 
+// The checklist that gets the local model ready: in the start block, or above the list when the mail is connected.
+// The download runs on the server, so a reload or another tab shows the same progress.
+let modelSetupDrawn = '';
+let modelButtonPressed = null; // gets the focus back when its action has failed: a hidden button loses it
+const stepHints = {
+  installed: () => 'Скачайте приложение с ollama.com, установите и откройте его. Страница заметит это сама.',
+  running: status => status.starting ? 'При первом запуске Ollama может задать вопрос в своём окне.'
+    : status.canStart ? 'Она работает в фоне, пока Mail Radar разбирает письма.'
+    : status.platform === 'win32' ? 'Откройте Ollama из меню «Пуск».' : 'Выполните в терминале: ollama serve',
+  model: ({ pull }, percent) => {
+    if (!pull?.active) return 'Это несколько гигабайт из каталога Ollama. Письма при этом никуда не отправляются.';
+    const size = bytes => (bytes / 1024 ** 3).toLocaleString(uiLocale(), { maximumFractionDigits: 1 });
+    return pull.phase === 'download' ? `Скачано ${size(pull.completed)} из ${size(pull.total)} ГБ · ${percent} %` : pull.phase === 'check' ? 'Проверяю скачанное…' : 'Готовлю загрузку…';
+  }
+};
+function renderModelSetup() {
+  const list = loadFailure ? null : modelChecklist(gmailStatus);
+  const status = gmailStatus || {};
+  const next = list ? JSON.stringify([list, status.modelName, status.starting, status.startError, status.canStart, status.platform, status.pull]) : '';
+  if (next === modelSetupDrawn) return;
+  modelSetupDrawn = next;
+  $('#model-setup').classList.toggle('hidden', !list);
+  if (!list) { modelButtonPressed = null; return; }
+  const titles = {
+    installed: list.installed === 'done' ? 'Ollama установлена' : 'Установите Ollama',
+    running: list.running === 'done' ? 'Ollama запущена' : list.running === 'busy' ? 'Запускаю Ollama…' : 'Запустите Ollama',
+    model: list.model === 'busy' ? `Скачиваю модель ${status.modelName}` : `Скачайте модель ${status.modelName}`
+  };
+  const errors = { running: list.running === 'todo' && status.startError, model: list.model === 'todo' && status.pull?.error };
+  // Only what has changed is written: an error is announced once.
+  const put = (element, text) => { if (element.dataset.raw !== text) { element.dataset.raw = text; element.textContent = text; } };
+  for (const name of ['installed', 'running', 'model']) {
+    const step = $(`.model-step[data-step="${name}"]`);
+    const current = list[name] === 'todo' || list[name] === 'busy';
+    step.dataset.state = list[name];
+    if (current) step.setAttribute('aria-current', 'step'); else step.removeAttribute('aria-current');
+    put(step.querySelector('strong'), titles[name]);
+    put(step.querySelector('.model-step-hint'), current ? stepHints[name](status, list.percent) : '');
+    if (step.querySelector('.model-step-error')) put(step.querySelector('.model-step-error'), errors[name] || '');
+  }
+  $('#ollama-download').classList.toggle('hidden', list.installed !== 'todo');
+  $('#ollama-start').classList.toggle('hidden', list.running !== 'todo' || !status.canStart);
+  $('#model-pull').classList.toggle('hidden', list.model !== 'todo');
+  put($('#ollama-start'), errors.running ? 'Повторить' : 'Запустить Ollama');
+  put($('#model-pull'), errors.model ? 'Повторить' : 'Скачать модель');
+  const bar = $('#model-pull-bar');
+  bar.classList.toggle('hidden', list.model !== 'busy');
+  bar.setAttribute('aria-valuenow', String(list.percent));
+  bar.firstElementChild.style.width = `${list.percent}%`;
+  restoreModelFocus();
+}
+function restoreModelFocus() {
+  if (!modelButtonPressed || modelButtonPressed.disabled || modelButtonPressed.classList.contains('hidden')) return;
+  if (document.activeElement === document.body) modelButtonPressed.focus({ preventScroll: true });
+  modelButtonPressed = null;
+}
+
+// The model in the header, the check button and the checklist, from gmailStatus.
+function showModelStatus() {
+  const status = gmailStatus;
+  const modelState = status.modelReady ? 'Локальная модель готова' : status.available ? 'Модель не загружена' : 'Ollama не запущена';
+  // No browser tooltip here (it covered the activity note); screen readers get the state, a problem shows on hover.
+  $('#model-status').removeAttribute('title');
+  $('#model-status').setAttribute('aria-label', `${tr(modelState)}: ${status.modelName || tr('модель')}`);
+  modelProblem = status.modelReady ? '' : `${tr(modelState)}: ${status.modelName || tr('модель')}`;
+  renderModelBusy();
+  currentModelName = status.modelName || currentModelName;
+  $('#model-name').textContent = currentModelName || 'Модель';
+  $('#model-indicator').classList.toggle('is-ready', status.modelReady);
+  $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
+  $('#refresh').disabled = !status.connected || !status.modelReady;
+  if (status.modelReady) clearModelError();
+  renderModelSetup();
+  scheduleModelCheck();
+}
+let modelActionError = ''; // the failed «Запустить» or «Скачать» put in the message bar
+function clearModelError() {
+  if (modelActionError && messageText() === modelActionError) setMessage('');
+  modelActionError = '';
+}
+
+// Is the model still there: every minute while all is fine, every few seconds while the checklist is open.
+let modelCheckTimer = 0;
+let modelCheckTurn = 0; // an answer asked for before a newer one is not shown
+let modelMissedOnce = false; // a busy Ollama may miss one answer: the second in a row counts
+function scheduleModelCheck() {
+  clearTimeout(modelCheckTimer);
+  const { modelReady, starting, pull } = gmailStatus || {};
+  modelCheckTimer = setTimeout(checkModel, modelReady && !modelMissedOnce ? 60_000 : starting || pull?.active ? 1_000 : 3_000);
+}
+async function checkModel() {
+  if (!serverStopped && gmailStatus && !loadFailure) await askModel('/api/ollama').catch(() => {});
+  scheduleModelCheck();
+}
+async function askModel(url, options) {
+  const turn = ++modelCheckTurn;
+  const next = await api(url, options);
+  if (turn !== modelCheckTurn || typeof next?.modelReady !== 'boolean') return;
+  modelMissedOnce = gmailStatus.modelReady && !next.modelReady && !modelMissedOnce;
+  if (modelMissedOnce) return;
+  const before = gmailStatus;
+  gmailStatus = { ...before, ...next };
+  if (next.available) clearModelError(); // Ollama answers
+  if (Object.keys(next).some(key => JSON.stringify(before[key]) !== JSON.stringify(next[key]))) showModelStatus();
+  if (!before.modelReady && next.modelReady && before.pull) showToast(`Модель ${next.modelName} готова к работе.`);
+  checkWaitingMail(before);
+}
+// The mail that has waited for the model (downloaded, or another one chosen) is checked right away, as on opening the page.
+function checkWaitingMail(before) {
+  if (before?.modelReady !== false || !gmailStatus.modelReady) return;
+  if (gmailStatus.connected && !gmailStatus.needsReauth && messagesLoaded) void refresh();
+}
+for (const [id, url] of [['#ollama-start', '/api/ollama/start'], ['#model-pull', '/api/ollama/pull']]) {
+  $(id).addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    modelButtonPressed = button;
+    try { await askModel(url, { method: 'POST' }); clearModelError(); }
+    catch (error) { modelActionError = error.message; setMessage(error.message, 'error'); }
+    finally { button.disabled = false; restoreModelFocus(); }
+  });
+}
+
 async function updateStatus() {
   const status = await api('/api/status');
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
-  const modelState = status.modelReady ? 'Локальная модель готова' : status.available ? 'Модель не загружена' : 'Ollama не запущена';
   $('#status').title = `${gmailState}. Открыть Google Cloud Console`;
   if (status.googleCloudUrl) {
     $('#status').href = status.googleCloudUrl;
   }
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
-  // No browser tooltip here (it covered the activity note); screen readers get the state, a problem shows on hover.
-  $('#model-status').removeAttribute('title');
-  $('#model-status').setAttribute('aria-label', `${tr(modelState)}: ${status.modelName || tr('модель')}`);
-  modelProblem = status.modelReady ? '' : `${modelState}: ${status.modelName || 'модель'}`;
-  renderModelBusy();
-  currentModelName = status.modelName || currentModelName;
-  $('#model-name').textContent = currentModelName || 'Модель';
   $('#gmail-state').textContent = status.connected ? 'Google Cloud · почта подключена' : 'Google Cloud · почта не подключена';
-  $('#model-indicator').classList.toggle('is-ready', status.modelReady);
-  $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
   if (status.accountId && status.accountId !== currentAccountId) {
     currentAccountId = status.accountId;
     storage.set('localStorage', accountKey, currentAccountId);
@@ -2754,7 +2868,11 @@ async function updateStatus() {
   currentEmail = status.connected ? status.emailAddress || '' : '';
   showCurrentEmail(currentEmail);
   renderAccounts();
+  const before = gmailStatus;
   gmailStatus = status;
+  modelCheckTurn++;
+  modelMissedOnce = false;
+  showModelStatus();
   renderStartBlock();
   renderCategorySuggest();
   renderReauth(status);
@@ -2764,10 +2882,9 @@ async function updateStatus() {
   $('#clear-new-cache').disabled = !gmailModifyEnabled || clearCachePending;
   $('#clear-new-cache').title = gmailModifyEnabled ? '' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
   if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
-  $('#refresh').disabled = !status.connected || !status.modelReady;
-  if (setupHint()) { if (!startShown) setMessage(setupHint()); }
-  else if (!status.available) setMessage('Откройте приложение Ollama, чтобы анализировать письма локально.');
-  else if (!status.modelReady) setMessage(`Выполните в Terminal: ollama run ${status.modelName}`);
+  // What the model lacks is said by the checklist.
+  if (setupHint() && !startShown) setMessage(setupHint());
+  checkWaitingMail(before);
 }
 
 function getMailById(id) {
@@ -4879,7 +4996,8 @@ async function archiveReadMessages(category = activeCategory) {
 // One check run at a time on the client; stopping and restarting awaits it.
 let refreshRun = null;
 function refresh(manual = false) {
-  if (serverStopped) return Promise.resolve();
+  // Without the model the checklist says what is missing, and checkWaitingMail() starts the check once it is ready.
+  if (serverStopped || gmailStatus?.modelReady === false) return Promise.resolve();
   refreshRun ??= runRefresh(manual).finally(() => { refreshRun = null; });
   return refreshRun;
 }
@@ -4912,8 +5030,9 @@ async function runRefresh(manual = false) {
   } catch (error) {
     setMessage(error.message, 'error');
     shownCheckError = error.message;
+    void checkModel(); // the model may be what is missing: the checklist does not wait for its minute
   } finally {
-    $('#refresh').disabled = false;
+    $('#refresh').disabled = gmailStatus?.modelReady === false; // the model may have gone during the check
   }
 }
 
@@ -5031,7 +5150,7 @@ async function renderModelList() {
   catch (error) { list.innerHTML = `<p class="model-note">${escapeText(error.message)}</p>`; return; }
   currentModelName = data.current;
   const items = data.models.map(model => `<button class="menu-item model-item" type="button" role="menuitemradio" aria-checked="${model.name === data.current}" data-model="${escapeText(model.name)}"><span class="model-item-name">${escapeText(model.name)}</span><span class="model-item-meta">${escapeText([model.parameterSize, formatSize(model.size)].filter(Boolean).join(' · '))}</span></button>`).join('');
-  list.innerHTML = `${items || '<p class="model-note">В Ollama нет моделей. Загрузите модель командой <code>ollama pull</code>.</p>'}
+  list.innerHTML = `${items || '<p class="model-note">В Ollama нет моделей. Скачайте модель кнопкой на странице.</p>'}
     <p class="model-note">Новая модель разберёт новые письма; уже разобранные не меняются.</p><hr>
     <a class="menu-item" href="https://ollama.com/library/${escapeText(encodeURIComponent(data.current).replace('%3A', ':'))}" target="_blank" rel="noreferrer">Открыть ${escapeText(data.current)} на ollama.com</a>`;
 }
@@ -6588,7 +6707,7 @@ $('#mail-period').addEventListener('change', async event => {
       showToast(`Перезапускаю проверку за ${periodLabel(days)}.`);
       await stopRefresh();
       void refresh();
-    } else if (days > previous) {
+    } else if (days > previous && gmailStatus?.modelReady !== false) {
       showToast(`Проверяю почту за ${periodLabel(days)}.`);
       void refresh();
     } else showToast(`Показываю письма за ${periodLabel(days)}.`);

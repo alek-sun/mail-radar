@@ -823,6 +823,26 @@
     /* Nothing to list yet (renderStartBlock()): the setup panel stands in the mail column instead of the tabs and the list. */
     .mail-column.is-start > :not(.setup-panel) { display: none !important; }
     .setup-panel > .button { display: inline-block; }
+    /* What the local model still lacks (renderModelSetup()): Ollama installed, running, the model downloaded. */
+    .model-setup:has(~ :not(.hidden)) { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--border-soft); }
+    .model-setup h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; }
+    .model-setup p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+    .model-steps { display: grid; gap: 14px; margin: 16px 0 0; padding: 0; list-style: none; }
+    .model-step { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; }
+    .model-step-mark { display: grid; align-self: start; width: 22px; height: 22px; place-items: center; border: 2px solid var(--border-strong); border-radius: 50%; }
+    .model-step-mark svg { width: 14px; height: 14px; fill: none; stroke: var(--success); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+    .model-step[aria-current] .model-step-mark { border-color: var(--accent); }
+    .model-step[data-state="done"] .model-step-mark { border-color: var(--success-line); background: var(--success-soft); }
+    .model-step[data-state="done"] .model-step-mark svg { opacity: 1; }
+    .model-step strong { display: block; color: var(--text); font-size: 14px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+    .model-step[data-state="wait"] strong { color: var(--text-muted); }
+    .model-setup .model-step-hint { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .model-setup .model-step-error { color: var(--danger); font-size: 13px; }
+    .model-setup p:empty { display: none; }
+    .model-step > :is(.button, button) { white-space: nowrap; }
+    .model-pull-bar { grid-column: 2 / -1; height: 6px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--surface-3); }
+    .model-pull-bar > span { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--accent-bg); }
+    @media (max-width: 620px) { .model-step > :is(.button, button) { grid-column: 2; justify-self: start; margin-top: 8px; } }
     .start-head { margin-bottom: 16px; }
     .start-head h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; }
     .start-head p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -2195,6 +2215,15 @@
     <p class="message" id="message" role="status"></p>
 
     <section class="panel setup-panel" id="setup-panel">
+      <div class="model-setup hidden" id="model-setup" role="group" aria-labelledby="model-setup-title">
+        <h2 id="model-setup-title">Подготовьте локальную модель</h2>
+        <p>Она читает письма на этом компьютере и работает в приложении Ollama.</p>
+        <ol class="model-steps">
+          <li class="model-step" data-step="installed"><span class="model-step-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><strong></strong><p class="model-step-hint"></p></div><a class="button hidden" id="ollama-download" href="https://ollama.com/download" target="_blank" rel="noreferrer">Открыть ollama.com</a></li>
+          <li class="model-step" data-step="running"><span class="model-step-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><strong></strong><p class="model-step-hint"></p><p class="model-step-error" role="alert"></p></div><button type="button" class="hidden" id="ollama-start">Запустить Ollama</button></li>
+          <li class="model-step" data-step="model"><span class="model-step-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><strong></strong><p class="model-step-hint"></p><p class="model-step-error" role="alert"></p></div><button type="button" class="hidden" id="model-pull">Скачать модель</button><div class="model-pull-bar hidden" id="model-pull-bar" role="progressbar" aria-label="Загрузка модели" aria-valuemin="0" aria-valuemax="100"><span></span></div></li>
+        </ol>
+      </div>
       <div class="start-head hidden" id="start-head" role="status">
         <h2 id="start-title"></h2>
         <p id="start-text"></p>

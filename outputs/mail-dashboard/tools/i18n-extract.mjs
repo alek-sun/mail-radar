@@ -31,7 +31,7 @@ const fromHtml = (html, file) => {
 };
 const fromString = (text, file) => (/<[a-z][^>]*>|<\/[a-z]/i.test(text) ? fromHtml(text, file) : add(text, file));
 
-for (const file of ['app.js', 'server.js', 'owl-lines.js', 'mail-helpers.js', 'owl-species.js']) {
+for (const file of ['app.js', 'server.js', 'owl-lines.js', 'mail-helpers.js', 'ollama-setup.js', 'owl-species.js']) {
   const source = fs.readFileSync(path.join(root, file), 'utf8');
   const ast = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   walk.full(ast, node => {

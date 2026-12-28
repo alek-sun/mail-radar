@@ -12,6 +12,7 @@ import { examplesForModel, feedbackLimits, feedbackSources, feedbackStore, feedb
 import { answeredInThread, busyEvents, cleanAddress, hideCategoryTabs, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
+import { createOllamaSetup } from './ollama-setup.js';
 import { owlSpeciesByKey } from './owl-species.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,8 @@ const dataDir = path.join(root, '.data');
 const accountsDir = path.join(dataDir, 'accounts');
 const accountsPath = path.join(dataDir, 'accounts.json');
 const refreshSettingsPath = path.join(root, '.data', 'refresh-settings.json');
-const ollamaUrl = 'http://127.0.0.1:11434';
+// Always this computer: only the port can differ (OLLAMA_PORT, for the tests).
+const ollamaUrl = `http://127.0.0.1:${Number(process.env.OLLAMA_PORT) || 11434}`;
 const defaultModelName = 'qwen3.5:4b';
 let modelName = defaultModelName;
 // Built-in category tabs the user removed; mail stays categorized, only the tab is hidden.
@@ -673,6 +675,8 @@ async function ollamaStatus() {
     return { available: false, modelReady: false };
   }
 }
+// The checklist on the page: Ollama installed, running, the model downloaded.
+const ollamaSetup = createOllamaSetup({ url: ollamaUrl, status: ollamaStatus, modelName: () => modelName, onReady: () => { fastestModelCache = { at: 0, name: '' }; } });
 
 async function loadSummaryCache() {
   try {
@@ -2936,7 +2940,7 @@ async function route(req, res) {
     setTimeout(() => runBackgroundRefresh([id]), 0);
     return send(res, 302, '', { Location: `/?account=${encodeURIComponent(id)}`, 'Set-Cookie': 'oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
   }
-  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/notifications/test', '/api/shutdown', '/api/mail-time', '/api/feedback'].includes(url.pathname)) return globalRoute(req, res, url);
+  if (!url.pathname.startsWith('/api/') || ['/api/settings', '/api/restart', '/api/setup', '/api/models', '/api/ollama', '/api/ollama/start', '/api/ollama/pull', '/api/notifications/test', '/api/shutdown', '/api/mail-time', '/api/feedback'].includes(url.pathname)) return globalRoute(req, res, url);
   const accountId = requestAccountId(req, url);
   if (!accountId) return noAccountRoute(req, res, url);
   return withAccount(accountId, async () => {
@@ -2952,8 +2956,8 @@ async function route(req, res) {
 
 async function noAccountRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/status') {
-    const model = await ollamaStatus();
-    return json(res, 200, { configured: configured(), connected: false, canModifyGmail: false, emailAddress: '', ...model, modelName, googleCloudUrl: googleCloudUrl(), lastRefreshAt: 0, accounts: [], accountId: '' });
+    const model = await ollamaSetup.snapshot();
+    return json(res, 200, { configured: configured(), connected: false, canModifyGmail: false, emailAddress: '', ...model, googleCloudUrl: googleCloudUrl(), lastRefreshAt: 0, accounts: [], accountId: '' });
   }
   if (req.method === 'GET' && url.pathname === '/api/messages') return json(res, 200, { messages: [], hiddenMessages: [], newMessageIds: [], lastRefreshAt: 0, truncated: false });
   if (req.method === 'GET' && url.pathname === '/api/progress') return json(res, 200, initialRefreshProgress());
@@ -2980,12 +2984,12 @@ async function accountRoute(req, res, url) {
     return json(res, 200, { ...state.refreshProgress, modelBusy: ollamaActive > 0, modelTasks: [...modelTasks.keys()], prefetch });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
-    const model = await ollamaStatus();
+    const model = await ollamaSetup.snapshot();
     const token = await loadToken();
     const connected = Boolean(token);
     if (!connected) acct().gmailAccountEmail = null;
     const emailAddress = connected ? await getGmailAccountEmail() : '';
-    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), canUseCalendar: hasCalendarScope(token), ...tokenHealth(token), emailAddress, ...model, modelName, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: await accountsWithHealth(), accountId: acct().id });
+    return json(res, 200, { configured: configured(), connected, canModifyGmail: hasGmailModifyScope(token), canUseCalendar: hasCalendarScope(token), ...tokenHealth(token), emailAddress, ...model, googleCloudUrl: googleCloudUrl(), lastRefreshAt: acct().lastRefreshAt, accounts: await accountsWithHealth(), accountId: acct().id });
   }
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     if (acct().refreshInProgress || acct().updatingMailState) return json(res, 409, { error: 'Дождитесь завершения текущей операции и повторите попытку.' });
@@ -3906,6 +3910,20 @@ async function globalRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/models') {
     try { return json(res, 200, { current: modelName, models: await ollamaModels() }); }
     catch { return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama.', current: modelName, models: [] }); }
+  }
+  if (url.pathname === '/api/ollama' ? req.method === 'GET' : url.pathname.startsWith('/api/ollama/') && req.method === 'POST') {
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только для этой локальной страницы.' });
+    const setup = await ollamaSetup.snapshot();
+    if (req.method === 'GET') return json(res, 200, setup);
+    if (url.pathname === '/api/ollama/start') {
+      if (!setup.available && !(setup.installed && setup.canStart)) return json(res, 409, { error: 'Mail Radar не может запустить Ollama сам: откройте её на компьютере.' });
+      if (!setup.available) ollamaSetup.start();
+    } else {
+      if (!setup.available) return json(res, 503, { error: 'Ollama не отвечает: откройте приложение Ollama и попробуйте ещё раз.' });
+      // Always the model from the settings: a name in the request is not looked at.
+      if (!setup.modelReady) ollamaSetup.startPull();
+    }
+    return json(res, 202, await ollamaSetup.snapshot(setup));
   }
   if (req.method === 'GET' && url.pathname === '/api/settings') {
     return json(res, 200, settingsResponse());

@@ -7,7 +7,7 @@ import { filterMail, senderOf } from './mail-helpers.js';
 import { isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
-import { startState } from './mail-helpers.js';
+import { modelChecklist, startState } from './mail-helpers.js';
 import { dayAndMonth } from './mail-helpers.js';
 import { signInCode } from './mail-helpers.js';
 
@@ -28,6 +28,22 @@ test('what stands in place of an empty list', () => {
   assert.equal(startState({ status: { configured: true, connected: true, needsReauth: true, accounts }, messagesLoaded: true }), '');
   assert.equal(startState({ status: null, failure: 'Ошибка 500' }), 'failed');
   assert.equal(startState({ status: disconnected, failure: 'Ошибка 500' }), 'failed');
+});
+
+test('the steps that get the local model ready', () => {
+  const steps = status => { const { installed, running, model, percent } = modelChecklist(status); return [installed, running, model, percent]; };
+  const off = { available: false, modelReady: false, installed: true };
+  const missing = { available: true, modelReady: false, installed: true };
+  assert.equal(modelChecklist(null), null);
+  assert.equal(modelChecklist({ ok: true }), null);
+  assert.equal(modelChecklist({ available: true, modelReady: true }), null);
+  assert.deepEqual(steps({ ...off, installed: false }), ['todo', 'wait', 'wait', 0]);
+  assert.deepEqual(steps(off), ['done', 'todo', 'wait', 0]);
+  assert.deepEqual(steps({ ...off, starting: true }), ['done', 'busy', 'wait', 0]);
+  assert.deepEqual(steps({ ...missing, pull: null }), ['done', 'done', 'todo', 0]);
+  assert.deepEqual(steps({ ...missing, pull: { active: true, completed: 355, total: 1000 } }), ['done', 'done', 'busy', 35]);
+  assert.equal(modelChecklist({ ...missing, pull: { active: true, completed: 1000, total: 1000 } }).percent, 99);
+  assert.deepEqual(steps({ ...missing, pull: { active: false, completed: 355, total: 1000, error: 'нет сети' } }), ['done', 'done', 'todo', 0]);
 });
 
 test('countdown labels and the 48-hour highlight', () => {

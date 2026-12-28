@@ -136,14 +136,7 @@ There are four steps. Click a step to open it.
 <summary><b>Step 1. Install two free programs</b></summary>
 
 1. **Node.js** runs Mail Radar. Go to [nodejs.org](https://nodejs.org), download the **LTS** version (22 or newer) and install it.
-2. **Ollama** runs the AI model. Go to [ollama.com](https://ollama.com), download it, install it and open it. A small llama icon appears in the menu bar.
-3. Download the AI model. Open the **Terminal** app: press `⌘ Space`, type *Terminal*, press Enter. Paste this line and press Enter:
-
-   ```
-   ollama pull qwen3.5:4b
-   ```
-
-   Wait until it says *success*. It downloads a few gigabytes.
+2. **Ollama** runs the AI model. Go to [ollama.com](https://ollama.com), download it, install it and open it. A small llama icon appears in the menu bar. You will download the model itself in step 4, with a button on the Mail Radar page.
 
 </details>
 
@@ -181,7 +174,7 @@ Keep the Client secret to yourself. Don't post it or send it to anyone.
 <details>
 <summary><b>Step 4. Start Mail Radar and connect Gmail</b></summary>
 
-1. In Terminal, type `cd ` (with a space at the end). Drag the `mail-dashboard` folder from Finder into the Terminal window and press Enter.
+1. Open the **Terminal** app: press `⌘ Space`, type *Terminal*, press Enter. Type `cd ` (with a space at the end). Drag the `mail-dashboard` folder from Finder into the Terminal window and press Enter.
 2. Start the app:
 
    ```
@@ -190,10 +183,11 @@ Keep the Client secret to yourself. Don't post it or send it to anyone.
 
    Keep this Terminal window open while you use Mail Radar.
 3. Open [http://localhost:8765](http://localhost:8765) in Chrome or Safari.
-4. Paste the **Client ID** and **Client secret** into the form and press the button below it. They are saved only on your computer.
-5. Press **Connect Gmail through Google**, choose your account and allow access. Google may say the app is not verified. It is your own app, so press **Continue**.
+4. Under **Set up the local model**, press **Download the model**. It downloads a few gigabytes and the page shows the progress. You can go on with the next step meanwhile.
+5. Paste the **Client ID** and **Client secret** into the form and press the button below it. They are saved only on your computer.
+6. Press **Connect Gmail through Google**, choose your account and allow access. Google may say the app is not verified. It is your own app, so press **Continue**.
 
-Done. The first check reads your recent mail and can take a few minutes. The owl shows the progress.
+Done. As soon as the model is downloaded, the first check reads your recent mail. It can take a few minutes. The owl shows the progress.
 
 All important letters are in one list at first. The row **Add tabs** above it offers **Security**, **Events** and **Finance**: press one to get a tab with those letters. Press × if you don't need them. Later you can add any of them, or your own tab, with **+** at the end of the tabs.
 
@@ -227,6 +221,7 @@ Search, unsubscribing, muting senders, replies, settings: all of it is in the **
 - Everything runs on your computer. Only your own computer can open the page (`localhost`).
 - Your letters are read by the AI model in Ollama, on your computer.
 - Mail Radar saves only short summaries, categories, dates and counts, in the `.data` folder next to the app. Full letters are not saved.
+- When you press **Download the model**, Ollama downloads it from its online library. No mail data goes there.
 - It also counts how long you are active on its page, to show the time mail takes this week. Only seconds per day are saved, for the last 35 days.
 - The addresses of senders you mute are saved in the same folder.
 - So are the dates, titles and places of events you hide from the calendar.
@@ -254,9 +249,9 @@ check that Mail Radar is still running on your computer, then press **Try again*
 </details>
 
 <details>
-<summary>"Ollama is not running", or there are no summaries</summary>
+<summary>"Set up the local model" appears, or there are no summaries</summary>
 
-open the Ollama app. Check that the llama icon is in the menu bar.
+the page shows what is missing: Ollama is not installed, not running, or the model is not downloaded. Press the button next to that step. If a download fails, the page says why and has **Try again**. On Windows and Linux, start Ollama yourself: the page tells you how.
 
 </details>
 
