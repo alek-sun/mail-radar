@@ -10,7 +10,7 @@ REWORKED = 8
 COST = [('Developer', 33.3, 'code, plans, rework'), ('QA', 24.1, 'browser, reviews, audits'), ('PM', 9.7, 'ideas, briefs, UX walks'), ('Writer', 9.2, 'docs, screenshots')]
 assert len(LEAD) == 24
 
-W, H = 1920, 2000
+W, H = 1920, 1890
 o = []
 def text(x, y, s, size=17, fill=INK, weight=400, anchor='start', extra=''):
     o.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}" {extra}>{s}</text>')
@@ -31,8 +31,7 @@ o.append(f'<image href="bot-avatar.png" x="1752" y="56" width="104" height="104"
 L, R = 64, 1856
 lanes = [(204, 246, 'Agents', ['Claude Code.', 'Can’t push: read-only', 'token, network', 'allow-list'], '#ffffff', BLUE),
          (450, 146, 'Scripts', ['No model. The only', 'ones that push'], '#eaeff7', INK),
-         (596, 160, 'Me', ['Buttons in a', 'Telegram bot'], AMBP, AMB),
-         (756, 194, 'Others’ PRs', ['Never run next to', 'a secret before I', 'have read a review'], '#ffffff', INK)]
+         (596, 160, 'Me', ['Buttons in a', 'Telegram bot'], AMBP, AMB)]
 for y, h, name, lines, fill, col in lanes:
     rect(L, y, R - L, h, fill, LINE)
     text(L + 22, y + 42, name, 25, col, 600)
@@ -84,28 +83,21 @@ path(f'M{QB},290 H{DEV+NW+5}', AMB, '8 6', 'b')
 text((QB + DEV + NW) / 2, 254, 'QA found a', 15, AMB, 600, 'middle')
 text((QB + DEV + NW) / 2, 274, 'problem: rework', 15, AMB, 600, 'middle')
 
-# Another person's pull request
-OY, OH = 782, 142
-def step(x, w, title, lines, col, model=''):
-    rect(x, OY, w, OH, '#fff', col, 2)
-    if model:
-        rect(x, OY, w, 32, col)
-        text(x + w - 14, OY + 22, model, 15, '#dce7ff', 400, 'end')
-    text(x + 14, OY + (22 if model else 29), title, 17, '#fff' if model else col, 600)
-    for i, t in enumerate(lines):
-        text(x + 14, OY + (57 if model else 55) + i * 23, t, 15.5)
-steps = [(300, 212, 'Review it?', ['The bot tells me', 'about a new pull', 'request. I press', 'Review or Skip'], AMB, ''),
-         (548, 286, 'QA reviewer', ['Reads it as plain text.', 'Tests run in another job', 'that holds no secrets.', 'New commits: new review'], BLUE, 'Opus'),
-         (870, 230, 'Take it?', ['Take, skip or reject,', 'or add my own wishes.', 'Unsafe ones can’t', 'be taken'], AMB, ''),
-         (1136, 250, 'Copy', ['One commit on top of', 'master. The author', 'stays the author'], INK, ''),
-         (1422, 412, 'Developer', ['Finishes it: tests, translations,', 'docs, conflicts. Then browser QA', 'and my merge, as above. The original', 'is closed with a thank-you'], BLUE, 'Opus')]
-for i, (x, w, *rest) in enumerate(steps):
-    step(x, w, *rest)
+# Another person's pull request: a slim side path
+OY = 756
+rect(L, OY, R - L, 84, '#fafbfd', LINE)
+text(L + 22, OY + 48, 'Others’ PRs', 17, MUT, 600)
+steps = [(300, 'I press Review', 'or skip it'), (556, 'QA reads it as text', 'tests run without secrets'),
+         (872, 'I press Take', 'or reject it'), (1112, 'Copied onto master', 'the author is kept'),
+         (1396, 'Developer finishes it', 'then browser QA and my merge, as above')]
+for i, (x, title, line) in enumerate(steps):
+    text(x, OY + 36, title, 15.5, INK, 600)
+    text(x, OY + 59, line, 14.5, MUT)
     if i:
-        path(f'M{steps[i-1][0]+steps[i-1][1]},{OY+80} H{x-5}')
+        text(x - 32, OY + 48, '→', 18, MUT, 400, 'middle')
 
 # Telegram: the bot's own messages, translated from Russian
-TY = 1006
+TY = 896
 text(64, TY, 'How I run it from Telegram', 27, INK, 600)
 text(R, TY, 'Example: one real change, in the bot’s own format, translated from Russian', 16, MUT, 400, 'end')
 CW, BUB, BUBH = 400, '#fff', 240
@@ -148,7 +140,7 @@ text(CX + 24, TY + 362, 'Answers in seconds, with no server.', 15.5, INK, 600)
 text(CX + 24, TY + 384, 'Silent unless it needs me.', 15.5, INK, 600)
 
 # Evidence
-EY = 1470
+EY = 1360
 text(64, EY, 'What it delivered, 23–28 December 2026', 27, INK, 600)
 PY, PH = EY + 28, 410
 P = [(64, 736), (824, 440), (1288, 568)]
@@ -206,8 +198,8 @@ for i, (n, c, what) in enumerate(COST):
 text(x + 26, PY + 360, 'About $4.80 per merged change, all roles', 17, INK, 600)
 text(x + 26, PY + 386, '92% of input tokens came from the cache', 17, INK, 600)
 
-text(64, 1960, 'github.com/alek-sun/mail-radar', 16, MUT)
-text(R, 1960, 'Times and costs on the agents are medians per run. It runs on a Claude subscription; prices are API equivalents.', 16, MUT, 400, 'end')
+text(64, 1850, 'github.com/alek-sun/mail-radar', 16, MUT)
+text(R, 1850, 'Times and costs on the agents are medians per run. It runs on a Claude subscription; prices are API equivalents.', 16, MUT, 400, 'end')
 
 faces = ''.join(f'@font-face{{font-family:JBM;font-weight:{w};src:url({F}jetbrains-mono-latin-{w}-normal.woff2)}}' for w in (400, 600))
 open('factory-map.html', 'w').write(f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Mail Radar agent factory</title><style>{faces}
