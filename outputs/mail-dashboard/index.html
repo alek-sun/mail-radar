@@ -1595,8 +1595,15 @@
       .account-tabs { min-width: auto; max-width: 100%; margin-left: 0; }
       .brand > .account-add { order: 1; }
       .brand > .account-tabs, .brand > .header-current-mail { order: 2; }
-      .header-actions { width: 100%; }
+      .header-actions { flex-wrap: wrap; width: 100%; }
       .header-actions .menu { margin-left: auto; }
+      /* «Войти заново» / «Обновить доступ Gmail»: a row of its own, so «⋯» stays on screen. */
+      #reauthorize { order: 1; flex: 1 0 100%; justify-content: center; min-width: 0; white-space: normal; text-align: center; }
+      /* A long model name is cut short, or it would push «⋯» to the next row. */
+      .header-actions > .status-chip { flex: 1 1 0; min-width: 0; max-width: max-content; }
+      .header-actions .model-menu { min-width: 0; }
+      .header-actions .model-status { max-width: 100%; }
+      .header-actions .model-caret { flex: none; }
       .header-button, .status-chip { min-height: 40px; }
       .header-button.icon-only { width: 40px; }
       .toolbar { gap: 10px; padding: 8px; }

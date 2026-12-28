@@ -4,7 +4,8 @@
 //
 // Playwright is not a dependency of the app. Run from a folder where it is installed:
 //   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115] [--lang en]
+//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115] [--lang en] [--signin again|access]
+// --only takes any width (320 too). --signin shows the header button of an account that lost its access («Войти заново» or «Обновить доступ Gmail»).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,9 +19,11 @@ const state = arg('state', 'idle');
 const only = arg('only', '');
 const textSize = arg('text', '');
 const lang = arg('lang', 'ru');
+const signIn = arg('signin', '');
+if (signIn && !['again', 'access'].includes(signIn)) throw new Error('--signin takes "again" or "access"');
 fs.mkdirSync(out, { recursive: true });
 
-const widths = [1440, 1024, 880, 390].filter(width => !only || String(width) === only);
+const widths = only ? [Number(only)] : [1440, 1024, 880, 390];
 const progress = state === 'busy'
   ? { active: true, phase: 'analyzing', status: 'Анализирую полные тексты писем…', percent: 40, total: 100, loaded: 40, analyzed: 40, newMailTotal: 3 }
   : { active: false, phase: 'complete', percent: 100, lastUpdated: 5 };
@@ -43,14 +46,23 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   await page.route('**/api/**', route => route.request().method() === 'GET' ? route.continue() : route.fulfill({ json: { ok: true } }));
   await page.route('**/api/owl-mail-facts*', route => route.fulfill({ json: { facts: [] } }));
   await page.route('**/api/progress', route => route.fulfill({ json: progress }));
+  if (signIn) await page.route('**/api/status', async route => {
+    const status = await (await route.fetch()).json();
+    return route.fulfill({ json: { ...status, connected: true, needsReauth: signIn === 'again', canModifyGmail: signIn === 'again' } });
+  });
   await page.goto(base);
   await page.waitForTimeout(1_500);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  const name = `${width}-${scheme}-${style}-${state}${textSize ? `-text${textSize}` : ''}.png`;
+  // The header's «⋯» stays on screen: settings and the language are only there. With --signin the button must be there too.
+  const lost = await page.evaluate(selectors => selectors.filter(selector => {
+    const box = document.querySelector(selector).getBoundingClientRect();
+    return !box.width || box.left < 0 || box.right > document.documentElement.clientWidth;
+  }), ['#more-menu > summary', ...(signIn ? ['#reauthorize'] : [])]);
+  const name = `${width}-${scheme}-${style}-${state}${textSize ? `-text${textSize}` : ''}${signIn ? `-signin-${signIn}` : ''}.png`;
   await page.screenshot({ path: path.join(out, name) });
-  const ok = overflow <= 0 && !errors.length;
-  if (!ok) problems.push({ name, overflow, errors });
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${overflow > 0 ? ` overflow ${overflow}px` : ''}${errors.length ? ` errors: ${errors.join(' | ')}` : ''}`);
+  const ok = overflow <= 0 && !lost.length && !errors.length;
+  if (!ok) problems.push({ name, overflow, lost, errors });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${overflow > 0 ? ` overflow ${overflow}px` : ''}${lost.length ? ` off screen: ${lost.join(', ')}` : ''}${errors.length ? ` errors: ${errors.join(' | ')}` : ''}`);
   await context.close();
 }
 await browser.close();
