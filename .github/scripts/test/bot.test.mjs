@@ -453,3 +453,49 @@ it('usage is one line per agent, whatever its jobs were', async () => {
   const { out } = await run(`console.log(JSON.stringify(m.usageLines(${JSON.stringify(roles)})))`, { module: 'telegram.mjs' });
   assert.deepEqual(JSON.parse(out), ['Developer — $12', 'QA — $2.0', 'Docs — $0.5']);
 });
+
+describe('the Claude limits', parallel, () => {
+  const at = '2026-12-28T17:46:00Z';
+  const epoch = (iso) => Date.parse(iso) / 1000;
+  const limits = { at, five_hour: { used: 0.32, resets: epoch('2026-12-28T21:00:00Z') }, seven_day: { used: 0.85, resets: epoch('2026-12-31T18:00:00Z') } };
+  const windows = async (value, now) => JSON.parse((await run(`console.log(JSON.stringify(m.limitWindows(${JSON.stringify(value)}, new Date('${now}'))))`, { module: 'factory-status.mjs', args: ['test'] })).out);
+  const record = (events) => run(path.join(scripts, 'claude-error.mjs'), {
+    prepare: (dir) => fs.writeFileSync(path.join(dir, 'out.json'), JSON.stringify(events.map((e) => ({ type: 'rate_limit_event', rate_limit_info: e })))),
+    args: ['out.json', 'pm'], inHome: true });
+  const finished = (id, updated) => ({ id, display_title: 'Docs', status: 'completed', path: '.github/workflows/factory-docs.yml', updated_at: updated });
+  const read = (state, runs, annotations) => run(path.join(scripts, 'factory-limits.mjs'), { db: world((d) => { d.state(state); d.runs = runs; d.annotations = annotations; }) });
+
+  it('shows what is left and when each window resets', async () => {
+    assert.deepEqual(await windows(limits, at), [
+      { left: 68, text: '🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 68%\n      5 часов · сброс в 22:00' },
+      { left: 15, text: '🟥🟥⬜⬜⬜⬜⬜⬜⬜⬜ 15%\n      неделя · сброс чт в 19:00' },
+    ]);
+  });
+  it('a window is full again after its reset', async () => {
+    assert.equal((await windows(limits, '2026-12-28T21:30:00Z'))[0].text, '🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100%\n      5 часов · сбросился в 22:00');
+  });
+  it('is in the pinned status, and is left out while nothing is known', async () => {
+    const pin = async (state) => (await run(path.join(scripts, 'factory-pin.mjs'), { db: world((d) => d.state(state)) })).tg.find((c) => c.tg === 'sendMessage').text;
+    const future = { at: new Date().toISOString(), five_hour: { used: 0.5, resets: Date.now() / 1000 + 3600 } };
+    const text = await pin({ limits: future });
+    assert.match(text, /^<b>.*🔋 50%<\/b>/);
+    assert.match(text, /<b>🔋 Остаток лимита Claude<\/b>\n🟨🟨🟨🟨🟨⬜⬜⬜⬜⬜ 50%/);
+    assert.ok(!(await pin({})).includes('🔋'));
+  });
+  it('an agent run records the last windows it saw', async () => {
+    const window = (utilization) => ({ status: 'allowed', unifiedWindows: { five_hour: { utilization, resetsAt: 100 }, seven_day: { utilization: 0.4, resetsAt: 200 } } });
+    const { out } = await record([window(0.1), window(0.234)]);
+    const notice = JSON.parse(out.match(/title=Limits::(.*)/)[1]);
+    assert.deepEqual([notice.five_hour, notice.seven_day], [{ used: 0.23, resets: 100 }, { used: 0.4, resets: 200 }]);
+    assert.match((await record([{ status: 'allowed' }])).out, /No limit windows; fields: status/);
+  });
+  it('the poll keeps the newest record and looks at a run once', async () => {
+    const note = (value) => [{ title: 'Limits', message: JSON.stringify(value) }];
+    const runs = [finished(5, '2026-12-28T17:40:00Z'), finished(6, '2026-12-28T17:47:00Z')];
+    const { state } = await read({ digest: 'x' }, runs, { 5: note({ ...limits, at: '2026-12-28T17:39:00Z' }), 6: note(limits) });
+    assert.deepEqual(state, { digest: 'x', limitsSeen: '2026-12-28T17:47:00Z', limits });
+    assert.deepEqual((await read(state, runs, {})).gh, []);
+    // A run without a record keeps the known one.
+    assert.deepEqual((await read(state, [finished(7, '2026-12-28T18:00:00Z')], {})).state.limits, limits);
+  });
+});

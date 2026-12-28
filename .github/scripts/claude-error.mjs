@@ -1,5 +1,6 @@
 // After a claude-code-action step: reads its execution file, writes a notice «Usage» with the role, model, turns and tokens
-// (the weekly summary and /usage add them up), and, when Claude itself refused (usage limit, billing, token, overload),
+// (the weekly summary and /usage add them up), a notice «Limits» with what is used of the subscription's 5-hour and weekly
+// windows (the pinned status shows the rest), and, when Claude itself refused (usage limit, billing, token, overload),
 // one error annotation «Claude: <reason in Russian>» that Telegram notes show as the reason. Never fails the job.
 // Usage: claude-error.mjs <execution file> <role>
 import fs from 'node:fs';
@@ -57,3 +58,17 @@ if (result.type) {
   const record = { role, turns: result.num_turns || 0, cost: Math.round((result.total_cost_usd || 0) * 100) / 100, models: usage };
   console.log(`::notice title=Usage::${JSON.stringify(record)}`);
 }
+
+// Claude Code reports the subscription's windows with the answers: the share used (0–1) and the reset time (seconds).
+const events = messages.filter((m) => m?.type === 'rate_limit_event').map((m) => m.rate_limit_info || {});
+const windows = {};
+for (const e of events) {
+  const seen = { ...(e.rateLimitType && e.utilization != null ? { [e.rateLimitType]: e } : {}), ...e.unifiedWindows };
+  for (const name of ['five_hour', 'seven_day']) {
+    const w = seen[name];
+    if (Number.isFinite(w?.utilization) && Number.isFinite(w?.resetsAt)) windows[name] = { used: Math.round(w.utilization * 100) / 100, resets: w.resetsAt };
+  }
+}
+if (Object.keys(windows).length) console.log(`::notice title=Limits::${JSON.stringify({ at: new Date().toISOString(), ...windows })}`);
+// Only the field names, to see what a new version of Claude Code sends.
+else if (events.length) console.log(`No limit windows; fields: ${[...new Set(events.flatMap((e) => Object.keys(e)))].join(', ')}`);

@@ -59,11 +59,13 @@ export function collect() {
   const titleOf = (pr) => { const i = issues.find((x) => String(x.number) === issueOf(pr)); return i ? ruTitle(i) : pr.title; };
   // The pause on a Claude usage limit (factory-pause.mjs), if it lasts.
   let pause = null;
+  let limits = null;
   let tasks = [];
   let skipped = [];
   try {
     const { state } = readState();
     tasks = state.tasks || [];
+    limits = state.limits || null;
     skipped = skippedOutside(state);
     if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
   } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
@@ -81,7 +83,7 @@ export function collect() {
   }
   // The task queue (factory-queue.mjs) and what holds it.
   const current = running.find((r) => r.kind === 'Реализация') || running.find((r) => r.kind === 'План');
-  return { pause,
+  return { pause, limits,
     running,
     outside,
     queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '', plan: Boolean(i && needsPlan(i)) }; }),
@@ -112,6 +114,23 @@ export function statusButtons(s) {
   return rows.length ? rows.map((button) => [button]) : null;
 }
 
+// What is left of the Claude subscription's windows as of the last agent run (factory-limits.mjs). A window whose reset
+// has passed since then is full again.
+const day = (date, options) => new Date(date).toLocaleDateString('ru-RU', { timeZone: 'Europe/Amsterdam', ...options });
+const when = (date, now, options) => (day(date) === day(now) ? `в ${clock(date)}` : `${day(date, options)} в ${clock(date)}`);
+export function limitWindows(limits, now = new Date()) {
+  return [['five_hour', '5 часов'], ['seven_day', 'неделя']].filter(([key]) => limits?.[key]).map(([key, name]) => {
+    const { used, resets } = limits[key];
+    const reset = new Date(resets * 1000);
+    const passed = reset <= now;
+    const left = passed ? 100 : Math.min(100, Math.max(0, Math.round((1 - used) * 100)));
+    // A nearly empty window still shows one square, a used one is never drawn full.
+    const full = left === 100 ? 10 : left === 0 ? 0 : Math.min(9, Math.max(1, Math.round(left / 10)));
+    const bar = (left > 50 ? '🟩' : left > 20 ? '🟨' : '🟥').repeat(full) + '⬜'.repeat(10 - full);
+    return { left, text: `${bar} ${left}%\n      ${name} · ${passed ? 'сбросился' : 'сброс'} ${when(reset, now, { weekday: 'short' })}` };
+  });
+}
+
 // The task's title goes on its own indented line under the run or item.
 const under = (title) => (title ? `\n      ${title}` : '');
 export function statusCard(s, { at = new Date() } = {}) {
@@ -128,7 +147,8 @@ export function statusCard(s, { at = new Date() } = {}) {
     ...shown.map((p) => `💡 Предложение #${p.number}${under(p.title)}`),
     ...(s.proposals.length > shown.length ? [`💡 и ещё ${s.proposals.length - shown.length}`] : []),
   ];
-  // One line for the pin preview: what runs (by name when it is one), how long, and how much waits.
+  const windows = limitWindows(s.limits, at);
+  // One line for the pin preview: what runs (by name when it is one), how long, how much waits and the tighter limit.
   const head = [
     s.pause ? `⏸ пауза до ${amsterdamTime(s.pause.until)}` : '',
     active.length === 1 ? `${active[0].icon} ${active[0].short || active[0].kind} ${active[0].min} мин`
@@ -139,7 +159,7 @@ export function statusCard(s, { at = new Date() } = {}) {
     total ? `🙋 ждут тебя: ${total}` : '',
   ].filter(Boolean);
   return card({
-    title: head.length ? head.join('  ·  ') : '✅ Всё спокойно',
+    title: [...(head.length ? head : ['✅ Всё спокойно']), ...(windows.length ? [`🔋 ${Math.min(...windows.map((w) => w.left))}%`] : [])].join('  ·  '),
     sections: [
       ...(s.pause ? [{ title: `⏸ Лимит Claude: пауза до ≈${amsterdamTime(s.pause.until)}`, lines: [`в очереди: ${s.pause.queued} — запустится само после сброса`] }] : []),
       { title: `⚙️ В работе${active.length ? ` — ${active.length}` : ''}`, lines: active.length ? active.map(line) : ['ничего не идёт'] },
@@ -147,8 +167,10 @@ export function statusCard(s, { at = new Date() } = {}) {
       ...(s.queue.length ? [{ title: `🕒 Очередь задач — ${s.queue.length}${s.queueWaits ? ` · ${s.queueWaits}` : ''}`, lines: s.queue.map((q) => `#${q.number} ${q.title}${q.plan ? ' · сначала план' : ''}`), numbered: true }] : []),
       { title: `🙋 Ждёт тебя${total ? ` — ${total}` : ''}`,
         lines: waiting.length ? waiting : ['ничего'] },
+      ...(windows.length ? [{ title: `🔋 Остаток лимита Claude`, lines: windows.map((w) => w.text), bare: true }] : []),
     ],
     note: [
+      windows.length ? `Лимит — по последнему запуску агента ${when(s.limits.at, at, { day: 'numeric', month: 'short' })}.` : '',
       s.proposals.length ? 'Предложения — кнопкой ниже или в /list.' : '',
       s.queue.length ? 'Следующая задача начнётся, когда готов план предыдущей или её PR влит либо отклонён; порядок — в /list.' : '',
       s.deferred.length ? `⏸ Отложено: ${s.deferred.length} — тоже в /list.` : '',

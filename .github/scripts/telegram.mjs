@@ -44,10 +44,10 @@ const questionBlock = (q, i) => [
 export function card({ title, subtitle, text, sections = [], questions = [], link, note }) {
   const parts = [`<b>${esc(title)}</b>${subtitle ? `\n<i>${esc(subtitle)}</i>` : ''}`];
   if (plain(text)) parts.push(esc(plain(text)));
-  for (const { title: heading, lines = [], numbered } of sections) {
+  for (const { title: heading, lines = [], numbered, bare } of sections) {
     const items = lines.map(plain).filter(Boolean);
     if (!items.length && /\d/.test(heading || '')) parts.push(`<b>${esc(heading)}</b>`);
-    if (items.length) parts.push(`${heading ? `<b>${esc(heading)}</b>\n` : ''}${items.map((line, i) => `${numbered ? `${i + 1}.` : '•'} ${esc(line)}`).join('\n')}`);
+    if (items.length) parts.push(`${heading ? `<b>${esc(heading)}</b>\n` : ''}${items.map((line, i) => `${bare ? '' : numbered ? `${i + 1}. ` : '• '}${esc(line)}`).join('\n')}`);
   }
   parts.push(...questions.map(questionBlock));
   if (note) parts.push(esc(plain(note)));

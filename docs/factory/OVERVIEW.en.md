@@ -103,7 +103,7 @@ flowchart LR
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. They are short, with details left to GitHub. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue; proposal cards show `#N · effort`, work reports label the numbers as proposal and PR.
 
 - **One thread per task**: messages about a task reply to its proposal. While an implementation, plan, rework, merge or QA run goes, one message in the thread shows its stages and minutes and is refreshed by every poll. Message ids are kept in a hidden `factory-tg` block of the issue.
-- **Pinned status**: one pinned message shows what runs now and what waits for the owner.
+- **Pinned status**: one pinned message shows what runs now, what waits for the owner and what is left of the Claude subscription's 5-hour and weekly limits as of the last agent run.
 - **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons, failure reports included, make a sound; the rest arrive silently.
 
 ## Feedback loops
@@ -139,7 +139,8 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/scripts/factory-progress.mjs` | the live stage message of each running task |
 | `.github/scripts/factory-status.mjs`, `factory-pin.mjs` | what runs and what waits: the pinned message, `/status`, `/list` |
 | `.github/scripts/telegram.mjs` | message cards, buttons, hidden blocks of the issues |
-| `.github/scripts/claude-error.mjs` | turns a refusal by Claude into a readable reason of a failed run |
+| `.github/scripts/claude-error.mjs` | records an agent's usage and the subscription limits it saw; turns a refusal by Claude into a readable reason of a failed run |
+| `.github/scripts/factory-limits.mjs` | takes the newest recorded limits into the factory state for the pinned message |
 | `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
 | `.github/scripts/factory-summary.mjs` | weekly numbers |
 | `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |

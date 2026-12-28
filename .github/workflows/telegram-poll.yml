@@ -72,6 +72,14 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node .github/scripts/factory-queue.mjs
 
+      # What is left of the Claude subscription, for the pinned status.
+      - name: Read the Claude limits
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/factory-limits.mjs
+
       # New pull requests from other people: one note each, with «Проверить».
       - name: Tell about outside PRs
         if: always()

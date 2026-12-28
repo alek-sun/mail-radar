@@ -37,7 +37,7 @@ export function world(change = () => {}) {
 }
 
 // `script` is a file, or code that gets the module of `module` as `m`.
-export async function run(script, { db = world(), updates = [], env = {}, module, prepare = () => {}, args: more = [], cwd } = {}) {
+export async function run(script, { db = world(), updates = [], env = {}, module, prepare = () => {}, args: more = [], cwd, inHome } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-test-'));
   const files = { GH_DB: path.join(dir, 'db.json'), CALLS: path.join(dir, 'calls') };
   fs.writeFileSync(files.GH_DB, JSON.stringify(db));
@@ -48,7 +48,7 @@ export async function run(script, { db = world(), updates = [], env = {}, module
   const args = ['--import', pathToFileURL(path.join(here, 'fake-telegram.mjs')).href, ...(module ? ['-e', code] : [script]), ...more];
   try {
     const { failed, out } = await new Promise((resolve) => {
-      execFile(process.execPath, args, { cwd, env: { PATH: `${path.join(here, 'bin')}${path.delimiter}${process.env.PATH}`, HOME: dir, TMPDIR: dir, GITHUB_REPOSITORY: 'x/y',
+      execFile(process.execPath, args, { cwd: inHome ? dir : cwd, env: { PATH: `${path.join(here, 'bin')}${path.delimiter}${process.env.PATH}`, HOME: dir, TMPDIR: dir, GITHUB_REPOSITORY: 'x/y',
         TELEGRAM_CHAT_ID: '1', TELEGRAM_BOT_TOKEN: 't', UPDATES: JSON.stringify(updates), ...files, ...env } }, (error, stdout, stderr) => resolve({ failed: error, out: stdout + stderr }));
     });
     if (failed) throw new Error(out);
