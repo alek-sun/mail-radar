@@ -32,7 +32,16 @@ export function shorten(text, max = 220) {
   for (const s of sentences) { if ((out + s).length > max) break; out += s; }
   return (out.trim() || `${t.slice(0, max - 1).replace(/\s+\S*$/, '')}…`);
 }
-export function card({ title, subtitle, text, sections = [], link, note }) {
+// Letters of the answers to a PM's question. Always Cyrillic: the owner's «В» must not be read as the Latin B.
+export const optionLetter = (i) => 'АБВГ'[i];
+// A question of the PM: a heading, the question and its options in a quote. The limits keep five questions within one message.
+const questionBlock = (q, i) => [
+  `<b>${i + 1}. ${esc(shorten(q.title_ru, 50))}</b>`,
+  esc(shorten(q.question_ru, 160)),
+  ...(q.options?.length ? [`<blockquote>${q.options.map((o, n) =>
+    `<b>${optionLetter(n)}</b> — ${esc(shorten(o.ru, 90))}${q.recommended === n + 1 ? ' 💡' : ''}`).join('\n')}</blockquote>`] : []),
+].join('\n');
+export function card({ title, subtitle, text, sections = [], questions = [], link, note }) {
   const parts = [`<b>${esc(title)}</b>${subtitle ? `\n<i>${esc(subtitle)}</i>` : ''}`];
   if (plain(text)) parts.push(esc(plain(text)));
   for (const { title: heading, lines = [], numbered } of sections) {
@@ -40,6 +49,7 @@ export function card({ title, subtitle, text, sections = [], link, note }) {
     if (!items.length && /\d/.test(heading || '')) parts.push(`<b>${esc(heading)}</b>`);
     if (items.length) parts.push(`${heading ? `<b>${esc(heading)}</b>\n` : ''}${items.map((line, i) => `${numbered ? `${i + 1}.` : '•'} ${esc(line)}`).join('\n')}`);
   }
+  parts.push(...questions.map(questionBlock));
   if (note) parts.push(esc(plain(note)));
   if (link) parts.push(`<a href="${esc(link[1])}">${esc(link[0])}</a>`);
   return { html: parts.join('\n\n').slice(0, 4000) };

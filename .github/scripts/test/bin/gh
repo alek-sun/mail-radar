@@ -28,6 +28,7 @@ else if (what === 'issue' && verb === 'edit') {
   if (input !== undefined) issue.body = input;
   issue.labels = [...new Set([...issue.labels, ...all('--add-label')])].filter((l) => !all('--remove-label').includes(l));
 } else if (what === 'issue' && verb === 'close') issue.state = 'CLOSED';
+else if (what === 'issue' && verb === 'comment') (issue.comments ||= []).push(input ?? all('--body')[0]);
 else if (what === 'issue' && verb === 'reopen') issue.state = 'OPEN';
 else if (what === 'pr' && verb === 'list') {
   print(db.prs.filter((p) => (p.state || 'OPEN') === 'OPEN' && all('--head').every((h) => p.headRefName === h)).map(prOut));

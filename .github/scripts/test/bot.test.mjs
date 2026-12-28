@@ -43,6 +43,28 @@ describe('replies go to the task the message is about', parallel, () => {
   });
 });
 
+describe('questions of the PM', parallel, () => {
+  const question = (q = {}) => ({ title_ru: 'Способ', question_ru: 'Какой <способ>?', question_en: 'Which way?', recommended: 2,
+    options: [{ ru: 'Ключ', en: 'Key' }, { ru: 'Пароль', en: 'Password' }, { ru: 'Оба', en: 'Both' }], ...q });
+  const ask = (questions, summary = 'Суть.') => run(path.join(scripts, 'factory-publish.mjs'), { args: ['brief'],
+    db: world((d) => d.issues.push({ number: 54, labels: ['brief'], body: '' })),
+    env: { BRIEF: '54', STATUS: 'success', ROUND: '1', PM_JSON: JSON.stringify({ summary_ru: summary, requirements_en: 'R', questions, proposals: [] }) } });
+  it('have a heading and lettered options, the same letters in the brief', async () => {
+    const r = await ask([question(), question({ options: [], recommended: 0 })]);
+    const { text } = r.tg[0];
+    assert.ok(text.includes('<b>1. Способ</b>\nКакой &lt;способ&gt;?\n<blockquote><b>А</b> — Ключ\n<b>Б</b> — Пароль 💡\n<b>В</b> — Оба</blockquote>'));
+    assert.ok(text.includes('<b>2. Способ</b>\nКакой &lt;способ&gt;?\n\n'));
+    assert.match(r.issue(54).comments[0], /1\. Which way\?\n   - А: Key\n   - Б: Password \(suggested\)\n   - В: Both\n2\. Which way\?/);
+  });
+  it('fit into one message with whole tags when the texts are too long', async () => {
+    const long = 'слово '.repeat(100);
+    const option = { ru: long, en: 'x' };
+    const { text } = (await ask(Array(5).fill(question({ title_ru: long, question_ru: long, options: Array(4).fill(option) })), long)).tg[0];
+    assert.ok(text.length < 4000, String(text.length));
+    assert.match(text, /<\/a>$/);
+  });
+});
+
 describe('«Что не так» under a PR', parallel, () => {
   const ask = (n, change) => bot(press(`ask:${n}`, { keyboard: [['merge:57', 'close:57'], ['ask:57', 'preview:57']] }), { db: world(change) });
   it('opens the reply field, and the answer starts a rework of that PR', async () => {

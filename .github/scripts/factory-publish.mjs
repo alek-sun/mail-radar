@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, askButton, lookButtons } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, askButton, lookButtons, optionLetter } from './telegram.mjs';
 import { nextTask } from './factory-queue.mjs';
 import { askGist } from './factory-gist.mjs';
 
@@ -155,19 +155,22 @@ if (mode === 'proposals') {
     await send(card({ title: `🧭 ${BRIEF_MARK}${brief}: PM не справился`, link: ['Журнал запуска', runUrl] }), [['Попробовать снова', `brief:${brief}`], closeButton]);
     process.exit(0);
   }
-  const questions = pm.questions_ru || [];
+  const questions = pm.questions || [];
+  // The next round's PM reads this list to understand an answer like «1Б».
+  const questionsEn = questions.map((q, i) => [`${i + 1}. ${q.question_en}`,
+    ...(q.options || []).map((o, n) => `   - ${optionLetter(n)}: ${o.en}${q.recommended === n + 1 ? ' (suggested)' : ''}`)].join('\n')).join('\n');
   const comment = [
     `## Requirements (round ${round})`, pm.requirements_en,
-    ...(pm.questions_en?.length ? ['### Open questions', list(pm.questions_en)] : []),
+    ...(questions.length ? ['### Open questions', 'Options are lettered А, Б, В, Г (Cyrillic, in this order), as in Telegram.', questionsEn] : []),
   ].join('\n\n');
   execFileSync('gh', ['issue', 'comment', brief, '--repo', repo, '--body-file', '-'], { input: comment, encoding: 'utf8' });
   if (questions.length && !(pm.proposals || []).length) {
     await send(card({
       title: `🧭 ${BRIEF_MARK}${brief}: нужны уточнения`,
       subtitle: `раунд ${round}`,
-      text: pm.summary_ru,
-      sections: [{ title: 'Вопросы PM', lines: questions, numbered: true }],
-      note: 'Ответь на это сообщение (свайп влево или «Ответить») — на все вопросы сразу, своими словами. Или «На усмотрение PM»: PM выберет разумное и запишет допущения.',
+      text: shorten(pm.summary_ru, 250),
+      questions,
+      note: `${questions.some((q) => q.recommended) ? '💡 — совет PM. ' : ''}Ответь на это сообщение сразу на все вопросы: коротко («1Б, 2А») или своими словами. «На усмотрение PM» — PM решит сам и запишет допущения.`,
       link: ['Бриф и черновик требований', issueUrl],
     }), [['На усмотрение PM', `brief:${brief}`], closeButton]);
     process.exit(0);

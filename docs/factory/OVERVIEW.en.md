@@ -42,7 +42,7 @@ flowchart TD
 |---|---|---|---|---|
 | PM (UX review) | `pm-daily.yml` | only on `/pmux`, before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open; all findings are kept in a `ux-review` issue |
 | PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/pm` and `/pmux` always bring 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
-| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions or write requirements and a proposal (up to 3 for independent parts) |
+| PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions with lettered options or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | «Do» on an L proposal | Opus | read code, return a plan |
 | Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, an outside PR taken in, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
