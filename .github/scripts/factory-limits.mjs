@@ -5,7 +5,9 @@ import { repo, ghJson, readState, writeState, AGENT_WORKFLOWS } from './telegram
 
 const { state } = readState();
 const seen = state.limitsSeen || '';
-const runs = ghJson('api', `repos/${repo}/actions/runs?status=completed&per_page=100`).workflow_runs
+// Only the needed fields: the full answer is over 1 MB, more than execFileSync takes.
+const runs = ghJson('api', `repos/${repo}/actions/runs?status=completed&per_page=100`,
+  '--jq', '{workflow_runs: [.workflow_runs[] | {id, path, updated_at}]}').workflow_runs
   .filter((r) => AGENT_WORKFLOWS.includes(String(r.path).split('@')[0].split('/').pop()) && r.updated_at > seen)
   .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 if (runs.length) {
