@@ -4,7 +4,7 @@ A step-by-step install guide for non-technical users is in the [repository READM
 
 Mail Radar runs on `http://localhost:8765`. While the local server is running, it checks non-sent Gmail messages from the selected period (1–30 days, 7 by default, up to 500 messages) plus explicit Mail Radar test messages at the selected interval (one hour by default). For uncached messages, it first checks the sender, subject, date, and Gmail excerpt with a local Ollama model; it downloads full text only for likely-important candidates, then summarizes those messages in batches of three. Results are saved after each batch, and the dashboard polls progress while the background refresh runs. Unchanged messages reuse their local metadata and classification cache. Gmail requests use up to three concurrent workers and retry temporary rate limits with exponential backoff. Important messages from the selected period (1–30 days, default 7) are saved locally. Archiving a message in Mail Radar archives it in Gmail as well, and restoring returns it to the inbox (see below).
 
-Requires Node.js 22 or later. No npm packages are required.
+Requires Node.js 22.9 or later (`--env-file-if-exists`). No npm packages are required.
 
 ## Connecting Gmail
 
@@ -15,7 +15,7 @@ Run `npm start` from this folder and open `http://localhost:8765`. The page offe
 
 Both ways offer the same operations: `gmail-api.js` over HTTP and `gmail-imap.js` over `imap.gmail.com:993` and `smtp.gmail.com:465` (own clients on `node:net` and `node:tls`, no packages). `gmail-imap.js` answers in the shape of the Gmail API and turns `X-GM-MSGID` into the API's message ID, so the saved cards fit both. Before an account is switched, up to ten saved letters are looked up by ID and compared by subject and date; if one differs or none is found, the switch is refused and nothing changes. The IMAP client sends only a fixed list of commands, without `EXPUNGE`, `\Deleted` and `APPEND`. For tests, `MAIL_TEST_SERVER=127.0.0.1:<imap port>:<smtp port>` points the app to `tools/fake-mail-server.mjs`; any other address is ignored.
 
-On macOS, run `mac/build-app.sh` once. It builds `~/Applications/Mail Radar.app`: open it from the Dock or Launchpad to start the server and the page, and allow its notifications in System Settings → Notifications. The server uses it to show macOS notifications about new important mail. Stop or restart the server from the power menu in the header. After a stop, the page's **Start server** link (`mailradar://start`) starts it again through the app.
+On macOS, double-click `Install Mail Radar.command` in the repository root. It looks for Node.js in `PATH` and the usual install places (`mac/find-node.sh`), runs `mac/build-app.sh`, stops a server that is already running on port 8765 and opens the app. If Node.js is missing or too old, a dialog offers nodejs.org. You can also run `mac/build-app.sh` yourself: it only builds the app. The paths of the project and Node.js are fixed in the app at build time, so after moving the folder run the installer again; the app says so itself. The app is `~/Applications/Mail Radar.app`: open it from the Dock or Launchpad to start the server and the page, and allow its notifications in System Settings → Notifications. The server uses it to show macOS notifications about new important mail. Stop or restart the server from the power menu in the header. After a stop, the page's **Start server** link (`mailradar://start`) starts it again through the app.
 
 ## Local model
 

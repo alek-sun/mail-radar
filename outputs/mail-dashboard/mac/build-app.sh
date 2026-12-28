@@ -3,10 +3,14 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 project=$(cd "$here/.." && pwd)
-node_dir=$(dirname "$(command -v node)")
+node_dir=$(sh "$here/find-node.sh") || { echo "Node.js 22.9 or newer was not found: install it from https://nodejs.org" >&2; exit 1; }
 app="$HOME/Applications/Mail Radar.app"
 tmp=$(mktemp -d)
-sed -e "s|PROJECT_DIR|$project|" -e "s|NODE_DIR|$node_dir|" "$here/MailRadar.applescript" > "$tmp/MailRadar.applescript"
+# A path as an AppleScript string and then as a sed replacement: a folder may be called «R&D».
+quoted() { printf '%s' "$1" | sed -e 's/[\\"]/\\&/g' -e 's/[\\&|]/\\&/g'; }
+sed -e "s|PROJECT_DIR|$(quoted "$project")|" -e "s|NODE_DIR|$(quoted "$node_dir")|" "$here/MailRadar.applescript" > "$tmp/MailRadar.applescript"
+# A new Mac has no Applications folder in the home folder.
+mkdir -p "$HOME/Applications"
 rm -rf "$app"
 osacompile -o "$app" "$tmp/MailRadar.applescript"
 # The icon the page last sent (colour and style chosen in «⋯»), or the default one.
@@ -29,6 +33,6 @@ plutil -replace CFBundleIconFile -string "applet" "$app/Contents/Info.plist"
 plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"local.mailradar.start","CFBundleURLSchemes":["mailradar"]}]' "$app/Contents/Info.plist"
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
 touch "$app"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" >/dev/null || true
 rm -rf "$tmp"
 echo "$app"

@@ -4042,7 +4042,7 @@ async function globalRoute(req, res, url) {
   }
   if (req.method === 'POST' && url.pathname === '/api/notifications/test') {
     const sent = await sendMacNotification('Mail Radar', await serverTr('Уведомления включены'), await serverTr('Так будут приходить новые важные письма.'));
-    return json(res, sent ? 200 : 503, sent ? { sent: true } : { error: 'Приложение Mail Radar для macOS не найдено: соберите его командой mac/build-app.sh.' });
+    return json(res, sent ? 200 : 503, sent ? { sent: true } : { error: 'Приложение Mail Radar для macOS не найдено. Чтобы установить его, дважды нажмите «Install Mail Radar» в папке Mail Radar.' });
   }
   if (req.method === 'POST' && url.pathname === '/api/shutdown') {
     if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Выключение разрешено только с этой локальной страницы.' });

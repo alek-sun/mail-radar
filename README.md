@@ -135,7 +135,7 @@ There are four steps. Click a step to open it.
 <details>
 <summary><b>Step 1. Install two free programs</b></summary>
 
-1. **Node.js** runs Mail Radar. Go to [nodejs.org](https://nodejs.org), download the **LTS** version (22 or newer) and install it.
+1. **Node.js** runs Mail Radar. Go to [nodejs.org](https://nodejs.org), download the **LTS** version (22.9 or newer) and install it.
 2. **Ollama** runs the AI model. Go to [ollama.com](https://ollama.com), download it, install it and open it. A small llama icon appears in the menu bar. You will download the model itself in step 3, with a button on the Mail Radar page.
 
 </details>
@@ -146,23 +146,24 @@ There are four steps. Click a step to open it.
 1. On this GitHub page, press the green **Code** button, then **Download ZIP**.
 2. Open the ZIP file and move the folder to a place you will remember, for example **Documents**.
 
-The app is in the folder `outputs/mail-dashboard` inside it.
-
 </details>
 
 <details>
 <summary><b>Step 3. Start Mail Radar</b></summary>
 
-1. Open the **Terminal** app: press `⌘ Space`, type *Terminal*, press Enter. Type `cd ` (with a space at the end). Drag the `mail-dashboard` folder from Finder into the Terminal window and press Enter.
-2. Start the app:
+1. In the Mail Radar folder, double-click **Install Mail Radar** (its full name ends with `.command`).
+2. The first time, macOS says it can't check this file, because Mail Radar is not signed with Apple. Allow it once:
+   - press **Done** (not *Move to Trash*);
+   - open **System Settings → Privacy & Security**, scroll down to the line about *Install Mail Radar* and press **Open Anyway**;
+   - confirm with your password or Touch ID.
 
-   ```
-   npm start
-   ```
+   On macOS 14 or older: hold `Control`, click the file, choose **Open**, then **Open** again.
+3. A Terminal window appears and works by itself: you don't type anything. If Node.js is missing or too old, a message offers to open nodejs.org. Install it and double-click **Install Mail Radar** again.
+4. If macOS asks whether Terminal or Mail Radar may use files in your folder, press **Allow**. If it asks about notifications, allow them too: Mail Radar uses them for important mail.
+5. The Mail Radar page opens in your browser. You can close the Terminal window.
+6. Under **Set up the local model**, press **Download the model**. It downloads a few gigabytes and the page shows the progress. You can go on with the next step meanwhile.
 
-   Keep this Terminal window open while you use Mail Radar.
-3. Open [http://localhost:8765](http://localhost:8765) in Chrome or Safari.
-4. Under **Set up the local model**, press **Download the model**. It downloads a few gigabytes and the page shows the progress. You can go on with the next step meanwhile.
+The installer adds the **Mail Radar** app to the *Applications* folder inside your home folder. Next time, open it from Launchpad or Spotlight, or drag it to the Dock to keep it there.
 
 </details>
 
@@ -195,21 +196,17 @@ All important letters are in one list at first. The row **Add tabs** above it of
 </details>
 
 <details>
-<summary><b>Optional: a Mac app with notifications</b></summary>
+<summary><b>Windows, Linux, or a Mac without the app</b></summary>
 
-With the Mac app, you start Mail Radar from the Dock instead of Terminal, and you get notifications about important mail. In Terminal, inside the `mail-dashboard` folder, run once:
-
-```
-mac/build-app.sh
-```
-
-This adds **Mail Radar** to your *Applications* folder. Open it and allow its notifications in **System Settings → Notifications**.
+1. Open a terminal and go to the folder `outputs/mail-dashboard` inside the Mail Radar folder.
+2. Run `npm start` and keep this window open while you use Mail Radar.
+3. Open [http://localhost:8765](http://localhost:8765) in your browser.
 
 </details>
 
 ## Everyday use
 
-- **Start:** open the Mail Radar app, or run `npm start` in the app folder and open [http://localhost:8765](http://localhost:8765).
+- **Start:** open the Mail Radar app. Without it, run `npm start` in `outputs/mail-dashboard` and open [http://localhost:8765](http://localhost:8765).
 - **Mail is checked automatically.** To check now, pull the page down at the very top.
 - **Click a card** to read the details. The **pencil** writes a reply draft.
 - **Archive** with `Cmd+]`, **delete** with `Cmd+Backspace`. **Undo** is in the notice at the bottom.
@@ -242,6 +239,13 @@ Search, unsubscribing, muting senders, replies, settings: all of it is in the **
 More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
 
 ## If something doesn't work
+
+<details>
+<summary>Mail Radar says its folder was moved</summary>
+
+the app remembers where the Mail Radar folder was. Open the folder in its new place and double-click **Install Mail Radar** again. Your settings and saved mail cards stay.
+
+</details>
 
 <details>
 <summary>The page says "Couldn't load your mail"</summary>
@@ -288,7 +292,7 @@ check the address, then create a new app password at [myaccount.google.com/apppa
 <details>
 <summary><b>Removing Mail Radar</b></summary>
 
-1. Delete the Mail Radar folder. If you built the Mac app, delete *Mail Radar* from *Applications* too.
+1. Delete the Mail Radar folder. On a Mac, delete *Mail Radar* from the *Applications* folder in your home folder too.
 2. Remove its access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions), or delete its app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 3. If you like, delete the AI model with `ollama rm qwen3.5:4b` and uninstall Ollama.
 

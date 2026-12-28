@@ -31,6 +31,7 @@ on run
 		end repeat
 		return
 	end if
+	if not folderFound() then return
 	-- Launched by the user: start the server when it is not running, then open the page.
 	startServer()
 	openPage()
@@ -77,8 +78,34 @@ end openPage
 
 -- mailradar://start from the page's «Включить сервер» button: the page reloads itself once the server answers.
 on open location theURL
-	startServer()
+	if folderFound() then startServer()
 end open location
+
+-- The path is fixed when the app is built. If the project folder is not there any more, the app says so.
+on folderFound()
+	try
+		do shell script "test -f " & quoted form of (projectDir & "/server.js")
+		return true
+	end try
+	activate
+	display dialog movedText() with title "Mail Radar" buttons {"OK"} default button 1 with icon caution
+	return false
+end folderFound
+
+-- In the system language when Mail Radar speaks it, otherwise in English.
+on movedText()
+	set lang to "en"
+	try
+		set lang to do shell script "defaults read -g AppleLanguages | tr -cs 'A-Za-z-' '\\n' | grep -m1 . | cut -d- -f1"
+	end try
+	set oldPlace to linefeed & projectDir & linefeed & linefeed
+	if lang is "ru" then return "Папку Mail Radar переместили, переименовали или удалили. Она была здесь:" & oldPlace & "Откройте папку Mail Radar на новом месте и дважды нажмите «Install Mail Radar»."
+	if lang is "de" then return "Der Mail-Radar-Ordner wurde verschoben, umbenannt oder gelöscht. Er war hier:" & oldPlace & "Öffne den Mail-Radar-Ordner am neuen Ort und doppelklicke auf „Install Mail Radar“."
+	if lang is "es" then return "La carpeta de Mail Radar se movió, se renombró o se eliminó. Estaba aquí:" & oldPlace & "Abre la carpeta de Mail Radar en su nueva ubicación y haz doble clic en «Install Mail Radar»."
+	if lang is "fr" then return "Le dossier de Mail Radar a été déplacé, renommé ou supprimé. Il était ici :" & oldPlace & "Ouvre le dossier de Mail Radar à son nouvel emplacement et double-clique sur « Install Mail Radar »."
+	if lang is "nl" then return "De map van Mail Radar is verplaatst, hernoemd of verwijderd. De map stond hier:" & oldPlace & "Open de map van Mail Radar op de nieuwe plek en dubbelklik op ‘Install Mail Radar’."
+	return "The Mail Radar folder was moved, renamed or deleted. It was here:" & oldPlace & "Open the Mail Radar folder in its new place and double-click “Install Mail Radar”."
+end movedText
 
 on startServer()
 	set httpStatus to "000"

@@ -6646,7 +6646,7 @@ function renderNotificationToggle() {
   const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
   button.disabled = !serverNotify.available;
   // A bell in the header showing the state: crossed out while notifications are off; the tooltip says what a click does.
-  const label = !serverNotify.available ? 'Уведомления недоступны: нужно приложение Mail Radar для macOS (mac/build-app.sh)' : enabled ? 'Выключить уведомления для всех аккаунтов' : 'Включить уведомления для всех аккаунтов';
+  const label = !serverNotify.available ? 'Уведомления недоступны: нужно приложение Mail Radar для macOS. Чтобы установить его, дважды нажмите «Install Mail Radar» в папке Mail Radar' : enabled ? 'Выключить уведомления для всех аккаунтов' : 'Включить уведомления для всех аккаунтов';
   button.setAttribute('aria-pressed', String(enabled));
   button.setAttribute('aria-label', label);
   button.title = label;
