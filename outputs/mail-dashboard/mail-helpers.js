@@ -122,8 +122,10 @@ export function matchesSearch(item, query) {
   return words.every(word => haystack.includes(word));
 }
 
-// «Ждут ответа»: the letter can be answered (`canReply`) and is not answered yet.
-export const awaitsReply = item => Boolean(item.canReply && !item.replied);
+// «Ждут ответа»: the letter can be answered (`canReply`), is not answered yet and not marked «Ответ не нужен».
+export const awaitsReply = item => Boolean(item.canReply && !item.replied && !item.replyDismissed);
+// The mark itself shows only where it means something: an answer takes precedence over it.
+export const replyNotNeeded = item => Boolean(item.canReply && !item.replied && item.replyDismissed);
 
 // The sender's name as the list compares it. Listed letters carry the name only, not the address: two senders with the
 // very same name count as one.

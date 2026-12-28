@@ -117,6 +117,60 @@ test('every list carries the attachment flag of the cache, and nothing where it 
   }
 });
 
+test('«Ответ не нужен» is kept for listed letters only, goes both ways and survives a restart', async t => {
+  const letter = id => ({ id, threadId: id, senderName: 'Anna', senderEmail: 'anna@acme.example', subject: 'Lunch', date: new Date(Date.now() - 3_600_000).toISOString(), headline: 'Lunch', summary: 'Anna asks about lunch.', category: 'other', categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/' });
+  const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  // «bare»: an archive entry without a saved card, listed from `hiddenById` and the summary cache.
+  const cache = { bare: { ...letter('bare'), important: true, events: [{ title: 'Lunch', date: day, kind: 'meeting' }] } };
+  const app = await install(t, {
+    'important-mail.json': JSON.stringify({ messages: [letter('one'), letter('two')], hiddenMessages: [letter('archived')], hiddenById: { archived: letter('archived').date, bare: letter('bare').date } }),
+    'summary-cache.json': JSON.stringify(cache)
+  });
+  const account = path.join(app.data, 'accounts', 'main');
+  const file = path.join(account, 'no-reply-needed.json');
+  const ids = ['one', 'two', 'archived', 'bare', 'trashed'];
+  await fs.writeFile(path.join(account, 'trashed-mail.json'), JSON.stringify([{ item: letter('trashed'), wasHidden: false, trashedAt: new Date().toISOString() }]));
+  await fs.writeFile(path.join(account, 'replyable.json'), JSON.stringify(Object.fromEntries(ids.map(id => [id, true]))));
+  await fs.writeFile(path.join(account, 'replied.json'), JSON.stringify({ two: true }));
+  const mark = (id, body, headers = {}) => fetch(`${app.base}/api/messages/${id}/awaiting-reply`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const lists = async () => {
+    const { messages, hiddenMessages, trashedMessages } = await (await fetch(`${app.base}/api/messages`)).json();
+    return Object.fromEntries([...messages, ...hiddenMessages, ...trashedMessages].map(item => [item.id, [item.canReply, item.replied, item.replyDismissed]]));
+  };
+  const saved = async () => Object.keys(JSON.parse(await fs.readFile(file, 'utf8'))).sort();
+  const fresh = [true, false, false];
+  assert.deepEqual(await lists(), { one: fresh, two: [true, true, false], archived: fresh, bare: fresh, trashed: fresh });
+
+  assert.equal((await mark('one', { awaiting: false }, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await mark('unknown', { awaiting: false })).status, 404);
+  assert.equal((await mark('__proto__', { awaiting: false })).status, 404);
+  for (const wrong of [{}, { awaiting: 'no' }, null]) assert.equal((await mark('one', wrong)).status, 400);
+  assert.equal(await exists(file), false);
+
+  // No Gmail and no model here: the mark needs neither. Sent at once, all are kept.
+  const answers = await Promise.all(ids.map(id => mark(id, { awaiting: false })));
+  for (const answer of answers) assert.deepEqual([answer.status, await answer.json()], [200, { replyDismissed: true }]);
+  assert.deepEqual(await saved(), [...ids].sort());
+  assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+
+  const marked = [true, false, true];
+  const all = { one: marked, two: [true, true, true], archived: marked, bare: marked, trashed: marked };
+  assert.deepEqual(await lists(), all);
+  // The mark of a letter that is no longer listed goes with the next change.
+  await fs.writeFile(file, JSON.stringify({ ...Object.fromEntries(ids.map(id => [id, true])), gone: true }));
+  await app.start();
+  assert.deepEqual(await lists(), all);
+  assert.deepEqual(await (await mark('one', { awaiting: true })).json(), { replyDismissed: false });
+  assert.deepEqual(await saved(), ['archived', 'bare', 'trashed', 'two']);
+  await app.start();
+  assert.deepEqual(await lists(), { ...all, one: fresh });
+
+  // A damaged file means no marks, not a failed list.
+  await fs.writeFile(file, '{ "one": ');
+  await app.start();
+  assert.deepEqual((await lists()).archived, fresh);
+});
+
 // Likes and dislikes: two accounts, `ask` for GET, `rate` for POST.
 const twoAccounts = { 'accounts.json': JSON.stringify({ accounts: [{ id: 'main', email: 'anna@example.com' }, { id: 'work', email: 'work@anna.example' }] }) };
 const feedbackOf = app => ({
