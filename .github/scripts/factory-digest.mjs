@@ -1,5 +1,5 @@
 // The morning note: once a day after 9:00 Amsterdam the poll sends what happened in the last 24 hours, what waits for
-// the owner and what the agents used. The day it was sent is kept in the factory state, so it goes out once.
+// the owner and what the agents used; nothing is sent when nothing happened and nothing waits. The day it was sent is kept in the factory state, so it goes out once.
 import { repo, ghJson, send, card, shorten, readState, writeState, amsterdamTime, usageSince, usageTotal, dollars, taskOf } from './telegram.mjs';
 import { collect } from './factory-status.mjs';
 
@@ -25,8 +25,9 @@ const waiting = [
   // Every undecided proposal, whatever day it came: one short line each.
   ...s.proposals.map((p) => `💡 #${p.number} ${shorten(p.title, 80)}`),
 ];
-const spent = usageTotal(usageSince(since));
-await send(card({
+const quiet = !merged.length && !proposals.length && !waiting.length;
+const spent = quiet ? 0 : usageTotal(usageSince(since));
+if (!quiet) await send(card({
   title: '☀️ Фабрика: утро',
   subtitle: s.pause ? `⏸ пауза по лимиту Claude до ≈${amsterdamTime(s.pause.until)}` : 'за последние сутки',
   sections: [

@@ -1,6 +1,6 @@
 // One live message per running task, in the task's thread: the stages of the run with the current one and its minutes.
-// Every Telegram poll refreshes it; when the run ends the message says how it ended, and the result itself comes as
-// a separate message with the buttons. The message ids live in the issue's hidden block (see saveTg in telegram.mjs).
+// Every Telegram poll refreshes it; when the run ends the message goes away, because the result comes as a separate message
+// with the buttons. Only a stopped run, which has no result, leaves a line. The message ids live in the issue's hidden block (see saveTg in telegram.mjs).
 import { repo, owner, tg, ghJson, parseTg, saveTg, parseRu, esc, hasTelegram, inlineKeyboard } from './telegram.mjs';
 
 if (!hasTelegram()) process.exit(0);
@@ -45,6 +45,14 @@ function render(flow, run, jobs, issueTitle, numbers, ended) {
 }
 
 async function show(issue, state, html, run, active) {
+  if (!active && run.conclusion !== 'cancelled' && state.card && state.cardRun === run.id) {
+    try {
+      await tg('deleteMessage', { chat_id: owner, message_id: state.card });
+      // Without `card` a re-run of the same run gets a new message.
+      saveTg(issue, { active: false, card: null });
+      return;
+    } catch (error) { console.log(`::warning::Message ${state.card} stays: ${error.message}`); }
+  }
   // «Остановить» while the run goes; the finished message has no buttons.
   const markup = active ? { reply_markup: inlineKeyboard([['⏹ Остановить', `stop:${run.id}`]]) } : {};
   if (state.card && state.cardRun === run.id) {

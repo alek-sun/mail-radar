@@ -20,7 +20,7 @@ export async function tg(method, payload = {}) {
 }
 
 // A structured message: a bold title, a muted subtitle, an optional paragraph, titled sections of bullet lines and
-// a link at the end. Every value is escaped, so model text cannot break the HTML. Empty parts are left out.
+// a link (or a list of links) at the end. Every value is escaped, so model text cannot break the HTML. Empty parts are left out.
 export const esc = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const plain = (text) => String(text ?? '').replace(/\*\*|__|`/g, '').trim();
 // The first sentences of a text, at most `max` characters: Telegram notes stay short, details live in GitHub.
@@ -51,7 +51,7 @@ export function card({ title, subtitle, text, sections = [], questions = [], lin
   }
   parts.push(...questions.map(questionBlock));
   if (note) parts.push(esc(plain(note)));
-  if (link) parts.push(`<a href="${esc(link[1])}">${esc(link[0])}</a>`);
+  if (link) parts.push((Array.isArray(link[0]) ? link : [link]).map(([label, url]) => `<a href="${esc(url)}">${esc(label)}</a>`).join(' · '));
   return { html: parts.join('\n\n').slice(0, 4000) };
 }
 

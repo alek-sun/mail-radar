@@ -50,7 +50,7 @@ else if (what === 'api' && /^api gists\//.test(line)) {
   if (!db.gist) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
   print({ files: Object.fromEntries(Object.entries(db.gist).map(([name, content]) => [name, { content }])) });
 } else if (what === 'gist') db.gist[all('--filename')[0]] = fs.readFileSync(args.at(-1), 'utf8');
-else if (what === 'api' && /\/actions\/runs\/\d+\/jobs$/.test(line)) print({ jobs: [{ id: Number(line.match(/(\d+)\/jobs/)[1]), conclusion: 'success' }] });
+else if (what === 'api' && /\/actions\/runs\/\d+\/jobs(\?|$)/.test(line)) print({ jobs: [{ id: Number(line.match(/(\d+)\/jobs/)[1]), conclusion: 'success' }] });
 else if (what === 'api' && /check-runs\//.test(line)) print(db.annotations?.[line.match(/check-runs\/(\d+)/)[1]] || []);
 else if (what === 'api' && /\/runs\b/.test(line)) {
   const status = line.match(/status=(\w+)/)?.[1];

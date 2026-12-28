@@ -359,6 +359,53 @@ describe('the status', parallel, () => {
   });
 });
 
+describe('fewer messages', parallel, () => {
+  const proposal = (n) => ({ title: `T${n}`, title_ru: `Идея ${n}`, summary_ru: 'Суть.', files: [], findings: [] });
+  const publish = (env, kind) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['proposals'],
+    env: { PM_JSON: JSON.stringify({ proposals: [1, 2, 3].map(proposal) }), QA_JSON: '{}', KIND: kind || '', ...env } });
+  it('three proposals are three messages with one sound', async () => {
+    const { tg } = await publish({});
+    assert.deepEqual(tg.map((c) => [c.text.match(/Идея \d/)[0], c.disable_notification]), [['Идея 1', false], ['Идея 2', true], ['Идея 3', true]]);
+    assert.ok(tg.every((c) => !/замечания/.test(c.text)));
+  });
+  it('after a UX review the first one links to all findings, a cleanup says what it is', async () => {
+    const { tg } = await publish({ UX_JSON: JSON.stringify({ findings: [{ severity: 'low', problem: 'p', where: 'w', principle: 'x', suggestion: 's' }] }) });
+    assert.deepEqual(tg.map((c) => /issues\/61">Все замечания обхода: 1</.test(c.text)), [true, false, false]);
+    assert.match((await publish({}, 'cleanup')).tg[0].text, /<i>#61 · уборка кода<\/i>/);
+  });
+  it('a report that needs nothing from the owner is silent', async () => {
+    const report = (rounds) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['implemented'], env: { ISSUE: '1', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true',
+      CHECKS_OK: 'true', DEV_JSON: '{"summary_ru":"x"}', QA_JSON: '{"verdict":"issues"}', ROUNDS: rounds, RUN_URL: 'https://x' } });
+    assert.equal((await report('0')).tg.at(-1).disable_notification, true);
+    assert.equal((await report('1')).tg.at(-1).disable_notification, false);
+  });
+  const progress = (conclusion, env) => run(path.join(scripts, 'factory-progress.mjs'), { env, db: world((d) => {
+    d.issue(1).body = d.issue(1).body.replace('{"root":3}', '{"root":3,"card":8,"cardRun":7,"active":true}');
+    d.run = { id: 7, status: 'completed', conclusion, display_title: 'Implement proposal #1', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), html_url: 'https://x' };
+  }) });
+  it('the live message goes away when its run ends', async () => {
+    for (const end of ['success', 'failure']) {
+      const r = await progress(end);
+      assert.deepEqual(r.tg.map((c) => [c.tg, c.message_id]), [['deleteMessage', 8]]);
+      assert.match(r.issue(1).body, /"card":null,"cardRun":7,"active":false/);
+    }
+  });
+  it('a stopped run leaves a line, and so does a message that cannot be deleted', async () => {
+    const r = await progress('cancelled');
+    assert.deepEqual(r.tg.map((c) => c.tg), ['editMessageText']);
+    assert.match(r.tg[0].text, /Остановлено/);
+    const stuck = await progress('success', { TG_FAIL: 'deleteMessage' });
+    assert.deepEqual(stuck.tg.map((c) => c.tg), ['deleteMessage', 'editMessageText']);
+    assert.match(stuck.issue(1).body, /"active":false/);
+  });
+  // DRY_RUN sends at any hour.
+  const morning = (change) => run(path.join(scripts, 'factory-digest.mjs'), { env: { DRY_RUN: '1' }, db: world(change) });
+  it('the morning note is sent only when there is something to tell', async () => {
+    assert.equal((await morning()).tg.length, 1);
+    assert.deepEqual((await morning((d) => { d.issues.length = 1; d.prs = []; })).tg, []);
+  });
+});
+
 describe('listening', parallel, () => {
   it('answers every message that comes later within a second and a half', async () => {
     const r = await bot([{ ...message('/start'), at: 1000 }, { ...message('/start'), at: 2500 }], { env: { LISTEN_UNTIL: String(Math.ceil(Date.now() / 1000) + 5) } });
@@ -388,13 +435,16 @@ describe('the gist', parallel, () => {
     const r = await docs('true', { db: world((d) => { d.issue(31).labels.push('gist-failed'); d.state({ tasks: [5] }); }) });
     assert.deepEqual(r.issue(31).labels, ['factory-state', 'gist-sync']);
     assert.deepEqual(r.state, { tasks: [5] });
-    assert.match(r.tg[0].text, /обновятся сами/);
-    assert.ok(!r.tg[0].reply_markup);
+    assert.deepEqual(r.tg, []);
   });
-  it('Docs asks for nothing when the copies are still right', async () => {
+  it('Docs tells about a success only when the owner asked for the run', async () => {
     const r = await docs('');
-    assert.deepEqual(r.gh, []);
-    assert.doesNotMatch(r.tg[0].text, /Gist|undefined/);
+    assert.deepEqual([r.gh, r.tg], [[], []]);
+    const asked = await docs('', { env: { REASON: 'telegram' } });
+    assert.match(asked.tg[0].text, /Документы обновлены/);
+    assert.doesNotMatch(asked.tg[0].text, /Gist|undefined/);
+    assert.match((await docs('', { env: { REASON: 'telegram', CHANGED: 'false' } })).tg[0].text, /всё актуально/);
+    assert.match((await docs('', { env: { STATUS: 'failure' } })).tg[0].text, /не обновлены/);
   });
   it('Docs gives the button when it could not ask', async () => {
     const r = await docs('true', { db: world((d) => { d.issue(31).labels = ['other']; }) });

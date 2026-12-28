@@ -19,9 +19,13 @@ function gistUpdate(changed) {
 }
 
 // Sends a proposal with its buttons and remembers the message as the start of the task's thread.
-async function sendProposal(issue, message) {
-  const sent = await send(message, proposalButtons(issue));
+async function sendProposal(issue, message, options) {
+  const sent = await send(message, proposalButtons(issue), options);
   if (sent?.message_id) try { saveTg(issue, { root: sent.message_id }); } catch (error) { console.log(`::warning::Thread of #${issue}: ${error.message}`); }
+}
+// Several proposals at once make one sound.
+async function sendProposals(notes) {
+  for (const [i, note] of notes.entries()) await sendProposal(note.issue, note.text, { silent: i > 0 });
 }
 
 const mode = process.argv[2];
@@ -90,7 +94,7 @@ function tickFindings(review, ux, created) {
 }
 
 // Creates feature-proposal issues; `kind` is '' for the daily PM, 'cleanup' or 'brief' (with the brief's issue number).
-function createProposals(proposals, reviews, { kind = '', brief, review } = {}) {
+function createProposals(proposals, reviews, { kind = '', brief, review, found = 0 } = {}) {
   const author = { cleanup: 'monthly cleanup', brief: `PM agent from the owner's brief #${brief}` }[kind] || 'PM';
   const labels = { cleanup: ['feature-proposal', 'cleanup'], brief: ['feature-proposal', 'from-owner'] }[kind] || 'feature-proposal';
   let previous;
@@ -115,9 +119,10 @@ function createProposals(proposals, reviews, { kind = '', brief, review } = {}) 
     previous = issueNumber(url);
     return { issue: issueNumber(url), findings: p.findings, text: card({
       title: p.title_ru || p.title,
-      subtitle: [`#${issueNumber(url)}`, qa && effortRu[qa.effort], after && `после #${after}`].filter(Boolean).join(' · '),
+      subtitle: [`#${issueNumber(url)}`, qa && effortRu[qa.effort], after && `после #${after}`, kind === 'cleanup' && 'уборка кода'].filter(Boolean).join(' · '),
       text: shorten(p.summary_ru, 140),
-      link: ['GitHub', url],
+      // The first proposal after a UX review also leads to everything the review found.
+      link: [['GitHub', url], ...(found && i === 0 ? [[`Все замечания обхода: ${found}`, `https://github.com/${repo}/issues/${review}`]] : [])],
     }) };
   });
 }
@@ -135,15 +140,9 @@ if (mode === 'proposals') {
   const ux = cleanup ? {} : parse('UX_JSON');
   // Today's review, or else the open backlog review the PM may have proposed from.
   const review = cleanup ? null : (createUxReview(ux) || Number(process.env.UX_BACKLOG) || null);
-  const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '', review });
+  const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '', review, found: ux.findings?.length });
   try { tickFindings(review, ux, notes); } catch (error) { console.log(`::warning::Could not tick the UX findings: ${error.message}`); }
-  await send(card({
-    title: cleanup ? '🧹 Уборка кода за месяц' : '💡 Предложения на сегодня',
-    subtitle: ux.findings ? `после обхода интерфейса · замечаний: ${ux.findings.length}` : 'Mail Radar · под каждым — «Сделать» или «Отклонить»',
-    ...(ux.findings ? { link: ['Все замечания', `https://github.com/${repo}/issues/${review}`] } : {}),
-  }));
-  for (const note of notes) await sendProposal(note.issue, note.text);
-  if (!cleanup) await send(card({ title: 'Нужно больше идей?' }), [['Ещё идеи', 'pm:0'], ['С обходом интерфейса', 'pm:1']]);
+  await sendProposals(notes);
 } else if (mode === 'brief') {
   // A task from the owner: the PM either asks questions (the owner answers by replying to the message) or writes
   // the requirements and splits them into proposals; the brief issue keeps the whole conversation.
@@ -185,7 +184,7 @@ if (mode === 'proposals') {
     sections: [{ title: 'Допущения PM', lines: pm.assumptions_ru || [] }],
     link: ['Требования полностью', issueUrl],
   }));
-  for (const note of notes) await sendProposal(note.issue, note.text);
+  await sendProposals(notes);
 } else if (mode === 'resend') {
   for (const issue of process.argv.slice(3).map(Number).filter(Boolean)) {
     const { title, url, state, body } = ghJson('issue', 'view', String(issue), '--repo', repo, '--json', 'title,url,state,body');
@@ -275,7 +274,8 @@ if (mode === 'proposals') {
     ];
     // A second row: say what is wrong, or look at the PR on the Mac before deciding (mac/factory-preview.mjs).
     const buttons = autoRework ? decisions : [decisions, lookButtons(pr)];
-    await send(message, buttons, { replyTo: task.root });
+    // While the Developer already reworks it, the owner has nothing to decide: no sound.
+    await send(message, buttons, { replyTo: task.root, ...(autoRework ? { silent: true } : {}) });
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
@@ -322,10 +322,13 @@ if (mode === 'proposals') {
       link: ['Журнал запуска', runUrl],
     }), [rerunButton(process.env.GITHUB_RUN_ID)]);
   }
-  else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: 'Документы и скриншоты уже соответствуют коду.' }));
   else {
-    const copies = gistUpdate(gist === 'true');
-    await send(card({
+    const copies = gistUpdate(changed === 'true' && gist === 'true');
+    // A success is told only to the owner who asked for it, or with the button when the gist needs a hand.
+    const asked = reason === 'manual' || reason === 'telegram';
+    if (!asked && !copies.buttons) console.log('Docs are up to date, no message.');
+    else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: 'Документы и скриншоты уже соответствуют коду.' }));
+    else await send(card({
       title: '📝 Документы обновлены',
       subtitle: why,
       text: shorten(writer.summary_ru),
