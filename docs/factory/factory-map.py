@@ -10,7 +10,7 @@ REWORKED = 8
 COST = [('Developer', 33.3, 'code, plans, rework'), ('QA', 24.1, 'browser, reviews, audits'), ('PM', 9.7, 'ideas, briefs, UX walks'), ('Writer', 9.2, 'docs, screenshots')]
 assert len(LEAD) == 24
 
-W, H = 1920, 1890
+W, H = 1920, 2100
 o = []
 def text(x, y, s, size=17, fill=INK, weight=400, anchor='start', extra=''):
     o.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}" {extra}>{s}</text>')
@@ -23,11 +23,21 @@ rect(0, 0, W, H, BG)
 rect(0, 0, W, H, 'url(#dots)')
 
 # Header
-text(64, 112, 'From “Do” to merged in 45 minutes', 58, INK, 600, extra='letter-spacing="-2"')
-text(64, 158, 'Median of 24 changes. Claude agents build Mail Radar on GitHub Actions; I pick what to build and what to merge.', 21, MUT)
+text(64, 112, 'AI agents ship a change in 45 minutes', 58, INK, 600, extra='letter-spacing="-2"')
+text(64, 158, 'I make the decisions, from Telegram. The app is Mail Radar, the agents are Claude Code on GitHub Actions.', 21, MUT)
 o.append(f'<image href="owl-light.png" x="1736" y="44" width="120" height="124" preserveAspectRatio="xMaxYMid" style="image-rendering:pixelated"/>')
 
-# Lanes
+# Headline numbers
+for i, (num, l1, l2) in enumerate([('45 min', 'median from my “Do”', 'to a merged change'), ('24 of 26', 'accepted ideas', 'already shipped'),
+                                   ('16 of 24', 'shipped with', 'no rework'), ('$4.80', 'per merged change,', 'at API prices')]):
+    x = 64 + i * 454
+    rect(x, 196, 430, 96, '#fff', LINE)
+    text(x + 22, 258, num, 38, BLUE, 600, extra='letter-spacing="-1.5"')
+    text(x + 214, 238, l1, 15.5, MUT)
+    text(x + 214, 262, l2, 15.5, MUT)
+
+# Lanes, drawn from y = 204 and moved down as one group
+o.append('<g transform="translate(0,118)">')
 L, R = 64, 1856
 lanes = [(204, 246, 'Agents', ['Claude Code.', 'Can’t push: read-only', 'token, network', 'allow-list'], '#ffffff', BLUE),
          (450, 146, 'Scripts', ['No model. The only', 'ones that push'], '#eaeff7', INK),
@@ -60,17 +70,19 @@ PM, QR, DEV, QB, WR = 300, 558, 848, 1238, 1612
 agent(PM, 'PM', 'Sonnet', ['Reads the code and', 'walks the UI. Keeps', 'three ideas waiting,', 'or refines my own'], '2 min · $0.40')
 agent(QR, 'QA review', 'Haiku', ['Is it feasible?', 'Sizes it S, M or L', 'and names the risks'], '$0.01 a batch')
 agent(DEV, 'Developer', 'Opus', ['Writes code, tests', 'and translations.', 'Large tasks get', 'a plan first'], '5 min · $1.17')
-agent(QB, 'QA browser', 'Sonnet', ['After the tests,', 'clicks through it on', 'demo mail. Skipped if', 'the UI didn’t change'], '6 min · $0.73')
+agent(QB, 'QA browser', 'Sonnet', ['After the tests,', 'clicks through it on', 'demo mail. Skipped', 'if no UI change'], '6 min · $0.73')
 agent(WR, 'Writer', 'Sonnet', ['Updates the docs,', 'reshoots screenshots', 'only where the look', 'changed'], '2 min · $0.44')
 SY, MY = 474, 622
 box(1010, SY, 250, 98, 'Publish', ['Scans for secrets,', 'opens the pull request'], INK)
 box(1496, SY, 250, 98, 'Merge', ['Updates with master,', 'tests again, one commit'], INK)
 box(600, MY, 270, 112, 'Do, later or reject?', ['33 ideas: 26 accepted,', '6 rejected, 1 waiting.', 'Large: I approve a plan'], AMB)
+box(300, MY, 262, 112, 'I have an idea', ['11 of the 33 ideas. The', 'PM asks me questions', 'and writes it up'], AMB)
 box(720, SY, 272, 98, 'Task queue', ['One at a time, each from', 'a fresh master'], INK)
 box(1330, MY, 290, 112, 'Merge, rework or reject?', ['24 shipped, 2 in progress.', 'I can try it on my Mac', 'or say what is wrong'], AMB)
 
 # Flow
 path(f'M{PM+NW},327 H{QR-5}')
+path(f'M411,{MY} V{428+5}')
 path(f'M{QR+130},428 V{MY-5}')
 path(f'M800,{MY} V{SY+98+5}')
 path(f'M920,{SY} V{428+5}')
@@ -79,9 +91,9 @@ path(f'M1260,512 H1304 V{428+5}')
 path(f'M1420,428 V{MY-5}')
 path(f'M1558,{MY} V{SY+98+5}')
 path(f'M1690,{SY} V{428+5}')
-path(f'M{QB},290 H{DEV+NW+5}', AMB, '8 6', 'b')
-text((QB + DEV + NW) / 2, 254, 'QA found a', 15, AMB, 600, 'middle')
-text((QB + DEV + NW) / 2, 274, 'problem: rework', 15, AMB, 600, 'middle')
+path(f'M{QB},290 H{DEV+NW+5}', MUT, '8 6', 'b')
+text((QB + DEV + NW) / 2, 254, 'QA found a', 15, MUT, 600, 'middle')
+text((QB + DEV + NW) / 2, 274, 'problem: rework', 15, MUT, 600, 'middle')
 
 # Another person's pull request: a slim side path
 OY = 756
@@ -96,8 +108,10 @@ for i, (x, title, line) in enumerate(steps):
     if i:
         text(x - 32, OY + 48, '→', 18, MUT, 400, 'middle')
 
+o.append('</g>')
+
 # Telegram: the bot's own messages, translated from Russian
-TY = 896
+TY = 1014
 text(64, TY, 'How I run it from Telegram', 27, INK, 600)
 text(R, TY, 'Example: one real change, in the bot’s own format, translated from Russian', 16, MUT, 400, 'end')
 CW, BUB, BUBH = 400, '#fff', 240
@@ -140,9 +154,15 @@ text(CX + 24, TY + 362, 'Answers in seconds, with no server.', 15.5, INK, 600)
 text(CX + 24, TY + 384, 'Silent unless it needs me.', 15.5, INK, 600)
 
 # Evidence
-EY = 1360
+EY = 1478
 text(64, EY, 'What it delivered, 23–28 December 2026', 27, INK, 600)
-PY, PH = EY + 28, 410
+for i, (what, pr) in enumerate([('Copy a sign-in code in one press', 62), ('Hide an event from the calendar', 29),
+                              ('Filter for unsent replies', 49), ('Warning when events overlap', 12)]):
+    x = 64 + i * 454
+    rect(x, EY + 28, 430, 64, '#fff', LINE)
+    text(x + 20, EY + 66, what, 16.5, INK, 600)
+    text(x + 410, EY + 66, f'#{pr}', 15, MUT, 400, 'end')
+PY, PH = EY + 120, 410
 P = [(64, 736), (824, 440), (1288, 568)]
 for x, w in P:
     rect(x, PY, w, PH, '#fff', LINE)
@@ -158,7 +178,7 @@ for m, lab in [(10, '10 min'), (30, '30 min'), (60, '1 h'), (180, '3 h'), (720, 
     text(pos(m), base + 32, lab, 15, MUT, 400, 'middle')
 o.append(f'<line x1="{x0-16}" x2="{x1+16}" y1="{base+8}" y2="{base+8}" stroke="{INK}" stroke-width="1.5"/>')
 med = pos(45)
-o.append(f'<line x1="{med}" x2="{med}" y1="{PY+118}" y2="{base+8}" stroke="{AMB}" stroke-width="2.5" stroke-dasharray="6 5"/>')
+o.append(f'<line x1="{med}" x2="{med}" y1="{PY+118}" y2="{base+8}" stroke="{INK}" stroke-width="2.5" stroke-dasharray="6 5"/>')
 placed = []
 for m in sorted(LEAD):
     px, lvl = pos(m), 0
@@ -166,7 +186,7 @@ for m in sorted(LEAD):
         lvl += 1
     placed.append((px, lvl))
     rect(px - 10, base - 18 - lvl * 24, 20, 20, BLUE)
-text(med + 12, PY + 132, 'median 45 min', 16.5, AMB, 600)
+text(med + 12, PY + 132, 'median 45 min', 16.5, INK, 600)
 text(x + 26, PY + 386, f'{sum(m <= 60 for m in LEAD)} of 24 were merged within an hour', 17, INK, 600)
 
 # 2. Rework
@@ -176,18 +196,18 @@ text(x + 26, PY + 72, 'Shipped ideas by rework', 15.5, MUT)
 for i in range(24):
     cx, cy = x + 26 + (i % 8) * 49, PY + 104 + (i // 8) * 49
     clean = i < 24 - REWORKED
-    rect(cx, cy, 41, 41, GRN if clean else AMBP, GRN if clean else AMB, 2)
+    rect(cx, cy, 41, 41, GRN if clean else GRNP, GRN, 2)
 rect(x + 26, PY + 272, 16, 16, GRN)
 text(x + 52, PY + 286, '16 merged with no rework', 16.5)
-rect(x + 27, PY + 303, 14, 14, AMBP, AMB, 2)
+rect(x + 27, PY + 303, 14, 14, GRNP, GRN, 2)
 text(x + 52, PY + 316, '8 reworked before merge', 16.5)
 text(x + 26, PY + 360, 'Browser QA found problems', 17, INK, 600)
 text(x + 26, PY + 386, 'in 6 of them before I merged', 17, INK, 600)
 
 # 3. Cost
 x, w = P[2]
-text(x + 26, PY + 44, 'Where the model budget goes', 20, INK, 600)
-text(x + 26, PY + 72, '$76 at API prices since 25 December', 15.5, MUT)
+text(x + 26, PY + 44, 'Model budget since 25 December', 20, INK, 600)
+text(x + 26, PY + 72, '$76 at API prices, by role', 15.5, MUT)
 for i, (n, c, what) in enumerate(COST):
     y = PY + 104 + i * 60
     text(x + 26, y + 18, n, 17, INK, 600)
@@ -198,8 +218,8 @@ for i, (n, c, what) in enumerate(COST):
 text(x + 26, PY + 360, 'About $4.80 per merged change, all roles', 17, INK, 600)
 text(x + 26, PY + 386, '92% of input tokens came from the cache', 17, INK, 600)
 
-text(64, 1850, 'github.com/alek-sun/mail-radar', 16, MUT)
-text(R, 1850, 'Times and costs on the agents are medians per run. It runs on a Claude subscription; prices are API equivalents.', 16, MUT, 400, 'end')
+text(64, 2060, 'github.com/alek-sun/mail-radar', 16, MUT)
+text(R, 2060, 'Times and costs on the agents are medians per run. It runs on a Claude subscription; prices are API equivalents.', 16, MUT, 400, 'end')
 
 faces = ''.join(f'@font-face{{font-family:JBM;font-weight:{w};src:url({F}jetbrains-mono-latin-{w}-normal.woff2)}}' for w in (400, 600))
 open('factory-map.html', 'w').write(f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Mail Radar agent factory</title><style>{faces}
@@ -207,7 +227,7 @@ html,body{{margin:0;background:{BG}}}svg{{display:block;font-family:JBM,monospac
 <svg class="page" xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}"><defs>
 <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dde4ef"/></pattern>
 <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{INK}"/></marker>
-<marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{AMB}"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{MUT}"/></marker>
 </defs>
 {chr(10).join(o)}
 </svg></body></html>''')
