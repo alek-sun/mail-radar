@@ -17,10 +17,20 @@ fs.mkdirSync(out, { recursive: true });
 
 const card = index => `.card[data-message-id="${messages[index].id}"]`;
 
+// During a mail check the owl is awake; her loop is stopped with a letter under the magnifier (as in readme-art.mjs).
+const awakeOwl = async page => {
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(2_500);
+  await page.locator('#progress .owl-scene').evaluate(scene => {
+    for (const animation of scene.getAnimations({ subtree: true })) { animation.pause(); animation.currentTime = 1_000; }
+  });
+  await page.waitForTimeout(200);
+};
+
 // Each shot: page size, theme, what to do on the page, and what to cut out (a selector, padded), or the whole viewport.
 const shots = [
-  { name: 'overview-light.png', width: 1440, height: 1000, scheme: 'light' },
-  { name: 'overview-dark.png', width: 1440, height: 1000, scheme: 'dark' },
+  { name: 'overview-light.png', width: 1440, height: 1000, scheme: 'light', busy: true, act: awakeOwl },
+  { name: 'overview-dark.png', width: 1440, height: 1000, scheme: 'dark', busy: true, act: awakeOwl },
   { name: 'classic.png', width: 1440, height: 1000, scheme: 'light', style: 'classic' },
   { name: 'phone.png', width: 390, height: 844, scheme: 'light', touch: true },
   { name: 'quick-reply.png', width: 1440, height: 1000, scheme: 'light', clip: '.reply-popover', pad: 1,

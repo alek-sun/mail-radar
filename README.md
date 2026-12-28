@@ -27,7 +27,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-    <img src="docs/screenshots/overview-light.png" alt="Mail Radar: the owl's strip, letters with short summaries, and a calendar with dates from the letters" width="900">
+    <img src="docs/screenshots/overview-light.png" alt="Mail Radar during a mail check: the owl sorts letters with a magnifier, letters with short summaries, and a calendar with dates from the letters" width="900">
   </picture>
 </p>
 
