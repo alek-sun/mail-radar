@@ -1,6 +1,6 @@
 // Pictures of the README that are not plain screenshots, drawn with the app's own owl, fonts and colours on made-up mail:
-// the banners, the card for social networks and the animated owl. Needs a running server and python3 with Pillow (it joins the GIF).
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/readme-art.mjs" [--only banner|social|owl] [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
+// the banners, the card for social networks, the "How it works" picture and the animated owl. Needs a running server and python3 with Pillow (it joins the GIF).
+//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/readme-art.mjs" [--only banner|social|how|owl] [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
 // GitHub has no API for the social card: upload social-preview.png by hand in Settings → Social preview.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -53,6 +53,56 @@ async function poster(browser, { name, scheme, width, height, title, text, cell,
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, name) });
   console.log('saved', name);
+  await page.context().close();
+}
+
+// "How it works": Gmail on the left, everything on the reader's computer in the middle, what goes back to Google on the right.
+async function howItWorks(browser, scheme) {
+  const page = await openDemo(browser, { base, width: 1280, height: 560, scheme, busy: true });
+  await page.evaluate(pose => {
+    const box = (title, text, kind = '') => `<div class="how-box ${kind}"><b>${title}</b><span>${text}</span></div>`;
+    const arrow = '<svg class="how-arrow" viewBox="0 0 64 20"><path d="M0 10H50" /><path class="tip" d="M46 1L63 10L46 19Z" /></svg>';
+    const art = document.createElement('div');
+    art.id = 'art';
+    art.innerHTML = `
+      <div class="how-side">${box('Gmail', 'New letters arrive')}</div>
+      ${arrow}
+      <div class="how-home"><i>Mail Radar on your computer</i>
+        <div class="how-owl toolbar-progress is-active"></div>
+        <div class="how-row">${box('AI model', 'Reads each letter, sorts it and sums it up', 'main')}${arrow}${box('Your page', 'Summaries, dates and reply drafts', 'main')}</div>
+        <p>The AI model runs here too, in Ollama.</p></div>
+      <div class="how-arrows">${arrow}${arrow}</div>
+      <div class="how-side"><i>Only with your OK</i>${box('Gmail', 'Your reply, when you press Send')}${box('Google Calendar', 'An event, when you confirm it')}</div>`;
+    art.querySelector('.how-owl').append(document.querySelector('#progress .owl-scene'));
+    const style = document.createElement('style');
+    style.textContent = `
+      body { overflow: hidden; }
+      #art { position: fixed; inset: 0; z-index: 9999; display: grid; grid-template-columns: 200px 64px 1fr 64px 236px; gap: 14px; align-items: center; padding: 32px; box-sizing: border-box;
+        background: radial-gradient(circle, var(--border) 1.5px, transparent 1.6px) 0 0 / 16px 16px var(--bg); color: var(--text-body); font-size: 19px; line-height: 1.4; }
+      #art i { font-style: normal; font-size: 17px; color: var(--text-muted); }
+      #art .how-side { position: relative; display: grid; gap: 28px; }
+      #art .how-side > i { position: absolute; bottom: calc(100% + 12px); left: 0; }
+      #art .how-box { display: grid; gap: 8px; align-content: start; padding: 18px; box-sizing: border-box; min-height: 128px; background: var(--surface); border: 2px solid var(--border-strong); }
+      #art .how-box b { font-size: 23px; line-height: 1.2; color: var(--text); }
+      #art .how-box.main { min-height: 156px; border-color: var(--accent); }
+      #art .how-box.main b { color: var(--accent); }
+      #art .how-home { padding: 24px; background: var(--accent-soft); border: 2px solid var(--accent); }
+      #art .how-home > i { display: block; font-size: 24px; font-weight: 600; color: var(--text); }
+      #art .how-owl { all: unset; display: block; margin: 8px 0 20px; }
+      #art .owl-scene { display: block; width: ${71 * 6}px; height: ${27 * 6}px; margin: 0 auto; }
+      #art .how-row { display: grid; grid-template-columns: 1fr 52px 1fr; gap: 10px; align-items: center; }
+      #art .how-home p { margin: 20px 0 0; font-size: 18px; color: var(--text-body); }
+      #art .how-arrows { display: grid; gap: 136px; }
+      #art .how-arrow { display: block; width: 100%; }
+      #art .how-arrow path { fill: none; stroke: var(--accent); stroke-width: 3; }
+      #art .how-arrow .tip { fill: var(--accent); stroke: none; }`;
+    document.head.append(style);
+    document.body.append(art);
+    for (const animation of art.getAnimations({ subtree: true })) { animation.pause(); animation.currentTime = pose; }
+  }, POSE_MS);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, `how-it-works-${scheme}.png`) });
+  console.log('saved', `how-it-works-${scheme}.png`);
   await page.context().close();
 }
 
@@ -114,6 +164,8 @@ const jobs = [
   ['banner', () => poster(browser, { name: 'banner-light.png', scheme: 'light', width: 1280, height: 340, title: 68, text: 25, cell: 8 })],
   ['banner', () => poster(browser, { name: 'banner-dark.png', scheme: 'dark', width: 1280, height: 340, title: 68, text: 25, cell: 8 })],
   ['social', () => poster(browser, { name: 'social-preview.png', scheme: 'light', width: 1280, height: 640, title: 92, text: 32, cell: 9, stacked: true })],
+  ['how', () => howItWorks(browser, 'light')],
+  ['how', () => howItWorks(browser, 'dark')],
   ['owl', () => owlGif(browser, 'light')],
   ['owl', () => owlGif(browser, 'dark')]
 ];

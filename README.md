@@ -112,22 +112,12 @@ The app speaks English, German, Spanish, French, Dutch and Russian. It starts in
 
 ## How it works
 
-```mermaid
-flowchart TB
-    Gmail["📬 Gmail"] -->|new letters| App
-    subgraph Computer["💻 Your computer"]
-        App["Mail Radar"] <-->|reads and summarizes| Model["AI model in Ollama"]
-        App --> Page["Page in your browser:<br/>summaries, reply drafts, dates"]
-    end
-    Page -->|when you press Send| Reply["✉️ Reply in Gmail"]
-    Page -->|when you confirm| Calendar["📅 Google Calendar"]
-
-    classDef own fill:#2457c5,stroke:#2457c5,color:#ffffff
-    classDef google fill:#e8eefb,stroke:#4f83e4,color:#172033
-    class App,Model,Page own
-    class Gmail,Reply,Calendar google
-    style Computer fill:transparent,stroke:#4f83e4,stroke-dasharray:4 4
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/how-it-works-dark.png">
+    <img src="docs/screenshots/how-it-works-light.png" alt="How Mail Radar works: new letters come from Gmail to your computer, where the AI model reads, sorts and sums them up and your page shows summaries, dates and reply drafts; a reply goes to Gmail when you press Send, an event goes to Google Calendar when you confirm it" width="900">
+  </picture>
+</p>
 
 The model works on your computer, so your letters are not sent to an online AI. What can leave your computer, and when, is listed in [Your privacy](#your-privacy).
 
@@ -313,7 +303,7 @@ Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM 
 
 - How the app works: [PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and the [technical README](outputs/mail-dashboard/README.md).
 - The pixel owl: [OWL.md](outputs/mail-dashboard/OWL.md).
-- The screenshots are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) and the banner and the animated owl by [`readme-art.mjs`](outputs/mail-dashboard/tools/readme-art.mjs), on demo data.
+- The screenshots are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) and the banner, the “How it works” picture and the animated owl by [`readme-art.mjs`](outputs/mail-dashboard/tools/readme-art.mjs), on demo data.
 
 ## License
 
