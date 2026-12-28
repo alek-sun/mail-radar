@@ -111,6 +111,7 @@ function accountState(id) {
       trashedMailPath: path.join(dir, 'trashed-mail.json'),
       replyablePath: path.join(dir, 'replyable.json'),
       repliedPath: path.join(dir, 'replied.json'),
+      replyDismissedPath: path.join(dir, 'no-reply-needed.json'),
       mutedSendersPath: path.join(dir, 'muted-senders.json'),
       hiddenEventsPath: path.join(dir, 'hidden-events.json'),
       mailStatsPath: path.join(dir, 'mail-stats.json'),
@@ -591,11 +592,13 @@ async function runPrefetch(state) {
         await messageDetails(id).catch(() => {});
         state.prefetchStep = .5;
         state.replyCache ??= new Map();
-        if ((await loadReplyable())[id] === true && !(await loadReplied())[id] && !state.replyCache.has(id)) {
+        if ((await loadReplyable())[id] === true && !await needsNoDraft(id) && !state.replyCache.has(id)) {
           const letter = await replyLetter(id).catch(error => { console.error(`Предзагрузка: письмо ${id}: ${error.message}`); return null; });
           const draft = letter && await replyDraft(letter).catch(error => { console.error(`Предзагрузка: черновик ${id}: ${error.message}`); return null; });
-          // Answered while the draft was being written: it is not kept.
-          if (draft && !(await loadReplied())[id]) state.replyCache.set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
+          // Answered or marked «Ответ не нужен» while the draft was being written: it is not kept. In the lock, like the marks.
+          if (draft) await withMailFileLock(async () => {
+            if (!await needsNoDraft(id)) state.replyCache.set(id, { ...draft, to: letter.replyTo, subject: letter.replySubject });
+          });
         }
         state.prefetchCurrent = null;
       }
@@ -666,18 +669,45 @@ async function decideReplyable(items, keepIds = []) {
 async function loadReplied() {
   try { return JSON.parse(await fs.readFile(acct().repliedPath, 'utf8')) || {}; } catch { return {}; }
 }
+// Every letter Mail Radar lists: the inbox, the archive (also its entries without a saved card), mailings and the trash.
+async function listedMailIds() {
+  const saved = await loadImportantMail();
+  const listed = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)];
+  return new Set([...listed.map(item => item.id), ...Object.keys(saved.hiddenById || {})]);
+}
 // Adds the marks and drops those of letters Mail Radar no longer lists; a draft made ahead is out of date by now.
 async function markReplied(ids) {
-  for (const id of ids) acct().replyCache?.delete(id);
   await withMailFileLock(async () => {
-    const saved = await loadImportantMail();
-    const listed = [...(saved.messages || []), ...(saved.hiddenMessages || []), ...(saved.marketingMessages || []), ...(await loadTrashedMail()).map(entry => entry.item)];
-    const keep = new Set([...listed.map(item => item.id), ...Object.keys(saved.hiddenById || {})]);
+    for (const id of ids) acct().replyCache?.delete(id);
+    const keep = await listedMailIds();
     const known = await loadReplied();
     const marks = Object.fromEntries([...new Set([...Object.keys(known), ...ids])].filter(id => keep.has(id)).map(id => [id, true]));
     if (JSON.stringify(marks) !== JSON.stringify(known)) await fs.writeFile(acct().repliedPath, JSON.stringify(marks), { mode: 0o600 });
   });
 }
+// Letters the user marked «Ответ не нужен», kept in no-reply-needed.json as { id: true }. Like an answered letter, such a
+// letter keeps its reply buttons, leaves «Ждут ответа» and gets no draft ahead of time; the mark can be taken back.
+// Kept in memory after the first read, so a list made while the file is being written never misses the marks.
+async function loadReplyDismissed() {
+  const state = acct();
+  if (!state.replyDismissed) {
+    let marks = {};
+    try { marks = JSON.parse(await fs.readFile(state.replyDismissedPath, 'utf8')) || {}; } catch { }
+    state.replyDismissed ??= Object.fromEntries(Object.entries(marks).filter(([, on]) => on === true));
+  }
+  return state.replyDismissed;
+}
+// Call inside withMailFileLock(). `change`: { id: true | false }; marks of letters no longer listed are dropped.
+async function changeReplyDismissed(change = {}) {
+  const state = acct();
+  const known = await loadReplyDismissed();
+  const keep = await listedMailIds();
+  const marks = Object.fromEntries(Object.entries({ ...known, ...change }).filter(([id, on]) => on && keep.has(id)));
+  if (JSON.stringify(marks) === JSON.stringify(known)) return;
+  await fs.writeFile(state.replyDismissedPath, JSON.stringify(marks), { mode: 0o600 });
+  state.replyDismissed = marks;
+}
+const needsNoDraft = async id => Boolean((await loadReplied())[id] || (await loadReplyDismissed())[id]);
 // Answers sent from Gmail itself (a phone, the web): among the letters awaiting a reply, all or only `ids`, finds those
 // whose thread has a newer sent message to the sender. One list of sent mail, then only the threads found in it; `fields`
 // leaves the snippets out, so no text of a sent message is received.
@@ -1409,6 +1439,7 @@ async function refreshImportantMail() {
     }
     // Before the check ends: the page then reads the lists with the marks, and no draft is prepared for an answered letter.
     await findReplied().catch(error => console.error(`Проверка ответов: ${error.message}`));
+    await withMailFileLock(() => changeReplyDismissed()).catch(error => console.error(`Проверка ответов: ${error.message}`));
     const savedCount = listed.length + hiddenMessages.filter(item => !isMuted(item)).length;
     updateRefreshProgress({ active: false, phase: 'complete', status: 'Обновление завершено', percent: 100, newMailTotal: newEmailIds.size, headerOnly: headerOnlyCount, fullText: fullTextCount, analyzed: selected.length, saved: savedCount, lastUpdated: acct().lastRefreshAt });
     refreshContext.exit(() => queueCustomCategoryJobs());
@@ -3179,9 +3210,10 @@ async function accountRoute(req, res, url) {
       }).catch(() => before).finally(() => { acct().replyableJob = null; });
       replyable = await Promise.race([lookup, new Promise(resolve => setTimeout(() => resolve(replyable), 4_000))]);
     }
-    // An answered letter keeps its buttons (one can add to the answer) but no longer counts as awaiting a reply.
+    // An answered letter and one marked «Ответ не нужен» keep their buttons but no longer count as awaiting a reply.
     const replied = await loadReplied();
-    for (const item of replyItems) Object.assign(item, { canReply: replyable[item.id] === true, replied: replied[item.id] === true });
+    const dismissed = await loadReplyDismissed();
+    for (const item of replyItems) Object.assign(item, { canReply: replyable[item.id] === true, replied: replied[item.id] === true, replyDismissed: dismissed[item.id] === true });
     // «Отписаться» on a letter only when it carries List-Unsubscribe (known from the check, kept in the summary cache).
     // Archive entries rebuilt from `hiddenById` are not in the saved lists, so the unsubscribe route would not find them.
     const savedIds = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].map(item => item.id));
@@ -3629,6 +3661,26 @@ async function accountRoute(req, res, url) {
     const known = new Set([...(saved.messages || []), ...(saved.hiddenMessages || [])].filter(item => !isMuted(item)).map(item => item.id));
     queuePrefetch(ids.filter(id => known.has(id)), { front: true });
     return json(res, 200, { queued: acct().prefetchQueue?.length || 0 });
+  }
+  // «Ответ не нужен» and back: only a mark on this computer, without Gmail or the model, so it works during a check too.
+  const awaitingMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/awaiting-reply$/);
+  if (awaitingMatch) {
+    if (isForeignOrigin(req.headers.origin, port)) return json(res, 403, { error: 'Только с этой локальной страницы.' });
+    let values;
+    try { values = await readJsonBody(req); } catch { }
+    if (typeof values?.awaiting !== 'boolean') return json(res, 400, { error: 'Не удалось сохранить отметку. Попробуйте ещё раз.' });
+    const id = decodeURIComponent(awaitingMatch[1]);
+    const { awaiting } = values;
+    return await withMailFileLock(async () => {
+      if (!(await listedMailIds()).has(id)) return json(res, 404, { error: 'Письмо не найдено в Mail Radar.' });
+      try { await changeReplyDismissed({ [id]: !awaiting }); }
+      catch (error) {
+        console.error(`Проверка ответов: ${error.message}`);
+        return json(res, 500, { error: 'Не удалось сохранить отметку. Попробуйте ещё раз.' });
+      }
+      if (!awaiting) acct().replyCache?.delete(id);
+      return json(res, 200, { replyDismissed: !awaiting });
+    });
   }
   const replyMatch = req.method === 'POST' && url.pathname.match(/^\/api\/messages\/([^/]+)\/reply-(prompt|draft|send|enhance)$/);
   if (replyMatch) {
