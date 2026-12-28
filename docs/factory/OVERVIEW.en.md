@@ -40,8 +40,8 @@ flowchart TD
 
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
-| PM (UX review) | `pm-daily.yml` | only on `/pmux`, before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open; all findings are kept in a `ux-review` issue |
-| PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/pm` and `/pmux` always bring 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
+| PM (UX review) | `pm-daily.yml` | only on request (`/ideas` → in the interface, or `/pmux`), before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open; all findings are kept in a `ux-review` issue |
+| PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/ideas` (`/pm`, `/pmux`) always brings 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions with lettered options or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | the queue, for an L proposal | Opus | read code, return a plan |
@@ -95,21 +95,21 @@ flowchart LR
 | PR after QA | Merge · Rework (up to 2 rounds) · Reject · Open on Mac (a launchd agent on the owner's Mac runs the branch in a macOS sandbox on demo mail) · What is wrong (or a text reply) = rework by the owner's words · Check again (tests passed but the browser check did not run or got stuck) |
 | Another person's PR | Review · Take into the factory (after a review) · Add changes (or a text reply): the owner's own wishes, handed over with the PR · Skip (stays open, `/pr N` brings it back) · Reject (closes it with a short comment, asks for a second press) |
 | Running task | Stop |
-| Failed run | Retry (re-runs the failed jobs; for Docs starts a new run on the current `master`; after a conflict with `master` Docs first does this once by itself) · a failed or empty implementation: Run again / Later / Reject · a failed plan: Plan again / Reject |
+| Failed run | Retry (re-runs the failed jobs; for Docs starts a new run on the current `master`; after a conflict with `master` Docs first does this once by itself) · a failed or empty implementation: Retry (a new implementation) / Later / Reject · a failed plan: Plan again / Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
-| Commands | `/task` give the PM a task · `/status` what runs and what waits · `/list` everything waiting, with buttons · `/pr` or `/pr N` other people's PRs · `/pm` three more proposals from the code · `/pmux` three proposals after a UI walk-through · `/docs` refresh the docs |
+| Commands | `/status` what to decide and what runs · `/list` the decisions one by one, with the queue and the deferred proposals behind their own buttons · `/task` give the PM a task · `/ideas` three more proposals, from the code or after a UI walk-through (`/pm` and `/pmux` do it without asking) · `/pr` or `/pr N` other people's PRs · typed only: `/docs`, `/gist`, `/usage` |
 
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. They are short, with details left to GitHub. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue; proposal cards show `#N · effort`, work reports label the numbers as proposal and PR.
 
-- **One thread per task**: messages about a task reply to its proposal. While an implementation, plan, rework, merge or QA run goes, one message in the thread shows its stages and minutes and is refreshed by every poll. Message ids are kept in a hidden `factory-tg` block of the issue.
-- **Pinned status**: one pinned message shows what runs now, what waits for the owner and what is left of the Claude subscription's 5-hour and weekly limits as of the last agent run.
-- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons, failure reports included, make a sound; the rest arrive silently.
+- **One thread per task**: messages about a task reply to its proposal. While an implementation, plan, rework, merge or QA run goes, one message in the thread shows its stages and minutes and is refreshed by every poll; it is deleted when the run ends, because the result comes as its own message. Message ids are kept in a hidden `factory-tg` block of the issue.
+- **Pinned status**: one short pinned message shows what to decide, what runs now and what is left of the Claude subscription's 5-hour and weekly limits as of the last agent run. `/status` moves it to the end of the chat instead of sending a copy.
+- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons, failure reports included, make a sound; the rest arrive silently, and so does a QA report that already started a rework. Several proposals at once make one sound. A routine Docs success and an empty morning note are not sent.
 
 ## Feedback loops
 
 - **Plain words**: a text or a photo caption without a command is offered as a task for the PM. A reply to a proposal is saved in the issue under "Owner's notes", which every agent reads; a reply to a message about a PR starts a rework.
-- **One message for `/list`**: one item per page with its buttons; the pages stay after a decision. Rejecting a PR asks for a second press, because the branch is deleted.
+- **One message for `/list`**: only what waits for a decision, one item per page with its buttons; the pages stay after a decision. Rejecting a PR asks for a second press, because the branch is deleted.
 - **Gist copies**: when a merged factory PR or Docs changes PRIVACY.md or TERMS.md, the owner's Mac copies them to a gist by itself (`/gist` for direct edits in master); the factory's token cannot edit gists.
 - **Buttons in the pinned status**: merge a PR that passed QA, open the card of one that did not, approve a plan, get the undecided proposals.
 - **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks wait for their turn too and hold the queue while they are written, but not while they wait for approval; a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
@@ -120,7 +120,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 - **Failures**: a note names the failed step and the reason. When Claude itself refused (usage limit, credits, token, overload), `claude-error.mjs` says which, with the reset time of a limit if Claude gave it.
 - **Test tampering**: a PR that deletes existing `*.test.js` files or removes lines from them is flagged in the PR, the QA comment and Telegram.
 - **Decision log**: issue labels (`accepted`, `rejected:<reason>`, `deferred`, `plan-approved`, `from-owner`, `cleanup`) are read by the PM, so nothing rejected is proposed again.
-- **Weekly summary** (Sundays, no model, `factory-summary.mjs`): merged, proposed, accepted, rejected, median time from «Do» to merge, how many needed no rework, cost per agent.
+- **Weekly summary** (Sundays, no model, `factory-summary.mjs`): merged, proposed, accepted, rejected, median time from «Do» to merge, how many needed no rework, cost per agent, and one line with a link to the QA audits that are still open.
 
 ## Schedules
 
