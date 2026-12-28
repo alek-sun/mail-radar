@@ -139,12 +139,12 @@ chat(88, '1. An idea arrives', ['Mark letters that have', 'attachments with a pa
 chat(512, '2. I watch it live, or stop it', ['⏳ Building: Mark letters that', 'have attachments…'], '#60',
      ['✅ Developer writes and checks', '✅ Pull request', '⏳ QA in the browser, 3 min', '○  Result'], [['⏹ Stop']])
 chat(936, '3. I decide, with screenshots', ['✅ Checks passed: Mark letters', 'that have attachments…'], 'proposal #60 · PR #63',
-     ['A summary of the change and', 'screenshots from the browser'], [['Merge', 'Reject'], ['✍️ What’s wrong', '🖥 Open on my Mac']])
+     ['A summary of the change, then', '• Tests ✅ · browser ✅'], [['Merge', 'Reject'], ['✍️ What’s wrong', '🖥 Open on my Mac']])
 CX = 1384
 rect(CX, TY + 28, R - CX, 370, '#fff', LINE)
 text(CX + 24, TY + 64, 'What I can send', 17, INK, 600)
 for i, (cmd, what) in enumerate([('any text', 'a task for the PM, if I confirm'), ('a reply', 'refines an idea, or says'), ('', 'what to fix in a change'),
-        ('/status', 'what to decide, what runs'), ('/list', 'decisions, one by one'), ('/task', 'a task for the PM'), ('/ideas', 'three new ideas'),
+        ('/status', 'what runs, what waits'), ('/list', 'every open decision'), ('/pm', 'three new ideas'), ('/pmux', 'ideas from a UI walk'),
         ('/pr', 'pull requests from others'), ('/usage', 'spending per agent')]):
     y = TY + 98 + i * 27
     text(CX + 24, y, cmd, 16, BLUE, 600)
