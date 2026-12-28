@@ -4829,10 +4829,10 @@ function firstCardOnScreen() {
 function targetCard() {
   return document.activeElement?.closest?.('.card[data-message-id]') || (isIdleFocus() ? firstCardOnScreen() : null);
 }
-// Nothing else holds the keyboard: no field, menu or popover. A just-clicked category tab counts as idle too.
+// Nothing else holds the keyboard: no field, menu, popover or dialog. A just-clicked category tab counts as idle too.
 function isIdleFocus() {
   const active = document.activeElement;
-  return (!active || active === document.body || active === document.documentElement || Boolean(active.closest?.('#category-tabs'))) && !moreMenu.open && !modelMenu.open && !dayPopover;
+  return (!active || active === document.body || active === document.documentElement || Boolean(active.closest?.('#category-tabs'))) && !moreMenu.open && !modelMenu.open && !dayPopover && !document.querySelector('dialog[open]');
 }
 // Re-rendering rebuilds the cards: give focus back to the same mail, or pick the first one on screen.
 function restoreCardFocus(focusedId, hadIdleFocus) {
@@ -6593,6 +6593,7 @@ accountMenu.addEventListener('click', async event => {
   if (!item) return;
   const id = accountMenu.dataset.accountId;
   const account = accounts.find(entry => entry.id === id) || { id, email: currentEmail };
+  const anchor = accountMenuAnchor;
   closeAccountMenu();
   const action = item.dataset.action;
   if (action === 'copy') {
@@ -6603,7 +6604,7 @@ accountMenu.addEventListener('click', async event => {
   } else if (action === 'password' || action === 'method') {
     openConnect({ method: action === 'password' ? 'password' : '', email: account.email || currentEmail });
   } else if (action === 'disconnect') {
-    await disconnectAccount(account);
+    await disconnectAccount(account, anchor);
   }
 });
 document.addEventListener('click', event => {
@@ -6623,13 +6624,41 @@ $('#current-email').addEventListener('click', event => {
   openAccountMenu(account, event.currentTarget);
 });
 
-async function disconnectAccount(account) {
+// The app's own dialog, not window.confirm(): its buttons are in the interface language too. Resolves to true only after
+// «Отключить аккаунт»; «Отмена» has the focus, so Enter and Esc leave the account as it is.
+function confirmDisconnect(text) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'dialog';
+  dialog.setAttribute('role', 'alertdialog');
+  dialog.setAttribute('aria-labelledby', 'disconnect-title');
+  dialog.setAttribute('aria-describedby', 'disconnect-text');
+  dialog.innerHTML = `<h2 id="disconnect-title">Отключить аккаунт</h2>
+    <p id="disconnect-text"></p>
+    <form method="dialog" class="dialog-actions"><button class="secondary" value="cancel" autofocus>Отмена</button><button class="is-danger" value="disconnect">Отключить аккаунт</button></form>`;
+  dialog.querySelector('p').textContent = text;
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => {
+    dialog.remove();
+    resolve(dialog.returnValue === 'disconnect');
+  }, { once: true }));
+}
+
+let disconnecting = false; // from the question to the end of the request: one at a time
+async function disconnectAccount(account, anchor) {
+  if (disconnecting) return;
+  disconnecting = true;
   const several = accounts.length > 1;
   const name = account.email || 'этот аккаунт';
-  if (!window.confirm(several
-    ? `Отключить ${name} и удалить его локальные данные Mail Radar? Письма в Gmail не изменятся.`
-    : `Отключить ${name}? Mail Radar перестанет проверять почту, письма в Gmail не изменятся.`)) return;
+  // Without an address some translations start with «this account»: a capital letter there, but never in an address.
+  const line = text => account.email ? tr(text) : capitalize(tr(text));
   try {
+    if (!await confirmDisconnect(line(several
+      ? `Отключить ${name} и удалить его локальные данные Mail Radar? Письма в Gmail не изменятся.`
+      : `Отключить ${name}? Mail Radar перестанет проверять почту, письма в Gmail не изменятся.`))) {
+      anchor?.focus({ preventScroll: true });
+      return;
+    }
     const result = await api('/api/disconnect', { method: 'POST', headers: { 'X-Mail-Account': account.id || currentAccountId } });
     const gone = account.id || currentAccountId;
     if (gone === currentAccountId) {
@@ -6641,7 +6670,7 @@ async function disconnectAccount(account) {
     forgetReplies(owner => owner === gone);
     if (several && account.id !== currentAccountId) {
       await updateStatus();
-      showToast(`${name} отключён.`);
+      showToast(line(`${name} отключён.`));
       return;
     }
     const next = result.accounts?.[0]?.id;
@@ -6653,6 +6682,8 @@ async function disconnectAccount(account) {
     setMessage('Локальное подключение Gmail удалено.');
   } catch (error) {
     setMessage(error.message, 'error');
+  } finally {
+    disconnecting = false;
   }
 }
 
