@@ -5,6 +5,8 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - [Start and stop](#start-and-stop)
 - [Checking mail](#checking-mail)
 - [Working with letters](#working-with-letters)
+- [Tabs and categories](#tabs-and-categories)
+- [Calendar](#calendar)
 - [Replying](#replying)
 - [Settings and the model](#settings-and-the-model)
 
@@ -18,6 +20,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - Mail is checked automatically. The line next to the owl says when it was last checked and when the next check is.
 - **Check now:** at the very top of the page, pull it down, or swipe up with two fingers on the trackpad.
 - **How often:** **⋯** → **Mail**.
+- **How far back:** the slider above the list, from 1 to 30 days (7 at first).
 - **Notifications:** press the bell at the top. A crossed-out bell means notifications are off.
 
 ## Working with letters
@@ -32,9 +35,26 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - **Unsubscribe:** the envelope-with-minus icon on a mailing, or **Unsubscribe** in its details. It waits 6 seconds so you can undo. A mailing from **Marketing** then goes to the bin; any other letter stays and is marked **Unsubscribed**.
 - **Mute a sender:** **Mute sender** in a letter's details. Letters from that address no longer show in Mail Radar, now or later. Letters in **Security** still do, and nothing changes in Gmail. To bring a sender back, press **⋯** → **Mail** → **Muted senders**.
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
+- **Read and unread:** a letter is marked read, in Gmail too, once its card has been on screen for a second.
+- **Clear what you have read:** **Archive read emails** above the list archives the read letters of the open tab, in Gmail too.
+- **Start over:** **⋯** → **Mail** → **Restore archived and mark unread** brings archived letters back and marks saved letters unread, in Gmail too.
 - **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
 - **If something fails:** when a letter could not be archived, deleted or brought back, the notice at the bottom says why and has **Try again**. The letter stays where it was.
 - **All shortcuts:** the keyboard button at the top.
+
+## Tabs and categories
+
+- **Ready-made tabs:** **Security**, **Events** and **Finance** are offered in the **Add tabs** row, and later with **+** at the end of the tabs.
+- **Your own tab:** press **+** and describe which letters belong there, or list words from the subject or the sender. The model sorts your letters into it.
+- **Change or remove a tab:** open it. **Edit rule** (for your own tabs) and **Delete category** are above the list.
+- **Filter deals:** in **Marketing**, choose **All**, **Promotions**, **Deals** or **Best** above the list. **Delete all** moves the offers shown to the bin. **Pause deal search** makes mail checks skip newsletters; **Resume deal search** turns it back on.
+
+## Calendar
+
+- **Dates from letters** appear in the calendar and in the list of upcoming events. **3 months** shows two more months.
+- **Add to Google Calendar:** press **Add to calendar**, check the short form and confirm. If the time overlaps another entry in your calendar, you see what and when.
+- **Hide an event:** press the eye button. The letter and Google Calendar do not change. To bring the event back, open **Hidden events** under the list, or press **Show in calendar** in the letter details.
+- **Move the letter from the calendar:** the **⋯** button next to the eye archives the letter or moves it to the bin.
 
 ## Replying
 
@@ -46,7 +66,7 @@ Letters that wait for an answer have two blue icons. **Awaiting reply** above th
 4. To write your own answer, press **Dictate** and speak, or just type.
 5. **Improve** fixes mistakes and matches your earlier letters to this person. **Restore** brings your text back.
 6. If your answer is not in the letter's language, the app offers to translate it.
-7. Press **Send** twice. The reply goes into the same Gmail thread.
+7. Press **Send**, then press the same button again to confirm. By then it says **Confirm send**, or asks about the language if your answer is not in the letter's language. The reply goes into the same Gmail thread.
 
 You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. To find such letters, press **Unsent reply** above the list: it shows only them, and it is there only when the open tab has at least one. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
 
@@ -58,6 +78,7 @@ The speech-bubble icon opens ChatGPT with the letter and a ready request instead
 - **Language:** **⋯** → **View** → **Language**. The page reloads in the new language at once; the model then translates the cards you already have, which takes a few minutes, and a notice tells you when it is done. The **On this day** sheet (click the clock) shows the holidays of that language's country.
 - **Likes and dislikes:** the facts in **On this day** and what the owl and the mouse say have 👍 and 👎. A text goes away as soon as you rate it. A disliked one gives way to another and does not come back, and topics you like come up more often. To hide the buttons, turn off **⋯** → **More** → **Likes and dislikes**. To start over, press **Clear ratings** there. Your letters are not affected.
 - **Another Gmail account:** press **+** next to your address at the top.
+- **Disconnect an account:** click your address (with several accounts, the tab of the open one) and choose **Disconnect account**. Letters in Gmail do not change.
 - **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
 - **If the model is missing:** the block **Set up the local model** appears with three steps: Ollama installed, Ollama running, model downloaded. It has a button for the step you are at: a link to ollama.com, **Start Ollama** (on a Mac; on Windows and Linux it says how to start it) or **Download the model**. The download goes on if you reload or close the page, but not if you stop Mail Radar. If something fails, the block says why and has **Try again**. Your letters stay in the list below, and the block goes away when all is ready.
 - **Another model:** press the model's name at the top and choose one of the models installed in Ollama. **Download the model** always downloads the one that is chosen there.
