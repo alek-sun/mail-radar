@@ -67,3 +67,21 @@ row = Image.new('RGB', (640 * 3 + 40, 640), '#17212b')
 for i, name in enumerate(SCHEMES):
     row.paste(Image.open(f'/tmp/bot-avatar-{name}-circle.png'), (i * 660, 0))
 row.save('/tmp/bot-avatar-compare.png')
+
+# The same owl for light pages (factory-map.png): no background, the envelope in the app's blue.
+KEY = (255, 0, 255)
+owl = render(KEY, SCHEMES['night'], badge=False)
+cell = int(640 * 0.77 / max(w, h))
+mask = Image.new('L', owl.size)
+mask.putdata([0 if px == KEY else 255 for px in owl.get_flattened_data()])
+light = Image.new('RGBA', owl.size, (0, 0, 0, 0))
+light.paste(owl, (0, 0), mask)
+c, ew, eh = cell * 3 // 2, 10, 7
+ex, ey = int(640 * 0.86) - ew * c, int(640 * 0.845) - eh * c
+d = ImageDraw.Draw(light)
+d.rectangle([ex, ey, ex + ew * c, ey + eh * c], fill='#2457c5')
+d.rectangle([ex + c, ey + c, ex + (ew - 1) * c, ey + (eh - 1) * c], fill='#ffffff')
+for i in range(4):
+    for col in (1 + i, ew - 2 - i):
+        d.rectangle([ex + col * c, ey + (1 + i) * c, ex + (col + 1) * c, ey + (2 + i) * c], fill='#2457c5')
+light.crop(light.getbbox()).save(__import__('os').path.join(__import__('os').path.dirname(__file__), 'owl-light.png'))

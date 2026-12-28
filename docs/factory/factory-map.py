@@ -25,7 +25,7 @@ rect(0, 0, W, H, 'url(#dots)')
 # Header
 text(64, 112, 'From “Do” to merged in 45 minutes', 58, INK, 600, extra='letter-spacing="-2"')
 text(64, 158, 'Median of 24 changes. Claude agents build Mail Radar on GitHub Actions; I pick what to build and what to merge.', 21, MUT)
-o.append(f'<image href="bot-avatar.png" x="1752" y="56" width="104" height="104" style="image-rendering:pixelated"/>')
+o.append(f'<image href="owl-light.png" x="1736" y="44" width="120" height="124" preserveAspectRatio="xMaxYMid" style="image-rendering:pixelated"/>')
 
 # Lanes
 L, R = 64, 1856
