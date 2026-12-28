@@ -23,7 +23,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - **Check now:** at the very top of the page, pull it down, or swipe up with two fingers on the trackpad.
 - **How often:** **⋯** → **Mail**.
 - **How far back:** the slider above the list, from 1 to 30 days (7 at first).
-- **Notifications:** press the bell at the top. A crossed-out bell means notifications are off.
+- **Notifications:** press the bell at the top. A crossed-out bell means notifications are off. They come from the Mail Radar app, so they work only on a Mac with the app installed.
 
 ## Working with letters
 

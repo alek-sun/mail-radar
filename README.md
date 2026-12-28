@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#your-privacy"><img alt="AI: 100% local" src="https://img.shields.io/badge/AI-100%25_local-2457c5?style=flat-square"></a>
   <a href="https://ollama.com"><img alt="Runs on Ollama" src="https://img.shields.io/badge/runs_on-Ollama-2457c5?style=flat-square&logo=ollama&logoColor=white"></a>
-  <a href="https://nodejs.org"><img alt="Node.js 22 or newer" src="https://img.shields.io/badge/Node.js-22%2B-2457c5?style=flat-square&logo=nodedotjs&logoColor=white"></a>
+  <a href="https://nodejs.org"><img alt="Node.js 22.9 or newer" src="https://img.shields.io/badge/Node.js-22.9%2B-2457c5?style=flat-square&logo=nodedotjs&logoColor=white"></a>
   <img alt="6 languages" src="https://img.shields.io/badge/languages-6-2457c5?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2457c5?style=flat-square"></a>
 </p>
