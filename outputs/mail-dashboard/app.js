@@ -47,7 +47,7 @@ const serverKnowsLanguage = fetch('/api/settings').then(response => response.jso
   if (settings.uiLanguage && settings.uiLanguage !== language()) await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
 import { awaitsReply, busyTimeText, isOtherLanguage, calendarOverlaps, cleanAddress, dayAndMonth, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
-import { createActiveTime, formatMinutes, modelChecklist, startState } from './mail-helpers.js';
+import { createActiveTime, formatMinutes, modelChecklist, parseGoogleClient, startState } from './mail-helpers.js';
 import { calendarEventKey, isHiddenEvent, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 
@@ -197,6 +197,9 @@ const storage = {
 };
 const urlAccount = new URLSearchParams(location.search).get('account');
 let currentAccountId = urlAccount || storage.get('localStorage', accountKey) || '';
+// The link «Вернуться к шагу N» of a sign-in error page: opens the Google key guide there, once the status is known.
+let connectOnLoad = new URLSearchParams(location.search).get('connect') === 'google' ? { method: 'google', step: Number(new URLSearchParams(location.search).get('step')) || 0 } : null;
+if (connectOnLoad) history.replaceState(null, '', '/');
 if (urlAccount) {
   storage.set('localStorage', accountKey, urlAccount);
   history.replaceState(null, '', '/');
@@ -1793,7 +1796,9 @@ function renderCalendarAction(mail, event, place) {
     add.addEventListener('click', clickEvent => { clickEvent.stopPropagation(); openCalendarForm(add, mail, event); });
     return add;
   }
-  const url = googleCalendarUrl(event, { details: [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n') });
+  // With an app password (or while that is not known yet) Google gets the title, date, time and place, no text of the letter.
+  const mailOnly = !gmailStatus || gmailStatus.method === 'password';
+  const url = googleCalendarUrl(event, { time: eventTimeText(mail, event), details: mailOnly ? '' : [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n') });
   if (!url) return null;
   const link = document.createElement('a');
   link.className = `${linkClass} is-primary`.trim();
@@ -1801,7 +1806,7 @@ function renderCalendarAction(mail, event, place) {
   link.target = '_blank';
   link.rel = 'noreferrer';
   link.title = 'Открыть Google Календарь с заполненным событием';
-  link.textContent = 'В Google Календарь';
+  link.textContent = gmailStatus?.method === 'password' ? 'Открыть в Google Календаре' : 'В Google Календарь';
   return link;
 }
 
@@ -2129,6 +2134,9 @@ function renderDayPopover() {
         }
       });
       controls.append(action);
+    } else if (gmailStatus?.method === 'password') {
+      const link = renderCalendarAction(mail, event, 'popover');
+      if (link) { link.className = 'details-link is-primary'; controls.append(link); }
     }
     const hide = document.createElement('button');
     hide.type = 'button';
@@ -2668,12 +2676,22 @@ async function api(url, options) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
     throw Object.assign(new Error('Нет связи с локальным сервером. Повторяю подключение…'), { status: response.status });
   }
+  noteLostSignIn(data?.error);
   if (!response.ok) {
     const error = data.error || `Ошибка ${response.status}`;
     if (/quota exceeded|rate limit|user rate limit/i.test(error)) throw new Error('Google временно ограничил запросы. Подождите около минуты и потяните страницу вниз, чтобы проверить почту ещё раз.');
     throw Object.assign(new Error(error), { status: response.status });
   }
   return data;
+}
+
+// An answer (an action, a check, /api/progress) says that Google no longer lets the account in: the button it names has to
+// be in the header now, not after a reload. The status is asked once per text: a failed check stays in /api/progress.
+let lostSignIn = '';
+function noteLostSignIn(text) {
+  if (!gmailStatus || gmailStatus.needsReauth || text === lostSignIn || !/«Войти заново»/.test(text || '')) return;
+  lostSignIn = text;
+  updateStatus().catch(() => { lostSignIn = ''; });
 }
 
 // One-click recovery: an expired (or soon expiring) Google access shows a sign-in button for that address.
@@ -2686,6 +2704,11 @@ function renderReauth(status) {
   button.classList.toggle('hidden', !status.connected || !label);
   button.href = href;
   button.querySelector('span').textContent = label;
+  if (status.method === 'password') {
+    button.title = `Google больше не принимает пароль приложения для ${email}. Введите новый, чтобы продолжить проверку почты.`;
+    if (status.needsReauth) setMessage(`Google больше не принимает пароль приложения для ${email}. Нажмите «Войти заново» в шапке и введите новый.`, 'error');
+    return;
+  }
   button.title = status.needsReauth ? `Доступ Google для ${email} истёк. Войдите заново, чтобы продолжить проверку почты.`
     : 'Разрешить синхронизацию прочитанности писем';
   if (status.needsReauth) setMessage(`Доступ Google для ${email} истёк. Нажмите «Войти заново» в шапке, чтобы продолжить проверку почты.`, 'error');
@@ -2693,15 +2716,13 @@ function renderReauth(status) {
 
 // One block in place of the tabs, search, period row and list while there is nothing to list: how to connect Gmail, or
 // why the first load failed. It is the setup panel itself, moved into the mail column; otherwise the panel is above both columns.
-const setupHint = () => !gmailStatus ? ''
-  : !gmailStatus.configured ? 'Скопируйте Client ID и Client secret из Google Cloud и сохраните их здесь.'
-  : !gmailStatus.connected ? 'Подключите почту через Google, чтобы загружать письма.' : '';
+const setupHint = () => !gmailStatus || gmailStatus.connected ? '' : 'Выберите, как Mail Radar будет получать почту. Способ можно сменить позже.';
 function renderStartBlock() {
   renderModelSetup();
   const letters = allMessages.length + hiddenMessages.length + marketingMessages.length + trashedMessages.length;
   const state = startState({ status: gmailStatus, failure: loadFailure, messagesLoaded, letters });
   // Unchanged texts are not written again: the block is a live region.
-  const next = JSON.stringify([state, loadFailure, gmailStatus?.configured, gmailStatus?.connected]);
+  const next = JSON.stringify([state, loadFailure, gmailStatus?.configured, gmailStatus?.connected, gmailStatus?.redirectUri, accounts.map(account => [account.email, account.method]), connectView]);
   if (next === startBlockDrawn) return;
   startBlockDrawn = next;
   const failed = state === 'failed';
@@ -2712,18 +2733,138 @@ function renderStartBlock() {
   if (state && panel.parentElement !== column) column.prepend(panel);
   else if (!state && panel.parentElement === column) $('.dashboard-layout').before(panel);
   $('#start-head').classList.toggle('hidden', !state);
-  $('#start-title').textContent = failed ? 'Не удалось загрузить почту' : state === 'setup' ? 'Настройте доступ к Gmail' : state ? 'Подключите Gmail' : '';
+  $('#start-title').textContent = failed ? 'Не удалось загрузить почту' : state ? 'Как подключить Gmail' : '';
   $('#start-text').textContent = failed ? 'Страница не получила данные от Mail Radar. Проверьте, что он запущен на компьютере, и повторите загрузку.' : state ? hint : '';
   $('#start-reason').textContent = loadFailure;
   $('#start-reason').classList.toggle('hidden', !failed);
   $('#start-retry').classList.toggle('hidden', !failed);
-  $('#setup').classList.toggle('hidden', failed || !gmailStatus || gmailStatus.configured);
-  $('#connect').classList.toggle('hidden', failed || !gmailStatus?.configured || gmailStatus.connected);
+  renderConnect(!failed && Boolean(gmailStatus) && (!gmailStatus.connected || connectView.open), Boolean(state));
   // The message bar does not repeat the block; without the block it carries the hint.
   if (state && messageText() && [hint, loadFailure].includes(messageText())) setMessage('');
   else if (!state && startShown && hint && !messageText()) setMessage(hint);
   startShown = state;
 }
+
+// How to connect Gmail: two cards, and under them the Google key guide or the app password form. Always there while the
+// account is not connected; «+» and the account menu open it above the list. `step`: the step of the guide to fix.
+const connectView = { open: false, method: '', email: '', step: 0 };
+function renderConnect(shown, underStartTitle) {
+  $('#connect-panel').classList.toggle('hidden', !shown);
+  if (!shown) return;
+  const { method, email, step } = connectView;
+  const configured = Boolean(gmailStatus.configured);
+  $('#connect-head').classList.toggle('hidden', underStartTitle);
+  $('#connect-close').classList.toggle('hidden', !gmailStatus.connected);
+  const href = `/auth/start${email ? `?email=${encodeURIComponent(email)}` : accounts.length ? '?account=new' : ''}`;
+  for (const id of ['#connect', '#guide-connect']) { $(id).href = href; $(id).classList.toggle('hidden', !configured); }
+  $('#guide-connect-wait').classList.toggle('hidden', configured);
+  $('#open-google-guide').textContent = configured ? 'Шаги и замена ключа' : 'Настроить по шагам';
+  $('#open-google-guide').classList.toggle('secondary', configured);
+  $('#redirect-uri').textContent = gmailStatus.redirectUri || `${location.origin}/oauth2callback`;
+  for (const [name, button, section] of [['google', '#open-google-guide', '#google-guide'], ['password', '#open-password-form', '#password-guide']]) {
+    $(button).setAttribute('aria-expanded', String(method === name));
+    $(section).classList.toggle('hidden', method !== name);
+    $(`#connect-${name}-card`).classList.toggle('is-chosen', method === name);
+  }
+  for (const item of document.querySelectorAll('#google-guide .guide-step')) {
+    const current = Number(item.dataset.step) === step;
+    item.classList.toggle('is-current', current);
+    if (current) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+  }
+  $('#password-switch-note').classList.toggle('hidden', !accounts.some(account => account.email === email && account.method === 'google'));
+}
+function openConnect({ method = '', email = '', step = 0 } = {}) {
+  Object.assign(connectView, { open: true, method, email, step });
+  $('#app-email').value = email;
+  $('#app-password').value = '';
+  $('#password-error').textContent = '';
+  $('#google-file-error').textContent = '';
+  $('#google-manual-error').textContent = '';
+  renderStartBlock();
+  const target = step ? $(`#google-guide .guide-step[data-step="${step}"]`) : method === 'password' ? $(email ? '#app-password' : '#app-email') : $(gmailStatus?.connected ? '#connect-title' : '#open-google-guide');
+  (target || $('#connect-panel')).scrollIntoView({ block: step || method ? 'center' : 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  target?.focus({ preventScroll: true });
+}
+function closeConnect() {
+  Object.assign(connectView, { open: false, method: '', email: '', step: 0 });
+  $('#app-password').value = '';
+  renderStartBlock();
+}
+$('#account-add').addEventListener('click', () => openConnect());
+$('#connect-close').addEventListener('click', () => { closeConnect(); $('#account-add').focus({ preventScroll: true }); });
+$('#connect-panel').addEventListener('keydown', event => { if (event.key === 'Escape' && gmailStatus?.connected) $('#connect-close').click(); });
+for (const [button, method] of [['#open-google-guide', 'google'], ['#open-password-form', 'password']]) {
+  $(button).addEventListener('click', () => {
+    connectView.method = connectView.method === method ? '' : method;
+    connectView.step = 0;
+    renderStartBlock();
+    if (connectView.method) $(method === 'google' ? '#google-guide' : '#password-guide').scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  });
+}
+$('#reauthorize').addEventListener('click', event => {
+  if (gmailStatus?.method !== 'password') return;
+  event.preventDefault();
+  openConnect({ method: 'password', email: gmailStatus.emailAddress || currentEmail });
+});
+$('#copy-redirect').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#redirect-uri').textContent); showToast('Адрес скопирован.'); }
+  catch { setMessage('Не удалось скопировать адрес. Попробуйте ещё раз.', 'error'); }
+});
+// The key of step 6, from the file or typed in. Accounts connected with another key have to sign in again.
+async function saveGoogleKey(clientId, clientSecret) {
+  if (gmailStatus?.configured && accounts.some(account => account.method === 'google') && !window.confirm(tr('Заменить ключ Google? В аккаунты, подключённые через прежний ключ, нужно будет войти заново.'))) return false;
+  await api('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, clientSecret }) });
+  // The key is saved now, whichever way failed before.
+  $('#google-file-error').textContent = '';
+  $('#google-manual-error').textContent = '';
+  setMessage('Настройки сохранены локально. Теперь подключите Gmail через Google.', 'success');
+  connectView.step = 7;
+  await updateStatus();
+  $('#guide-connect').focus();
+  return true;
+}
+const googleFileProblems = {
+  file: 'Это не файл клиента Google. Нажмите «Download JSON» у клиента с шага 5 и выберите скачанный файл.',
+  desktop: 'Это клиент типа «Desktop app». Создайте на шаге 5 клиент типа «Web application» и скачайте его файл.',
+  redirect: 'В этом клиенте нет адреса перенаправления с шага 5. Добавьте его, скачайте файл ещё раз и загрузите здесь.'
+};
+$('#load-google-file').addEventListener('click', () => $('#google-file').click());
+$('#google-file').addEventListener('change', async event => {
+  const input = event.currentTarget;
+  const [file] = input.files;
+  if (!file) return;
+  $('#google-file-error').textContent = '';
+  try {
+    // The file is read here; only the ID and the secret go to the local server.
+    const client = file.size > 100_000 ? { problem: 'file' } : parseGoogleClient(await file.text(), $('#redirect-uri').textContent);
+    if (client.problem) $('#google-file-error').textContent = googleFileProblems[client.problem];
+    else await saveGoogleKey(client.clientId, client.clientSecret);
+  } catch (error) { $('#google-file-error').textContent = error.message; }
+  // The same file can be chosen again after a correction.
+  input.value = '';
+});
+// A pressed button loses the focus while it is disabled; a focus moved elsewhere meanwhile stays there.
+function returnFocus(button) {
+  if (document.activeElement === document.body) button.focus({ preventScroll: true });
+}
+$('#password-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type=submit]');
+  button.disabled = true;
+  button.textContent = 'Проверяю вход…';
+  $('#password-error').textContent = '';
+  try {
+    const { accountId } = await api('/api/connect/app-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: $('#app-email').value, password: $('#app-password').value }) });
+    $('#app-password').value = '';
+    storage.set('localStorage', accountKey, accountId);
+    location.reload();
+  } catch (error) {
+    $('#password-error').textContent = error.message;
+    button.disabled = false;
+    button.textContent = 'Проверить и подключить';
+    returnFocus(button);
+  }
+});
 
 // The checklist that gets the local model ready: in the start block, or above the list when the mail is connected.
 // The download runs on the server, so a reload or another tab shows the same progress.
@@ -2851,13 +2992,13 @@ for (const [id, url] of [['#ollama-start', '/api/ollama/start'], ['#model-pull',
 async function updateStatus() {
   const status = await api('/api/status');
   const gmailState = status.connected ? 'Gmail подключён' : status.configured ? 'Gmail не подключён' : 'Gmail не настроен';
-  $('#status').title = `${gmailState}. Открыть Google Cloud Console`;
-  if (status.googleCloudUrl) {
-    $('#status').href = status.googleCloudUrl;
-  }
+  const byPassword = status.method === 'password';
+  $('#status').title = byPassword ? `${tr(gmailState)}. ${tr('Открыть пароли приложений в аккаунте Google')}` : `${gmailState}. Открыть Google Cloud Console`;
+  if (byPassword) $('#status').href = 'https://myaccount.google.com/apppasswords';
+  else if (status.googleCloudUrl) $('#status').href = status.googleCloudUrl;
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
-  $('#gmail-state').textContent = status.connected ? 'Google Cloud · почта подключена' : 'Google Cloud · почта не подключена';
+  $('#gmail-state').textContent = byPassword ? 'Пароль приложения · почта подключена' : status.connected ? 'Google Cloud · почта подключена' : 'Google Cloud · почта не подключена';
   if (status.accountId && status.accountId !== currentAccountId) {
     currentAccountId = status.accountId;
     storage.set('localStorage', accountKey, currentAccountId);
@@ -2885,6 +3026,7 @@ async function updateStatus() {
   // What the model lacks is said by the checklist.
   if (setupHint() && !startShown) setMessage(setupHint());
   checkWaitingMail(before);
+  if (connectOnLoad) { openConnect(connectOnLoad); connectOnLoad = null; }
 }
 
 function getMailById(id) {
@@ -6332,15 +6474,15 @@ $('#setup').addEventListener('submit', async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button[type=submit]');
   button.disabled = true;
+  $('#google-manual-error').textContent = '';
   try {
-    await api('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: $('#clientId').value, clientSecret: $('#clientSecret').value }) });
-    $('#clientSecret').value = '';
-    setMessage('Настройки сохранены локально. Теперь подключите Gmail через Google.', 'success');
-    await updateStatus();
+    if (await saveGoogleKey($('#clientId').value, $('#clientSecret').value)) $('#clientSecret').value = '';
   } catch (error) {
-    setMessage(error.message, 'error');
+    // Next to the button: the message bar is far above step 6.
+    $('#google-manual-error').textContent = error.message;
   } finally {
     button.disabled = false;
+    returnFocus(button);
   }
 });
 // Per-account menu: open Gmail, re-grant access, copy the address, disconnect.
@@ -6361,8 +6503,12 @@ function openAccountMenu(account, anchor) {
   const gmailHome = `https://mail.google.com/mail/u/0/${email ? `?authuser=${encodeURIComponent(email)}` : ''}#inbox`;
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
   accountMenu.setAttribute('aria-label', email || 'Аккаунт Gmail');
+  const keyIcon = icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/>');
   accountMenu.innerHTML = `<a class="menu-item" role="menuitem" href="${escapeText(gmailHome)}" target="_blank" rel="noreferrer">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>')}<span>Открыть Gmail</span></a>
-    <a class="menu-item" role="menuitem" href="/auth/start?${email ? `email=${encodeURIComponent(email)}` : 'account=new'}">${icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M13.5 9.5l2 2"/>')}<span>${account.needsReauth ? 'Войти заново' : 'Обновить доступ Google'}</span></a>
+    ${account.method === 'password'
+      ? `<button class="menu-item" type="button" role="menuitem" data-action="password">${keyIcon}<span>${account.needsReauth ? 'Войти заново' : 'Сменить пароль приложения'}</span></button>`
+      : `<a class="menu-item" role="menuitem" href="/auth/start?${email ? `email=${encodeURIComponent(email)}` : 'account=new'}">${keyIcon}<span>${account.needsReauth ? 'Войти заново' : 'Обновить доступ Google'}</span></a>`}
+    <button class="menu-item" type="button" role="menuitem" data-action="method">${icon('<path d="M4 8h13l-3-3M20 16H7l3 3"/>')}<span>Сменить способ подключения</span></button>
     <button class="menu-item" type="button" role="menuitemcheckbox" aria-checked="${notificationsEnabled(account.id)}" data-action="notify">${icon('<path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z"/><path d="M10 20a2 2 0 0 0 4 0"/>')}<span>${notificationsEnabled(account.id) ? 'Уведомления включены' : 'Включить уведомления'}</span></button>
     <button class="menu-item" type="button" role="menuitem" data-action="copy">${icon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}<span>Скопировать адрес</span></button>
     <hr><button class="menu-item is-danger" type="button" role="menuitem" data-action="disconnect">${icon('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17 5 12l5-5M5 12h11"/>')}<span>Отключить аккаунт</span></button>`;
@@ -6386,6 +6532,8 @@ accountMenu.addEventListener('click', async event => {
     catch { setMessage('Не удалось скопировать адрес. Попробуйте ещё раз.', 'error'); }
   } else if (action === 'notify') {
     await setAccountNotifications(account, !notificationsEnabled(account.id));
+  } else if (action === 'password' || action === 'method') {
+    openConnect({ method: action === 'password' ? 'password' : '', email: account.email || currentEmail });
   } else if (action === 'disconnect') {
     await disconnectAccount(account);
   }

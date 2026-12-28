@@ -34,7 +34,12 @@ export const customCategories = [
   { id: 'c2', name: 'Trips', keyword: 'trips', description: 'Tickets, hotels, bookings.', icon: 'suitcase', status: 'ready', error: '', total: 9, decided: 9, ids: [messages[6].id] }
 ];
 export const demoMail = { messages, hiddenMessages, marketingMessages: [], trashedMessages: [], newMessageIds: messages.filter(m => m.isNew).map(m => m.id), customCategories, lastRefreshAt: now - 7 * 60_000, truncated: false };
-export const demoStatus = { configured: true, connected: true, canModifyGmail: true, canUseCalendar: true, needsReauth: false, emailAddress: 'anna@example.com', available: true, modelReady: true, modelName: 'qwen3.5:4b', lastRefreshAt: demoMail.lastRefreshAt, accounts: [{ id: 'main', email: 'anna@example.com', needsReauth: false, newCount: 2 }, { id: 'work', email: 'work@anna.example', needsReauth: false, newCount: 0 }], accountId: 'main' };
+export const demoStatus = { configured: true, redirectUri: 'http://localhost:8765/oauth2callback', method: 'google', connected: true, canModifyGmail: true, canUseCalendar: true, needsReauth: false, emailAddress: 'anna@example.com', available: true, modelReady: true, modelName: 'qwen3.5:4b', lastRefreshAt: demoMail.lastRefreshAt, accounts: [{ id: 'main', email: 'anna@example.com', method: 'google', needsReauth: false, newCount: 2 }, { id: 'work', email: 'work@anna.example', method: 'password', needsReauth: false, newCount: 0 }], accountId: 'main' };
+// The first start: how to connect Gmail. With configured: true a Google key is saved already. Use it with empty lists in `mail`.
+export const chooserStatus = { ...demoStatus, configured: false, method: '', connected: false, canModifyGmail: false, canUseCalendar: false, emailAddress: '', accounts: [], accountId: '' };
+export const noMail = { messages: [], hiddenMessages: [], marketingMessages: [], trashedMessages: [], newMessageIds: [], customCategories: [], lastRefreshAt: 0, truncated: false };
+// The open account is connected with an app password: no calendar marks. needsReauth: true — Google refuses the password.
+export const passwordStatus = { ...demoStatus, method: 'password', canUseCalendar: false, accounts: [{ ...demoStatus.accounts[0], method: 'password' }] };
 export const draft = { draft: 'Здравствуйте!\n\nЛучше подожду дубовый стол, замена на орех не нужна.', translation: 'Guten Tag,\n\nich warte lieber auf den Eichentisch, ein Nussbaum-Ersatz ist nicht nötig.', language: 'немецкий', to: 'Möbelhaus Eiche <info@moebel.example>', subject: 'Re: Ihre Bestellung', suggestions: ['Можно ли доставить стол сразу 3 февраля?', 'Нужна ли предоплата за ожидание?'], suggestionsTranslation: ['Kann der Tisch direkt am 3. Februar geliefert werden?', 'Ist für die Wartezeit eine Anzahlung nötig?'] };
 export const details = { summary: 'The clinic reminds you of your GP appointment on ' + visitDay + ' at 10:30 in room 214. If plans change, you can move it by phone or by replying to this email.', points: ['The visit takes about 20 minutes.', 'The doctor will go through your test results on the spot.'], actions: ['Bring your ID and insurance card', 'Come 10 minutes before the appointment'], places: ['Room 214'], attachments: [{ id: 'a1', name: 'Patient leaflet.pdf', type: 'application/pdf', size: 184_000 }] };
 export const original = { text: 'Dear Anna,\n\nPlease confirm your appointment: \u0001Confirm appointment\u0002https://clinic.example/confirm?id=1\u0003 or \u0001cancel\u0002https://clinic.example/cancel\u0003. Website: www.clinic.example.\n\nThis is a reminder of your GP appointment on ' + visitDay + ' at 10:30, room 214.\nPlease bring your ID and insurance card and arrive 10 minutes early.\n\nIf your plans change, call us or reply to this email.\n\nRiverside Clinic', truncated: false };
@@ -76,12 +81,13 @@ export const newInstall = { hiddenCategories: ['security', 'appointments', 'fina
 // Answers every /api request of the page with demo data; nothing real is read or changed (settings: GET only).
 // `settings` replaces some of the settings (newInstall); tabs added and removed in the demo stay so for the page's lifetime.
 // `calendar` answers /api/calendar/match; to see an overlap, add busy: [{ id, title, start, end }] and covered: { from, to }.
-// Gmail not connected: status { ...demoStatus, connected: false, accounts: [] } with empty lists in `mail`.
+// Gmail not connected: status chooserStatus with mail: noMail; an app password account: status passwordStatus.
+// `connectError`: the refusal of «Проверить и подключить»; without it the page reloads as after a success.
 // The model checklist: status { ...demoStatus, modelReady: false, installed: true, canStart: true, platform: 'darwin',
 // pull: { active: true, phase: 'download', completed: 1.2e9, total: 3.4e9, error: '' } }; available: false — Ollama is off.
 // `failing` is a Set of 'status' and 'messages': these requests answer 500 until deleted from it.
 // `lang` is the page's language: the facts and the owl's lines come in Russian for 'ru' and in English otherwise.
-export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = { status: 'ok', matches: {} }, failing = new Set(), settings = {}, lang = 'en' } = {}) {
+export async function mockApi(page, { mail = demoMail, status = demoStatus, busy = false, calendar = status.method === 'password' ? { status: 'unavailable' } : { status: 'ok', matches: {} }, connectError = '', failing = new Set(), settings = {}, lang = 'en' } = {}) {
   const russian = lang === 'ru';
   const failure = { status: 500, json: { error: 'Demo failure' } };
   // The catch-all first: Playwright asks the last registered route first.
@@ -105,6 +111,7 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: hideCategoryTabs(html, demoSettings.hiddenCategories) });
   });
   await page.route('**/api/status', route => route.fulfill(failing.has('status') ? failure : { json: status }));
+  await page.route('**/api/connect/app-password', route => route.fulfill(connectError ? { status: 400, json: { error: connectError } } : { json: { connected: true, accountId: 'main' } }));
   // The model checklist asks this one again and again; its buttons get the same state back.
   await page.route(/\/api\/ollama(\/(start|pull))?$/, route => route.fulfill({ json: Object.fromEntries(['available', 'modelReady', 'modelName', 'installed', 'canStart', 'platform', 'starting', 'startError', 'pull'].map(key => [key, status[key]])) }));
   // Muting works for the page's lifetime: the lists come without the muted senders, as from the server.

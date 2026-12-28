@@ -10,6 +10,7 @@ import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.
 import { modelChecklist, startState } from './mail-helpers.js';
 import { dayAndMonth } from './mail-helpers.js';
 import { signInCode } from './mail-helpers.js';
+import { gmailKey, googleSetupStep, parseGoogleClient } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
 
@@ -87,6 +88,12 @@ test('Google Calendar link: all-day and timed events', () => {
   assert.equal(timed.searchParams.get('dates'), '20270111T233000/20270112T003000');
   assert.equal(timed.searchParams.get('location'), 'Невский пр., 1 & 2');
   assert.equal(googleCalendarUrl({ date: 'плохая', title: 'x' }), '');
+
+  // The time the letter names outside the title.
+  const fromLetter = new URL(googleCalendarUrl({ date: '2027-01-01', title: 'Приём у врача' }, { time: '10:30' }));
+  assert.equal(fromLetter.searchParams.get('dates'), '20270101T103000/20270101T113000');
+  const noTime = new URL(googleCalendarUrl({ date: '2027-01-01', title: 'Приём у врача' }, { time: '' }));
+  assert.equal(noTime.searchParams.get('dates'), '20270101/20270102');
 });
 
 test('grouping by day keeps order', () => {
@@ -727,4 +734,29 @@ test('a text of the model in another language than the interface', async () => {
   assert.equal(isOtherLanguage('Die Eule ist nicht nur in der Nacht wach', 'немецкий'), false);
   // Too short to be sure: left as it is.
   assert.equal(isOtherLanguage('Tag der Museen', 'английский'), false);
+});
+
+test('one Gmail address in one form', () => {
+  assert.equal(gmailKey(' Anna.Lang@Gmail.com '), gmailKey('annalang@googlemail.com'));
+  assert.notEqual(gmailKey('anna.lang@example.com'), gmailKey('annalang@example.com'));
+  assert.equal(gmailKey(''), '@');
+});
+
+test('the client file of Google Cloud: what is taken from it and what is wrong with it', () => {
+  const redirect = 'http://localhost:8765/oauth2callback';
+  const web = { client_id: '1-x.apps.googleusercontent.com', project_id: 'mail', client_secret: 'secret', redirect_uris: ['http://localhost:1/x', redirect] };
+  assert.deepEqual(parseGoogleClient(JSON.stringify({ web }), redirect), { clientId: web.client_id, clientSecret: 'secret' });
+  assert.deepEqual(parseGoogleClient(JSON.stringify({ web }), 'http://localhost:8770/oauth2callback'), { problem: 'redirect' });
+  assert.deepEqual(parseGoogleClient(JSON.stringify({ web: { ...web, redirect_uris: undefined } }), redirect), { problem: 'redirect' });
+  assert.deepEqual(parseGoogleClient(JSON.stringify({ installed: web }), redirect), { problem: 'desktop' });
+  for (const text of ['', 'not json', 'null', '[]', '{"type":"service_account"}', JSON.stringify({ web: { ...web, client_secret: undefined } }), JSON.stringify({ web: { ...web, client_id: 'x' } })]) assert.deepEqual(parseGoogleClient(text, redirect), { problem: 'file' }, text);
+});
+
+test('the step of the guide for an error of Google', () => {
+  const steps = {
+    'Gmail API has not been used in project 5 before or it is disabled.': 2, 'accessNotConfigured': 2, 'org_internal': 3, 'redirect_uri_mismatch': 5, 'deleted_client': 5,
+    'invalid_client: The provided client secret is invalid.': 6, 'unauthorized_client': 6, 'access_denied': 7, 'invalid_grant: Bad Request': 7, 'Request had insufficient authentication scopes.': 7,
+    'server_error': 0, '': 0
+  };
+  for (const [error, step] of Object.entries(steps)) assert.equal(googleSetupStep(error), step, error);
 });
