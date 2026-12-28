@@ -190,6 +190,7 @@ const STEP_WHY = {
   'Developer implements': 'Developer писал код', 'Developer reworks': 'Developer дорабатывал', 'Developer resolves': 'Developer разбирал конфликт',
   'Developer plans': 'Developer писал план', 'Tech Writer updates the docs': 'Tech Writer обновлял документы', 'PM proposes': 'PM придумывал предложения',
   'PM works out the requirements': 'PM писал требования', 'QA reviews feasibility': 'QA оценивал предложения', 'QA audits': 'QA проверял код', 'Reviewer reads the PR': 'QA читал чужой PR', 'Take the PR into the factory': 'перенос PR в фабрику',
+  'Start the server and Playwright for screenshots': 'не запустились браузер или сервер для скриншотов',
   'Run checks': 'проверки', 'Check the issue and prepare': 'подготовка задачи', 'Commit and open a PR': 'создание PR',
 };
 export function failureOf(runId) {
