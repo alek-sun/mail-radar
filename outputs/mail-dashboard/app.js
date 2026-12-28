@@ -46,7 +46,7 @@ renderLanguageOptions();
 const serverKnowsLanguage = fetch('/api/settings').then(response => response.json()).then(async settings => {
   if (settings.uiLanguage && settings.uiLanguage !== language()) await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uiLanguage: language() }) });
 }).catch(() => {});
-import { awaitsReply, busyTimeText, isOtherLanguage, calendarOverlaps, cleanAddress, dayAndMonth, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
+import { awaitsReply, replyNotNeeded, busyTimeText, isOtherLanguage, calendarOverlaps, cleanAddress, dayAndMonth, eventCountdown, formatNextRefresh, googleCalendarUrl, extractEventTime, filterMail, groupByDay, linkifyParts, mutedFilter, searchElsewhere, senderOf, updatePinnedNew, nearestUpcomingEvent, plural, inLanguage, replyTextLanguage, toLanguage } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, modelChecklist, parseGoogleClient, startState } from './mail-helpers.js';
 import { calendarEventKey, isHiddenEvent, splitHiddenEvents, upcomingEvents } from './calendar-events.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
@@ -1021,9 +1021,10 @@ function renderCalendarEvent(event) {
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
 // Answers to archive, trash and the like carry the saved letters without the read state, «can reply», «replied» and the
 // one-time code: all are taken from what the page already knows. «Replied» never goes back, so a late answer cannot undo it.
+// «Ответ не нужен» goes both ways: the server's value wins, but not over a mark just made here (`replyMarks`).
 function withKnownReadStatus(list) {
   const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages, ...trashedMessages].map(item => [item.id, item]));
-  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, signInCode: item.signInCode ?? known.get(item.id)?.signInCode, replied: item.replied === true || known.get(item.id)?.replied === true, senderEmail: item.senderEmail || known.get(item.id)?.senderEmail || '' }));
+  return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, signInCode: item.signInCode ?? known.get(item.id)?.signInCode, replied: item.replied === true || known.get(item.id)?.replied === true, replyDismissed: replyMarks.get(item.id)?.dismissed ?? (typeof item.replyDismissed === 'boolean' ? item.replyDismissed : known.get(item.id)?.replyDismissed), senderEmail: item.senderEmail || known.get(item.id)?.senderEmail || '' }));
 }
 
 function findCard(id) {
@@ -1069,10 +1070,10 @@ function applyServerLists(result = {}) {
   marketingMessages = withKnownReadStatus(withPendingRestore(outOf(result.marketingMessages || marketingMessages), 'marketing'));
   // The trash: without letters being brought back, with letters still on their way in (already folded away here).
   const trashedIds = new Set((result.trashedMessages || trashedMessages).map(mail => mail.id));
-  trashedMessages = [
+  trashedMessages = withKnownReadStatus([
     ...(result.trashedMessages || trashedMessages).filter(mail => leavingIds.get(mail.id) !== 'restore'),
     ...trashedMessages.filter(mail => leavingIds.get(mail.id) === 'trash' && !trashedIds.has(mail.id))
-  ].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
+  ]).sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
   // The server leaves muted senders out by itself; an answer sent before the mute, or a letter still on its way, does not.
   if (mutedSenders.length) {
     const isMuted = mutedFilter(mutedSenders);
@@ -1121,22 +1122,25 @@ function nextLiveCard(card) {
   const index = live.indexOf(card);
   return live[index + 1] || live[index - 1] || null;
 }
+// The selection on a card that leaves the list goes to its neighbour.
+function moveSelectionFrom(card) {
+  if (card !== document.activeElement && !card.contains(document.activeElement) && card !== targetCard()) return;
+  const next = nextLiveCard(card);
+  // The last letter: the keys must not act on it a second time.
+  if (!next) return card.blur();
+  // No scrolling while the next letter is on screen: it moves up into the place of the folded ones by itself
+  // (a scroll first made it two moves). Past the bottom edge the list scrolls just enough to show it.
+  next.focus({ preventScroll: true });
+  const rect = next.getBoundingClientRect();
+  if (rect.bottom > window.innerHeight - 8 || rect.top < document.querySelector('main > header').getBoundingClientRect().bottom) next.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+}
 // A whole batch (`moveSelection: false`) does not walk the selection through its own letters, which would scroll the list.
 function sendOff(item, { moveSelection = true } = {}) {
   const card = findCard(item.id);
   if (card) {
     if (!moveSelection) {
       if (card.contains(document.activeElement)) document.activeElement.blur();
-    } else if (card === document.activeElement || card.contains(document.activeElement) || card === targetCard()) {
-      const next = nextLiveCard(card);
-      // No scrolling while the next letter is on screen: it moves up into the place of the folded ones by itself
-      // (a scroll first made it two moves). Past the bottom edge the list scrolls just enough to show it.
-      if (next) {
-        next.focus({ preventScroll: true });
-        const rect = next.getBoundingClientRect();
-        if (rect.bottom > window.innerHeight - 8 || rect.top < document.querySelector('main > header').getBoundingClientRect().bottom) next.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
-      } else card.blur(); // The last letter: the keys must not act on it a second time.
-    }
+    } else moveSelectionFrom(card);
     card.classList.add('is-out');
     card.tabIndex = -1;
   }
@@ -3326,6 +3330,9 @@ function renderMarketingCard(item, archived = false) {
   return card;
 }
 
+const noReplyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="m10 8 4 4M14 8l-4 4"/></svg>';
+const noReplyHint = 'Убрать письмо из «Ждут ответа». Оно останется в списке, в Gmail ничего не меняется';
+
 function renderMailCard(item, archived = false) {
   // In an own category a mailing is a letter like any other: the ordinary card, with the headline and summary the model
   // wrote for it (the subject until then).
@@ -3346,8 +3353,12 @@ function renderMailCard(item, archived = false) {
   const eventChip = countdown
     ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${tr(eventKinds[nearestEvent.kind] || 'Событие')}: ${nearestEvent.title}, ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
     : '';
-  // Answered: the reply buttons stay, but quiet like the other actions (index.html, `.is-replied`).
+  // Answered or marked «Ответ не нужен»: the reply buttons stay, but quiet like the other actions (index.html).
   card.classList.toggle('is-replied', Boolean(item.replied));
+  card.classList.toggle('is-no-reply', replyNotNeeded(item));
+  const noReplyChip = replyNotNeeded(item) ? `<span class="event-chip no-reply-chip">${noReplyIcon}<span>Ответ не нужен</span></span>` : '';
+  // One press clears the letter while «Ждут ответа» is on; otherwise the same button is in the details.
+  const noReplyButton = replyFilter && awaitsReply(item) ? `<button type="button" class="no-reply-button" title="${noReplyHint}">${noReplyIcon}<span>Ответ не нужен</span></button>` : '';
   const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
   // A one-time code of a letter under a day old (`signInCode` from the server).
   const codeChip = item.signInCode && activeCategory !== 'trash'
@@ -3355,7 +3366,7 @@ function renderMailCard(item, archived = false) {
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${cardHeadline(item)}</h2>
     <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><span class="mail-when"><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time></span>${codeChip}${eventChip}${repliedChip}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
+    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><span class="mail-when"><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time></span>${codeChip}${eventChip}${repliedChip}${noReplyChip}${noReplyButton}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
     <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
     <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
   if (expandedIds.has(item.id)) setCardExpanded(card, true);
@@ -3374,6 +3385,7 @@ function renderMailCard(item, archived = false) {
   card.querySelector('.mail-reply-gpt')?.addEventListener('click', () => void openReplyInChatGpt(item));
   const replyButton = card.querySelector('.mail-reply-local');
   replyButton?.addEventListener('click', () => openReplyPopover(replyButton, item));
+  card.querySelector('.no-reply-button')?.addEventListener('click', () => void setAwaitingReply(item, false));
   if (replyInline.has(item.id)) renderReplyDraft(card, item);
   syncReplyMark(card);
   syncAttachMark(card);
@@ -3506,12 +3518,64 @@ async function generateReplyDraft(item, { fresh = false } = {}) {
 }
 // Answered: the letter leaves «Ждут ответа» at once, without waiting for the server's lists.
 function markReplied(id) {
-  const mark = list => list.map(mail => mail.id === id ? { ...mail, replied: true } : mail);
-  allMessages = mark(allMessages);
-  hiddenMessages = mark(hiddenMessages);
-  marketingMessages = mark(marketingMessages);
-  trashedMessages = mark(trashedMessages);
+  patchMail(id, { replied: true });
   syncRender();
+}
+// The page's own copies of a letter, in every list.
+function patchMail(id, change) {
+  const patch = list => list.map(mail => mail.id === id ? { ...mail, ...change } : mail);
+  allMessages = patch(allMessages);
+  hiddenMessages = patch(hiddenMessages);
+  marketingMessages = patch(marketingMessages);
+  trashedMessages = patch(trashedMessages);
+}
+// «Ответ не нужен» and «Снова ждёт ответа». A mark made here stands for a while over the server's lists: an answer to an
+// earlier request comes back late and still has the old one (withKnownReadStatus()).
+const replyMarks = new Map(); // id → { dismissed }
+function keepReplyMark(id, dismissed) {
+  const mark = { dismissed };
+  replyMarks.set(id, mark);
+  setTimeout(() => { if (replyMarks.get(id) === mark) replyMarks.delete(id); }, 30_000);
+  patchMail(id, { replyDismissed: dismissed });
+}
+const replyMarking = new Set(); // letters whose mark is on its way
+// `undo`: «Отменить» of the mark, { refilter } — with the place where it had switched «Ждут ответа» off.
+async function setAwaitingReply(item, awaiting, { undo = null } = {}) {
+  const { id } = item;
+  if (replyMarking.has(id)) return;
+  replyMarking.add(id);
+  try {
+    // Nothing changes on the page until the mark is saved; the server only writes a small file, so that is at once.
+    await api(`/api/messages/${encodeURIComponent(id)}/awaiting-reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awaiting }), signal: AbortSignal.timeout(15_000) });
+    keepReplyMark(id, !awaiting);
+    const inDetails = document.activeElement?.closest?.('[data-details-action="awaiting"]') && document.activeElement.closest('.card')?.dataset.messageId === id;
+    const place = JSON.stringify([activeCategory, openSender()]);
+    // The last letter: «Ждут ответа» switches itself off, and the letter stays where it is in the full list.
+    const emptied = replyFilter && !senderMessages().some(awaitsReply);
+    const card = findCard(id);
+    const folds = replyFilter && !awaiting && !emptied && card && !card.classList.contains('is-out');
+    if (folds) {
+      moveSelectionFrom(card);
+      card.classList.add('is-out');
+      card.tabIndex = -1;
+      await collapseCard(card);
+    }
+    if (undo?.refilter === place && !unsentFilter) replyFilter = true;
+    quietRender();
+    if (!folds) {
+      const shown = findCard(id);
+      // The button was rebuilt: the keyboard stays on it. After «Отменить» it goes to the letter that is back.
+      if (inDetails) shown?.querySelector('[data-details-action="awaiting"]')?.focus({ preventScroll: true });
+      else if (undo && ($('#toast').contains(document.activeElement) || isIdleFocus())) shown?.focus({ preventScroll: true });
+      if (emptied || undo) shown?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+    if (!awaiting) showToast('Письмо убрано из «Ждут ответа».', { actionLabel: 'Отменить', onAction: () => void setAwaitingReply(item, true, { undo: { refilter: emptied ? place : '' } }) });
+    else showToast('Письмо снова в «Ждут ответа».');
+  } catch (error) {
+    setMessage(error.message, 'error');
+  } finally {
+    replyMarking.delete(id);
+  }
 }
 function refreshReplyViews(item) {
   if (replyPopover?.item.id === item.id) fillReplyBox(replyPopover.element, item, { compact: true });
@@ -4040,6 +4104,8 @@ function renderDetailsNavigation(item) {
     ${placeList ? `<section class="details-places"><h4>Где</h4><ul>${placeList}</ul></section>` : ''}
     ${item ? `<div class="details-footer">
       ${item.canReply ? '<button type="button" class="details-link is-reply" data-details-action="reply">Ответить</button>' : ''}
+      ${awaitsReply(item) ? `<button type="button" class="details-link" data-details-action="awaiting" title="${noReplyHint}">Ответ не нужен</button>`
+        : replyNotNeeded(item) ? '<button type="button" class="details-link" data-details-action="awaiting" title="Вернуть письмо в «Ждут ответа»">Снова ждёт ответа</button>' : ''}
       ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
       ${canUnsubscribe(item) ? '<button type="button" class="details-link" data-details-action="unsubscribe">Отписаться</button>' : ''}
       ${muteButton(item)}
@@ -4213,6 +4279,7 @@ async function runDetailsAction(card, button) {
     return;
   }
   if (button.dataset.detailsAction === 'unsubscribe') return unsubscribeMarketing(item);
+  if (button.dataset.detailsAction === 'awaiting') return setAwaitingReply(item, !awaitsReply(item));
   button.disabled = true;
   try {
     const action = button.dataset.detailsAction;
@@ -4775,7 +4842,7 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
-const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.signInCode || ''}:${hasAttachments(mail.id) ? 1 : 0}`);
+const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.replyDismissed ? 1 : 0}:${mail.signInCode || ''}:${hasAttachments(mail.id) ? 1 : 0}`);
 function listSignature() {
   return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
@@ -5428,8 +5495,9 @@ async function clearCache() {
     const data = await api('/api/messages');
     newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
     const resetUnreadIds = new Set(result.newMessageIds || []);
-    allMessages = data.messages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
-    hiddenMessages = (data.hiddenMessages || []).map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
+    const [nextMessages, nextHidden] = [data.messages, data.hiddenMessages].map(withKnownReadStatus);
+    allMessages = nextMessages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
+    hiddenMessages = nextHidden.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
     suppressAutoReadUntilExit.clear();
     for (const id of visibleIdsBeforeReset) if (resetUnreadIds.has(id)) suppressAutoReadUntilExit.add(id);
     render();

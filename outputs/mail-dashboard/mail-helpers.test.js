@@ -3,7 +3,7 @@ import test from 'node:test';
 import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
-import { filterMail, senderOf } from './mail-helpers.js';
+import { awaitsReply, filterMail, replyNotNeeded, senderOf } from './mail-helpers.js';
 import { isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
@@ -138,9 +138,30 @@ test('search elsewhere: tabs with matches the open one does not show', () => {
   // An answered letter keeps `canReply` but no longer awaits a reply.
   const answered = [{ key: 'archive', items: archive.map(item => ({ ...item, replied: true })) }];
   assert.deepEqual(searchElsewhere('билет', finance, answered, { replyOnly: true }), []);
+  // The same for one marked «Ответ не нужен»; the plain search still finds it.
+  const dismissed = [{ key: 'archive', items: archive.map(item => ({ ...item, replyDismissed: true })) }];
+  assert.deepEqual(searchElsewhere('билет', finance, dismissed, { replyOnly: true }), []);
+  assert.deepEqual(searchElsewhere('билет', finance, dismissed), [{ key: 'archive', count: 2 }]);
   // «Неотправленный ответ» stays on too: only the letters with a saved reply count.
   assert.deepEqual(searchElsewhere('билет', finance, tabs, { unsent: new Set(['f1', 'a1', 'a3']) }), [{ key: 'archive', count: 1 }]);
   assert.deepEqual(searchElsewhere('билет', finance, tabs, { unsent: new Set(['f1']) }), []);
+});
+
+test('«Ответ не нужен» takes a letter out of «Ждут ответа», and an answer goes before the mark', () => {
+  const states = [
+    [{ canReply: true }, true, false],
+    [{ canReply: true, replyDismissed: false }, true, false],
+    [{ canReply: true, replyDismissed: true }, false, true],
+    [{ canReply: true, replied: true }, false, false],
+    [{ canReply: true, replied: true, replyDismissed: true }, false, false],
+    [{ canReply: false, replyDismissed: true }, false, false],
+    [{ replyDismissed: true }, false, false]
+  ];
+  for (const [item, awaits, notNeeded] of states) assert.deepEqual([awaitsReply(item), replyNotNeeded(item)], [awaits, notNeeded], JSON.stringify(item));
+  // The letter with an unsent reply keeps it, and stays under «Неотправленный ответ».
+  const marked = [{ id: 'a', canReply: true, replyDismissed: true }];
+  assert.equal(filterMail(marked, { unsent: new Set(['a']) }).length, 1);
+  assert.equal(filterMail(marked, { replyOnly: true }).length, 0);
 });
 
 test('«Неотправленный ответ»: letters with a saved reply, alone and with the search and one sender', () => {
