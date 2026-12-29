@@ -1,11 +1,9 @@
 // First: the page starts in this order.
 import './calendar-paging.js';
 import { pixelFussLines } from '../owl-lines.js';
-import {
-  mouseAnswers, overclicked, owlFussUntil, owlGrumble, peekMouse, pickMouseLine, pixelFuss, replayPoke, showOwlFact,
-  trackActivity
-} from '../app.js';
+import { mouseAnswers, overclicked, owlFussUntil, peekMouse, pixelFuss, replayPoke, trackActivity } from '../app.js';
 import { $ } from './language.js';
+import { owlGrumble, pickMouseLine, showOwlFact } from './owl-talk.js';
 import { owlPrefs } from './progress.js';
 import { reducedMotion, shared } from './state.js';
 

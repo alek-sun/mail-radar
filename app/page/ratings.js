@@ -2,11 +2,12 @@
 import './day-popover.js';
 import { feedbackStore, isRejected, rateText, ratingOf } from '../feedback.js';
 import { tr } from '../i18n.js';
-import { dropRejectedLines, prepareOwlMailFacts, todaySheet } from '../app.js';
+import { todaySheet } from '../app.js';
 import { dayFactsBlock, dayFactsCache, refreshDayFacts } from './calendar.js';
 import { api } from './connection.js';
 import { $ } from './language.js';
 import { hideToastLine, setMessage, showToast, toastSeq } from './notices.js';
+import { dropRejectedLines, prepareOwlMailFacts } from './owl-talk.js';
 
 // Likes and dislikes (feedback.js) of what Mail Radar says by itself: facts of the day, the owl, the mouse. The server keeps
 // them, and the page knows them too: a rejected text is gone at once, and the next one is picked by weight.
