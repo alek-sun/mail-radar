@@ -121,6 +121,15 @@ The app speaks English, German, Spanish, French, Dutch and Russian. It starts in
 
 The model works on your computer, so your letters are not sent to an online AI. What can leave your computer, and when, is listed in [Your privacy](#your-privacy).
 
+## Agent factory
+
+Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM agent proposes ideas, a developer agent builds them, a QA agent checks them in a browser on demo mail, and a writer agent updates the docs. The owner makes every decision with one tap in Telegram.
+
+![The Mail Radar agent factory: the path of a change through agents, scripts and the owner, control from Telegram, and results for 23–28 December 2026](docs/factory/factory-map.png)
+
+- How it works, with diagrams: [docs/factory/OVERVIEW.en.md](docs/factory/OVERVIEW.en.md).
+- Full description and setup (in Russian): [docs/factory/README.md](docs/factory/README.md).
+
 ## Setup
 
 About **15 to 30 minutes**, once: it depends on how you connect Gmail.
@@ -297,15 +306,6 @@ check the address, then create a new app password at [myaccount.google.com/apppa
 3. If you like, delete the AI model with `ollama rm qwen3.5:4b` and uninstall Ollama.
 
 </details>
-
-## Agent factory
-
-Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM agent proposes ideas, a developer agent builds them, a QA agent checks them in a browser on demo mail, and a writer agent updates the docs. The owner makes every decision with one tap in Telegram.
-
-![The Mail Radar agent factory: the path of a change through agents, scripts and the owner, control from Telegram, and results for 23–28 December 2026](docs/factory/factory-map.png)
-
-- How it works, with diagrams: [docs/factory/OVERVIEW.en.md](docs/factory/OVERVIEW.en.md).
-- Full description and setup (in Russian): [docs/factory/README.md](docs/factory/README.md).
 
 ## For developers
 
