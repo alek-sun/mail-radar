@@ -5,7 +5,7 @@ import {
 } from './event-actions.js';
 import { uiLocale } from '../i18n.js';
 import { splitHiddenEvents } from '../calendar-events.js';
-import { calendarMessages } from '../app.js';
+import { calendarMessages } from './calendar.js';
 import { capitalize } from './event-row.js';
 import { setMessage } from './notices.js';
 import { shared } from './state.js';
