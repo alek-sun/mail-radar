@@ -192,7 +192,7 @@ export function render() {
   updateListSummary();
   $('#list-toolbar').classList.toggle('is-marketing', shared.activeCategory === 'marketing');
   if (shared.activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
-  // It archives every read letter of the tab, so it is not offered while only one sender's letters or unsent replies show.
+  // Not offered while only one sender's letters or unsent replies show.
   else if (!showingArchive && visible.length && !openSender() && !unsentFilter) listActions.append(createArchiveReadButton());
   if (isCustomCategory(shared.activeCategory) && customCategoryFor(shared.activeCategory)) listActions.append(createEditCategoryButton());
   if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(shared.activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
@@ -418,7 +418,8 @@ function createArchiveReadButton() {
   return button;
 }
 
-async function archiveReadMessages(category = shared.activeCategory) {
+// Only what the list shows: with a search or «Ждут ответа» the other letters of the tab stay where they are.
+async function archiveReadMessages(category = shared.activeCategory, ids = visibleMessages().map(item => item.id)) {
   if (failedMoves && !failedMoves.entries.length) dropFailure();
   const buttons = [...document.querySelectorAll('.bulk-archive-button')];
   buttons.forEach(button => { button.disabled = true; });
@@ -426,7 +427,7 @@ async function archiveReadMessages(category = shared.activeCategory) {
     const result = await apiWhenIdle('/api/messages/archive-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category })
+      body: JSON.stringify({ category, ids })
     });
     const nextMessages = result.messages || shared.allMessages;
     const remainingIds = new Set(nextMessages.map(item => item.id));
@@ -444,7 +445,7 @@ async function archiveReadMessages(category = shared.activeCategory) {
       ? `В архив Mail Radar перемещено прочитанных писем: ${result.archivedCount}.`
       : 'Прочитанных писем в этой категории нет.', 'success');
   } catch (error) {
-    reportFailedAction(`Не удалось архивировать прочитанные письма: ${error.message}`, () => void archiveReadMessages(category));
+    reportFailedAction(`Не удалось архивировать прочитанные письма: ${error.message}`, () => void archiveReadMessages(category, ids));
   } finally {
     buttons.forEach(button => { button.disabled = false; });
   }

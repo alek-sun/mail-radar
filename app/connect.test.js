@@ -174,6 +174,18 @@ test('mail is checked without a Google key', async t => {
   assert.equal(messages[0].date, app.gmail.find(msgid(1)).date.toISOString());
 });
 
+test('«Архивировать прочитанные» takes only the letters the page shows', async t => {
+  const mail = letters(3);
+  mail[0].seen = mail[1].seen = true;
+  const app = await install(t, { mail });
+  const { accountId } = await app.connect();
+  await fs.writeFile(app.file('important-mail.json', accountId), JSON.stringify({ messages: [card(1), card(2), card(3)] }));
+  assert.equal((await app.post('/api/messages/archive-read', { category: 'all' })).code, 400);
+  const answer = await app.post('/api/messages/archive-read', { category: 'all', ids: [id(1), id(3)] });
+  assert.deepEqual([answer.code, answer.archivedCount, answer.messages.map(item => item.id)], [200, 1, [id(2), id(3)]]);
+  assert.deepEqual([1, 2, 3].map(index => app.gmail.find(msgid(index)).labels), [[], ['\\Inbox'], ['\\Inbox']]);
+});
+
 test('archiving a letter removes its own calendar event, not one with a similar title', async t => {
   const date = new Date().toISOString().slice(0, 10);
   const day = { start: { date }, end: { date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) } };

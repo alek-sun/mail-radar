@@ -3345,13 +3345,16 @@ async function accountRoute(req, res, url) {
     try {
       return await withMailFileLock(async () => {
       const saved = await loadImportantMail();
+    // Only the letters the page shows: a search or a filter hides others of the same tab.
+    if (!Array.isArray(values.ids)) return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' });
+    const shownIds = new Set(values.ids);
       const cutoff = Date.now() - periodMs();
       const cache = await loadSummaryCache();
       const getCategory = item => isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other';
       const isMuted = await mutedLetters(cache);
       const currentMessages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff && !isMuted(item));
       const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
-      const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
+      const eligible = currentMessages.filter(item => shownIds.has(item.id) && (category === 'all' || getCategory(item) === category));
       if (!eligible.length) return jsonLists(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const unreadIds = await getUnreadMessageIds(await mailbox(), { forceRefresh: true });
       const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));
