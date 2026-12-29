@@ -45,7 +45,8 @@ let notifyDisabledAccounts = [];
 const macAppPath = path.join(process.env.HOME || '', 'Applications', 'Mail Radar.app');
 const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
-// Calendar: read the primary calendar and add events; Mail Radar never edits or deletes existing ones.
+// Calendar: read the primary calendar and add events. An event is removed only with its letter (removeMailCalendarEvents())
+// or by «Отменить» right after it was added.
 const calendarScope = 'https://www.googleapis.com/auth/calendar.events';
 const scopes = [gmailModifyScope, calendarScope];
 const states = new Map();
@@ -1212,6 +1213,10 @@ async function refreshImportantMail() {
     };
     const saveCheckpoint = (overrides = {}) => withMailFileLock(async () => {
       applyArchiveOps();
+      // The check builds its letters anew: «Отписано» comes from the file, also when it was set during the check.
+      const current = await loadImportantMail();
+      const unsubscribed = new Map([...(current.messages || []), ...(current.hiddenMessages || []), ...(current.marketingMessages || [])].filter(item => item.unsubscribed).map(item => [item.id, item.unsubscribed]));
+      for (const letters of [messagesById, hiddenMessagesById, marketingById]) for (const [id, item] of letters) if (unsubscribed.has(id)) letters.set(id, { ...item, unsubscribed: unsubscribed.get(id) });
       const newMessageIds = overrides.newMessageIds || [...new Set([...(saved.newMessageIds || []), ...discoveredNewMessageIds()])];
       const markedUnread = [...readOverrides].filter(([, isRead]) => !isRead).map(([id]) => id);
       const finalNewIds = [...new Set([...newMessageIds, ...markedUnread])].filter(id => !droppedNewIds.has(id) && readOverrides.get(id) !== true);
@@ -2825,13 +2830,15 @@ async function calendarMatches() {
   }
   const matches = {};
   for (const { mail, event } of pairs) {
-    const found = matchCalendarEvent(event, state.calendarCache.items);
-    if (found) matches[`${mail.id}|${event.date}|${event.title}`] = { id: found.id, htmlLink: found.htmlLink || '' };
+    const same = matchCalendarEvent(event, state.calendarCache.items, { exact: true });
+    const found = same || matchCalendarEvent(event, state.calendarCache.items);
+    // A similar title is enough for the «in calendar» mark, but not to remove the entry: it may be the user's own.
+    if (found) matches[`${mail.id}|${event.date}|${event.title}`] = { id: found.id, htmlLink: found.htmlLink || '', removable: Boolean(same) || state.calendarCreated?.has(found.id) === true };
   }
   return { status: 'ok', matches, busy: busyEvents(state.calendarCache.items), covered: state.calendarCache.covered };
 }
 
-// Archiving or deleting one mail removes its matched events from Google Calendar; restoring the mail brings them back.
+// Archiving or deleting one mail removes its events (`removable` in calendarMatches()) from Google Calendar; restoring the mail brings them back.
 // Only event IDs are kept on disk (calendar-removed.json), per mail.
 async function loadCalendarRemoved() {
   try { return JSON.parse(await fs.readFile(acct().calendarRemovedPath, 'utf8')); }
@@ -2847,7 +2854,7 @@ async function saveCalendarRemoved(removed) {
 async function removeMailCalendarEvents(mailId) {
   const sync = await calendarMatches();
   if (sync.status !== 'ok') return { removed: 0 };
-  const eventIds = [...new Set(Object.entries(sync.matches).filter(([key]) => key.startsWith(`${mailId}|`)).map(([, match]) => match.id))];
+  const eventIds = [...new Set(Object.entries(sync.matches).filter(([key, match]) => match.removable && key.startsWith(`${mailId}|`)).map(([, match]) => match.id))];
   if (!eventIds.length) return { removed: 0 };
   const access = await accessToken();
   const removed = [];
@@ -3338,6 +3345,9 @@ async function accountRoute(req, res, url) {
     catch { return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' }); }
     const category = values?.category;
     if (category !== 'all' && !isMailCategory(category)) return json(res, 400, { error: 'Выберите категорию писем для архивации.' });
+    // Only the letters the page shows: a search or a filter hides others of the same tab.
+    if (!Array.isArray(values.ids)) return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' });
+    const shownIds = new Set(values.ids);
     acct().updatingMailState = true;
     try {
       return await withMailFileLock(async () => {
@@ -3348,7 +3358,7 @@ async function accountRoute(req, res, url) {
       const isMuted = await mutedLetters(cache);
       const currentMessages = (saved.messages || []).filter(item => Date.parse(item.date) >= cutoff && !isMuted(item));
       const currentHiddenMessages = (saved.hiddenMessages || []).filter(item => Date.parse(item.date) >= cutoff);
-      const eligible = currentMessages.filter(item => category === 'all' || getCategory(item) === category);
+      const eligible = currentMessages.filter(item => shownIds.has(item.id) && (category === 'all' || getCategory(item) === category));
       if (!eligible.length) return jsonLists(res, 200, { archivedCount: 0, messages: currentMessages, hiddenMessages: currentHiddenMessages });
       const unreadIds = await getUnreadMessageIds(await mailbox(), { forceRefresh: true });
       const archivedMessages = eligible.filter(item => !unreadIds.has(item.id));

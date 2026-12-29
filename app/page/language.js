@@ -7,6 +7,8 @@ export const languageSwitchedKey = 'mailRadar.langSwitched'; // set before the r
 const savedLanguage = (() => { try { return localStorage.getItem(languageKey); } catch { return null; } })();
 const firstVisit = (() => { try { return !Object.keys(localStorage).some(key => key.startsWith('mailRadar.') && key !== languageKey); } catch { return true; } })();
 const browserLanguage = (navigator.languages || [navigator.language]).map(code => String(code || '').slice(0, 2).toLowerCase()).find(isLanguage);
+// Kept at once: by the next load the page has other keys, and it would no longer look like a first visit.
+if (!isLanguage(savedLanguage) && firstVisit && browserLanguage) try { localStorage.setItem(languageKey, browserLanguage); } catch { }
 const pageLanguage = isLanguage(savedLanguage) ? savedLanguage : firstVisit && browserLanguage ? browserLanguage : 'ru';
 if (pageLanguage !== 'ru') {
   try { setLanguage(pageLanguage, await (await fetch(`/i18n/${pageLanguage}.json`)).json()); }

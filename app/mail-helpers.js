@@ -209,9 +209,12 @@ function titleStems(text) {
   return new Set((specific.length ? specific : words).map(word => word.slice(0, 5)));
 }
 
+const sameTitle = text => normalizeSearch(normalizeSearch(text).replace(/[^\p{L}\p{N}\s]/gu, ' '));
+
 // Finds a Google Calendar event for an event from mail: same day, similar title, and the same start time
 // when the mail title names one.
-export function matchCalendarEvent(event, calendarEvents) {
+// `exact`: the whole title has to be the same. Only such an entry may be removed together with the letter.
+export function matchCalendarEvent(event, calendarEvents, { exact = false } = {}) {
   const day = event?.date;
   if (!day) return null;
   const time = extractEventTime(event.title);
@@ -223,6 +226,10 @@ export function matchCalendarEvent(event, calendarEvents) {
     const sameDay = item.start?.date ? startDay <= day && day < endDay : startDay <= day && day <= endDay;
     if (!sameDay) continue;
     if (time && item.start?.dateTime && item.start.dateTime.slice(11, 16) !== `${String(time.hours).padStart(2, '0')}:${String(time.minutes).padStart(2, '0')}`) continue;
+    if (exact) {
+      if (sameTitle(item.summary) === sameTitle(event.title)) return item;
+      continue;
+    }
     const theirs = titleStems(item.summary || '');
     if (!theirs.size) continue;
     const shared = [...mine].filter(stem => theirs.has(stem)).length;

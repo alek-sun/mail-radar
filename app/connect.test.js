@@ -160,18 +160,61 @@ test('mail is checked without a Google key', async t => {
   const results = [1, 2].map(index => ({ id: id(index), candidate: true, important: index === 1, category: 'finance', headline: `Headline ${index}`, summary: 'Pay by Friday.', events: [], level: 0 }));
   const google = { '/api/tags': [200, { models: [{ name: 'qwen3.5:4b' }] }], '/api/chat': [200, { message: { content: JSON.stringify({ results, reply: [1], ids: [] }) } }] };
   const own = plainLetter({ msgid: msgid(7), from: email, to: 'lena@example.com', labels: ['\\Sent'], subject: 'Sent by me' });
-  const app = await install(t, { mail: [...letters(2), own], google, env: { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
+  const mail = letters(2);
+  mail[0].headers += 'List-Unsubscribe: <mailto:leave@list.example?subject=stop>\r\n';
+  const app = await install(t, { mail: [...mail, own], google, env: { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
   assert.equal((await app.ask('/api/status')).configured, false);
   await app.connect();
-  let progress;
-  for (let attempt = 0; attempt < 100 && !['complete', 'error'].includes(progress?.phase); attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 50));
-    progress = await app.ask('/api/progress');
-  }
-  assert.deepEqual([progress.phase, progress.error || ''], ['complete', '']);
+  const checked = async (before = 0) => {
+    let progress;
+    for (let attempt = 0; attempt < 100 && !(['complete', 'error'].includes(progress?.phase) && progress.lastUpdated !== before); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      progress = await app.ask('/api/progress');
+    }
+    assert.deepEqual([progress.phase, progress.error || ''], ['complete', '']);
+    return progress.lastUpdated;
+  };
+  const first = await checked();
   const { messages } = await app.ask('/api/messages');
   assert.deepEqual(messages.map(item => [item.id, item.threadId, item.subject, item.headline, item.senderEmail, item.isRead]), [[id(1), id(1), 'Letter 1', 'Headline 1', 'lena@example.com', false]]);
   assert.equal(messages[0].date, app.gmail.find(msgid(1)).date.toISOString());
+
+  // «Отписано» outlives the next check, which builds the letters anew.
+  assert.equal((await app.post(`/api/messages/${id(1)}/unsubscribe`)).method, 'mailto');
+  assert.equal((await app.post('/api/refresh')).code, 202);
+  await checked(first);
+  assert.equal((await app.ask('/api/messages')).messages[0].unsubscribed, 'mailto');
+});
+
+test('«Архивировать прочитанные» takes only the letters the page shows', async t => {
+  const mail = letters(3);
+  mail[0].seen = mail[1].seen = true;
+  const app = await install(t, { mail });
+  const { accountId } = await app.connect();
+  await fs.writeFile(app.file('important-mail.json', accountId), JSON.stringify({ messages: [card(1), card(2), card(3)] }));
+  assert.equal((await app.post('/api/messages/archive-read', { category: 'all' })).code, 400);
+  const answer = await app.post('/api/messages/archive-read', { category: 'all', ids: [id(1), id(3)] });
+  assert.deepEqual([answer.code, answer.archivedCount, answer.messages.map(item => item.id)], [200, 1, [id(2), id(3)]]);
+  assert.deepEqual([1, 2, 3].map(index => app.gmail.find(msgid(index)).labels), [[], ['\\Inbox'], ['\\Inbox']]);
+});
+
+test('archiving a letter removes its own calendar event, not one with a similar title', async t => {
+  const date = new Date().toISOString().slice(0, 10);
+  const day = { start: { date }, end: { date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) } };
+  const event = title => [{ date, title, kind: 'deadline', location: '' }];
+  const events = '/calendar/v3/calendars/primary/events';
+  const app = await install(t, {
+    files: { ...googleAccount, 'accounts/main/important-mail.json': { messages: [card(1, { events: event('Pay Amsterdam hotel') }), card(2, { events: event('Parcel from Utrecht') })] } },
+    google: {
+      [events]: [200, { items: [{ id: 'dinner', summary: 'Dinner Amsterdam', ...day }, { id: 'parcel', summary: 'Parcel from Utrecht', ...day }] }],
+      [`${events}/dinner`]: [200, {}], [`${events}/parcel`]: [200, {}],
+      'messages/batchModify': [200, {}], [`messages/${id(1)}/modify`]: [200, {}], [`messages/${id(2)}/modify`]: [200, {}]
+    }
+  });
+  assert.deepEqual(Object.values((await app.ask('/api/calendar/match')).matches).map(match => match.id), ['dinner', 'parcel']);
+  assert.deepEqual((await app.post(`/api/messages/${id(1)}/hide`)).calendar, { removed: 0 });
+  assert.deepEqual((await app.post(`/api/messages/${id(2)}/hide`)).calendar, { removed: 1 });
+  assert.deepEqual(JSON.parse(await fs.readFile(app.file('calendar-removed.json'), 'utf8')), { [id(2)]: ['parcel'] });
 });
 
 test('a revoked password asks for a new one; a busy or lost server does not', async t => {

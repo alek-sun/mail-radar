@@ -256,6 +256,15 @@ test('matchCalendarEvent needs the same day, a shared specific word and the same
   assert.equal(matchCalendarEvent({ date: '2026-12-22', title: 'Запись' }, calendar), null);
 });
 
+test('matchCalendarEvent with `exact` takes only the same title', () => {
+  const day = { start: { date: '2026-12-30' }, end: { date: '2026-12-31' } };
+  const calendar = [{ id: 'own', summary: 'Dinner Amsterdam', ...day }, { id: 'same', summary: 'pay  Amsterdam hotel!', ...day }];
+  const event = { date: '2026-12-30', title: 'Pay Amsterdam hotel' };
+  assert.equal(matchCalendarEvent(event, calendar)?.id, 'own');
+  assert.equal(matchCalendarEvent(event, calendar, { exact: true })?.id, 'same');
+  assert.equal(matchCalendarEvent(event, calendar.slice(0, 1), { exact: true }), null);
+});
+
 test('busyEvents keeps only entries that take time', () => {
   const at = { start: { dateTime: '2026-12-21T10:00:00+01:00' }, end: { dateTime: '2026-12-21T11:00:00+01:00' } };
   const kept = busyEvents([

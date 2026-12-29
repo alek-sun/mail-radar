@@ -38,7 +38,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - **Mute a sender:** **Mute sender** in a letter's details. Letters from that address no longer show in Mail Radar, now or later. Letters in **Security** still do, and nothing changes in Gmail. To bring a sender back, press **⋯** → **Mail** → **Muted senders**.
 - **Delete:** `Cmd+Backspace` or the bin icon. Deleted letters stay in the bin tab for 30 days.
 - **Read and unread:** a letter is marked read, in Gmail too, once its card has been on screen for a second.
-- **Clear what you have read:** **Archive read emails** above the list archives the read letters of the open tab, in Gmail too.
+- **Clear what you have read:** **Archive read emails** above the list archives the read letters you see in the open tab, in Gmail too. With a search or a filter on, the other letters stay.
 - **Start over:** **⋯** → **Mail** → **Restore archived and mark unread** brings archived letters back and marks saved letters unread, in Gmail too.
 - **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
 - **If something fails:** when a letter could not be archived, deleted or brought back, the notice at the bottom says why and has **Try again**. The letter stays where it was.
