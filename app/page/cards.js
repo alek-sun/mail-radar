@@ -4,7 +4,6 @@ import { tr, uiLocale } from '../i18n.js';
 import {
   awaitsReply, cleanAddress, eventCountdown, mutedFilter, nearestUpcomingEvent, replyNotNeeded, senderOf
 } from '../mail-helpers.js';
-import { loadSavedMessages } from '../app.js';
 import { api } from './connection.js';
 import { expandedIds, setCardExpanded } from './details.js';
 import { archiveMailIcon, loadCalendarSync, restoreMailIcon, trashMailIcon } from './event-actions.js';
@@ -13,6 +12,7 @@ import { isCustomCategory, openSender, showSender } from './filters.js';
 import { cardDateParts, categoryIcon, categoryOf, formatDate } from './header.js';
 import { $ } from './language.js';
 import { quietRender, render } from './list.js';
+import { loadSavedMessages } from './loading.js';
 import { applyServerLists, archiveMail, collapseCard, findCard, restoreMails, trashMail } from './moves.js';
 import { setMessage, showToast } from './notices.js';
 import { moreMenu } from './refresh.js';

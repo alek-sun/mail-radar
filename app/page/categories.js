@@ -1,12 +1,12 @@
 // First: the page starts in this order.
 import './tab-icon.js';
 import { tr, uiLocale } from '../i18n.js';
-import { renderModelJobs } from '../app.js';
 import { api } from './connection.js';
 import { customCategoryFor, isCustomCategory } from './filters.js';
 import { categoryLabels, iconSvg, messageCategories, renderRefreshSettings } from './header.js';
 import { $ } from './language.js';
 import { render, switchCategory, syncList } from './list.js';
+import { renderModelJobs } from './loading.js';
 import { setMessage, showToast } from './notices.js';
 import { setRollingText } from './progress.js';
 import { categoryTabs, shared } from './state.js';

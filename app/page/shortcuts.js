@@ -1,11 +1,11 @@
 // First: the page starts in this order.
 import './appearance.js';
-import { loadSavedMessages } from '../app.js';
 import { api } from './connection.js';
 import { toggleCardDetails } from './details.js';
 import { mailPeriodDays, periodLabel, renderRefreshSettings, showPeriod } from './header.js';
 import { $ } from './language.js';
 import { firstCardOnScreen, isIdleFocus, render, targetCard } from './list.js';
+import { loadSavedMessages } from './loading.js';
 import { archiveMail, findCard, restoreMails, trashMail } from './moves.js';
 import { setMessage, showToast } from './notices.js';
 import { getMailById } from './read-status.js';

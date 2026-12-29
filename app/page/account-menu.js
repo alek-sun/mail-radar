@@ -2,7 +2,6 @@
 import './today.js';
 import { tr } from '../i18n.js';
 import { updatePinnedNew } from '../mail-helpers.js';
-import { loadSavedMessages } from '../app.js';
 import { switchAccount } from './accounts.js';
 import { setMutedSenders } from './cards.js';
 import { setCustomCategories } from './categories.js';
@@ -12,6 +11,7 @@ import { capitalize, escapeText } from './event-row.js';
 import { renderRefreshSettings, scheduleClock, showLastUpdated } from './header.js';
 import { $ } from './language.js';
 import { render, syncList } from './list.js';
+import { loadSavedMessages } from './loading.js';
 import { applyServerLists } from './moves.js';
 import { setMessage, showToast } from './notices.js';
 import { closeReplyPopover, forgetReplies, removedReplies, replyDrafts } from './replies.js';

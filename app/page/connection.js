@@ -2,11 +2,11 @@
 import './calendar.js';
 import { tr, uiLocale } from '../i18n.js';
 import { modelChecklist, parseGoogleClient, startState } from '../mail-helpers.js';
-import { renderModelBusy } from '../app.js';
 import { renderAccounts } from './accounts.js';
 import { renderCategorySuggest } from './categories.js';
 import { $ } from './language.js';
 import { render } from './list.js';
+import { renderModelBusy } from './loading.js';
 import { messageText, setMessage, showCurrentEmail, showToast } from './notices.js';
 import { refresh, serverStopped } from './refresh.js';
 import { forgetReplies } from './replies.js';
