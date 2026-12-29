@@ -4,9 +4,10 @@ import { owlSpeciesByKey } from '../owl-species.js';
 import { sentences, tr } from '../i18n.js';
 import { formatNextRefresh } from '../mail-helpers.js';
 import {
-  clearCache, escapeText, loadSavedMessages, owlGrumble, owlLineQueue, prefetchOwlLine, prepareOwlMailFacts,
-  refreshAccountCounts, renderOwlLog, showOwlFact
+  clearCache, loadSavedMessages, owlGrumble, owlLineQueue, prefetchOwlLine, prepareOwlMailFacts, refreshAccountCounts,
+  renderOwlLog, showOwlFact
 } from '../app.js';
+import { escapeText } from './event-row.js';
 import { formatDate, formatRelativeDate, loadRefreshSettings } from './header.js';
 import { $ } from './language.js';
 import { reducedMotion, shared } from './state.js';

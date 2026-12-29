@@ -3,9 +3,9 @@ import './accounts.js';
 import { uiLocale } from '../i18n.js';
 import { dayAndMonth, formatNextRefresh, plural } from '../mail-helpers.js';
 import {
-  api, applyHiddenCategories, applyNotifySettings, applyTabOrder, askMailTime, capitalize, isoDate, render,
-  renderCalendar
+  api, applyHiddenCategories, applyNotifySettings, applyTabOrder, askMailTime, render, renderCalendar
 } from '../app.js';
+import { capitalize, isoDate } from './event-row.js';
 import { $ } from './language.js';
 import { renderIdlePhase, setOdometer, setRollingText } from './progress.js';
 import {

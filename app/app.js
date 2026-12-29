@@ -1,16 +1,16 @@
 // First: the page starts in this order.
 import {
-  applyOwlPrefs, cellMode, cellStepper, lastProgress, owlPrefs, playOwlHoot, progressHideTimer, renderProgress,
-  saveOwlPrefs, setOdometer, setRollingText, showIdleOwl
-} from './page/progress.js';
+  capitalize, escapeText, eventKinds, isoDate, linkifyText, markBriefly, newEventAge, renderCalendarEvent,
+  summaryHtml
+} from './page/event-row.js';
 import { fussLines, mouseReplies, owlFactTopics, owlFacts, owlLine, pixelFussLines } from './owl-lines.js';
 import { feedbackStore, isRejected, pickWeighted, rateText, ratingOf, textWeight } from './feedback.js';
 import { owlSpeciesByKey } from './owl-species.js';
 import { language, languageInfo, languages, sentences, tr, uiLocale } from './i18n.js';
 import {
   awaitsReply, busyTimeText, calendarOverlaps, cleanAddress, createActiveTime, eventCountdown, extractEventTime,
-  filterMail, formatMinutes, googleCalendarUrl, groupByDay, inLanguage, isOtherLanguage, linkifyParts, modelChecklist,
-  mutedFilter, nearestUpcomingEvent, parseGoogleClient, plural, readReplyDraft, removeReplyDraft, replyNotNeeded,
+  filterMail, formatMinutes, googleCalendarUrl, groupByDay, inLanguage, isOtherLanguage, modelChecklist, mutedFilter,
+  nearestUpcomingEvent, parseGoogleClient, plural, readReplyDraft, removeReplyDraft, replyNotNeeded,
   replyTextLanguage, saveReplyDraft, savedReplyDrafts, searchElsewhere, senderOf, settleReplyDrafts, startState,
   toLanguage, updatePinnedNew
 } from './mail-helpers.js';
@@ -26,149 +26,15 @@ import {
   clearConnectionNotice, hideToastLine, messageText, setMessage, showCurrentEmail, showToast, toastLines, toastSeq
 } from './page/notices.js';
 import {
+  applyOwlPrefs, cellMode, cellStepper, lastProgress, owlPrefs, playOwlHoot, progressHideTimer, renderProgress,
+  saveOwlPrefs, setOdometer, setRollingText, showIdleOwl
+} from './page/progress.js';
+import {
   accountKey, allWithTaken, calendarExpandedKey, cards, categoryTabs, createSlidingIndicator, customPool, jobCubes,
   jobRows, marketingLevelKey, marketingLevelOptions, marketingVisible, message, narrowPage, pendingReadTimers,
   readStatusInFlight, reducedMotion, refreshFrequencyOptions, shared, skipAutoRefreshKey, storage,
   suppressAutoReadUntilExit
 } from './page/state.js';
-
-// Escaped text with clickable links; links open in a new tab.
-function linkifyText(value) {
-  return linkifyParts(value).map(part => part.href
-    ? `<a class="text-link" href="${escapeText(part.href)}" title="${escapeText(part.title)}"${part.href.startsWith('mailto:') ? '' : ' target="_blank" rel="noreferrer noopener"'}>${escapeText(part.label)}</a>`
-    : escapeText(part.text)).join('');
-}
-
-// Summary on the card: links as in linkifyText(), and dates, times and amounts marked so the eye finds them.
-// Month names of the interface language as they stand after a day number («14 January», «14. Januar», «14 de enero»).
-const localMonths = [...new Set(Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' })
-  .formatToParts(new Date(2026, month, 14)).find(part => part.type === 'month').value))].join('|');
-const summaryFactPattern = new RegExp([
-  String.raw`\b\d{1,2}(?:[–-]\d{1,2})?\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+\d{4}(?:\s+года?)?)?`,
-  String.raw`\b\d{1,2}\.?\s+(?:de\s+)?(?:${localMonths})(?:\s+(?:de\s+)?\d{4})?|\b(?:${localMonths})\s+\d{1,2}(?:,\s+\d{4})?\b`,
-  String.raw`\b\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\b`,
-  String.raw`\b\d{1,2}:\d{2}\b`,
-  String.raw`(?:€|\$|£)\s?\d[\d\s.,]*\d|\b\d[\d\s]*(?:[.,]\d+)?\s?(?:€|евро|EUR|USD|\$|₽|руб(?:\.|лей|ля)?)`
-].join('|'), 'giu');
-function summaryHtml(value) {
-  return linkifyParts(value).map(part => part.href
-    ? `<a class="text-link" href="${escapeText(part.href)}" title="${escapeText(part.title)}"${part.href.startsWith('mailto:') ? '' : ' target="_blank" rel="noreferrer noopener"'}>${escapeText(part.label)}</a>`
-    : escapeText(part.text).replace(summaryFactPattern, match => `<mark class="fact">${match}</mark>`)).join('');
-}
-
-export function escapeText(value) {
-  return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-}
-
-const eventKinds = { deadline: 'Дедлайн', appointment: 'Запись', meeting: 'Встреча', reminder: 'Напоминание' };
-
-export function isoDate(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-export function capitalize(text) {
-  return text ? text[0].toLocaleUpperCase(uiLocale()) + text.slice(1) : text;
-}
-
-// A new event is marked only briefly: from the moment this page first sees it as new.
-const newEventMarkMs = 6_000;
-const newEventSeenAt = new Map();
-function newEventAge(event) {
-  if (!event.isNew) return Infinity;
-  const key = `${event.mail.id}|${event.date}|${event.title}`;
-  if (!newEventSeenAt.has(key)) newEventSeenAt.set(key, Date.now());
-  return Date.now() - newEventSeenAt.get(key);
-}
-// Continues a running CSS animation across re-renders and removes the mark when its time is up.
-function markBriefly(element, className, age, durationMs, onEnd = () => element.classList.remove(className)) {
-  if (age >= durationMs) return;
-  element.classList.add(className);
-  element.style.animationDelay = `${-age}ms`;
-  setTimeout(onEnd, durationMs - age);
-}
-
-function renderCalendarEvent(event) {
-  const date = new Date(`${event.date}T12:00:00`);
-  const countdown = eventCountdown(event.date);
-  const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(event.mail, event));
-  const row = document.createElement('article');
-  row.className = `calendar-event${inGoogle ? ' in-calendar' : ''}${countdown?.soon ? ' is-soon' : ''}`;
-  row.dataset.category = categoryOf(event.mail);
-  row.dataset.eventKey = eventRowKey(event.mail, event);
-  const dateBlock = document.createElement('div');
-  dateBlock.className = 'calendar-event-day';
-  const dayNumber = document.createElement('strong');
-  dayNumber.textContent = String(date.getDate());
-  const weekday = document.createElement('span');
-  weekday.textContent = new Intl.DateTimeFormat(uiLocale(), { weekday: 'short' }).format(date);
-  dateBlock.append(dayNumber, weekday);
-  const body = document.createElement('div');
-  body.className = 'calendar-event-body';
-  const title = document.createElement('p');
-  title.className = 'calendar-event-title';
-  const titleButton = document.createElement('button');
-  titleButton.type = 'button';
-  titleButton.className = 'calendar-event-open';
-  titleButton.textContent = event.title;
-  titleButton.title = tr('Показать письмо в списке');
-  titleButton.addEventListener('click', () => openMailCard(event.mail.id));
-  title.append(titleButton);
-  const meta = document.createElement('p');
-  meta.className = 'calendar-event-meta';
-  if (countdown) {
-    const badge = document.createElement('span');
-    badge.className = 'event-countdown';
-    badge.textContent = capitalize(countdown.label);
-    meta.append(badge);
-  }
-  meta.append([tr(eventKinds[event.kind] || 'Событие'), event.mail.senderName].filter(Boolean).join(' · '));
-  const age = newEventAge(event);
-  if (age < newEventMarkMs) {
-    const badge = document.createElement('span');
-    badge.className = 'event-new-badge';
-    // Inside the event title, which the page does not translate: translated here.
-    badge.textContent = tr('Новое');
-    title.append(badge);
-    markBriefly(badge, 'is-fading', age, newEventMarkMs, () => badge.remove());
-  }
-  body.append(title, meta);
-  if (!inGoogle) {
-    const overlap = overlapLine();
-    showOverlap(overlap, event.date, eventTimeText(event.mail, event));
-    body.append(overlap);
-  }
-  const links = document.createElement('div');
-  links.className = 'calendar-event-links';
-  const calendarAction = renderCalendarAction(event.mail, event, 'calendar');
-  if (calendarAction) links.append(calendarAction);
-  if (event.location) {
-    const mapLink = document.createElement('a');
-    mapLink.className = 'calendar-event-location';
-    mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`;
-    mapLink.target = '_blank';
-    mapLink.rel = 'noreferrer';
-    mapLink.textContent = `На карте · ${event.location}`;
-    links.append(mapLink);
-  }
-  if (links.childElementCount) body.append(links);
-  const hideButton = document.createElement('button');
-  hideButton.className = 'calendar-event-button calendar-event-hide';
-  hideButton.type = 'button';
-  hideButton.title = 'Скрыть из календаря';
-  hideButton.setAttribute('aria-label', hideButton.title);
-  hideButton.innerHTML = hideEventIcon;
-  hideButton.addEventListener('click', clickEvent => void hideCalendarEvent(hideButton, event.mail, event, { byKeyboard: !clickEvent.detail }));
-  const actions = document.createElement('div');
-  actions.className = 'calendar-event-actions';
-  actions.append(hideButton, eventMenuButton(event.mail, event));
-  row.append(dateBlock, body, actions);
-  // The whole row leads to the mail; its own links and buttons keep their actions.
-  row.addEventListener('click', clickEvent => {
-    if (clickEvent.target.closest('a, button')) return;
-    openMailCard(event.mail.id);
-  });
-  return row;
-}
 
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
 // Answers to archive, trash and the like carry the saved letters without the read state, «can reply», «replied» and the
@@ -714,8 +580,8 @@ async function restoreMails(ids, { silent = false } = {}) {
 
 // «Скрыть из календаря»: one event leaves the grid, the list and the day popover. The letter, Gmail and Google Calendar
 // stay as they are, so it can always come back: «Отменить» or «Скрытые события» under the list.
-const hideEventIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 19.5l15-15"/></svg>';
-const eventRowKey = (mail, event) => `${mail.id}|${calendarEventKey(event)}`;
+export const hideEventIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 19.5l15-15"/></svg>';
+export const eventRowKey = (mail, event) => `${mail.id}|${calendarEventKey(event)}`;
 const findEventRow = key => [...document.querySelectorAll('#calendar-events .calendar-event')].find(row => row.dataset.eventKey === key);
 function setHiddenEvents(marks) {
   const changed = JSON.stringify(marks) !== JSON.stringify(shared.hiddenEvents);
@@ -778,7 +644,7 @@ function settleDetailsEye(button, mail, event, byKeyboard) {
   const row = [...document.querySelectorAll('.details-event')].find(item => item.dataset.eventKey === eventRowKey(mail, event));
   row?.querySelector('.details-event-eye')?.focus({ preventScroll: true });
 }
-async function hideCalendarEvent(button, mail, event, { byKeyboard = false } = {}) {
+export async function hideCalendarEvent(button, mail, event, { byKeyboard = false } = {}) {
   const popoverDate = button.closest('.day-popover')?.dataset.date;
   const eyes = () => [...document.querySelectorAll(popoverDate ? '.day-popover-hide' : '.calendar-event-hide')];
   const index = eyes().indexOf(button);
@@ -861,9 +727,9 @@ function renderHiddenEvents(hidden) {
 }
 
 // Google Calendar sync: which events from mail are already in the primary calendar, and quick adding.
-let calendarSync = { status: 'unknown', matches: {}, busy: [] };
+export let calendarSync = { status: 'unknown', matches: {}, busy: [] };
 const calendarKey = (mail, event) => `${mail.id}|${event.date}|${event.title}`;
-const calendarMatch = (mail, event) => calendarSync.matches[calendarKey(mail, event)];
+export const calendarMatch = (mail, event) => calendarSync.matches[calendarKey(mail, event)];
 
 async function loadCalendarSync() {
   try {
@@ -882,13 +748,13 @@ async function loadCalendarSync() {
 
 // «Пересекается: Стоматолог, 10:00–11:00» for an event that is not in the calendar yet; hidden when there is no time, no
 // overlap or no calendar access. Calendar titles are other people's text: set as text and never translated.
-function overlapLine() {
+export function overlapLine() {
   const line = document.createElement('p');
   line.className = 'calendar-overlap';
   line.hidden = true;
   return line;
 }
-function showOverlap(line, date, time) {
+export function showOverlap(line, date, time) {
   const found = calendarSync.status === 'ok' ? calendarOverlaps({ date, time }, calendarSync.busy, calendarSync.covered) : [];
   line.hidden = !found.length;
   line.replaceChildren();
@@ -927,7 +793,7 @@ function calendarSyncHint() {
 }
 
 // "✓ В календаре" for a matched event, "Добавить в календарь" when sync works, the prefilled Google link otherwise.
-function renderCalendarAction(mail, event, place) {
+export function renderCalendarAction(mail, event, place) {
   const match = calendarSync.status === 'ok' ? calendarMatch(mail, event) : null;
   const linkClass = place === 'details' ? 'details-link' : '';
   if (match) {
@@ -981,7 +847,7 @@ function letterTimes(mail, event) {
   const found = [event.title, mail.headline, mail.summary].flatMap(text => [...String(text || '').matchAll(/(?:^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)].map(match => `${pad(match[1])}:${match[2]}`));
   return [...new Set(found)];
 }
-function eventTimeText(mail, event) {
+export function eventTimeText(mail, event) {
   const summaryTimes = String(mail.summary || '').match(/(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g) || [];
   const time = extractEventTime(event.title) || extractEventTime(mail.headline) || (summaryTimes.length === 1 ? extractEventTime(mail.summary) : null);
   const pad = value => String(value).padStart(2, '0');
@@ -1093,7 +959,7 @@ const eventMenu = $('#event-menu');
 eventMenu.innerHTML = `<button class="menu-item" type="button" role="menuitem" tabindex="-1" data-action="archive">${archiveMailIcon}<span>Переместить письмо в архив</span></button>
   <button class="menu-item is-danger" type="button" role="menuitem" tabindex="-1" data-action="trash">${trashMailIcon}<span>Удалить письмо в корзину Gmail</span></button>`;
 let openedEventMenu = null; // { mail, key, inPopover, anchor }
-function eventMenuButton(mail, event, { inPopover = false } = {}) {
+export function eventMenuButton(mail, event, { inPopover = false } = {}) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = `${inPopover ? 'day-popover-button' : 'calendar-event-button'} event-more`;
@@ -3285,7 +3151,7 @@ function showInCalendar(date) {
 }
 
 // From the calendar back to the list: show the mail, open its details and highlight the card.
-function openMailCard(id) {
+export function openMailCard(id) {
   if (!shared.allMessages.some(item => item.id === id)) return;
   let card = findCard(id);
   if (!card) {
