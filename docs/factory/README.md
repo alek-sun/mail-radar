@@ -1,14 +1,48 @@
-# Mail Radar factory
+<h1 align="center">Mail Radar factory</h1>
 
-Claude Code agents propose, check, build and document improvements; the owner only makes decisions.
+<p align="center"><b>Claude Code agents propose, build, check and document improvements. The owner only decides.</b></p>
 
-This is the full description. A short one with diagrams is [OVERVIEW.en.md](OVERVIEW.en.md). The bot speaks Russian: button names below are translations, the Russian labels are in [Button names](#button-names).
+<p align="center">
+  <img alt="agents: Claude Code" src="https://img.shields.io/badge/agents-Claude_Code-2457c5?style=flat-square">
+  <img alt="runs on: GitHub Actions" src="https://img.shields.io/badge/runs_on-GitHub_Actions-2457c5?style=flat-square">
+  <img alt="control: Telegram" src="https://img.shields.io/badge/control-Telegram-2457c5?style=flat-square">
+  <a href="https://github.com/alek-sun/mail-radar/actions/workflows/bot-tests.yml"><img alt="Bot tests" src="https://img.shields.io/github/actions/workflow/status/alek-sun/mail-radar/bot-tests.yml?branch=master&label=bot%20tests&style=flat-square"></a>
+  <a href="https://github.com/alek-sun/mail-radar/actions/workflows/workflow-lint.yml"><img alt="Workflow lint" src="https://img.shields.io/github/actions/workflow/status/alek-sun/mail-radar/workflow-lint.yml?branch=master&label=workflow%20lint&style=flat-square"></a>
+</p>
 
-**Map with results**: `docs/factory/factory-map.png`, shown in the root `README.md` ("Agent factory"). It has the path of a task with the queue, the path of another person's PR, control from Telegram and measured numbers. Build it in `docs/factory`: `python3 factory-map.py` writes `factory-map.html`, and the PNG is a picture of the `.page` element (1920×2100) at scale 2. The numbers are a snapshot of GitHub data for 23–28 December 2026, typed into `factory-map.py` by hand; they do not update themselves. When you change them, change the dates on the map too. **Change the map only with the owner's consent.**
+<p align="center">
+  <a href="#the-team">Team</a> ·
+  <a href="#cycle">Cycle</a> ·
+  <a href="#auto-mode">Auto mode</a> ·
+  <a href="#safety">Safety</a> ·
+  <a href="#the-telegram-bot">Telegram bot</a> ·
+  <a href="#setup">Setup</a> ·
+  <a href="#running-things-by-hand">By hand</a>
+</p>
 
-**16:9 slide without numbers**: `docs/factory/factory-diagram.png`. The vertical 4:5 version for LinkedIn is `factory-diagram-4x5.png`. Both come from `docs/factory/factory-diagram.py` (`python3 factory-diagram.py factory-diagram.html factory-diagram-4x5.html`); the PNGs are pictures of the page at 1920×1080 and 1080×1350, scale 2. The Docs agent does not edit `docs/factory/` (its changes there are thrown away), so there is a **rule: after every change to the factory or the bot** (a step, role, model, button, command, or a measure for safety, resilience or saving that is added or removed) **update both slides, `OVERVIEW.en.md` and this file in the same set of commits.** If the change is not visible in a picture, leave the picture alone.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-map-dark.png">
+  <img src="factory-map-light.png" alt="The path of a change: the PM agent brings an idea, the owner presses Do, the Developer agent builds it, a script opens the pull request, the QA agent checks it in a browser, the owner presses Merge and the Writer agent updates the docs. 33 improvements shipped on 24–29 December 2026, usually 1 h 13 min from Do to merged, 19 without rework, about $4 each" width="100%">
+</picture>
 
-## Roles
+> [!TIP]
+> This is the full description. For five minutes of reading, take the [overview](OVERVIEW.en.md).
+> The bot speaks Russian: button names here are translations, the Russian labels are in [Button names](#button-names).
+
+## The team
+
+| Agent | Model | What it does | Starts |
+|:-:|---|---|---|
+| <img src="owls/eagle.png" width="48" alt=""><br>**PM** | Sonnet | brings small ideas, turns the owner's words into a task | daily, `/ideas`, `/task` |
+| <img src="owls/grey.png" width="48" alt=""><br>**Developer** | Opus | code, tests, translations, rework, conflicts | "Do" or auto mode |
+| <img src="owls/spectacled.png" width="48" alt=""><br>**QA** | Haiku, Sonnet, Opus | rates ideas, clicks through the change on demo mail, reads outside pull requests | after new ideas and after every change |
+| <img src="owls/barn.png" width="48" alt=""><br>**Writer** | Sonnet | docs and screenshots | after a merge, twice a day |
+| <img src="owls/snowy.png" width="48" alt=""><br>**Bot** | no model | brings every decision to Telegram, starts what comes next | every minute |
+
+### Every role in detail
+
+<details>
+<summary>Where each one runs, when it starts and what it may do</summary>
 
 | Role | Where | When | Rights |
 |---|---|---|---|
@@ -27,6 +61,8 @@ This is the full description. A short one with diagrams is [OVERVIEW.en.md](OVER
 | Tech Writer (`.claude/agents/tech-writer.md`) | local Claude Code | after the Developer | edits documents |
 
 The shared rules are in `docs/factory/RULES.md` (the local `CLAUDE.md` is not in Git and is not available in the cloud).
+
+</details>
 
 ## Cycle
 
@@ -96,6 +132,11 @@ The brief is public: do not put anything personal in the task.
 
 ## Auto mode
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-auto-dark.png">
+  <img src="factory-auto-light.png" alt="Auto mode: pick a small task after 10:00, build, check with up to five reworks, then merge if everything is clean or leave it to the owner if it is doubtful" width="100%">
+</picture>
+
 `/auto` in the bot switches it The default is manual: the owner decides everything. In auto mode the factory builds and merges one improvement a day by itself. The logic is in `factory-auto.mjs`, the step "Auto mode" of every Telegram poll; the state is the field `auto` in the issue "Factory state".
 
 - **Choosing a task**: once a day after 10:00 Amsterdam time, if the queue is empty and no task is in progress. PRs that wait for the owner do not get in the way. It takes an undecided proposal that QA rated feasible (`yes`) with effort S or M: the owner's tasks first, then S, then older ones. The issue gets the labels `accepted` and `auto` and joins the ordinary queue. If nothing fits, the PM is asked again and again, up to five times a day (`auto.asks`); a failed PM run counts and is followed by the next one. After two requests without a "yes", a "partly" proposal is taken too. Only after five does the bot say, with a sound, that there is no improvement today. The day is closed only once the task is in the queue, so a failed call to GitHub is made up for by the next poll. L, "no" and deferred proposals are never taken.
@@ -124,6 +165,11 @@ The brief is public: do not put anything personal in the task.
 - **Workflow checks**: on every push that changes `.github/`, `workflow-lint.yml` runs actionlint and zizmor (dangerous substitutions, credentials in checkout, needless secrets, vulnerable actions). Once a week Dependabot sends a PR that updates the pinned SHAs of the actions; the owner merges it, and the factory does not touch such PRs.
 
 ## Safety
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-safety-dark.png">
+  <img src="factory-safety-light.png" alt="Two separate jobs: the agent job has a model, a read-only token and a limited network; only files go to the publish job, which has no model, looks for secrets and opens the pull request" width="100%">
+</picture>
 
 - **Another person's code does not run next to secrets until the owner has taken the PR after a review.** The reviewing agent works in a copy of `master`, with the PR next to it as text (`.factory-outside/`); it can only read the working folder, with no shell, edits or network. The PR's tests run in a job without a single secret. Long unbroken strings are cut from the agent's answer, so that a token cannot leave through the report. The remaining risk: a model may miss harmful code, and after "Take into the factory" that code runs next to the Claude token like the factory's own. When in doubt, look at the changes first, through the link in the report.
 - The repository is public, so agents do not react to `@claude` or to other people's issues and comments (another person's PR is read only when the owner presses the button). Runs start only on schedule, by hand, by the owner's buttons and commands to the bot, or from the factory's own workflows (tests: on a push to `master`). Of the past proposals, only those created by `github-actions` are read.
@@ -165,6 +211,11 @@ To check the setup:
 3. Any push to `app`: a green run of "Tests on push".
 
 ## The Telegram bot
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-telegram-dark.png">
+  <img src="factory-telegram-light.png" alt="The Telegram bot: an idea arrives with Do, Later and Reject; a live message shows the stages with Stop; the result comes with Merge, Reject, What's wrong and Open on Mac; below are the commands" width="100%">
+</picture>
 
 ### Messages
 
@@ -233,3 +284,14 @@ It is under a QA result, under the messages about a resolved conflict and about 
 - **Summary for another period**, locally: `GITHUB_REPOSITORY=alek-sun/mail-radar DRY_RUN=1 node .github/scripts/factory-summary.mjs 30`.
 - **Send the buttons for existing proposals again**: `gh workflow run telegram-poll.yml -R alek-sun/mail-radar -f resend="2 3"`.
 - **The list of allowed hosts** is collected like this: `egress-policy: audit`, a run, and the addresses are behind the link "View security insights" in the log of the harden-runner step (app.stepsecurity.io); then `block` again. Blocked ones are marked "Blocked" there (now this is only Claude Code telemetry to `datadoghq.com`).
+
+## Pictures
+
+| Files | Made by | Shown in |
+|---|---|---|
+| `factory-map-*`, `factory-telegram-*`, `factory-auto-*`, `factory-safety-*` (`light` and `dark`) | `factory-art.mjs`, how to run it is in its first lines | this file, the overview; the map also in the root `README.md` |
+| `factory-diagram.png` (16:9), `factory-diagram-4x5.png` (LinkedIn) | `python3 factory-diagram.py factory-diagram.html factory-diagram-4x5.html`, then a picture of each page at 1920×1080 and 1080×1350, scale 2 | outside GitHub |
+| `owls/*.png` | the owl species of the app, one per agent | the table above, `factory-art.mjs` |
+
+- **Rule: after every change to the factory or the bot** (a step, role, model, button, command, or a measure for safety, resilience or saving) **update the pictures that show it, `OVERVIEW.en.md` and this file in the same set of commits.** If the change is not visible in a picture, leave the picture alone. The Docs agent does not edit `docs/factory/`: its changes there are thrown away.
+- **Change the map only with the owner's consent.** Its numbers are a snapshot of GitHub data for 24–29 December 2026, typed into `factory-art.mjs` by hand (what each one means is in a comment there). Change the dates together with them.

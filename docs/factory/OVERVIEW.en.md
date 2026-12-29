@@ -1,9 +1,26 @@
-# Agent factory
+<h1 align="center">Agent factory</h1>
 
-Mail Radar is developed by a small factory of Claude Code agents running in GitHub Actions. The agents propose, plan,
-implement, test and document changes. The owner only makes decisions, with buttons in a Telegram bot.
+<p align="center"><b>Mail Radar is developed by a small team of Claude Code agents on GitHub Actions.<br>The owner makes the decisions, with buttons in a Telegram bot.</b></p>
+
+<p align="center">
+  <a href="#lifecycle">Lifecycle</a> ·
+  <a href="#auto-mode">Auto mode</a> ·
+  <a href="#agents">Agents</a> ·
+  <a href="#how-a-job-with-a-model-is-isolated">Isolation</a> ·
+  <a href="#owners-controls-telegram">Telegram</a> ·
+  <a href="#feedback-loops">Feedback loops</a> ·
+  <a href="README.md">Full guide</a>
+</p>
 
 ## Lifecycle
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-map-dark.png">
+  <img src="factory-map-light.png" alt="The path of a change: the PM agent brings an idea, the owner presses Do, the Developer agent builds it, a script opens the pull request, the QA agent checks it in a browser, the owner presses Merge and the Writer agent updates the docs. 33 improvements shipped on 24–29 December 2026, usually 1 h 13 min from Do to merged, 19 without rework, about $4 each" width="100%">
+</picture>
+
+<details>
+<summary>The same path with every branch and workflow file</summary>
 
 ```mermaid
 flowchart TD
@@ -38,7 +55,15 @@ flowchart TD
     Merge --> Docs["Tech Writer updates docs<br/>factory-docs.yml"]
 ```
 
+</details>
+
+
 ## Auto mode
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-auto-dark.png">
+  <img src="factory-auto-light.png" alt="Auto mode: pick a small task after 10:00, build, check with up to five reworks, then merge if everything is clean or leave it to the owner if it is doubtful" width="100%">
+</picture>
 
 Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by every Telegram poll).
 
@@ -50,6 +75,17 @@ Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by ever
 - **Rollback** (`factory-rollback.yml`, no model): switching back to manual offers to undo the last one to five automatic changes. The tests run on the result in a job without write access, then a second job repeats the reverts and pushes them only if the files are the same. A PR whose code was changed again later is skipped and reported.
 
 ## Agents
+
+| Agent | Model | What it does | Starts |
+|:-:|---|---|---|
+| <img src="owls/eagle.png" width="48" alt=""><br>**PM** | Sonnet | brings small ideas, turns the owner's words into a task | daily, `/ideas`, `/task` |
+| <img src="owls/grey.png" width="48" alt=""><br>**Developer** | Opus | code, tests, translations, rework, conflicts | "Do" or auto mode |
+| <img src="owls/spectacled.png" width="48" alt=""><br>**QA** | Haiku, Sonnet, Opus | rates ideas, clicks through the change on demo mail, reads outside pull requests | after new ideas and after every change |
+| <img src="owls/barn.png" width="48" alt=""><br>**Writer** | Sonnet | docs and screenshots | after a merge, twice a day |
+| <img src="owls/snowy.png" width="48" alt=""><br>**Bot** | no model | brings every decision to Telegram, starts what comes next | every minute |
+
+<details>
+<summary>Every role with its workflow, trigger and rights</summary>
 
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
@@ -67,26 +103,16 @@ Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by ever
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
 | Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org; each run then listens to Telegram until the next one | — | read the owner's presses, commands and replies, start and cancel runs, start the next queued task, refresh the progress and status messages, report failed runs |
 
+</details>
+
 Agent instructions live in `.claude/agents/*.md`; shared rules in `docs/factory/RULES.md`.
 
 ## How a job with a model is isolated
 
-```mermaid
-flowchart LR
-    subgraph A["Agent job (model)"]
-        direction TB
-        A1["harden-runner: egress block,<br/>allow-list, no sudo"] --> A2["GITHUB_TOKEN: read-only"]
-        A2 --> A3["Claude Code: limited tools,<br/>JSON schema output"]
-        A3 --> A4["git bundle of the change"]
-    end
-    subgraph B["Publish job (no model)"]
-        direction TB
-        B1["scripts from master"] --> B2["factory-take.sh:<br/>tree only, new commit"]
-        B2 --> B3["refuse: Claude token in diff,<br/>changes to .github/"]
-        B3 --> B4["push, PR, comments,<br/>issues, Telegram"]
-    end
-    A -- "artifact (git bundle)" --> B
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-safety-dark.png">
+  <img src="factory-safety-light.png" alt="Two separate jobs: the agent job has a model, a read-only token and a limited network; only files go to the publish job, which has no model, looks for secrets and opens the pull request" width="100%">
+</picture>
 
 - **Network**: `step-security/harden-runner` with `egress-policy: block`; each workflow lists the hosts it needs (Anthropic, GitHub, npm, artifact storage; Playwright and apt only where a browser is installed). Telegram is never reachable from an agent job.
 - **Tokens**: agent jobs get a read-only `GITHUB_TOKEN` and no Telegram token. Push, PRs, comments, merges and messages happen in separate jobs without a model.
@@ -99,6 +125,11 @@ flowchart LR
 - **Authorship**: factory commits and PRs carry `Generated-by: factory <role> (<model>)`. In `master` the owner is the author of these commits (for a PR taken from another person, that person: `factory-squash.sh` reads the `Factory-outside-pr` trailer) and `github-actions[bot]` is the co-author (`factory-squash.sh`, `factory-docs.yml`); PRs are opened by the bot.
 
 ## Owner's controls (Telegram)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="factory-telegram-dark.png">
+  <img src="factory-telegram-light.png" alt="The Telegram bot: an idea arrives with Do, Later and Reject; a live message shows the stages with Stop; the result comes with Merge, Reject, What's wrong and Open on Mac; below are the commands" width="100%">
+</picture>
 
 | Where | Buttons and commands |
 |---|---|

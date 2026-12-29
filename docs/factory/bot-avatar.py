@@ -69,7 +69,7 @@ for i, name in enumerate(SCHEMES):
     row.paste(Image.open(f'/tmp/bot-avatar-{name}-circle.png'), (i * 660, 0))
 row.save('/tmp/bot-avatar-compare.png')
 
-# The same owl without a background, the envelope in the app's blue: for light pages (factory-map.png) and the Dock.
+# The same owl without a background, the envelope in the app's blue: for light pages and the Dock.
 KEY = (255, 0, 255)
 def cutout(size):
     owl = render(KEY, SCHEMES['night'], size, badge=False)
