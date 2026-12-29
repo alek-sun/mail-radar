@@ -4,7 +4,7 @@ import { tr, uiLocale } from '../i18n.js';
 import {
   awaitsReply, cleanAddress, eventCountdown, mutedFilter, nearestUpcomingEvent, replyNotNeeded, senderOf
 } from '../mail-helpers.js';
-import { loadSavedMessages, moreMenu } from '../app.js';
+import { loadSavedMessages } from '../app.js';
 import { api } from './connection.js';
 import { expandedIds, setCardExpanded } from './details.js';
 import { archiveMailIcon, loadCalendarSync, restoreMailIcon, trashMailIcon } from './event-actions.js';
@@ -15,6 +15,7 @@ import { $ } from './language.js';
 import { quietRender, render } from './list.js';
 import { applyServerLists, archiveMail, collapseCard, findCard, restoreMails, trashMail } from './moves.js';
 import { setMessage, showToast } from './notices.js';
+import { moreMenu } from './refresh.js';
 import {
   openReplyInChatGpt, openReplyPopover, renderReplyDraft, replyInline, setAwaitingReply, syncAttachMark,
   syncReplyMark

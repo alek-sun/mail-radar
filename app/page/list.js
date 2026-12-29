@@ -2,7 +2,7 @@
 import { deleteCategory, hiddenCategories, renderCustomRule, setCustomCategories } from './categories.js';
 import { tr } from '../i18n.js';
 import { filterMail, groupByDay } from '../mail-helpers.js';
-import { isMovableTab, modelMenu, moreMenu } from '../app.js';
+import { isMovableTab } from '../app.js';
 import { renderCalendar } from './calendar.js';
 import { renderMailCard } from './cards.js';
 import { api, renderStartBlock } from './connection.js';
@@ -21,6 +21,7 @@ import {
 import { setMessage, showToast } from './notices.js';
 import { setOdometer } from './progress.js';
 import { observeUnreadCards } from './read-status.js';
+import { modelMenu, moreMenu } from './refresh.js';
 import { prefetchVisible } from './replies.js';
 import {
   allWithTaken, cards, categoryTabs, createSlidingIndicator, customPool, marketingLevelKey, marketingLevelOptions,
