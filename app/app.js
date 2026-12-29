@@ -103,16 +103,68 @@ const cards = $('#cards');
 const message = $('#message');
 const categoryTabs = $('#category-tabs');
 const refreshFrequencyOptions = $('#refresh-frequency-options');
-let allMessages = [];
-let hiddenMessages = [];
-// «Маркетинг»: offers picked from unimportant mailings, kept apart from «Все», the calendar and the counters.
-let marketingMessages = [];
-// «Удалённые»: letters moved to the Gmail Trash from Mail Radar in the last 30 days (`trashedFrom` says where «Вернуть» puts them).
-let trashedMessages = [];
-// Senders muted in the open account: [{ email, name }], newest first (the server keeps the list).
-let mutedSenders = [];
-// Events hidden from the calendar, as the server keeps them (hideEvent() in calendar-events.js).
-let hiddenEvents = {};
+// What several modules change: an imported variable is read-only, a field of this object is not.
+const shared = {
+  allMessages: [],
+  hiddenMessages: [],
+  // «Маркетинг»: offers picked from unimportant mailings, kept apart from «Все», the calendar and the counters.
+  marketingMessages: [],
+  // «Удалённые»: letters moved to the Gmail Trash from Mail Radar in the last 30 days (`trashedFrom` says where «Вернуть» puts them).
+  trashedMessages: [],
+  // Senders muted in the open account: [{ email, name }], newest first (the server keeps the list).
+  mutedSenders: [],
+  // Events hidden from the calendar, as the server keeps them (hideEvent() in calendar-events.js).
+  hiddenEvents: {},
+  marketingEnabled: true,
+  newMessageIds: new Set(),
+  gmailModifyEnabled: false,
+  readVisibilityObserver: undefined,
+  readStatusQueue: Promise.resolve(),
+  mailRefreshActive: false,
+  accountIndicator: null,
+  frequencyIndicator: null,
+  clearCachePending: false,
+  customCategories: [],
+  lastPrefetch: null,
+  refreshIntervalMinutes: 60,
+  activeCategory: 'all',
+  calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  selectedCalendarDate: '',
+  messagesLoaded: false,
+  gmailStatus: null, // the last answer of /api/status
+  loadFailure: '', // why the first load failed; cleared once the letters are loaded
+  startShown: '', // the state of the start block on screen (renderStartBlock())
+  startBlockDrawn: '',
+  searchQuery: '',
+  // The model indicator: busy on the server, waited for here, why it cannot work.
+  modelBusyOnServer: false,
+  modelWorkHere: 0,
+  modelProblem: '',
+  modelTasksNow: [],
+  // Mails held in the «Новые» section until the next check ends.
+  pinnedNewIds: null,
+  resetPinnedNew: false,
+  knownMessageIds: null,
+  lastRefreshAtValue: '',
+  nextRefreshAt: 0,
+  accounts: [],
+  currentEmail: '',
+  dismissedError: '', // a closed check error is not shown again by the progress poll until that check is over
+  lastOwlPoke: 0,
+  // Bumped when an archive or trash starts and ends: a list fetched across it is stale and would bring the mail back.
+  mailEpoch: 0,
+  hiddenEventsOpen: false,
+  dayPopover: null,
+  dayFactsShown: false,
+  replyFilter: false,
+  senderFilter: null,
+  faviconBadgeShown: null,
+  suggestCategories: false,
+  renderedSignature: '',
+  shownCheckError: '', // the failed-check text put in the message bar, cleared by the next good check
+  currentModelName: '',
+  owlBubble: null
+};
 // The model rates every mailing 0–3; the slider shows mailings from the chosen level up.
 const marketingLevelOptions = [
   { label: 'Все', hint: 'Все рассылки, даже без выгоды' },
@@ -121,21 +173,13 @@ const marketingLevelOptions = [
   { label: 'Лучшие', hint: 'Скидки от 40 % и крупное бесплатное' }
 ];
 const marketingLevelKey = 'mailRadar.marketingLevel';
-let marketingLevel = (() => { try { const value = Number(localStorage.getItem(marketingLevelKey)); return Number.isInteger(value) && value >= 0 && value <= 3 && localStorage.getItem(marketingLevelKey) !== null ? value : 2; } catch { return 2; } })();
-let marketingEnabled = true;
+shared.marketingLevel = (() => { try { const value = Number(localStorage.getItem(marketingLevelKey)); return Number.isInteger(value) && value >= 0 && value <= 3 && localStorage.getItem(marketingLevelKey) !== null ? value : 2; } catch { return 2; } })();
 // A mailing that one of the user's categories took is shown in that tab, not in «Маркетинг».
-const marketingVisible = () => { const taken = new Set(customCategories.flatMap(category => category.ids || [])); return marketingMessages.filter(item => (item.level ?? 2) >= marketingLevel && !taken.has(item.id)); };
+const marketingVisible = () => { const taken = new Set(shared.customCategories.flatMap(category => category.ids || [])); return shared.marketingMessages.filter(item => (item.level ?? 2) >= shared.marketingLevel && !taken.has(item.id)); };
 // The letters a user's category can hold: important mail and «Маркетинг».
-const customPool = () => [...allMessages, ...marketingMessages];
+const customPool = () => [...shared.allMessages, ...shared.marketingMessages];
 // «Все»: important mail plus the mailings the user's categories took (they are letters there, not ads).
-const allWithTaken = () => { const taken = new Set(customCategories.flatMap(category => category.ids || [])); return [...allMessages, ...marketingMessages.filter(item => taken.has(item.id))]; };
-let newMessageIds = new Set();
-let gmailModifyEnabled = false;
-let readVisibilityObserver;
-let readStatusQueue = Promise.resolve();
-let mailRefreshActive = false;
-let accountIndicator = null;
-let frequencyIndicator = null;
+const allWithTaken = () => { const taken = new Set(shared.customCategories.flatMap(category => category.ids || [])); return [...shared.allMessages, ...shared.marketingMessages.filter(item => taken.has(item.id))]; };
 
 // One pill slides under the selected item of a segmented control (categories, accounts, refresh frequency).
 function createSlidingIndicator(container, selector) {
@@ -155,38 +199,14 @@ function createSlidingIndicator(container, selector) {
   new ResizeObserver(() => move()).observe(container);
   return { element, move };
 }
-let clearCachePending = false;
-let customCategories = [];
 // The model's job rows by the owl (renderModelJobs()); declared early, the category list renders them on load.
 const jobCubes = 14;
 const jobRows = new Map(); // key → { row, bar, stepper }
-let lastPrefetch = null;
 const pendingReadTimers = new Map();
 const readStatusInFlight = new Set();
 const suppressAutoReadUntilExit = new Set();
-let refreshIntervalMinutes = 60;
-let activeCategory = 'all';
-let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-let selectedCalendarDate = '';
 const calendarExpandedKey = 'mailRadar.calendarMonths';
-let calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
-let messagesLoaded = false;
-let gmailStatus = null; // the last answer of /api/status
-let loadFailure = ''; // why the first load failed; cleared once the letters are loaded
-let startShown = ''; // the state of the start block on screen (renderStartBlock())
-let startBlockDrawn = '';
-let searchQuery = '';
-// The model indicator: busy on the server, waited for here, why it cannot work.
-let modelBusyOnServer = false;
-let modelWorkHere = 0;
-let modelProblem = '';
-let modelTasksNow = [];
-// Mails held in the «Новые» section until the next check ends.
-let pinnedNewIds = null;
-let resetPinnedNew = false;
-let knownMessageIds = null;
-let lastRefreshAtValue = '';
-let nextRefreshAt = 0;
+shared.calendarExpanded = (() => { try { return localStorage.getItem(calendarExpandedKey) === '3'; } catch { return false; } })();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 // The narrow layout of index.html: one row of tabs, a short period date, a folding header, a low strip of the dozing owl.
 const narrowPage = window.matchMedia('(max-width: 620px)');
@@ -198,35 +218,33 @@ const storage = {
   remove(area, key) { try { window[area].removeItem(key); } catch { } }
 };
 const urlAccount = new URLSearchParams(location.search).get('account');
-let currentAccountId = urlAccount || storage.get('localStorage', accountKey) || '';
+shared.currentAccountId = urlAccount || storage.get('localStorage', accountKey) || '';
 // The link «Вернуться к шагу N» of a sign-in error page: opens the Google key guide there, once the status is known.
-let connectOnLoad = new URLSearchParams(location.search).get('connect') === 'google' ? { method: 'google', step: Number(new URLSearchParams(location.search).get('step')) || 0 } : null;
-if (connectOnLoad) history.replaceState(null, '', '/');
+shared.connectOnLoad = new URLSearchParams(location.search).get('connect') === 'google' ? { method: 'google', step: Number(new URLSearchParams(location.search).get('step')) || 0 } : null;
+if (shared.connectOnLoad) history.replaceState(null, '', '/');
 if (urlAccount) {
   storage.set('localStorage', accountKey, urlAccount);
   history.replaceState(null, '', '/');
 }
-let accounts = [];
-let currentEmail = '';
 
 // The page reloads on switch so that no response of the previous account can leak into the new view.
 function switchAccount(id, { skipRefresh = true } = {}) {
-  if (!id || id === currentAccountId) return;
+  if (!id || id === shared.currentAccountId) return;
   storage.set('localStorage', accountKey, id);
   if (skipRefresh) storage.set('sessionStorage', skipAutoRefreshKey, '1');
   // Let the pill reach the new tab before the page reloads.
   const tabs = [...document.querySelectorAll('.account-tab')];
-  const index = accounts.findIndex(account => account.id === id);
-  if (accountIndicator && tabs[index] && !reducedMotion.matches) {
+  const index = shared.accounts.findIndex(account => account.id === id);
+  if (shared.accountIndicator && tabs[index] && !reducedMotion.matches) {
     tabs.forEach((tab, tabIndex) => tab.setAttribute('aria-selected', String(tabIndex === index)));
-    accountIndicator.move();
+    shared.accountIndicator.move();
     setTimeout(() => location.reload(), 280);
   } else location.reload();
 }
 
 // The strip of accounts or a tab in it has changed its size: the pill and the faded edges follow.
 const accountTabsSize = new ResizeObserver(() => {
-  accountIndicator?.move();
+  shared.accountIndicator?.move();
   markAccountEdges();
 });
 $('#account-tabs').addEventListener('scroll', markAccountEdges, { passive: true });
@@ -248,17 +266,17 @@ function markAccountEdges() {
 
 function renderAccounts() {
   const tabs = $('#account-tabs');
-  const several = accounts.length > 1;
+  const several = shared.accounts.length > 1;
   tabs.classList.toggle('hidden', !several);
-  $('#current-email').classList.toggle('hidden', several || !currentEmail);
-  $('#account-add').classList.toggle('hidden', !accounts.length);
-  accountIndicator ??= createSlidingIndicator(tabs, '.account-tab[aria-selected="true"]');
-  tabs.replaceChildren(accountIndicator.element, ...accounts.map((account, index) => {
+  $('#current-email').classList.toggle('hidden', several || !shared.currentEmail);
+  $('#account-add').classList.toggle('hidden', !shared.accounts.length);
+  shared.accountIndicator ??= createSlidingIndicator(tabs, '.account-tab[aria-selected="true"]');
+  tabs.replaceChildren(shared.accountIndicator.element, ...shared.accounts.map((account, index) => {
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.className = 'account-tab';
     tab.setAttribute('role', 'tab');
-    const selected = account.id === currentAccountId;
+    const selected = account.id === shared.currentAccountId;
     tab.setAttribute('aria-selected', String(selected));
     const [local, domain] = (account.email || `Аккаунт ${index + 1}`).split(/(?=@)/);
     const name = document.createElement('span');
@@ -271,16 +289,16 @@ function renderAccounts() {
     count.className = 'account-count';
     count.dataset.accountId = account.id;
     tab.append(name, domainElement, count, accountCaret());
-    setAccountCount(count, account.id === currentAccountId ? currentUnreadCount() : account.newCount);
+    setAccountCount(count, account.id === shared.currentAccountId ? currentUnreadCount() : account.newCount);
     tab.classList.toggle('needs-reauth', Boolean(account.needsReauth));
     if (account.needsReauth) tab.title = `${account.email}: доступ Google истёк, нужно войти заново`;
     if (selected) tab.setAttribute('aria-haspopup', 'menu');
     tab.title = account.email || 'Аккаунт Gmail';
-    tab.addEventListener('click', () => (account.id === currentAccountId ? openAccountMenu(account, tab) : switchAccount(account.id)));
+    tab.addEventListener('click', () => (account.id === shared.currentAccountId ? openAccountMenu(account, tab) : switchAccount(account.id)));
     tab.addEventListener('contextmenu', event => { event.preventDefault(); openAccountMenu(account, tab); });
     return tab;
   }));
-  accountIndicator.move();
+  shared.accountIndicator.move();
   accountTabsSize.disconnect();
   for (const element of [tabs, ...tabs.querySelectorAll('.account-tab')]) accountTabsSize.observe(element);
   renderNotificationToggle();
@@ -289,8 +307,8 @@ function renderAccounts() {
 // Gmail links open in the account the message belongs to, not in the browser's default one.
 function gmailUrl(url) {
   const prefix = 'https://mail.google.com/mail/u/0/';
-  if (!url || !currentEmail || !url.startsWith(prefix) || url.includes('authuser=')) return url;
-  return `${prefix}?authuser=${encodeURIComponent(currentEmail)}${url.slice(prefix.length)}`;
+  if (!url || !shared.currentEmail || !url.startsWith(prefix) || url.includes('authuser=')) return url;
+  return `${prefix}?authuser=${encodeURIComponent(shared.currentEmail)}${url.slice(prefix.length)}`;
 }
 
 const messageCategories = ['security', 'appointments', 'finance', 'other'];
@@ -332,22 +350,22 @@ function showPeriodStart(days) {
 narrowPage.addEventListener('change', () => showPeriodStart(Number($('#mail-period').value)));
 
 function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order, suggestCategories: suggest }) {
-  refreshIntervalMinutes = Number(intervalMinutes);
-  if (typeof suggest === 'boolean') suggestCategories = suggest;
+  shared.refreshIntervalMinutes = Number(intervalMinutes);
+  if (typeof suggest === 'boolean') shared.suggestCategories = suggest;
   if (Array.isArray(hidden)) applyHiddenCategories(hidden);
   if (Array.isArray(order)) applyTabOrder(order);
   applyNotifySettings(arguments[0]);
-  if (typeof arguments[0].marketingEnabled === 'boolean' && arguments[0].marketingEnabled !== marketingEnabled) {
-    marketingEnabled = arguments[0].marketingEnabled;
-    if (activeCategory === 'marketing') render();
+  if (typeof arguments[0].marketingEnabled === 'boolean' && arguments[0].marketingEnabled !== shared.marketingEnabled) {
+    shared.marketingEnabled = arguments[0].marketingEnabled;
+    if (shared.activeCategory === 'marketing') render();
   }
   if (period) {
     mailPeriodDays = Number(period);
     if (!$('#mail-period').matches(':active')) showPeriod(mailPeriodDays);
   }
-  nextRefreshAt = Number(next) || 0;
+  shared.nextRefreshAt = Number(next) || 0;
   showLastUpdated();
-  markFrequency(refreshIntervalMinutes);
+  markFrequency(shared.refreshIntervalMinutes);
 }
 
 function markFrequency(minutes) {
@@ -357,8 +375,8 @@ function markFrequency(minutes) {
     // Alone in the folded toolbar, the chosen interval says what it is.
     option.title = chosen ? `Автообновление: ${option.textContent.trim()}` : '';
   }
-  frequencyIndicator ??= createSlidingIndicator(refreshFrequencyOptions, '[aria-pressed="true"]');
-  frequencyIndicator.move();
+  shared.frequencyIndicator ??= createSlidingIndicator(refreshFrequencyOptions, '[aria-pressed="true"]');
+  shared.frequencyIndicator.move();
 }
 
 async function loadRefreshSettings() {
@@ -455,7 +473,7 @@ function scheduleClock() {
   if (isoDate(now) !== clockDate) {
     clockDate = isoDate(now);
     renderCalendar();
-    if (messagesLoaded) render();
+    if (shared.messagesLoaded) render();
     // A new day, and on Monday a new week.
     void askMailTime();
   } else updateCurrentDateTime();
@@ -463,17 +481,17 @@ function scheduleClock() {
   setTimeout(scheduleClock, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
 }
 
-function showLastUpdated(value = lastRefreshAtValue) {
-  if (value) lastRefreshAtValue = value;
+function showLastUpdated(value = shared.lastRefreshAtValue) {
+  if (value) shared.lastRefreshAtValue = value;
   const element = $('#last-updated');
-  const next = formatNextRefresh(nextRefreshAt);
+  const next = formatNextRefresh(shared.nextRefreshAt);
   // Always shown: when mail was last checked («в 16:22» today); the next check shows on hover (see the CSS).
-  const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
+  const label = shared.lastRefreshAtValue ? formatRelativeDate(shared.lastRefreshAtValue) : '';
   const last = label ? `Обновлено ${label.startsWith('Сегодня ') ? `в ${label.slice(8)}` : `${label[0].toLocaleLowerCase('ru-RU') + label.slice(1)}`}` : '';
   setRollingText(element, last || (next ? `Следующая автопроверка ${next}` : ''));
   setRollingText($('#next-refresh'), last && next ? `· следующая ${next}` : '');
   renderIdlePhase();
-  element.title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
+  element.title = [shared.lastRefreshAtValue ? `Последняя проверка: ${formatDate(shared.lastRefreshAtValue)}` : '', shared.nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(shared.nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 
 // The toast has two lines, each with its own button and time: a failed move of letters («Повторить») above the ordinary
@@ -555,7 +573,6 @@ function showCurrentEmail(emailAddress) {
   element.classList.toggle('hidden', !visible);
 }
 
-let dismissedError = ''; // a closed check error is not shown again by the progress poll until that check is over
 function setMessage(text, kind = '') {
   if (kind === 'success') {
     if (text) showToast(text);
@@ -574,7 +591,7 @@ function setMessage(text, kind = '') {
     close.setAttribute('aria-label', 'Закрыть');
     close.title = 'Закрыть';
     close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-    close.addEventListener('click', () => { dismissedError = text; setMessage(''); });
+    close.addEventListener('click', () => { shared.dismissedError = text; setMessage(''); });
     message.append(close);
   }
 }
@@ -623,7 +640,7 @@ function applyOwlPrefs() {
 function saveOwlPrefs() {
   try { localStorage.setItem(owlPrefsKey, JSON.stringify(owlPrefs)); } catch { }
   applyOwlPrefs();
-  if (!mailRefreshActive && !progressHideTimer) showIdleOwl();
+  if (!shared.mailRefreshActive && !progressHideTimer) showIdleOwl();
   renderOwlLog();
 }
 // The owl hoots when a check brought new letters and when she is clicked (and as the volume preview); her lines are silent.
@@ -725,11 +742,11 @@ function setProgressFill(percent, width) {
 let lastProgress = null;
 function renderProgress(progress) {
   lastProgress = progress;
-  const wasActive = mailRefreshActive;
-  mailRefreshActive = Boolean(progress?.active);
+  const wasActive = shared.mailRefreshActive;
+  shared.mailRefreshActive = Boolean(progress?.active);
   // The owl takes the magnifier out from behind her back at the start and puts it away at the end (not after an error).
-  if (mailRefreshActive !== wasActive && !(progress?.error || progress?.phase === 'error')) playOwlLens(mailRefreshActive ? 'is-drawing' : 'is-stowing');
-  if (mailRefreshActive && !wasActive) {
+  if (shared.mailRefreshActive !== wasActive && !(progress?.error || progress?.phase === 'error')) playOwlLens(shared.mailRefreshActive ? 'is-drawing' : 'is-stowing');
+  if (shared.mailRefreshActive && !wasActive) {
     prefetchOwlLine('busy'); prefetchOwlLine('done');
     // A new check, a new cheese: it drops by the hole from just under the percent/stop plaque and bounces twice.
     // Measured on the next frame, when the panel is laid out for the check, then started.
@@ -745,18 +762,18 @@ function renderProgress(progress) {
       });
     }
   }
-  if (!mailRefreshActive && wasActive) {
+  if (!shared.mailRefreshActive && wasActive) {
     // Проверка закончилась (в том числе фоновая по расписанию): подтянуть письма и время следующей.
     // Прочитанные письма уходят из секции «Новые» в свои дни только сейчас.
-    resetPinnedNew = true;
-    if (clearCachePending) void loadSavedMessages().then(clearCache);
+    shared.resetPinnedNew = true;
+    if (shared.clearCachePending) void loadSavedMessages().then(clearCache);
     else void loadSavedMessages();
     loadRefreshSettings().catch(() => {});
     void refreshAccountCounts();
   }
   $('#refresh').classList.toggle('is-busy', Boolean(progress?.active));
   const panel = $('#progress');
-  const finished = !mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
+  const finished = !shared.mailRefreshActive && wasActive && (progress?.phase === 'complete' || progress?.phase === 'cancelled');
   const failed = progress?.phase === 'error';
   // A finished check that brought new letters ends with a hoot (not when a check starts). A quick check can start and end
   // between two polls, so the trigger is a new completion time from the server, not the active→done change seen here.
@@ -768,7 +785,7 @@ function renderProgress(progress) {
     setTimeout(() => { showOwlFact(owlLineQueue.done.shift() || owlGrumble('escaped')); prefetchOwlLine('asleep'); }, 1_700);
     setTimeout(prepareOwlMailFacts, 4_000);
   }
-  if (mailRefreshActive || finished || failed) {
+  if (shared.mailRefreshActive || finished || failed) {
     clearTimeout(progressHideTimer);
     panel.classList.remove('hidden', 'is-leaving', 'is-idle');
   } else {
@@ -776,16 +793,16 @@ function renderProgress(progress) {
     if (!progressHideTimer) showIdleOwl();
     return;
   }
-  panel.classList.toggle('is-active', mailRefreshActive);
+  panel.classList.toggle('is-active', shared.mailRefreshActive);
   // The mouse that went home into her hole stays out of sight until the next check starts.
   const mouse = panel.querySelector('.owlet');
-  if (mailRefreshActive) mouse?.classList.remove('is-gone');
+  if (shared.mailRefreshActive) mouse?.classList.remove('is-gone');
   panel.classList.toggle('is-error', failed);
   panel.classList.toggle('is-cancelled', progress?.phase === 'cancelled');
   const note = progress.truncated ? `За период больше ${progress.maxMessages} писем, обработаны самые новые.` : '';
   // Only the owl's own words, without a final full stop.
   $('#progress-phase-text').textContent = (failed ? (progress.error || progress.status || 'Не получилось проверить почту')
-    : mailRefreshActive ? sentences(progress.status || 'Проверяю почту…', note)
+    : shared.mailRefreshActive ? sentences(progress.status || 'Проверяю почту…', note)
     : progress.phase === 'cancelled' ? 'Проверка остановлена' : note ? `${tr('Почта проверена')}. ${tr(note)}` : 'Почта проверена').replace(/(?<!\.)\.$/, '');
   setPixelNumber($('#progress-percent'), `${Math.round(progress.percent || 0)}%`);
   setPixelNumber($('#stat-new'), progress.newMailTotal || 0);
@@ -804,7 +821,7 @@ function renderProgress(progress) {
   if (finished) {
     progressHideTimer = setTimeout(function leave() {
       // Not while someone plays with the owl: the pointer is over the strip or she was poked a moment ago.
-      if (panel.matches(':hover') || Date.now() - lastOwlPoke < 4_000) { progressHideTimer = setTimeout(leave, 1_500); return; }
+      if (panel.matches(':hover') || Date.now() - shared.lastOwlPoke < 4_000) { progressHideTimer = setTimeout(leave, 1_500); return; }
       if (owlAlwaysShown()) { progressHideTimer = 0; showIdleOwl(); return; }
       panel.classList.add('is-leaving');
       panel.addEventListener('animationend', () => {
@@ -829,27 +846,26 @@ function owlAlwaysShown() {
 function renderIdlePhase() {
   const panel = $('#progress');
   if (!panel?.classList.contains('is-idle')) return;
-  const next = formatNextRefresh(nextRefreshAt);
+  const next = formatNextRefresh(shared.nextRefreshAt);
   // How long ago, exactly to the minute: «только что», «7 мин назад», «1 ч 12 мин назад»; older than a day — the date.
-  const minutes = lastRefreshAtValue ? Math.floor((Date.now() - new Date(lastRefreshAtValue).getTime()) / 60_000) : -1;
-  const label = lastRefreshAtValue ? formatRelativeDate(lastRefreshAtValue) : '';
+  const minutes = shared.lastRefreshAtValue ? Math.floor((Date.now() - new Date(shared.lastRefreshAtValue).getTime()) / 60_000) : -1;
+  const label = shared.lastRefreshAtValue ? formatRelativeDate(shared.lastRefreshAtValue) : '';
   const last = minutes < 0 ? '' : minutes < 1 ? 'только что' : minutes < 60 ? `${minutes} мин назад`
     : minutes < 1_440 ? `${Math.floor(minutes / 60)} ч${minutes % 60 ? ` ${minutes % 60} мин` : ''} назад`
     : label ? `${label[0].toLocaleLowerCase('ru-RU') + label.slice(1)}` : '';
   const text = `${next ? `Дремлю до ${next.replace(/^в /, '')}` : 'Дремлю до следующей проверки'}${last ? ` · последняя проверка ${last}` : ''}`;
   if ($('#progress-phase-text').textContent !== tr(text)) $('#progress-phase-text').textContent = text;
-  $('#progress-phase-text').title = [lastRefreshAtValue ? `Последняя проверка: ${formatDate(lastRefreshAtValue)}` : '', nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(nextRefreshAt)}` : ''].filter(Boolean).join('\n');
+  $('#progress-phase-text').title = [shared.lastRefreshAtValue ? `Последняя проверка: ${formatDate(shared.lastRefreshAtValue)}` : '', shared.nextRefreshAt > Date.now() ? `Следующая автопроверка: ${formatDate(shared.nextRefreshAt)}` : ''].filter(Boolean).join('\n');
 }
 function showIdleOwl() {
   const panel = $('#progress');
-  if (mailRefreshActive) return;
+  if (shared.mailRefreshActive) return;
   if (!owlAlwaysShown()) { panel.classList.add('hidden'); panel.classList.remove('is-idle'); return; }
   panel.classList.remove('hidden', 'is-leaving', 'is-active', 'is-error', 'is-cancelled');
   panel.classList.add('is-idle');
   renderIdlePhase();
   if (cellMode()) setProgressCells(0, { reset: true }); else setProgressFill(0, '0%');
 }
-let lastOwlPoke = 0;
 // Digits roll like a mechanical counter: each digit is a 0-9 strip shifted to the current value.
 function setOdometer(element, value, { from } = {}) {
   const text = String(value);
@@ -1054,7 +1070,7 @@ function renderCalendarEvent(event) {
 // one-time code: all are taken from what the page already knows. «Replied» never goes back, so a late answer cannot undo it.
 // «Ответ не нужен» goes both ways: the server's value wins, but not over a mark just made here (`replyMarks`).
 function withKnownReadStatus(list) {
-  const known = new Map([...allMessages, ...hiddenMessages, ...marketingMessages, ...trashedMessages].map(item => [item.id, item]));
+  const known = new Map([...shared.allMessages, ...shared.hiddenMessages, ...shared.marketingMessages, ...shared.trashedMessages].map(item => [item.id, item]));
   return (list || []).map(item => ({ ...item, isRead: typeof item.isRead === 'boolean' ? item.isRead : known.get(item.id)?.isRead, canReply: typeof item.canReply === 'boolean' ? item.canReply : known.get(item.id)?.canReply, signInCode: item.signInCode ?? known.get(item.id)?.signInCode, replied: item.replied === true || known.get(item.id)?.replied === true, replyDismissed: replyMarks.get(item.id)?.dismissed ?? (typeof item.replyDismissed === 'boolean' ? item.replyDismissed : known.get(item.id)?.replyDismissed), senderEmail: item.senderEmail || known.get(item.id)?.senderEmail || '' }));
 }
 
@@ -1070,7 +1086,7 @@ const notLeaving = (list, kinds = ['archive', 'trash']) => list.filter(mail => !
 // otherwise the archive counter steps back and forth with every answer.
 function withPendingArchive(list) {
   const ids = new Set(list.map(mail => mail.id));
-  const pending = hiddenMessages.filter(mail => leavingIds.get(mail.id) === 'archive' && !ids.has(mail.id));
+  const pending = shared.hiddenMessages.filter(mail => leavingIds.get(mail.id) === 'archive' && !ids.has(mail.id));
   return pending.length ? [...list, ...pending].sort((a, b) => String(b.date).localeCompare(String(a.date))) : list;
 }
 // Mails being brought back ('restore' in leavingIds: from the archive, or out of the trash by «Отменить»): already in
@@ -1096,19 +1112,19 @@ function applyServerLists(result = {}) {
   for (const list of [result.messages, result.hiddenMessages, result.marketingMessages, result.trashedMessages]) {
     for (const mail of list || []) if (typeof mail.attach === 'boolean') attachFlags.set(mail.id, mail.attach);
   }
-  allMessages = withKnownReadStatus(withPendingRestore(outOf(result.messages || allMessages), 'messages'));
-  hiddenMessages = withKnownReadStatus(withPendingRestore(withPendingArchive(outOf(result.hiddenMessages || hiddenMessages).concat()), 'hidden'));
-  marketingMessages = withKnownReadStatus(withPendingRestore(outOf(result.marketingMessages || marketingMessages), 'marketing'));
+  shared.allMessages = withKnownReadStatus(withPendingRestore(outOf(result.messages || shared.allMessages), 'messages'));
+  shared.hiddenMessages = withKnownReadStatus(withPendingRestore(withPendingArchive(outOf(result.hiddenMessages || shared.hiddenMessages).concat()), 'hidden'));
+  shared.marketingMessages = withKnownReadStatus(withPendingRestore(outOf(result.marketingMessages || shared.marketingMessages), 'marketing'));
   // The trash: without letters being brought back, with letters still on their way in (already folded away here).
-  const trashedIds = new Set((result.trashedMessages || trashedMessages).map(mail => mail.id));
-  trashedMessages = withKnownReadStatus([
-    ...(result.trashedMessages || trashedMessages).filter(mail => leavingIds.get(mail.id) !== 'restore'),
-    ...trashedMessages.filter(mail => leavingIds.get(mail.id) === 'trash' && !trashedIds.has(mail.id))
+  const trashedIds = new Set((result.trashedMessages || shared.trashedMessages).map(mail => mail.id));
+  shared.trashedMessages = withKnownReadStatus([
+    ...(result.trashedMessages || shared.trashedMessages).filter(mail => leavingIds.get(mail.id) !== 'restore'),
+    ...shared.trashedMessages.filter(mail => leavingIds.get(mail.id) === 'trash' && !trashedIds.has(mail.id))
   ]).sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
   // The server leaves muted senders out by itself; an answer sent before the mute, or a letter still on its way, does not.
-  if (mutedSenders.length) {
-    const isMuted = mutedFilter(mutedSenders);
-    [allMessages, hiddenMessages, marketingMessages, trashedMessages] = [allMessages, hiddenMessages, marketingMessages, trashedMessages].map(list => list.filter(mail => !isMuted(mail)));
+  if (shared.mutedSenders.length) {
+    const isMuted = mutedFilter(shared.mutedSenders);
+    [shared.allMessages, shared.hiddenMessages, shared.marketingMessages, shared.trashedMessages] = [shared.allMessages, shared.hiddenMessages, shared.marketingMessages, shared.trashedMessages].map(list => list.filter(mail => !isMuted(mail)));
   }
   settleReplies();
 }
@@ -1135,8 +1151,6 @@ function releaseLeaving(id, token) {
     if (kind === 'restore') restoringItems.delete(id);
   }, 30_000);
 }
-// Bumped when an archive or trash starts and ends: a list fetched across it is stale and would bring the mail back.
-let mailEpoch = 0;
 // While a card folds, a re-render would rebuild the list under it (a jump, a flash): it waits until the folding ends.
 let collapsingCards = 0;
 let renderAfterCollapse = false;
@@ -1230,11 +1244,11 @@ async function flushOut() {
       applyServerLists();
       continue;
     }
-    allMessages = allMessages.filter(mail => mail.id !== item.id);
-    marketingMessages = marketingMessages.filter(mail => mail.id !== item.id);
-    if (kind === 'trash' && !trashedMessages.some(mail => mail.id === item.id)) trashedMessages = [{ ...item, trashedAt: new Date().toISOString(), trashedFrom: trashOrigins.get(item.id) || 'messages' }, ...trashedMessages];
-    if (kind === 'trash') hiddenMessages = hiddenMessages.filter(mail => mail.id !== item.id);
-    else if (!hiddenMessages.some(mail => mail.id === item.id)) hiddenMessages = [...hiddenMessages, item];
+    shared.allMessages = shared.allMessages.filter(mail => mail.id !== item.id);
+    shared.marketingMessages = shared.marketingMessages.filter(mail => mail.id !== item.id);
+    if (kind === 'trash' && !shared.trashedMessages.some(mail => mail.id === item.id)) shared.trashedMessages = [{ ...item, trashedAt: new Date().toISOString(), trashedFrom: trashOrigins.get(item.id) || 'messages' }, ...shared.trashedMessages];
+    if (kind === 'trash') shared.hiddenMessages = shared.hiddenMessages.filter(mail => mail.id !== item.id);
+    else if (!shared.hiddenMessages.some(mail => mail.id === item.id)) shared.hiddenMessages = [...shared.hiddenMessages, item];
   }
   settleReplies();
   collapsingCards--;
@@ -1335,16 +1349,16 @@ function calendarNote(calendar) {
 const trashOrigins = new Map();
 // trashMail(), archiveMail() and the returns report a failure themselves and answer whether the letter has moved.
 async function trashMail(item, { lead = '' } = {}) {
-  const from = hiddenMessages.some(mail => mail.id === item.id) ? 'hidden' : marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
+  const from = shared.hiddenMessages.some(mail => mail.id === item.id) ? 'hidden' : shared.marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
   trashOrigins.set(item.id, from);
   forgetMoveNotice(item.id);
   const token = setLeaving(item.id, 'trash');
-  mailEpoch++;
+  shared.mailEpoch++;
   const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/trash`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   if (error) { await failMoves('trash', [{ item, home: from, token }], error.message); return false; }
   releaseLeaving(item.id, token);
-  mailEpoch++;
+  shared.mailEpoch++;
   applyServerLists(result);
   syncRender();
   // Not when the letter has been moved again meanwhile: «Отменить» would undo the wrong move.
@@ -1352,17 +1366,17 @@ async function trashMail(item, { lead = '' } = {}) {
   return true;
 }
 
-const archiveHome = item => marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
+const archiveHome = item => shared.marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
 async function archiveMail(item, text = '') {
   const home = archiveHome(item);
   forgetMoveNotice(item.id);
   const token = setLeaving(item.id, 'archive');
-  mailEpoch++;
+  shared.mailEpoch++;
   const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/hide`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   if (error) { await failMoves('archive', [{ item, home, token }], error.message); return false; }
   releaseLeaving(item.id, token);
-  mailEpoch++;
+  shared.mailEpoch++;
   applyServerLists(result);
   syncRender();
   if (ownsLeaving(item.id, token)) announceMove('archive', { item, target: restoreTarget(item) }, { text, note: calendarNote(result.calendar) });
@@ -1380,7 +1394,7 @@ async function archiveMails(items) {
     forgetMoveNotice(item.id);
     tokens.set(item.id, setLeaving(item.id, 'archive'));
   }
-  mailEpoch++;
+  shared.mailEpoch++;
   const requests = mailRequestsInTurn(items, 'hide');
   await Promise.all(items.map(item => sendOff(item, { moveSelection: false })));
   const entries = [];
@@ -1402,7 +1416,7 @@ async function archiveMails(items) {
       reason = error.message;
     }
   }
-  mailEpoch++;
+  shared.mailEpoch++;
   syncRender();
   const note = calendarNote({ removed, error: calendarError });
   // A letter moved again meanwhile is not in the notice: «Отменить» would undo the wrong move.
@@ -1417,14 +1431,14 @@ async function restoreFromArchive(item, { endpoint = 'restore', target = restore
   forgetMoveNotice(item.id);
   const token = setLeaving(item.id, 'restore');
   restoringItems.set(item.id, { item, target });
-  mailEpoch++;
+  shared.mailEpoch++;
   const request = mailRequest(item.id, () => apiWhenIdle(`/api/messages/${encodeURIComponent(item.id)}/${endpoint}`, { method: 'POST' })).then(result => ({ result }), error => ({ error }));
   const [{ result, error }] = await Promise.all([request, sendOff(item)]);
   if (error) {
     await failMoves(endpoint, [{ item, target, home: returnHome(endpoint), token }], error.message);
     return 0;
   }
-  mailEpoch++;
+  shared.mailEpoch++;
   releaseLeaving(item.id, token);
   applyServerLists(result);
   syncRender();
@@ -1462,7 +1476,7 @@ function forgetMoveNotice(id) {
 // kind: 'archive' | 'trash' | 'restore' | 'untrash'; home: the list the letter was leaving; target: where a return puts it.
 let failedMoves = null; // { entries: [{ kind, item, home, target }], reason, text }, or { entries: [], text } of «Архивировать прочитанные»
 const returnHome = endpoint => endpoint === 'untrash' ? 'trash' : 'hidden';
-const homeLists = { messages: () => allMessages, marketing: () => marketingMessages, hidden: () => hiddenMessages, trash: () => trashedMessages };
+const homeLists = { messages: () => shared.allMessages, marketing: () => shared.marketingMessages, hidden: () => shared.hiddenMessages, trash: () => shared.trashedMessages };
 const atHome = ({ item, home }) => homeLists[home]().find(mail => mail.id === item.id);
 async function failMoves(kind, moves, reason) {
   // A letter moved again meanwhile stays with its newer move, which reports for itself.
@@ -1472,7 +1486,7 @@ async function failMoves(kind, moves, reason) {
     restoringItems.delete(item.id);
     putBack(item, home, target);
   }
-  mailEpoch++;
+  shared.mailEpoch++;
   syncRender();
   await loadSavedMessages();
   reportFailedMoves(kind, own(), reason);
@@ -1481,11 +1495,11 @@ async function failMoves(kind, moves, reason) {
 function putBack(item, home, target = 'messages') {
   const back = list => [item, ...list].sort(byDateDesc);
   const without = list => list.filter(mail => mail.id !== item.id);
-  allMessages = home === 'messages' ? back(without(allMessages)) : without(allMessages);
-  marketingMessages = home === 'marketing' ? back(without(marketingMessages)) : without(marketingMessages);
-  hiddenMessages = home === 'hidden' ? back(without(hiddenMessages)) : without(hiddenMessages);
-  trashedMessages = without(trashedMessages);
-  if (home === 'trash') trashedMessages = [{ ...item, trashedAt: item.trashedAt || new Date().toISOString(), trashedFrom: target }, ...trashedMessages].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
+  shared.allMessages = home === 'messages' ? back(without(shared.allMessages)) : without(shared.allMessages);
+  shared.marketingMessages = home === 'marketing' ? back(without(shared.marketingMessages)) : without(shared.marketingMessages);
+  shared.hiddenMessages = home === 'hidden' ? back(without(shared.hiddenMessages)) : without(shared.hiddenMessages);
+  shared.trashedMessages = without(shared.trashedMessages);
+  if (home === 'trash') shared.trashedMessages = [{ ...item, trashedAt: item.trashedAt || new Date().toISOString(), trashedFrom: target }, ...shared.trashedMessages].sort((a, b) => String(b.trashedAt).localeCompare(String(a.trashedAt)));
 }
 function reportFailedMoves(kind, moves, reason) {
   if (!moves.length) return setMessage(reason, 'error');
@@ -1553,7 +1567,7 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
     tokens.set(entry.item.id, setLeaving(entry.item.id, 'restore'));
     restoringItems.set(entry.item.id, entry);
   }
-  mailEpoch++;
+  shared.mailEpoch++;
   applyServerLists();
   syncList();
   let returned = 0;
@@ -1576,7 +1590,7 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
       reason = error.message;
     }
   }
-  mailEpoch++;
+  shared.mailEpoch++;
   syncRender();
   if (calendarBack) void loadCalendarSync();
   if (returned && !silent) showToast(sentences(returned === 1 ? (endpoint === 'untrash' ? 'Письмо возвращено из корзины.' : 'Письмо возвращено в список.') : `Возвращено писем: ${returned}.`, calendarNote({ restored: calendarBack })));
@@ -1585,12 +1599,12 @@ async function returnMails(entries, endpoint, { silent = false } = {}) {
 }
 
 async function restoreMails(ids, { silent = false } = {}) {
-  if (ids.length === 1 && !silent && ['archive', 'trash'].includes(activeCategory) && findCard(ids[0]) && !reducedMotion.matches) {
+  if (ids.length === 1 && !silent && ['archive', 'trash'].includes(shared.activeCategory) && findCard(ids[0]) && !reducedMotion.matches) {
     const item = getMailById(ids[0]);
-    if (item && activeCategory === 'trash') return restoreFromArchive(item, { endpoint: 'untrash', target: item.trashedFrom || 'messages' });
+    if (item && shared.activeCategory === 'trash') return restoreFromArchive(item, { endpoint: 'untrash', target: item.trashedFrom || 'messages' });
     if (item) return restoreFromArchive(item);
   }
-  const entries = ids.map(id => hiddenMessages.find(mail => mail.id === id)).filter(Boolean).map(item => ({ item, target: restoreTarget(item) }));
+  const entries = ids.map(id => shared.hiddenMessages.find(mail => mail.id === id)).filter(Boolean).map(item => ({ item, target: restoreTarget(item) }));
   return returnMails(entries, 'restore', { silent });
 }
 
@@ -1599,10 +1613,9 @@ async function restoreMails(ids, { silent = false } = {}) {
 const hideEventIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 19.5l15-15"/></svg>';
 const eventRowKey = (mail, event) => `${mail.id}|${calendarEventKey(event)}`;
 const findEventRow = key => [...document.querySelectorAll('#calendar-events .calendar-event')].find(row => row.dataset.eventKey === key);
-let hiddenEventsOpen = false;
 function setHiddenEvents(marks) {
-  const changed = JSON.stringify(marks) !== JSON.stringify(hiddenEvents);
-  hiddenEvents = marks;
+  const changed = JSON.stringify(marks) !== JSON.stringify(shared.hiddenEvents);
+  shared.hiddenEvents = marks;
   return changed;
 }
 // Draws the calendar again after a change of the marks; a form open on another event stays, with what was typed in it.
@@ -1621,11 +1634,11 @@ function redrawCalendar() {
 let hiddenEventsQueue = Promise.resolve();
 async function saveEventHidden(mail, { date, title, kind, location }, hidden) {
   const run = hiddenEventsQueue.then(async () => {
-    mailEpoch++;
+    shared.mailEpoch++;
     try {
       const result = await api('/api/hidden-events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mail.id, event: { date, title, kind, location }, hidden }), signal: AbortSignal.timeout(15_000) });
       setHiddenEvents(result.hiddenEvents);
-    } finally { mailEpoch++; }
+    } finally { shared.mailEpoch++; }
   });
   hiddenEventsQueue = run.catch(() => {});
   await run;
@@ -1637,7 +1650,7 @@ function addDetailsEye(row, mail, event) {
   button.type = 'button';
   button.className = 'details-link details-event-eye';
   row.dataset.eventKey = eventRowKey(mail, event);
-  const isHidden = () => isHiddenEvent(hiddenEvents, mail.id, event);
+  const isHidden = () => isHiddenEvent(shared.hiddenEvents, mail.id, event);
   const sync = () => {
     const hidden = isHidden();
     row.classList.toggle('is-hidden-event', hidden);
@@ -1674,9 +1687,9 @@ async function hideCalendarEvent(button, mail, event, { byKeyboard = false } = {
     return;
   }
   // Only the row goes: the times typed for the other events of the day stay.
-  if (dayPopover) {
-    for (const row of dayPopover.querySelectorAll('.day-popover-event')) if (row.dataset.eventKey === eventRowKey(mail, event)) row.remove();
-    if (dayPopover.querySelector('.day-popover-event')) placeDayPopover();
+  if (shared.dayPopover) {
+    for (const row of shared.dayPopover.querySelectorAll('.day-popover-event')) if (row.dataset.eventKey === eventRowKey(mail, event)) row.remove();
+    if (shared.dayPopover.querySelector('.day-popover-event')) placeDayPopover();
     else closeDayPopover();
   }
   const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
@@ -1714,12 +1727,12 @@ function renderHiddenEvents(hidden) {
   list.id = 'hidden-events-list';
   list.className = 'hidden-events-list';
   const setOpen = open => {
-    hiddenEventsOpen = open;
+    shared.hiddenEventsOpen = open;
     toggle.setAttribute('aria-expanded', String(open));
     list.hidden = !open;
   };
-  setOpen(hiddenEventsOpen);
-  toggle.addEventListener('click', () => setOpen(!hiddenEventsOpen));
+  setOpen(shared.hiddenEventsOpen);
+  toggle.addEventListener('click', () => setOpen(!shared.hiddenEventsOpen));
   for (const { mail, event } of hidden) {
     const row = document.createElement('li');
     row.className = 'hidden-event';
@@ -1832,7 +1845,7 @@ function renderCalendarAction(mail, event, place) {
     return add;
   }
   // With an app password (or while that is not known yet) Google gets the title, date, time and place, no text of the letter.
-  const mailOnly = !gmailStatus || gmailStatus.method === 'password';
+  const mailOnly = !shared.gmailStatus || shared.gmailStatus.method === 'password';
   const url = googleCalendarUrl(event, { time: eventTimeText(mail, event), details: mailOnly ? '' : [mail.headline, mail.summary, mail.viewUrl ? `Письмо: ${gmailUrl(mail.viewUrl)}` : ''].filter(Boolean).join('\n\n') });
   if (!url) return null;
   const link = document.createElement('a');
@@ -1841,7 +1854,7 @@ function renderCalendarAction(mail, event, place) {
   link.target = '_blank';
   link.rel = 'noreferrer';
   link.title = 'Открыть Google Календарь с заполненным событием';
-  link.textContent = gmailStatus?.method === 'password' ? 'Открыть в Google Календаре' : 'В Google Календарь';
+  link.textContent = shared.gmailStatus?.method === 'password' ? 'Открыть в Google Календаре' : 'В Google Календарь';
   return link;
 }
 
@@ -1853,7 +1866,7 @@ function fillCalendarSlots(container, mail) {
     slot.replaceWith(action || '');
   }
   // Only for letters whose events the calendar shows: not in «Архив», «Удалённые» and «Маркетинг».
-  if (!allMessages.some(item => item.id === mail.id)) return;
+  if (!shared.allMessages.some(item => item.id === mail.id)) return;
   container.querySelectorAll('.details-event').forEach((row, index) => addDetailsEye(row, mail, events[index]));
 }
 
@@ -1910,7 +1923,7 @@ function openCalendarForm(anchor, mail, event) {
     <div class="calendar-form-row"><label>Дата<input name="date" type="date" required></label><label>Время<input name="time" type="time"></label></div>
     <p class="calendar-form-times" hidden></p>
     <label>Место<input name="location" maxlength="300" placeholder="Необязательно"></label>
-    <p class="calendar-form-note">Без времени событие будет на весь день. Добавится в основной календарь ${escapeText(currentEmail || '')}.</p>
+    <p class="calendar-form-note">Без времени событие будет на весь день. Добавится в основной календарь ${escapeText(shared.currentEmail || '')}.</p>
     <div class="calendar-form-actions"><button type="button" class="secondary" data-cancel>Отмена</button><button type="submit">Добавить в календарь</button></div>`;
   form.elements.title.value = event.title;
   form.elements.date.value = event.date;
@@ -2018,7 +2031,7 @@ function syncEventMenu() {
   if (!openedEventMenu) return;
   const { key, inPopover, anchor } = openedEventMenu;
   if (!anchor.isConnected) {
-    const row = inPopover ? [...(dayPopover?.querySelectorAll('.day-popover-event') || [])].find(item => item.dataset.eventKey === key) : findEventRow(key);
+    const row = inPopover ? [...(shared.dayPopover?.querySelectorAll('.day-popover-event') || [])].find(item => item.dataset.eventKey === key) : findEventRow(key);
     const button = row?.querySelector('.event-more');
     if (!button) return closeEventMenu();
     button.setAttribute('aria-expanded', 'true');
@@ -2065,40 +2078,39 @@ addEventListener('resize', closeEventMenu);
 addEventListener('scroll', event => { if (openedEventMenu && event.target.contains?.(openedEventMenu.anchor)) closeEventMenu(); }, { capture: true, passive: true });
 
 // Quick actions for one day: each event of the day with «Добавить в календарь» (no form), the eye and «⋯».
-let dayPopover = null;
 function closeDayPopover() {
-  dayPopover?.remove();
-  dayPopover = null;
+  shared.dayPopover?.remove();
+  shared.dayPopover = null;
   syncEventMenu();
 }
 
 function dayEvents(date) {
-  return splitHiddenEvents(calendarMessages(), hiddenEvents).shown.filter(({ event }) => event.date === date);
+  return splitHiddenEvents(calendarMessages(), shared.hiddenEvents).shown.filter(({ event }) => event.date === date);
 }
 
 function placeDayPopover() {
-  if (!dayPopover) return;
-  const anchor = document.querySelector(`.calendar-day[data-date="${dayPopover.dataset.date}"]`);
+  if (!shared.dayPopover) return;
+  const anchor = document.querySelector(`.calendar-day[data-date="${shared.dayPopover.dataset.date}"]`);
   if (!anchor) return closeDayPopover();
   const rect = anchor.getBoundingClientRect();
-  const width = dayPopover.offsetWidth;
+  const width = shared.dayPopover.offsetWidth;
   const left = Math.min(Math.max(16, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 16);
-  const below = rect.bottom + 8 + dayPopover.offsetHeight <= window.innerHeight - 8;
-  dayPopover.style.left = `${left}px`;
-  dayPopover.style.top = `${below ? rect.bottom + 8 : Math.max(8, rect.top - 8 - dayPopover.offsetHeight)}px`;
+  const below = rect.bottom + 8 + shared.dayPopover.offsetHeight <= window.innerHeight - 8;
+  shared.dayPopover.style.left = `${left}px`;
+  shared.dayPopover.style.top = `${below ? rect.bottom + 8 : Math.max(8, rect.top - 8 - shared.dayPopover.offsetHeight)}px`;
 }
 
 function renderDayPopover() {
-  if (!dayPopover) return;
-  const date = dayPopover.dataset.date;
+  if (!shared.dayPopover) return;
+  const date = shared.dayPopover.dataset.date;
   const items = dayEvents(date);
   if (!items.length) return closeDayPopover();
   const heading = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
-  dayPopover.replaceChildren();
+  shared.dayPopover.replaceChildren();
   const title = document.createElement('p');
   title.className = 'day-popover-title';
   title.textContent = capitalize(heading);
-  dayPopover.append(title);
+  shared.dayPopover.append(title);
   for (const { mail, event } of items) {
     const row = document.createElement('div');
     const inGoogle = calendarSync.status === 'ok' && Boolean(calendarMatch(mail, event));
@@ -2169,7 +2181,7 @@ function renderDayPopover() {
         }
       });
       controls.append(action);
-    } else if (gmailStatus?.method === 'password') {
+    } else if (shared.gmailStatus?.method === 'password') {
       const link = renderCalendarAction(mail, event, 'popover');
       if (link) { link.className = 'details-link is-primary'; controls.append(link); }
     }
@@ -2184,7 +2196,7 @@ function renderDayPopover() {
     actions.className = 'day-popover-actions';
     actions.append(hide, eventMenuButton(mail, event, { inPopover: true }));
     row.append(name, actions, controls, overlap);
-    dayPopover.append(row);
+    shared.dayPopover.append(row);
   }
   placeDayPopover();
   syncEventMenu();
@@ -2365,7 +2377,6 @@ void loadFeedback();
 // «Этот день» (today only): Dutch and world holidays and a few facts (/api/day-facts), kept for the session.
 // The first time the facts appear in an opened popover they play in: chips pop, lines slide in, years spin like a slot machine.
 const dayFactsCache = new Map();
-let dayFactsShown = false;
 function spinYear(element, year) {
   const target = String(year);
   element.textContent = target;
@@ -2452,8 +2463,8 @@ function dayFactsBlock(date, known = null) {
     section.append(note);
     return section;
   }
-  const animate = !dayFactsShown;
-  dayFactsShown = true;
+  const animate = !shared.dayFactsShown;
+  shared.dayFactsShown = true;
   if (animate) section.classList.add('is-playing');
   // The country of the interface language (i18n.js): its flag on its holidays and facts.
   const flags = Object.fromEntries(languages.map(item => [item.country.toLowerCase(), item.flag]));
@@ -2516,7 +2527,7 @@ function dayFactsBlock(date, known = null) {
   again.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span>Перегенерировать</span>';
   again.addEventListener('click', event => {
     event.stopPropagation();
-    dayFactsShown = false;
+    shared.dayFactsShown = false;
     loadDayFacts(date, true);
     section.replaceWith(dayFactsBlock(date));
   });
@@ -2526,17 +2537,17 @@ function dayFactsBlock(date, known = null) {
 
 function openDayPopover(date) {
   closeDayPopover();
-  dayPopover = document.createElement('div');
-  dayPopover.className = 'day-popover';
-  dayPopover.dataset.date = date;
-  dayPopover.setAttribute('role', 'dialog');
-  dayPopover.addEventListener('click', clickEvent => clickEvent.stopPropagation());
-  document.body.append(dayPopover);
+  shared.dayPopover = document.createElement('div');
+  shared.dayPopover.className = 'day-popover';
+  shared.dayPopover.dataset.date = date;
+  shared.dayPopover.setAttribute('role', 'dialog');
+  shared.dayPopover.addEventListener('click', clickEvent => clickEvent.stopPropagation());
+  document.body.append(shared.dayPopover);
   renderDayPopover();
 }
 
-document.addEventListener('click', () => { if (dayPopover) closeDayPopover(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && dayPopover) closeDayPopover(); });
+document.addEventListener('click', () => { if (shared.dayPopover) closeDayPopover(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && shared.dayPopover) closeDayPopover(); });
 window.addEventListener('resize', placeDayPopover);
 window.addEventListener('scroll', placeDayPopover, { passive: true });
 
@@ -2552,32 +2563,32 @@ new ResizeObserver(() => {
 
 // The calendar follows the open category; «Все» and «Архив» show every active mail.
 function calendarFilterLabel() {
-  if (messageCategories.includes(activeCategory)) return categoryLabels[activeCategory];
-  return isCustomCategory(activeCategory) ? customCategoryFor(activeCategory)?.name || '' : '';
+  if (messageCategories.includes(shared.activeCategory)) return categoryLabels[shared.activeCategory];
+  return isCustomCategory(shared.activeCategory) ? customCategoryFor(shared.activeCategory)?.name || '' : '';
 }
 
 function calendarMessages() {
-  if (messageCategories.includes(activeCategory)) return allMessages.filter(item => categoryOf(item) === activeCategory);
-  if (isCustomCategory(activeCategory)) {
-    const ids = customIds(activeCategory);
-    return allMessages.filter(item => ids.has(item.id));
+  if (messageCategories.includes(shared.activeCategory)) return shared.allMessages.filter(item => categoryOf(item) === shared.activeCategory);
+  if (isCustomCategory(shared.activeCategory)) {
+    const ids = customIds(shared.activeCategory);
+    return shared.allMessages.filter(item => ids.has(item.id));
   }
-  return allMessages;
+  return shared.allMessages;
 }
 
 function renderCalendar() {
   updateCurrentDateTime();
   const eventsByDate = new Map();
-  const { shown, hidden } = splitHiddenEvents(calendarMessages(), hiddenEvents);
+  const { shown, hidden } = splitHiddenEvents(calendarMessages(), shared.hiddenEvents);
   for (const { mail, event } of shown) {
     if (!eventsByDate.has(event.date)) eventsByDate.set(event.date, []);
-    eventsByDate.get(event.date).push({ ...event, mail, isNew: newMessageIds.has(mail.id) });
+    eventsByDate.get(event.date).push({ ...event, mail, isNew: shared.newMessageIds.has(mail.id) });
   }
-  const monthCount = calendarExpanded ? 3 : 1;
-  const months = Array.from({ length: monthCount }, (_, index) => new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + index, 1));
+  const monthCount = shared.calendarExpanded ? 3 : 1;
+  const months = Array.from({ length: monthCount }, (_, index) => new Date(shared.calendarMonth.getFullYear(), shared.calendarMonth.getMonth() + index, 1));
   const todayDate = isoDate(new Date());
   const monthKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-`;
-  if (selectedCalendarDate && !months.some(date => selectedCalendarDate.startsWith(monthKey(date)))) selectedCalendarDate = '';
+  if (shared.selectedCalendarDate && !months.some(date => shared.selectedCalendarDate.startsWith(monthKey(date)))) shared.selectedCalendarDate = '';
 
   const monthName = (date, withYear) => new Intl.DateTimeFormat(uiLocale(), withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }).format(date);
   const first = months[0];
@@ -2628,17 +2639,17 @@ function renderCalendarMonth(monthStart, eventsByDate, todayDate) {
     button.type = 'button';
     button.dataset.date = date;
     const allInCalendar = events.length > 0 && calendarSync.status === 'ok' && events.every(item => calendarMatch(item.mail, item));
-    button.className = `calendar-day${allInCalendar ? ' in-calendar' : ''}${events.length ? ' has-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === selectedCalendarDate ? ' selected' : ''}`;
+    button.className = `calendar-day${allInCalendar ? ' in-calendar' : ''}${events.length ? ' has-events' : ''}${hasSoonEvents ? ' soon-events' : ''}${date === todayDate ? ' today' : ''}${date === shared.selectedCalendarDate ? ' selected' : ''}`;
     button.textContent = String(day);
     markBriefly(button, 'is-new-flash', newAge, 1_500);
     button.setAttribute('aria-label', `${day}${date === todayDate ? tr(', сегодня') : ''}${events.length ? tr(`, событий: ${events.map(event => event.title).join(', ')}`) : ''}`);
-    button.setAttribute('aria-pressed', String(date === selectedCalendarDate));
+    button.setAttribute('aria-pressed', String(date === shared.selectedCalendarDate));
     button.title = events.map(event => `${tr(eventKinds[event.kind] || 'Событие')}: ${event.title}`).join('\n');
     button.addEventListener('click', clickEvent => {
       clickEvent.stopPropagation();
-      selectedCalendarDate = selectedCalendarDate === date ? '' : date;
+      shared.selectedCalendarDate = shared.selectedCalendarDate === date ? '' : date;
       renderCalendar();
-      if (selectedCalendarDate && events.length) openDayPopover(date);
+      if (shared.selectedCalendarDate && events.length) openDayPopover(date);
       else closeDayPopover();
     });
     cell.append(button);
@@ -2658,15 +2669,15 @@ function renderCalendarEvents(eventsByDate, hidden, todayDate) {
   const hint = calendarSyncHint();
   if (hint) detail.append(hint);
   let list;
-  if (selectedCalendarDate) {
-    heading.textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(`${selectedCalendarDate}T12:00:00`)));
+  if (shared.selectedCalendarDate) {
+    heading.textContent = capitalize(new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date(`${shared.selectedCalendarDate}T12:00:00`)));
     const showAll = document.createElement('button');
     showAll.type = 'button';
     showAll.className = 'link-button';
     showAll.textContent = 'Все ближайшие';
-    showAll.addEventListener('click', () => { selectedCalendarDate = ''; renderCalendar(); });
+    showAll.addEventListener('click', () => { shared.selectedCalendarDate = ''; renderCalendar(); });
     head.append(showAll);
-    list = eventsByDate.get(selectedCalendarDate) || [];
+    list = eventsByDate.get(shared.selectedCalendarDate) || [];
   } else {
     heading.textContent = 'Ближайшие события';
     const filter = calendarFilterLabel();
@@ -2682,12 +2693,12 @@ function renderCalendarEvents(eventsByDate, hidden, todayDate) {
   if (!list.length) {
     const empty = document.createElement('p');
     empty.className = 'calendar-events-empty';
-    empty.textContent = selectedCalendarDate ? 'В этот день событий нет.'
+    empty.textContent = shared.selectedCalendarDate ? 'В этот день событий нет.'
       : calendarFilterLabel() ? `В категории «${calendarFilterLabel()}» ближайших событий нет.` : 'Ближайших событий из писем нет.';
     detail.append(empty);
   }
   for (const event of list) detail.append(renderCalendarEvent(event));
-  const hiddenHere = hidden.filter(({ event }) => (selectedCalendarDate ? event.date === selectedCalendarDate : event.date >= todayDate))
+  const hiddenHere = hidden.filter(({ event }) => (shared.selectedCalendarDate ? event.date === shared.selectedCalendarDate : event.date >= todayDate))
     .sort((a, b) => a.event.date.localeCompare(b.event.date));
   if (hiddenHere.length) detail.append(renderHiddenEvents(hiddenHere));
 }
@@ -2696,7 +2707,7 @@ async function api(url, options) {
   let response;
   try {
     // An explicit X-Mail-Account (actions on another account from its menu) wins over the open one.
-    const headers = { ...(currentAccountId ? { 'X-Mail-Account': currentAccountId } : {}), ...(options?.headers || {}) };
+    const headers = { ...(shared.currentAccountId ? { 'X-Mail-Account': shared.currentAccountId } : {}), ...(options?.headers || {}) };
     response = await fetch(url, { signal: AbortSignal.timeout(5_000), ...options, headers });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('Локальный сервер долго отвечает. Подождите и повторите попытку.');
@@ -2724,7 +2735,7 @@ async function api(url, options) {
 // be in the header now, not after a reload. The status is asked once per text: a failed check stays in /api/progress.
 let lostSignIn = '';
 function noteLostSignIn(text) {
-  if (!gmailStatus || gmailStatus.needsReauth || text === lostSignIn || !/«Войти заново»/.test(text || '')) return;
+  if (!shared.gmailStatus || shared.gmailStatus.needsReauth || text === lostSignIn || !/«Войти заново»/.test(text || '')) return;
   lostSignIn = text;
   updateStatus().catch(() => { lostSignIn = ''; });
 }
@@ -2732,7 +2743,7 @@ function noteLostSignIn(text) {
 // One-click recovery: an expired (or soon expiring) Google access shows a sign-in button for that address.
 function renderReauth(status) {
   const button = $('#reauthorize');
-  const email = status.emailAddress || currentEmail;
+  const email = status.emailAddress || shared.currentEmail;
   const href = `/auth/start${email ? `?email=${encodeURIComponent(email)}` : ''}`;
   // The OAuth app is published, so refresh tokens no longer expire after 7 days: no early warning, only recovery.
   const label = status.needsReauth ? 'Войти заново' : !status.canModifyGmail ? 'Обновить доступ Gmail' : '';
@@ -2751,15 +2762,15 @@ function renderReauth(status) {
 
 // One block in place of the tabs, search, period row and list while there is nothing to list: how to connect Gmail, or
 // why the first load failed. It is the setup panel itself, moved into the mail column; otherwise the panel is above both columns.
-const setupHint = () => !gmailStatus || gmailStatus.connected ? '' : 'Выберите, как Mail Radar будет получать почту. Способ можно сменить позже.';
+const setupHint = () => !shared.gmailStatus || shared.gmailStatus.connected ? '' : 'Выберите, как Mail Radar будет получать почту. Способ можно сменить позже.';
 function renderStartBlock() {
   renderModelSetup();
-  const letters = allMessages.length + hiddenMessages.length + marketingMessages.length + trashedMessages.length;
-  const state = startState({ status: gmailStatus, failure: loadFailure, messagesLoaded, letters });
+  const letters = shared.allMessages.length + shared.hiddenMessages.length + shared.marketingMessages.length + shared.trashedMessages.length;
+  const state = startState({ status: shared.gmailStatus, failure: shared.loadFailure, messagesLoaded: shared.messagesLoaded, letters });
   // Unchanged texts are not written again: the block is a live region.
-  const next = JSON.stringify([state, loadFailure, gmailStatus?.configured, gmailStatus?.connected, gmailStatus?.redirectUri, accounts.map(account => [account.email, account.method]), connectView]);
-  if (next === startBlockDrawn) return;
-  startBlockDrawn = next;
+  const next = JSON.stringify([state, shared.loadFailure, shared.gmailStatus?.configured, shared.gmailStatus?.connected, shared.gmailStatus?.redirectUri, shared.accounts.map(account => [account.email, account.method]), connectView]);
+  if (next === shared.startBlockDrawn) return;
+  shared.startBlockDrawn = next;
   const failed = state === 'failed';
   const hint = setupHint();
   const panel = $('#setup-panel');
@@ -2770,14 +2781,14 @@ function renderStartBlock() {
   $('#start-head').classList.toggle('hidden', !state);
   $('#start-title').textContent = failed ? 'Не удалось загрузить почту' : state ? 'Как подключить Gmail' : '';
   $('#start-text').textContent = failed ? 'Страница не получила данные от Mail Radar. Проверьте, что он запущен на компьютере, и повторите загрузку.' : state ? hint : '';
-  $('#start-reason').textContent = loadFailure;
+  $('#start-reason').textContent = shared.loadFailure;
   $('#start-reason').classList.toggle('hidden', !failed);
   $('#start-retry').classList.toggle('hidden', !failed);
-  renderConnect(!failed && Boolean(gmailStatus) && (!gmailStatus.connected || connectView.open), Boolean(state));
+  renderConnect(!failed && Boolean(shared.gmailStatus) && (!shared.gmailStatus.connected || connectView.open), Boolean(state));
   // The message bar does not repeat the block; without the block it carries the hint.
-  if (state && messageText() && [hint, loadFailure].includes(messageText())) setMessage('');
-  else if (!state && startShown && hint && !messageText()) setMessage(hint);
-  startShown = state;
+  if (state && messageText() && [hint, shared.loadFailure].includes(messageText())) setMessage('');
+  else if (!state && shared.startShown && hint && !messageText()) setMessage(hint);
+  shared.startShown = state;
 }
 
 // How to connect Gmail: two cards, and under them the Google key guide or the app password form. Always there while the
@@ -2787,15 +2798,15 @@ function renderConnect(shown, underStartTitle) {
   $('#connect-panel').classList.toggle('hidden', !shown);
   if (!shown) return;
   const { method, email, step } = connectView;
-  const configured = Boolean(gmailStatus.configured);
+  const configured = Boolean(shared.gmailStatus.configured);
   $('#connect-head').classList.toggle('hidden', underStartTitle);
-  $('#connect-close').classList.toggle('hidden', !gmailStatus.connected);
-  const href = `/auth/start${email ? `?email=${encodeURIComponent(email)}` : accounts.length ? '?account=new' : ''}`;
+  $('#connect-close').classList.toggle('hidden', !shared.gmailStatus.connected);
+  const href = `/auth/start${email ? `?email=${encodeURIComponent(email)}` : shared.accounts.length ? '?account=new' : ''}`;
   for (const id of ['#connect', '#guide-connect']) { $(id).href = href; $(id).classList.toggle('hidden', !configured); }
   $('#guide-connect-wait').classList.toggle('hidden', configured);
   $('#open-google-guide').textContent = configured ? 'Шаги и замена ключа' : 'Настроить по шагам';
   $('#open-google-guide').classList.toggle('secondary', configured);
-  $('#redirect-uri').textContent = gmailStatus.redirectUri || `${location.origin}/oauth2callback`;
+  $('#redirect-uri').textContent = shared.gmailStatus.redirectUri || `${location.origin}/oauth2callback`;
   for (const [name, button, section] of [['google', '#open-google-guide', '#google-guide'], ['password', '#open-password-form', '#password-guide']]) {
     $(button).setAttribute('aria-expanded', String(method === name));
     $(section).classList.toggle('hidden', method !== name);
@@ -2806,7 +2817,7 @@ function renderConnect(shown, underStartTitle) {
     item.classList.toggle('is-current', current);
     if (current) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
   }
-  $('#password-switch-note').classList.toggle('hidden', !accounts.some(account => account.email === email && account.method === 'google'));
+  $('#password-switch-note').classList.toggle('hidden', !shared.accounts.some(account => account.email === email && account.method === 'google'));
 }
 function openConnect({ method = '', email = '', step = 0 } = {}) {
   Object.assign(connectView, { open: true, method, email, step });
@@ -2816,7 +2827,7 @@ function openConnect({ method = '', email = '', step = 0 } = {}) {
   $('#google-file-error').textContent = '';
   $('#google-manual-error').textContent = '';
   renderStartBlock();
-  const target = step ? $(`#google-guide .guide-step[data-step="${step}"]`) : method === 'password' ? $(email ? '#app-password' : '#app-email') : $(gmailStatus?.connected ? '#connect-title' : '#open-google-guide');
+  const target = step ? $(`#google-guide .guide-step[data-step="${step}"]`) : method === 'password' ? $(email ? '#app-password' : '#app-email') : $(shared.gmailStatus?.connected ? '#connect-title' : '#open-google-guide');
   (target || $('#connect-panel')).scrollIntoView({ block: step || method ? 'center' : 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   target?.focus({ preventScroll: true });
 }
@@ -2827,7 +2838,7 @@ function closeConnect() {
 }
 $('#account-add').addEventListener('click', () => openConnect());
 $('#connect-close').addEventListener('click', () => { closeConnect(); $('#account-add').focus({ preventScroll: true }); });
-$('#connect-panel').addEventListener('keydown', event => { if (event.key === 'Escape' && gmailStatus?.connected) $('#connect-close').click(); });
+$('#connect-panel').addEventListener('keydown', event => { if (event.key === 'Escape' && shared.gmailStatus?.connected) $('#connect-close').click(); });
 for (const [button, method] of [['#open-google-guide', 'google'], ['#open-password-form', 'password']]) {
   $(button).addEventListener('click', () => {
     connectView.method = connectView.method === method ? '' : method;
@@ -2837,9 +2848,9 @@ for (const [button, method] of [['#open-google-guide', 'google'], ['#open-passwo
   });
 }
 $('#reauthorize').addEventListener('click', event => {
-  if (gmailStatus?.method !== 'password') return;
+  if (shared.gmailStatus?.method !== 'password') return;
   event.preventDefault();
-  openConnect({ method: 'password', email: gmailStatus.emailAddress || currentEmail });
+  openConnect({ method: 'password', email: shared.gmailStatus.emailAddress || shared.currentEmail });
 });
 $('#copy-redirect').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#redirect-uri').textContent); showToast('Адрес скопирован.'); }
@@ -2847,7 +2858,7 @@ $('#copy-redirect').addEventListener('click', async () => {
 });
 // The key of step 6, from the file or typed in. Accounts connected with another key have to sign in again.
 async function saveGoogleKey(clientId, clientSecret) {
-  if (gmailStatus?.configured && accounts.some(account => account.method === 'google') && !window.confirm(tr('Заменить ключ Google? В аккаунты, подключённые через прежний ключ, нужно будет войти заново.'))) return false;
+  if (shared.gmailStatus?.configured && shared.accounts.some(account => account.method === 'google') && !window.confirm(tr('Заменить ключ Google? В аккаунты, подключённые через прежний ключ, нужно будет войти заново.'))) return false;
   await api('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, clientSecret }) });
   // The key is saved now, whichever way failed before.
   $('#google-file-error').textContent = '';
@@ -2917,8 +2928,8 @@ const stepHints = {
   }
 };
 function renderModelSetup() {
-  const list = loadFailure ? null : modelChecklist(gmailStatus);
-  const status = gmailStatus || {};
+  const list = shared.loadFailure ? null : modelChecklist(shared.gmailStatus);
+  const status = shared.gmailStatus || {};
   const next = list ? JSON.stringify([list, status.modelName, status.starting, status.startError, status.canStart, status.platform, status.pull]) : '';
   if (next === modelSetupDrawn) return;
   modelSetupDrawn = next;
@@ -2960,15 +2971,15 @@ function restoreModelFocus() {
 
 // The model in the header, the check button and the checklist, from gmailStatus.
 function showModelStatus() {
-  const status = gmailStatus;
+  const status = shared.gmailStatus;
   const modelState = status.modelReady ? 'Локальная модель готова' : status.available ? 'Модель не загружена' : 'Ollama не запущена';
   // No browser tooltip here (it covered the activity note); screen readers get the state, a problem shows on hover.
   $('#model-status').removeAttribute('title');
   $('#model-status').setAttribute('aria-label', `${tr(modelState)}: ${status.modelName || tr('модель')}`);
-  modelProblem = status.modelReady ? '' : `${tr(modelState)}: ${status.modelName || tr('модель')}`;
+  shared.modelProblem = status.modelReady ? '' : `${tr(modelState)}: ${status.modelName || tr('модель')}`;
   renderModelBusy();
-  currentModelName = status.modelName || currentModelName;
-  $('#model-name').textContent = currentModelName || 'Модель';
+  shared.currentModelName = status.modelName || shared.currentModelName;
+  $('#model-name').textContent = shared.currentModelName || 'Модель';
   $('#model-indicator').classList.toggle('is-ready', status.modelReady);
   $('#model-indicator').classList.toggle('is-offline', !status.modelReady);
   $('#refresh').disabled = !status.connected || !status.modelReady;
@@ -2988,21 +2999,21 @@ let modelCheckTurn = 0; // an answer asked for before a newer one is not shown
 let modelMissedOnce = false; // a busy Ollama may miss one answer: the second in a row counts
 function scheduleModelCheck() {
   clearTimeout(modelCheckTimer);
-  const { modelReady, starting, pull } = gmailStatus || {};
+  const { modelReady, starting, pull } = shared.gmailStatus || {};
   modelCheckTimer = setTimeout(checkModel, modelReady && !modelMissedOnce ? 60_000 : starting || pull?.active ? 1_000 : 3_000);
 }
 async function checkModel() {
-  if (!serverStopped && gmailStatus && !loadFailure) await askModel('/api/ollama').catch(() => {});
+  if (!serverStopped && shared.gmailStatus && !shared.loadFailure) await askModel('/api/ollama').catch(() => {});
   scheduleModelCheck();
 }
 async function askModel(url, options) {
   const turn = ++modelCheckTurn;
   const next = await api(url, options);
   if (turn !== modelCheckTurn || typeof next?.modelReady !== 'boolean') return;
-  modelMissedOnce = gmailStatus.modelReady && !next.modelReady && !modelMissedOnce;
+  modelMissedOnce = shared.gmailStatus.modelReady && !next.modelReady && !modelMissedOnce;
   if (modelMissedOnce) return;
-  const before = gmailStatus;
-  gmailStatus = { ...before, ...next };
+  const before = shared.gmailStatus;
+  shared.gmailStatus = { ...before, ...next };
   if (next.available) clearModelError(); // Ollama answers
   if (Object.keys(next).some(key => JSON.stringify(before[key]) !== JSON.stringify(next[key]))) showModelStatus();
   if (!before.modelReady && next.modelReady && before.pull) showToast(`Модель ${next.modelName} готова к работе.`);
@@ -3010,8 +3021,8 @@ async function askModel(url, options) {
 }
 // The mail that has waited for the model (downloaded, or another one chosen) is checked right away, as on opening the page.
 function checkWaitingMail(before) {
-  if (before?.modelReady !== false || !gmailStatus.modelReady) return;
-  if (gmailStatus.connected && !gmailStatus.needsReauth && messagesLoaded) void refresh();
+  if (before?.modelReady !== false || !shared.gmailStatus.modelReady) return;
+  if (shared.gmailStatus.connected && !shared.gmailStatus.needsReauth && shared.messagesLoaded) void refresh();
 }
 for (const [id, url] of [['#ollama-start', '/api/ollama/start'], ['#model-pull', '/api/ollama/pull']]) {
   $(id).addEventListener('click', async event => {
@@ -3034,18 +3045,18 @@ async function updateStatus() {
   $('#gmail-indicator').classList.toggle('is-ready', status.connected);
   $('#gmail-indicator').classList.toggle('is-offline', !status.connected);
   $('#gmail-state').textContent = byPassword ? 'Пароль приложения · почта подключена' : status.connected ? 'Google Cloud · почта подключена' : 'Google Cloud · почта не подключена';
-  if (status.accountId && status.accountId !== currentAccountId) {
-    currentAccountId = status.accountId;
-    storage.set('localStorage', accountKey, currentAccountId);
+  if (status.accountId && status.accountId !== shared.currentAccountId) {
+    shared.currentAccountId = status.accountId;
+    storage.set('localStorage', accountKey, shared.currentAccountId);
   }
-  accounts = status.accounts || [];
+  shared.accounts = status.accounts || [];
   // An account disconnected elsewhere (another browser): its unsent replies go too.
-  if (accounts.length) forgetReplies(owner => !accounts.some(account => account.id === owner));
-  currentEmail = status.connected ? status.emailAddress || '' : '';
-  showCurrentEmail(currentEmail);
+  if (shared.accounts.length) forgetReplies(owner => !shared.accounts.some(account => account.id === owner));
+  shared.currentEmail = status.connected ? status.emailAddress || '' : '';
+  showCurrentEmail(shared.currentEmail);
   renderAccounts();
-  const before = gmailStatus;
-  gmailStatus = status;
+  const before = shared.gmailStatus;
+  shared.gmailStatus = status;
   modelCheckTurn++;
   modelMissedOnce = false;
   showModelStatus();
@@ -3053,19 +3064,19 @@ async function updateStatus() {
   renderCategorySuggest();
   renderReauth(status);
   const canModifyGmail = Boolean(status.canModifyGmail);
-  const permissionChanged = gmailModifyEnabled !== canModifyGmail;
-  gmailModifyEnabled = canModifyGmail;
-  $('#clear-new-cache').disabled = !gmailModifyEnabled || clearCachePending;
-  $('#clear-new-cache').title = gmailModifyEnabled ? '' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
-  if (permissionChanged && (allMessages.length || hiddenMessages.length)) render();
+  const permissionChanged = shared.gmailModifyEnabled !== canModifyGmail;
+  shared.gmailModifyEnabled = canModifyGmail;
+  $('#clear-new-cache').disabled = !shared.gmailModifyEnabled || shared.clearCachePending;
+  $('#clear-new-cache').title = shared.gmailModifyEnabled ? '' : 'Нажмите «Обновить доступ Gmail», чтобы разрешить смену статуса писем';
+  if (permissionChanged && (shared.allMessages.length || shared.hiddenMessages.length)) render();
   // What the model lacks is said by the checklist.
-  if (setupHint() && !startShown) setMessage(setupHint());
+  if (setupHint() && !shared.startShown) setMessage(setupHint());
   checkWaitingMail(before);
-  if (connectOnLoad) { openConnect(connectOnLoad); connectOnLoad = null; }
+  if (shared.connectOnLoad) { openConnect(shared.connectOnLoad); shared.connectOnLoad = null; }
 }
 
 function getMailById(id) {
-  return allMessages.find(item => item.id === id) || hiddenMessages.find(item => item.id === id) || marketingMessages.find(item => item.id === id) || (activeCategory === 'trash' ? trashedMessages.find(item => item.id === id) : undefined);
+  return shared.allMessages.find(item => item.id === id) || shared.hiddenMessages.find(item => item.id === id) || shared.marketingMessages.find(item => item.id === id) || (shared.activeCategory === 'trash' ? shared.trashedMessages.find(item => item.id === id) : undefined);
 }
 
 function clearReadTimer(id) {
@@ -3075,14 +3086,14 @@ function clearReadTimer(id) {
 }
 
 function updateReadStateLocally(id, isRead) {
-  allMessages = allMessages.map(item => item.id === id ? { ...item, isRead } : item);
-  hiddenMessages = hiddenMessages.map(item => item.id === id ? { ...item, isRead } : item);
-  marketingMessages = marketingMessages.map(item => item.id === id ? { ...item, isRead } : item);
+  shared.allMessages = shared.allMessages.map(item => item.id === id ? { ...item, isRead } : item);
+  shared.hiddenMessages = shared.hiddenMessages.map(item => item.id === id ? { ...item, isRead } : item);
+  shared.marketingMessages = shared.marketingMessages.map(item => item.id === id ? { ...item, isRead } : item);
   if (isRead) {
-    newMessageIds.delete(id);
+    shared.newMessageIds.delete(id);
     suppressAutoReadUntilExit.delete(id);
   } else {
-    newMessageIds.add(id);
+    shared.newMessageIds.add(id);
     suppressAutoReadUntilExit.add(id);
   }
   clearReadTimer(id);
@@ -3096,18 +3107,18 @@ function updateReadStateLocally(id, isRead) {
 }
 
 async function syncReadStatusWithGmail(id, isRead) {
-  if (!gmailModifyEnabled || readStatusInFlight.has(id)) return false;
+  if (!shared.gmailModifyEnabled || readStatusInFlight.has(id)) return false;
   readStatusInFlight.add(id);
   try {
     // In the letter's own queue (after a trash sent before it), and not at all once it is in the trash: the server no
     // longer knows it there and answered «Письмо не найдено в Mail Radar».
-    const gone = () => leavingIds.get(id) === 'trash' || trashedMessages.some(mail => mail.id === id);
-    const request = readStatusQueue.then(() => mailRequest(id, () => gone() ? null : apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/read-status`, {
+    const gone = () => leavingIds.get(id) === 'trash' || shared.trashedMessages.some(mail => mail.id === id);
+    const request = shared.readStatusQueue.then(() => mailRequest(id, () => gone() ? null : apiWhenIdle(`/api/messages/${encodeURIComponent(id)}/read-status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isRead })
       })));
-    readStatusQueue = request.then(() => undefined, () => undefined);
+    shared.readStatusQueue = request.then(() => undefined, () => undefined);
     const result = await request;
     if (!result) return false;
     updateReadStateLocally(id, result.isRead);
@@ -3138,10 +3149,10 @@ function startReadTimer(card, id) {
 }
 
 function observeUnreadCards() {
-  readVisibilityObserver?.disconnect();
+  shared.readVisibilityObserver?.disconnect();
   for (const id of pendingReadTimers.keys()) clearReadTimer(id);
-  if (!gmailModifyEnabled || typeof IntersectionObserver === 'undefined') return;
-  readVisibilityObserver = new IntersectionObserver(entries => {
+  if (!shared.gmailModifyEnabled || typeof IntersectionObserver === 'undefined') return;
+  shared.readVisibilityObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
       const card = entry.target;
       const id = card.dataset.messageId;
@@ -3157,7 +3168,7 @@ function observeUnreadCards() {
     }
   }, { threshold: [0] });
   document.querySelectorAll('.card[data-message-id]').forEach(card => {
-    readVisibilityObserver.observe(card);
+    shared.readVisibilityObserver.observe(card);
     if (isCardVisibleInViewport(card)) startReadTimer(card, card.dataset.messageId);
   });
 }
@@ -3176,7 +3187,7 @@ function getVisibleMailIds() {
 
 // IntersectionObserver fires only when visibility changes, so a missed timer would wait for the next scroll.
 setInterval(() => {
-  if (!gmailModifyEnabled || document.visibilityState !== 'visible') return;
+  if (!shared.gmailModifyEnabled || document.visibilityState !== 'visible') return;
   for (const card of document.querySelectorAll('.card.unread-mail[data-message-id]')) {
     if (isCardVisibleInViewport(card)) startReadTimer(card, card.dataset.messageId);
   }
@@ -3184,20 +3195,20 @@ setInterval(() => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    readVisibilityObserver?.disconnect();
+    shared.readVisibilityObserver?.disconnect();
     for (const id of pendingReadTimers.keys()) clearReadTimer(id);
   } else observeUnreadCards();
 });
 
 // Any mailing can be left: «Маркетинг» always, other letters when they carry List-Unsubscribe (`canUnsubscribe` from the server).
-const canUnsubscribe = item => !item.unsubscribed && activeCategory !== 'trash' && (item.marketing || marketingMessages.some(mail => mail.id === item.id) || item.canUnsubscribe === true);
+const canUnsubscribe = item => !item.unsubscribed && shared.activeCategory !== 'trash' && (item.marketing || shared.marketingMessages.some(mail => mail.id === item.id) || item.canUnsubscribe === true);
 
 // The server keeps `unsubscribed` on the letter; the page marks its copies the same way, so the button goes.
 function markUnsubscribed(id, method) {
   const mark = list => list.map(mail => mail.id === id ? { ...mail, unsubscribed: method } : mail);
-  allMessages = mark(allMessages);
-  hiddenMessages = mark(hiddenMessages);
-  marketingMessages = mark(marketingMessages);
+  shared.allMessages = mark(shared.allMessages);
+  shared.hiddenMessages = mark(shared.hiddenMessages);
+  shared.marketingMessages = mark(shared.marketingMessages);
 }
 
 // Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like «Вернуть из архива и пометить непрочитанными».
@@ -3217,7 +3228,7 @@ function unsubscribeMarketing(item) {
       const lead = result.method === 'link' ? `Открыта страница отписки от ${sender}: подтвердите отписку там. `
         : result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено. ` : `Вы отписались от ${sender}. `;
       // Only a «Маркетинг» mailing goes to the Gmail Trash after it; another letter (a bank, an event) stays where it is.
-      if (!marketingMessages.some(mail => mail.id === item.id)) {
+      if (!shared.marketingMessages.some(mail => mail.id === item.id)) {
         render();
         return void showToast(lead.trim());
       }
@@ -3233,21 +3244,21 @@ function unsubscribeMarketing(item) {
 
 // «Скрыть отправителя» in the details: letters from that exact address leave every tab, the calendar and the counters, now
 // and after later checks; security letters stay. Gmail and Google Calendar are not touched, so it can always be undone.
-const isMutedSender = item => mutedSenders.some(sender => cleanAddress(sender.email) === cleanAddress(item.senderEmail));
-const canMute = item => activeCategory !== 'trash' && Boolean(cleanAddress(item.senderEmail));
+const isMutedSender = item => shared.mutedSenders.some(sender => cleanAddress(sender.email) === cleanAddress(item.senderEmail));
+const canMute = item => shared.activeCategory !== 'trash' && Boolean(cleanAddress(item.senderEmail));
 function setMutedSenders(list) {
   // Every poll brings the list: the menu is rebuilt only when it has changed.
-  if (JSON.stringify(list) === JSON.stringify(mutedSenders)) return;
-  mutedSenders = list;
+  if (JSON.stringify(list) === JSON.stringify(shared.mutedSenders)) return;
+  shared.mutedSenders = list;
   renderMutedSenders();
 }
 const mutedRequest = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
 async function muteSender(item) {
-  mailEpoch++;
+  shared.mailEpoch++;
   const { email, mutedSenders: next } = await mutedRequest('/api/muted-senders', { id: item.id });
-  mailEpoch++;
+  shared.mailEpoch++;
   const isMuted = mutedFilter(next);
-  await Promise.all([...allMessages, ...hiddenMessages, ...marketingMessages].filter(isMuted).map(mail => collapseCard(findCard(mail.id))));
+  await Promise.all([...shared.allMessages, ...shared.hiddenMessages, ...shared.marketingMessages].filter(isMuted).map(mail => collapseCard(findCard(mail.id))));
   setMutedSenders(next);
   applyServerLists();
   quietRender();
@@ -3257,7 +3268,7 @@ async function muteSender(item) {
 async function unmuteSender(email) {
   try {
     const result = await mutedRequest('/api/muted-senders/remove', { email });
-    mailEpoch++;
+    shared.mailEpoch++;
     setMutedSenders(result.mutedSenders);
     await loadSavedMessages();
     quietRender();
@@ -3267,10 +3278,10 @@ async function unmuteSender(email) {
 // «⋯ → Почта → Скрытые отправители».
 function renderMutedSenders() {
   const list = $('#muted-list');
-  $('#muted-note').textContent = mutedSenders.length
+  $('#muted-note').textContent = shared.mutedSenders.length
     ? 'Письма из «Безопасности» всё равно видны. В Gmail ничего не меняется, события в Google Календаре остаются.'
     : 'Пока никого. Отправителя можно скрыть в подробностях письма.';
-  list.replaceChildren(...mutedSenders.map(({ email, name }) => {
+  list.replaceChildren(...shared.mutedSenders.map(({ email, name }) => {
     const row = document.createElement('li');
     const sender = document.createElement('span');
     sender.className = 'muted-sender';
@@ -3367,7 +3378,7 @@ const noReplyHint = 'Убрать письмо из «Ждут ответа». �
 function renderMailCard(item, archived = false) {
   // In an own category a mailing is a letter like any other: the ordinary card, with the headline and summary the model
   // wrote for it (the subject until then).
-  if (item.marketing && !isCustomCategory(activeCategory) && activeCategory !== 'all') return renderMarketingCard(item, archived);
+  if (item.marketing && !isCustomCategory(shared.activeCategory) && shared.activeCategory !== 'all') return renderMarketingCard(item, archived);
   if (item.marketing && !item.summary) item = { ...item, headline: item.subject };
   const card = document.createElement('article');
   card.dataset.messageId = item.id;
@@ -3389,10 +3400,10 @@ function renderMailCard(item, archived = false) {
   card.classList.toggle('is-no-reply', replyNotNeeded(item));
   const noReplyChip = replyNotNeeded(item) ? `<span class="event-chip no-reply-chip">${noReplyIcon}<span>Ответ не нужен</span></span>` : '';
   // One press clears the letter while «Ждут ответа» is on; otherwise the same button is in the details.
-  const noReplyButton = replyFilter && awaitsReply(item) ? `<button type="button" class="no-reply-button" title="${noReplyHint}">${noReplyIcon}<span>Ответ не нужен</span></button>` : '';
+  const noReplyButton = shared.replyFilter && awaitsReply(item) ? `<button type="button" class="no-reply-button" title="${noReplyHint}">${noReplyIcon}<span>Ответ не нужен</span></button>` : '';
   const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
   // A one-time code of a letter under a day old (`signInCode` from the server).
-  const codeChip = item.signInCode && activeCategory !== 'trash'
+  const codeChip = item.signInCode && shared.activeCategory !== 'trash'
     ? `<button type="button" class="code-chip"><span class="code-value">${escapeText(item.signInCode)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg><span>Скопировать код</span></button>`
     : '';
   card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${cardHeadline(item)}</h2>
@@ -3440,11 +3451,11 @@ let replyPopover = null; // { element, item, button }
 // draft: `stored` — what is saved now, `kept` — a rewritten draft that took the place of a saved reply.
 const replyStore = (() => { try { return window.localStorage; } catch { return null; } })();
 const removedReplies = new Map(); // id → saved reply of a letter archived or trashed on this page: «Отменить» brings it back
-const savedReply = id => readReplyDraft(replyStore, currentAccountId, id);
-const unsentReplies = () => new Set(savedReplyDrafts(replyStore).filter(({ account }) => account === currentAccountId).map(({ id }) => id));
+const savedReply = id => readReplyDraft(replyStore, shared.currentAccountId, id);
+const unsentReplies = () => new Set(savedReplyDrafts(replyStore).filter(({ account }) => account === shared.currentAccountId).map(({ id }) => id));
 const replyStamp = draft => JSON.stringify([draft.text, draft.shown]);
 function letterState(id) {
-  for (const [place, list] of [['list', allMessages], ['list', marketingMessages], ['archive', hiddenMessages], ['trash', trashedMessages]]) {
+  for (const [place, list] of [['list', shared.allMessages], ['list', shared.marketingMessages], ['archive', shared.hiddenMessages], ['trash', shared.trashedMessages]]) {
     const mail = list.find(entry => entry.id === id);
     if (mail) return { place, replied: mail.replied === true };
   }
@@ -3452,18 +3463,18 @@ function letterState(id) {
 }
 // Called after every change of the lists: covers single and bulk moves, their «Отменить» and answers sent from Gmail.
 function settleReplies() {
-  if (currentAccountId) settleReplyDrafts(replyStore, currentAccountId, removedReplies, letterState);
+  if (shared.currentAccountId) settleReplyDrafts(replyStore, shared.currentAccountId, removedReplies, letterState);
 }
 function keepReply(item) {
   const draft = replyDrafts.get(item.id);
-  if (draft?.status !== 'ready' || draft.working || !currentAccountId) return;
+  if (draft?.status !== 'ready' || draft.working || !shared.currentAccountId) return;
   const wasStored = Boolean(draft.stored);
   if ((draft.touched || draft.kept) && draft.text.trim()) {
     const stamp = replyStamp(draft);
-    if (draft.stored !== stamp && saveReplyDraft(replyStore, currentAccountId, item.id, { ...draft, ...letterState(item.id) })) draft.stored = stamp;
+    if (draft.stored !== stamp && saveReplyDraft(replyStore, shared.currentAccountId, item.id, { ...draft, ...letterState(item.id) })) draft.stored = stamp;
   } else if (draft.stored) {
     // Emptied, or «Вернуть» brought back the model's own draft.
-    removeReplyDraft(replyStore, currentAccountId, item.id);
+    removeReplyDraft(replyStore, shared.currentAccountId, item.id);
     draft.stored = '';
     if (unsentFilter) heldUnsent.add(item.id);
   }
@@ -3555,10 +3566,10 @@ function markReplied(id) {
 // The page's own copies of a letter, in every list.
 function patchMail(id, change) {
   const patch = list => list.map(mail => mail.id === id ? { ...mail, ...change } : mail);
-  allMessages = patch(allMessages);
-  hiddenMessages = patch(hiddenMessages);
-  marketingMessages = patch(marketingMessages);
-  trashedMessages = patch(trashedMessages);
+  shared.allMessages = patch(shared.allMessages);
+  shared.hiddenMessages = patch(shared.hiddenMessages);
+  shared.marketingMessages = patch(shared.marketingMessages);
+  shared.trashedMessages = patch(shared.trashedMessages);
 }
 // «Ответ не нужен» and «Снова ждёт ответа». A mark made here stands for a while over the server's lists: an answer to an
 // earlier request comes back late and still has the old one (withKnownReadStatus()).
@@ -3580,18 +3591,18 @@ async function setAwaitingReply(item, awaiting, { undo = null } = {}) {
     await api(`/api/messages/${encodeURIComponent(id)}/awaiting-reply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ awaiting }), signal: AbortSignal.timeout(15_000) });
     keepReplyMark(id, !awaiting);
     const inDetails = document.activeElement?.closest?.('[data-details-action="awaiting"]') && document.activeElement.closest('.card')?.dataset.messageId === id;
-    const place = JSON.stringify([activeCategory, openSender()]);
+    const place = JSON.stringify([shared.activeCategory, openSender()]);
     // The last letter: «Ждут ответа» switches itself off, and the letter stays where it is in the full list.
-    const emptied = replyFilter && !senderMessages().some(awaitsReply);
+    const emptied = shared.replyFilter && !senderMessages().some(awaitsReply);
     const card = findCard(id);
-    const folds = replyFilter && !awaiting && !emptied && card && !card.classList.contains('is-out');
+    const folds = shared.replyFilter && !awaiting && !emptied && card && !card.classList.contains('is-out');
     if (folds) {
       moveSelectionFrom(card);
       card.classList.add('is-out');
       card.tabIndex = -1;
       await collapseCard(card);
     }
-    if (undo?.refilter === place && !unsentFilter) replyFilter = true;
+    if (undo?.refilter === place && !unsentFilter) shared.replyFilter = true;
     quietRender();
     if (!folds) {
       const shown = findCard(id);
@@ -3980,7 +3991,7 @@ function fillReplyBox(box, item, { compact }) {
       : icon('reply-draft-gmail', 'Открыть ответ в Gmail', '<path d="M14 5h5v5M19 5l-8 8"/><path d="M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/>')}</span></div>`;
     const area = box.querySelector('textarea');
     const current = () => replyDrafts.get(item.id) || {};
-    const gmailLink = () => `https://mail.google.com/mail/?${currentEmail ? `authuser=${encodeURIComponent(currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(current().to || '')}&su=${encodeURIComponent(current().subject || '')}&body=${encodeURIComponent(area.value)}`;
+    const gmailLink = () => `https://mail.google.com/mail/?${shared.currentEmail ? `authuser=${encodeURIComponent(shared.currentEmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(current().to || '')}&su=${encodeURIComponent(current().subject || '')}&body=${encodeURIComponent(area.value)}`;
     box.querySelector('.reply-draft-gmail')?.addEventListener('click', () => window.open(gmailLink(), '_blank', 'noopener'));
     area.addEventListener('input', () => {
       setReplyText(current(), area.value);
@@ -4044,7 +4055,7 @@ function fillReplyBox(box, item, { compact }) {
         const result = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: area.value, to: current().to }), signal: AbortSignal.timeout(30_000) });
         replyDrafts.delete(item.id);
         removedReplies.delete(item.id);
-        removeReplyDraft(replyStore, currentAccountId, item.id);
+        removeReplyDraft(replyStore, shared.currentAccountId, item.id);
         replyInline.delete(item.id);
         if (replyPopover?.item.id === item.id) closeReplyPopover();
         syncUnsentFilter();
@@ -4092,7 +4103,7 @@ let prefetchSent = '';
 function prefetchVisible() {
   clearTimeout(prefetchTimer);
   prefetchTimer = setTimeout(() => {
-    if (document.hidden || activeCategory === 'marketing' || activeCategory === 'trash') return;
+    if (document.hidden || shared.activeCategory === 'marketing' || shared.activeCategory === 'trash') return;
     const ids = [...cards.querySelectorAll('.card[data-message-id]:not(.is-out)')].filter(card => { const rect = card.getBoundingClientRect(); return rect.bottom > 0 && rect.top < window.innerHeight; }).slice(0, 6).map(card => card.dataset.messageId);
     const key = ids.join(',');
     if (!ids.length || key === prefetchSent) return;
@@ -4140,7 +4151,7 @@ function renderDetailsNavigation(item) {
       ${item.viewUrl ? `<a class="details-link" href="${escapeText(gmailUrl(item.viewUrl))}" target="_blank" rel="noreferrer">Открыть в Gmail</a>` : ''}
       ${canUnsubscribe(item) ? '<button type="button" class="details-link" data-details-action="unsubscribe">Отписаться</button>' : ''}
       ${muteButton(item)}
-      ${hiddenMessages.some(mail => mail.id === item.id)
+      ${shared.hiddenMessages.some(mail => mail.id === item.id)
         ? '<button type="button" class="details-link" data-details-action="restore">Вернуть из архива</button>'
         : '<button type="button" class="details-link" data-details-action="archive">В архив</button>'}
       <button type="button" class="details-link is-danger" data-details-action="trash">Удалить</button>
@@ -4150,15 +4161,15 @@ function renderDetailsNavigation(item) {
 // Selects the day in the page calendar, paging to its month only when it is not already shown.
 function showInCalendar(date) {
   const target = new Date(`${date}T12:00:00`);
-  const shown = calendarExpanded ? 3 : 1;
-  const diff = (target.getFullYear() - calendarMonth.getFullYear()) * 12 + target.getMonth() - calendarMonth.getMonth();
+  const shown = shared.calendarExpanded ? 3 : 1;
+  const diff = (target.getFullYear() - shared.calendarMonth.getFullYear()) * 12 + target.getMonth() - shared.calendarMonth.getMonth();
   if (diff < 0 || diff >= shown) {
-    calendarMonth = new Date(target.getFullYear(), target.getMonth(), 1);
-    selectedCalendarDate = date;
+    shared.calendarMonth = new Date(target.getFullYear(), target.getMonth(), 1);
+    shared.selectedCalendarDate = date;
     renderCalendar();
     slideCalendar(Math.sign(diff));
   } else {
-    selectedCalendarDate = date;
+    shared.selectedCalendarDate = date;
     renderCalendar();
   }
   const day = document.querySelector(`.calendar-day[data-date="${date}"]`);
@@ -4171,12 +4182,12 @@ function showInCalendar(date) {
 
 // From the calendar back to the list: show the mail, open its details and highlight the card.
 function openMailCard(id) {
-  if (!allMessages.some(item => item.id === id)) return;
+  if (!shared.allMessages.some(item => item.id === id)) return;
   let card = findCard(id);
   if (!card) {
-    activeCategory = 'all';
-    searchQuery = '';
-    senderFilter = null;
+    shared.activeCategory = 'all';
+    shared.searchQuery = '';
+    shared.senderFilter = null;
     $('#mail-search').value = '';
     render();
     card = findCard(id);
@@ -4287,11 +4298,11 @@ async function loadDetails(id, { retry = false } = {}) {
     // The local model may need a while, especially while a mail check uses it.
     const data = await api(`/api/messages/${encodeURIComponent(id)}/details`, { method: 'POST', signal: AbortSignal.timeout(240_000) });
     // The paperclip is corrected on the card itself, so the list need not be rebuilt for it.
-    const inSync = listSignature() === renderedSignature;
+    const inSync = listSignature() === shared.renderedSignature;
     detailsById.set(id, { status: 'ready', data });
     const card = findCard(id);
     if (card) syncAttachMark(card);
-    if (inSync) renderedSignature = listSignature();
+    if (inSync) shared.renderedSignature = listSignature();
   } catch (error) {
     detailsById.set(id, { status: 'error', error: error.message.startsWith('Локальный сервер долго отвечает') ? 'Модель не успела ответить. Попробуйте ещё раз.' : error.message });
   }
@@ -4345,7 +4356,7 @@ cards.addEventListener('click', event => {
   const calendarRow = event.target.closest('[data-calendar-date]');
   if (calendarRow && !event.target.closest('a, button, input, form')) {
     // A hidden event is not among the day's events: «Скрытые события» under them opens to show it.
-    if (calendarRow.classList.contains('is-hidden-event')) hiddenEventsOpen = true;
+    if (calendarRow.classList.contains('is-hidden-event')) shared.hiddenEventsOpen = true;
     return showInCalendar(calendarRow.dataset.calendarDate);
   }
   // The reply draft stands in the card outside the details: a click in it must not fold them (the page would jump).
@@ -4355,17 +4366,17 @@ cards.addEventListener('click', event => {
 });
 
 const isCustomCategory = category => category.startsWith('custom:');
-const customCategoryFor = category => customCategories.find(item => `custom:${item.id}` === category);
+const customCategoryFor = category => shared.customCategories.find(item => `custom:${item.id}` === category);
 const customIds = category => new Set(customCategoryFor(category)?.ids || []);
 
-function categoryMessages(category = activeCategory) {
+function categoryMessages(category = shared.activeCategory) {
   const custom = isCustomCategory(category) ? customIds(category) : null;
-  const list = category === 'trash' ? trashedMessages
-    : category === 'archive' ? hiddenMessages
+  const list = category === 'trash' ? shared.trashedMessages
+    : category === 'archive' ? shared.hiddenMessages
     : category === 'marketing' ? marketingVisible()
     : category === 'all' ? allWithTaken()
     : custom ? customPool().filter(item => custom.has(item.id))
-    : allMessages.filter(item => categoryOf(item) === category);
+    : shared.allMessages.filter(item => categoryOf(item) === category);
   // Letters on their way out of this list are not drawn again (a tab switch before the batch folded showed them as
   // ordinary cards, and a second trash of the same letter followed).
   const away = item => {
@@ -4378,33 +4389,31 @@ function categoryMessages(category = activeCategory) {
 }
 
 // «Ждут ответа» above the list: only the letters that await a reply (`awaitsReply()`), within the open category.
-let replyFilter = false;
 // «Неотправленный ответ»: only the letters with a reply saved in this browser. One of the two switches is on at a time.
 let unsentFilter = false;
 // Letters whose saved reply was emptied while this filter is on: they stay in the list until the reply box closes, or the
 // card would go away under the hands of someone who clears the text to write it anew.
 const heldUnsent = new Set();
 const unsentShown = () => new Set([...unsentReplies(), ...[...heldUnsent].filter(id => replyInline.has(id) || replyPopover?.item.id === id)]);
-const replyFilters = () => ({ replyOnly: replyFilter, unsent: unsentFilter ? unsentShown() : null });
+const replyFilters = () => ({ replyOnly: shared.replyFilter, unsent: unsentFilter ? unsentShown() : null });
 // The sender whose letters alone are shown: { name, category, id } (id — the letter it was opened from). It belongs to the
 // tab it was opened in and goes away on a tab switch, or when the tab has no letter from them left.
-let senderFilter = null;
-const openSender = () => (senderFilter?.category === activeCategory ? senderFilter.name : '');
+const openSender = () => (shared.senderFilter?.category === shared.activeCategory ? shared.senderFilter.name : '');
 const senderMessages = () => filterMail(categoryMessages(), { sender: openSender() });
 function visibleMessages() {
-  return filterMail(categoryMessages(), { query: searchQuery, sender: openSender(), ...replyFilters() });
+  return filterMail(categoryMessages(), { query: shared.searchQuery, sender: openSender(), ...replyFilters() });
 }
 function renderReplyFilter() {
   const button = $('#reply-filter');
   const count = senderMessages().filter(awaitsReply).length;
-  if (!count && replyFilter) replyFilter = false;
+  if (!count && shared.replyFilter) shared.replyFilter = false;
   button.classList.toggle('hidden', !count);
-  button.setAttribute('aria-pressed', String(replyFilter));
+  button.setAttribute('aria-pressed', String(shared.replyFilter));
   button.querySelector('.reply-filter-count').textContent = count ? String(count) : '';
 }
 $('#reply-filter').addEventListener('click', () => {
-  replyFilter = !replyFilter;
-  if (replyFilter) setUnsentFilter(false);
+  shared.replyFilter = !shared.replyFilter;
+  if (shared.replyFilter) setUnsentFilter(false);
   quietRender();
 });
 function setUnsentFilter(on) {
@@ -4425,12 +4434,12 @@ function syncUnsentFilter() {
 }
 $('#unsent-filter').addEventListener('click', () => {
   setUnsentFilter(!unsentFilter);
-  if (unsentFilter) replyFilter = false;
+  if (unsentFilter) shared.replyFilter = false;
   quietRender();
 });
 
 function showSender(item) {
-  senderFilter = { name: senderOf(item), category: activeCategory, id: item.id };
+  shared.senderFilter = { name: senderOf(item), category: shared.activeCategory, id: item.id };
   quietRender();
   // From far down the list the page goes back up to the chip, or it would stay out of sight above.
   const row = $('#sender-filter');
@@ -4439,8 +4448,8 @@ function showSender(item) {
 }
 // The full list again, at the letter in focus or the one the filter was opened from.
 function clearSender() {
-  const id = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || senderFilter?.id;
-  senderFilter = null;
+  const id = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || shared.senderFilter?.id;
+  shared.senderFilter = null;
   quietRender();
   const card = id && findCard(id);
   if (!card || card.classList.contains('is-out')) return;
@@ -4452,17 +4461,17 @@ let senderLetters = [];
 function renderSenderFilter() {
   const row = $('#sender-filter');
   // The keyboard must not stay on a button that is going away: the list takes it over.
-  if (!senderFilter && row.contains(document.activeElement)) document.activeElement.blur();
-  row.classList.toggle('hidden', !senderFilter);
-  senderLetters = senderFilter ? visibleMessages() : [];
-  if (!senderFilter) return;
+  if (!shared.senderFilter && row.contains(document.activeElement)) document.activeElement.blur();
+  row.classList.toggle('hidden', !shared.senderFilter);
+  senderLetters = shared.senderFilter ? visibleMessages() : [];
+  if (!shared.senderFilter) return;
   const name = row.querySelector('.sender-chip-name');
-  name.textContent = senderFilter.name;
-  name.title = senderFilter.name;
+  name.textContent = shared.senderFilter.name;
+  name.title = shared.senderFilter.name;
   row.querySelector('.sender-chip-count').textContent = String(senderLetters.length);
   const archive = $('#archive-sender');
   archive.disabled = false;
-  archive.classList.toggle('hidden', senderLetters.length < 2 || activeCategory === 'archive' || activeCategory === 'trash');
+  archive.classList.toggle('hidden', senderLetters.length < 2 || shared.activeCategory === 'archive' || shared.activeCategory === 'trash');
 }
 $('#sender-clear').addEventListener('click', clearSender);
 $('#archive-sender').addEventListener('click', event => {
@@ -4476,7 +4485,7 @@ $('#archive-sender').addEventListener('click', event => {
 // their own handlers run (the capture phase of the window), while they are still open.
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.repeat || !openSender() || isTypingTarget(event.target)) return;
-  if (dayPopover || replyPopover || todaySheet || mailTimeOpen || accountMenuAnchor || openedEventMenu || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
+  if (shared.dayPopover || replyPopover || todaySheet || mailTimeOpen || accountMenuAnchor || openedEventMenu || document.querySelector('details.menu[open], dialog[open], .shortcut-menu.is-open')) return;
   if (!owlDebug.classList.contains('is-collapsed') && owlDebug.contains(event.target)) return;
   clearSender();
 }, true);
@@ -4486,8 +4495,8 @@ window.addEventListener('keydown', event => {
 const searchTabs = ['all', 'marketing', 'archive', 'trash'];
 let shownElsewhere = '[]';
 function renderSearchElsewhere() {
-  const tabs = searchQuery.trim() && messagesLoaded ? searchTabs.filter(key => key !== activeCategory).map(key => ({ key, items: categoryMessages(key) })) : [];
-  const found = tabs.length ? searchElsewhere(searchQuery, senderMessages(), tabs, replyFilters()) : [];
+  const tabs = shared.searchQuery.trim() && shared.messagesLoaded ? searchTabs.filter(key => key !== shared.activeCategory).map(key => ({ key, items: categoryMessages(key) })) : [];
+  const found = tabs.length ? searchElsewhere(shared.searchQuery, senderMessages(), tabs, replyFilters()) : [];
   // Unchanged buttons stay: a rebuild would take the keyboard focus from them.
   const next = JSON.stringify(found);
   if (next === shownElsewhere) return;
@@ -4522,15 +4531,15 @@ function updateListSummary() {
   const visible = visibleMessages();
   const unread = visible.filter(item => item.isRead !== true).length;
   // The tabs of these three are an icon with a number: the line names the open list, while searching too.
-  const name = ['marketing', 'archive', 'trash'].includes(activeCategory) ? categoryLabels[activeCategory] : '';
-  const text = searchQuery.trim() ? `Найдено ${visible.length} из ${categoryMessages().length}`
+  const name = ['marketing', 'archive', 'trash'].includes(shared.activeCategory) ? categoryLabels[shared.activeCategory] : '';
+  const text = shared.searchQuery.trim() ? `Найдено ${visible.length} из ${categoryMessages().length}`
     : name ? `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`
     : unread ? `${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : '';
   setRollingText(summary, name ? `${name} · ${text}` : text);
 }
 
 function currentUnreadCount() {
-  return allMessages.filter(item => item.isRead !== true).length;
+  return shared.allMessages.filter(item => item.isRead !== true).length;
 }
 
 // Badge with the number of new mails on an account tab; the open account counts live, the others come from /api/status.
@@ -4542,13 +4551,12 @@ function setAccountCount(element, count) {
 
 function updateDocumentTitle() {
   const unread = currentUnreadCount();
-  setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(currentAccountId || '')}"]`), unread);
+  setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(shared.currentAccountId || '')}"]`), unread);
   document.title = unread ? `(${unread}) Mail Radar` : 'Mail Radar';
   void setFaviconBadge(unread > 0);
 }
 
 // Red dot on the tab icon while there is unread important mail; works without notification permission.
-let faviconBadgeShown = null;
 // The tab icon is the pixel logo drawn in the chosen logo colour, with a square red dot while unread mail waits.
 // Draws the logo as on the tab: the smooth envelope in «Классический», the pixel one in «Моно»; an optional unread dot.
 function drawLogo(size, { badge = false, color, classic } = {}) {
@@ -4590,8 +4598,8 @@ function logoLook() {
 async function setFaviconBadge(show) {
   const look = logoLook();
   const key = `${show}|${look.color}|${look.classic}`;
-  if (key === faviconBadgeShown) return;
-  faviconBadgeShown = key;
+  if (key === shared.faviconBadgeShown) return;
+  shared.faviconBadgeShown = key;
   try {
     const link = document.querySelector('link[rel="icon"]');
     link.type = 'image/png';
@@ -4633,10 +4641,10 @@ function renderSkeletons(count) {
 
 // User categories: tabs before the archive, a quiet rule line with delete, polling while the model works.
 function setCustomCategories(list, { rerender = true } = {}) {
-  customCategories = list;
+  shared.customCategories = list;
   const archiveTab = $('#category-tab-marketing');
   const existing = new Map([...categoryTabs.querySelectorAll('.custom-tab')].map(tab => [tab.dataset.category, tab]));
-  for (const category of customCategories) {
+  for (const category of shared.customCategories) {
     const key = `custom:${category.id}`;
     let tab = existing.get(key);
     if (!tab) {
@@ -4660,7 +4668,7 @@ function setCustomCategories(list, { rerender = true } = {}) {
   }
   for (const tab of existing.values()) tab.remove();
   applyTabOrder();
-  if (isCustomCategory(activeCategory) && !customCategoryFor(activeCategory)) activeCategory = 'all';
+  if (isCustomCategory(shared.activeCategory) && !customCategoryFor(shared.activeCategory)) shared.activeCategory = 'all';
   scheduleCustomPoll();
   renderModelJobs();
   if (rerender) render();
@@ -4691,7 +4699,7 @@ function categoryRuleText(category) {
 }
 // While the model works, a banner sits where the sorted mail appears; afterwards a quiet rule line stays.
 function renderCustomRule() {
-  const category = isCustomCategory(activeCategory) ? customCategoryFor(activeCategory) : null;
+  const category = isCustomCategory(shared.activeCategory) ? customCategoryFor(shared.activeCategory) : null;
   const working = category?.status === 'rule' || category?.status === 'sorting';
   $('#sorting-banner').classList.toggle('hidden', !working);
   $('#custom-rule').classList.toggle('hidden', !category || working);
@@ -4708,11 +4716,11 @@ function renderCustomRule() {
 let customPollTimer = 0;
 function scheduleCustomPoll() {
   clearTimeout(customPollTimer);
-  if (!customCategories.some(category => category.status === 'rule' || category.status === 'sorting')) return;
+  if (!shared.customCategories.some(category => category.status === 'rule' || category.status === 'sorting')) return;
   customPollTimer = setTimeout(async () => {
     try {
       const data = await api('/api/custom-categories');
-      if (JSON.stringify(data.customCategories) !== JSON.stringify(customCategories)) setCustomCategories(data.customCategories);
+      if (JSON.stringify(data.customCategories) !== JSON.stringify(shared.customCategories)) setCustomCategories(data.customCategories);
       else scheduleCustomPoll();
     } catch { scheduleCustomPoll(); }
   }, 2_500);
@@ -4735,7 +4743,7 @@ $('#custom-form').addEventListener('submit', async event => {
   try {
     const category = await api('/api/custom-categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyword }) });
     toggleCustomForm(false);
-    setCustomCategories([...customCategories, category], { rerender: false });
+    setCustomCategories([...shared.customCategories, category], { rerender: false });
     switchCategory(`custom:${category.id}`);
     showToast('Модель придумывает правило и раскладывает письма.');
   } catch (error) {
@@ -4748,11 +4756,10 @@ $('#custom-form').addEventListener('submit', async event => {
 // The server has hidden the removed tabs in the markup already; the settings bring the same list.
 let hiddenCategories = new Set(messageCategories.filter(category => $(`#category-tab-${category}`).hidden));
 // A new install: the row that offers three basic tabs (the server drops it when all three are added).
-let suggestCategories = false;
 function applyHiddenCategories(list) {
   hiddenCategories = new Set(list);
   for (const category of messageCategories) $(`#category-tab-${category}`).hidden = hiddenCategories.has(category);
-  if (hiddenCategories.has(activeCategory)) activeCategory = 'all';
+  if (hiddenCategories.has(shared.activeCategory)) shared.activeCategory = 'all';
   renderRestoreChips();
   renderCategorySuggest();
   syncList();
@@ -4762,7 +4769,7 @@ function applyHiddenCategories(list) {
 const suggestChips = [...document.querySelectorAll('.suggest-chip')];
 function renderCategorySuggest() {
   for (const chip of suggestChips) chip.hidden = !hiddenCategories.has(chip.dataset.suggest);
-  $('#category-suggest').classList.toggle('hidden', !suggestCategories || !gmailStatus?.connected || suggestChips.every(chip => chip.hidden));
+  $('#category-suggest').classList.toggle('hidden', !shared.suggestCategories || !shared.gmailStatus?.connected || suggestChips.every(chip => chip.hidden));
 }
 for (const chip of suggestChips) chip.addEventListener('click', async event => {
   const key = chip.dataset.suggest;
@@ -4810,7 +4817,7 @@ const addCategory = key => showCategoryTab(key, `Категория «${category
 
 // No confirmation: the toast offers «Отменить» instead.
 async function deleteCategory(key) {
-  const wasActive = activeCategory === key;
+  const wasActive = shared.activeCategory === key;
   const reopen = () => { if (wasActive) switchCategory(key); };
   if (messageCategories.includes(key)) {
     const label = categoryLabels[key];
@@ -4824,12 +4831,12 @@ async function deleteCategory(key) {
   if (!category) return;
   try {
     await api(`/api/custom-categories/${encodeURIComponent(category.id)}/delete`, { method: 'POST' });
-    if (wasActive) activeCategory = 'all';
-    setCustomCategories(customCategories.filter(item => item.id !== category.id));
+    if (wasActive) shared.activeCategory = 'all';
+    setCustomCategories(shared.customCategories.filter(item => item.id !== category.id));
     showToast(`Категория «${category.name}» удалена.`, { actionLabel: 'Отменить', onAction: async () => {
       try {
         const restored = await api(`/api/custom-categories/${encodeURIComponent(category.id)}/restore`, { method: 'POST' });
-        setCustomCategories([...customCategories, restored]);
+        setCustomCategories([...shared.customCategories, restored]);
         reopen();
       } catch (error) { setMessage(error.message, 'error'); }
     } });
@@ -4867,8 +4874,8 @@ categoryTabs.addEventListener('scroll', markTabEdges, { passive: true });
 new ResizeObserver(() => { showOpenTab('auto'); markTabEdges(); }).observe(categoryTabs);
 
 function switchCategory(category) {
-  if (category === activeCategory) return;
-  activeCategory = category;
+  if (category === shared.activeCategory) return;
+  shared.activeCategory = category;
   animateListSwitch = !reducedMotion.matches;
   render();
 }
@@ -4886,7 +4893,7 @@ function targetCard() {
 // Nothing else holds the keyboard: no field, menu, popover or dialog. A just-clicked category tab counts as idle too.
 function isIdleFocus() {
   const active = document.activeElement;
-  return (!active || active === document.body || active === document.documentElement || Boolean(active.closest?.('#category-tabs'))) && !moreMenu.open && !modelMenu.open && !dayPopover && !document.querySelector('dialog[open]');
+  return (!active || active === document.body || active === document.documentElement || Boolean(active.closest?.('#category-tabs'))) && !moreMenu.open && !modelMenu.open && !shared.dayPopover && !document.querySelector('dialog[open]');
 }
 // Re-rendering rebuilds the cards: give focus back to the same mail, or pick the first one on screen.
 function restoreCardFocus(focusedId, hadIdleFocus) {
@@ -4898,14 +4905,13 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
 const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.replyDismissed ? 1 : 0}:${mail.signInCode || ''}:${hasAttachments(mail.id) ? 1 : 0}`);
 function listSignature() {
-  return JSON.stringify([activeCategory, messagesLoaded, searchQuery, replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(pinnedNewIds || [])], mailKeys(visibleMessages())]);
+  return JSON.stringify([shared.activeCategory, shared.messagesLoaded, shared.searchQuery, shared.replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(shared.pinnedNewIds || [])], mailKeys(visibleMessages())]);
 }
 // Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
 function countsSignature() {
-  return JSON.stringify([mailKeys(allMessages), mailKeys(hiddenMessages), mailKeys(marketingMessages), mailKeys(trashedMessages)]);
+  return JSON.stringify([mailKeys(shared.allMessages), mailKeys(shared.hiddenMessages), mailKeys(shared.marketingMessages), mailKeys(shared.trashedMessages)]);
 }
 let renderedCounts = '';
-let renderedSignature = '';
 let syncTimer = 0;
 // Server answers to archive and trash: gathered into one re-render a moment after the last, and only if something changed.
 function syncRender() {
@@ -4916,7 +4922,7 @@ function syncRender() {
 function syncList() {
   renderStartBlock();
   renderUnsentFilter(); // neither signature knows about replies: one was sent, or has passed its 14 days
-  if (listSignature() !== renderedSignature) return quietRender();
+  if (listSignature() !== shared.renderedSignature) return quietRender();
   if (countsSignature() === renderedCounts) return;
   if (collapsingCards || outQueue.length) return renderSoon();
   renderedCounts = countsSignature();
@@ -4936,12 +4942,12 @@ function renderTabCounts() {
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
     const custom = isCustomCategory(category) ? customIds(category) : null;
-    const count = category === 'trash' ? trashedMessages.length
-      : category === 'archive' ? hiddenMessages.length
+    const count = category === 'trash' ? shared.trashedMessages.length
+      : category === 'archive' ? shared.hiddenMessages.length
       : category === 'marketing' ? marketingVisible().length
       : category === 'all' ? allWithTaken().length
       : custom ? customPool().filter(item => custom.has(item.id)).length
-      : allMessages.filter(item => categoryOf(item) === category).length;
+      : shared.allMessages.filter(item => categoryOf(item) === category).length;
     setOdometer(tab.querySelector('.category-count'), count);
     tab.querySelector('.category-count')?.classList.toggle('is-zero', count === 0);
     // New (unread) letters: a small accent badge after the total, as on the account tab.
@@ -4949,7 +4955,7 @@ function renderTabCounts() {
     const unread = (category === 'marketing' ? marketingVisible()
       : category === 'all' ? allWithTaken()
       : custom ? customPool().filter(item => custom.has(item.id))
-      : allMessages.filter(item => categoryOf(item) === category)).filter(item => item.isRead !== true && leavingIds.get(item.id) !== 'archive' && leavingIds.get(item.id) !== 'trash').length;
+      : shared.allMessages.filter(item => categoryOf(item) === category)).filter(item => item.isRead !== true && leavingIds.get(item.id) !== 'archive' && leavingIds.get(item.id) !== 'trash').length;
     let badge = tab.querySelector('.category-new');
     if (!badge) { badge = document.createElement('span'); badge.className = 'category-new'; tab.querySelector('.category-count')?.after(badge); }
     badge.textContent = unread ? String(unread) : '';
@@ -4961,30 +4967,30 @@ function render() {
   renderStartBlock();
   // First: a filter drops itself when the category has no letter for it, before the list is taken. The sender goes before
   // «Ждут ответа» and «Неотправленный ответ», which count within it.
-  if (!openSender() || !senderMessages().length) senderFilter = null;
+  if (!openSender() || !senderMessages().length) shared.senderFilter = null;
   renderReplyFilter();
   if (unsentFilter && !filterMail(senderMessages(), { unsent: unsentShown() }).length) setUnsentFilter(false);
   renderUnsentFilter();
   renderSenderFilter();
-  renderedSignature = listSignature();
+  shared.renderedSignature = listSignature();
   renderedCounts = countsSignature();
   const focusedId = document.activeElement?.closest?.('.card[data-message-id]')?.dataset.messageId || '';
   const hadIdleFocus = Boolean(focusedId) || isIdleFocus();
-  const showingTrash = activeCategory === 'trash';
-  const showingArchive = activeCategory === 'archive' || showingTrash;
+  const showingTrash = shared.activeCategory === 'trash';
+  const showingArchive = shared.activeCategory === 'archive' || showingTrash;
   const visible = visibleMessages();
   const listActions = $('#list-actions');
   for (const tab of categoryTabs.querySelectorAll('.category-tab')) {
     const category = tab.dataset.category;
-    tab.setAttribute('aria-selected', String(category === activeCategory));
-    tab.tabIndex = category === activeCategory ? 0 : -1;
+    tab.setAttribute('aria-selected', String(category === shared.activeCategory));
+    tab.tabIndex = category === shared.activeCategory ? 0 : -1;
   }
   renderTabCounts();
   renderCustomRule();
   moveTabIndicator();
   // Only when another tab opens: a row scrolled by hand stays where it is.
-  if (shownTab !== activeCategory) showOpenTab();
-  shownTab = activeCategory;
+  if (shownTab !== shared.activeCategory) showOpenTab();
+  shownTab = shared.activeCategory;
   const switching = animateListSwitch;
   animateListSwitch = false;
   let switchIndex = 0;
@@ -4993,34 +4999,34 @@ function render() {
   renderSearchElsewhere();
   cards.replaceChildren();
   listActions.replaceChildren();
-  cards.setAttribute('aria-busy', String(!messagesLoaded));
-  if (!messagesLoaded) {
+  cards.setAttribute('aria-busy', String(!shared.messagesLoaded));
+  if (!shared.messagesLoaded) {
     cards.append(...renderSkeletons(3));
     return;
   }
-  const searching = Boolean(searchQuery.trim());
+  const searching = Boolean(shared.searchQuery.trim());
   updateListSummary();
-  $('#list-toolbar').classList.toggle('is-marketing', activeCategory === 'marketing');
-  if (activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
+  $('#list-toolbar').classList.toggle('is-marketing', shared.activeCategory === 'marketing');
+  if (shared.activeCategory === 'marketing') listActions.append(...createMarketingControls(visible));
   // It archives every read letter of the tab, so it is not offered while only one sender's letters or unsent replies show.
   else if (!showingArchive && visible.length && !openSender() && !unsentFilter) listActions.append(createArchiveReadButton());
-  if (isCustomCategory(activeCategory) && customCategoryFor(activeCategory)) listActions.append(createEditCategoryButton());
-  if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
-  const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(activeCategory)?.status);
+  if (isCustomCategory(shared.activeCategory) && customCategoryFor(shared.activeCategory)) listActions.append(createEditCategoryButton());
+  if (isMovableTab(categoryTabs.querySelector(`.category-tab[data-category="${CSS.escape(shared.activeCategory)}"]`))) listActions.append(createDeleteCategoryButton());
+  const sortingNow = ['rule', 'sorting'].includes(customCategoryFor(shared.activeCategory)?.status);
   if (!visible.length && sortingNow && !searching) {
     // The sorting banner already explains the empty list.
   } else if (!visible.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = searching ? `По запросу «${searchQuery.trim()}» ничего не найдено.`
+    empty.textContent = searching ? `По запросу «${shared.searchQuery.trim()}» ничего не найдено.`
       : showingTrash ? 'Удалённых писем нет. Здесь 30 дней хранятся письма, удалённые в корзину Gmail из Mail Radar, — их можно вернуть.'
       : showingArchive ? 'В архиве писем пока нет.'
-      : activeCategory === 'marketing' ? (marketingEnabled ? 'Предложений пока нет. Модель ищет их в рассылках при каждой проверке почты.' : 'Поиск предложений приостановлен. Нажмите «Возобновить поиск предложений», чтобы снова искать предложения.')
-      : activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[activeCategory] || customCategoryFor(activeCategory)?.name || ''}» пока нет ${isCustomCategory(activeCategory) && customCategoryFor(activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
+      : shared.activeCategory === 'marketing' ? (shared.marketingEnabled ? 'Предложений пока нет. Модель ищет их в рассылках при каждой проверке почты.' : 'Поиск предложений приостановлен. Нажмите «Возобновить поиск предложений», чтобы снова искать предложения.')
+      : shared.activeCategory === 'all' ? 'Важных писем не найдено.' : `В категории «${categoryLabels[shared.activeCategory] || customCategoryFor(shared.activeCategory)?.name || ''}» пока нет ${isCustomCategory(shared.activeCategory) && customCategoryFor(shared.activeCategory)?.status !== 'ready' ? 'писем: модель ещё раскладывает их' : 'важных писем'}.`;
     cards.append(empty);
   } else {
-    const animateNew = knownMessageIds && !reducedMotion.matches;
-    const pinned = showingArchive || activeCategory === 'marketing' || !pinnedNewIds ? [] : visible.filter(item => pinnedNewIds.has(item.id));
+    const animateNew = shared.knownMessageIds && !reducedMotion.matches;
+    const pinned = showingArchive || shared.activeCategory === 'marketing' || !shared.pinnedNewIds ? [] : visible.filter(item => shared.pinnedNewIds.has(item.id));
     const pinnedIds = new Set(pinned.map(item => item.id));
     const groups = [
       ...(pinned.length ? [{ key: 'new', label: 'Новые', items: pinned }] : []),
@@ -5038,7 +5044,7 @@ function render() {
       for (const item of group.items) {
         const card = renderMailCard(item, showingArchive);
         if (showingTrash) adaptTrashedCard(card);
-        if (animateNew && !knownMessageIds.has(item.id)) card.classList.add('is-entering');
+        if (animateNew && !shared.knownMessageIds.has(item.id)) card.classList.add('is-entering');
         else if (switching && switchIndex < 12) {
           card.classList.add('is-switching');
           card.style.setProperty('--i', String(switchIndex++));
@@ -5048,7 +5054,7 @@ function render() {
       }
     }
   }
-  knownMessageIds = new Set([...allMessages, ...hiddenMessages, ...trashedMessages].map(item => item.id));
+  shared.knownMessageIds = new Set([...shared.allMessages, ...shared.hiddenMessages, ...shared.trashedMessages].map(item => item.id));
   observeUnreadCards();
   restoreCardFocus(focusedId, hadIdleFocus);
   prefetchVisible();
@@ -5074,7 +5080,7 @@ function createDeleteCategoryButton() {
   button.className = 'bulk-archive-button is-danger category-delete';
   button.title = 'Удалить эту категорию (её можно вернуть кнопкой «Отменить»)';
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/></svg><span>Удалить категорию</span>';
-  button.addEventListener('click', () => void deleteCategory(activeCategory));
+  button.addEventListener('click', () => void deleteCategory(shared.activeCategory));
   return button;
 }
 
@@ -5086,7 +5092,7 @@ function createEditCategoryButton() {
   button.className = 'bulk-archive-button category-edit';
   button.title = 'Изменить название, описание и правила этой категории';
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg><span>Изменить правило</span>';
-  button.addEventListener('click', () => openCategoryEditor(activeCategory));
+  button.addEventListener('click', () => openCategoryEditor(shared.activeCategory));
   return button;
 }
 function openCategoryEditor(key) {
@@ -5125,7 +5131,7 @@ function openCategoryEditor(key) {
     error.hidden = true;
     try {
       const updated = await api(`/api/custom-categories/${encodeURIComponent(category.id)}/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.elements.name.value, description: form.elements.description.value, subjectRules: form.elements.subjectRules.value, senderRules: form.elements.senderRules.value }) });
-      setCustomCategories(customCategories.map(item => item.id === updated.id ? updated : item));
+      setCustomCategories(shared.customCategories.map(item => item.id === updated.id ? updated : item));
       dialog.close();
       showToast(`Правило «${updated.name}» сохранено: письма раскладываются заново.`);
     } catch (problem) {
@@ -5151,13 +5157,13 @@ function createMarketingControls(visible) {
     button.type = 'button';
     button.className = 'marketing-level-option';
     button.setAttribute('role', 'radio');
-    button.setAttribute('aria-checked', String(level === marketingLevel));
+    button.setAttribute('aria-checked', String(level === shared.marketingLevel));
     button.textContent = option.label;
     button.title = option.hint;
     button.addEventListener('click', () => {
-      if (level === marketingLevel) return;
-      marketingLevel = level;
-      try { localStorage.setItem(marketingLevelKey, String(marketingLevel)); } catch { }
+      if (level === shared.marketingLevel) return;
+      shared.marketingLevel = level;
+      try { localStorage.setItem(marketingLevelKey, String(shared.marketingLevel)); } catch { }
       render();
       $('.marketing-level-option[aria-checked="true"]')?.focus();
     });
@@ -5174,17 +5180,17 @@ function createMarketingControls(visible) {
   // Pausing skips the marketing stage of every check; the offers already picked stay in the list.
   const pause = document.createElement('button');
   pause.type = 'button';
-  pause.className = `bulk-archive-button marketing-pause${marketingEnabled ? '' : ' is-paused'}`;
-  pause.setAttribute('aria-pressed', String(!marketingEnabled));
-  pause.innerHTML = marketingEnabled
+  pause.className = `bulk-archive-button marketing-pause${shared.marketingEnabled ? '' : ' is-paused'}`;
+  pause.setAttribute('aria-pressed', String(!shared.marketingEnabled));
+  pause.innerHTML = shared.marketingEnabled
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Приостановить поиск предложений</span>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg><span>Возобновить поиск предложений</span>';
-  pause.title = marketingEnabled ? 'Пропускать рассылки при проверке почты, чтобы ускорить её. Найденные предложения останутся.' : 'Снова отбирать выгодные предложения при каждой проверке почты';
+  pause.title = shared.marketingEnabled ? 'Пропускать рассылки при проверке почты, чтобы ускорить её. Найденные предложения останутся.' : 'Снова отбирать выгодные предложения при каждой проверке почты';
   pause.addEventListener('click', async () => {
     pause.disabled = true;
     try {
-      renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ marketingEnabled: !marketingEnabled }) }));
-      showToast(marketingEnabled ? 'Поиск предложений снова включён.' : 'Поиск предложений приостановлен. При проверке почты рассылки пропускаются.');
+      renderRefreshSettings(await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ marketingEnabled: !shared.marketingEnabled }) }));
+      showToast(shared.marketingEnabled ? 'Поиск предложений снова включён.' : 'Поиск предложений приостановлен. При проверке почты рассылки пропускаются.');
       render();
     } catch (error) {
       setMessage(error.message, 'error');
@@ -5197,22 +5203,22 @@ function createMarketingControls(visible) {
 async function trashAllMarketing(ids, button = null) {
   if (!ids.length) return;
   if (button) button.disabled = true;
-  const items = marketingMessages.filter(item => ids.includes(item.id));
+  const items = shared.marketingMessages.filter(item => ids.includes(item.id));
   const fail = (list, reason) => reportFailedMoves('trash', list.map(item => ({ item, home: 'marketing' })), reason);
   for (const { id } of items) { forgetFailedMove(id); forgetMoveNotice(id); }
   try {
     const result = await apiWhenIdle('/api/messages/trash-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
     const trashed = result.trashed || [];
-    marketingMessages = marketingMessages.filter(item => !trashed.includes(item.id));
+    shared.marketingMessages = shared.marketingMessages.filter(item => !trashed.includes(item.id));
     // Marked as gone, like a letter trashed by hand: the mark of an earlier return must not bring it back.
     for (const id of trashed) releaseLeaving(id, setLeaving(id, 'trash'));
-    mailEpoch++;
+    shared.mailEpoch++;
     applyServerLists(result);
     render();
     const gone = items.filter(item => trashed.includes(item.id));
     // The shared notice: after «Повторить» its «Отменить» still brings back the letters that had gone the first time.
     if (gone.length) announceMove('trash', gone.map(item => ({ item, target: 'marketing' })));
-    if (result.failed) fail(items.filter(item => marketingMessages.some(mail => mail.id === item.id)), '');
+    if (result.failed) fail(items.filter(item => shared.marketingMessages.some(mail => mail.id === item.id)), '');
   } catch (error) {
     fail(items, error.message);
     if (button) button.disabled = false;
@@ -5228,7 +5234,7 @@ function createArchiveReadButton() {
   return button;
 }
 
-async function archiveReadMessages(category = activeCategory) {
+async function archiveReadMessages(category = shared.activeCategory) {
   if (failedMoves && !failedMoves.entries.length) dropFailure();
   const buttons = [...document.querySelectorAll('.bulk-archive-button')];
   buttons.forEach(button => { button.disabled = true; });
@@ -5238,12 +5244,12 @@ async function archiveReadMessages(category = activeCategory) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ category })
     });
-    const nextMessages = result.messages || allMessages;
+    const nextMessages = result.messages || shared.allMessages;
     const remainingIds = new Set(nextMessages.map(item => item.id));
-    const movedIds = allMessages.map(item => item.id).filter(id => !remainingIds.has(id));
+    const movedIds = shared.allMessages.map(item => item.id).filter(id => !remainingIds.has(id));
     await Promise.all(movedIds.map(id => collapseCard(findCard(id))));
     applyServerLists(result);
-    if (result.newMessageIds) newMessageIds = new Set(result.newMessageIds);
+    if (result.newMessageIds) shared.newMessageIds = new Set(result.newMessageIds);
     quietRender();
     if (result.archivedCount && movedIds.length) {
       showToast(`В архив Gmail перемещено прочитанных писем: ${result.archivedCount}.`, {
@@ -5264,7 +5270,7 @@ async function archiveReadMessages(category = activeCategory) {
 let refreshRun = null;
 function refresh(manual = false) {
   // Without the model the checklist says what is missing, and checkWaitingMail() starts the check once it is ready.
-  if (serverStopped || gmailStatus?.modelReady === false) return Promise.resolve();
+  if (serverStopped || shared.gmailStatus?.modelReady === false) return Promise.resolve();
   refreshRun ??= runRefresh(manual).finally(() => { refreshRun = null; });
   return refreshRun;
 }
@@ -5274,7 +5280,6 @@ async function stopRefresh() {
   await refreshRun?.catch(() => {});
 }
 
-let shownCheckError = ''; // the failed-check text put in the message bar, cleared by the next good check
 async function runRefresh(manual = false) {
   $('#refresh').disabled = true;
   try {
@@ -5286,20 +5291,20 @@ async function runRefresh(manual = false) {
       if (progress.phase === 'error') throw new Error(progress.error || progress.status || 'Не удалось проверить почту. Попробуйте ещё раз.');
       if (progress.active) await new Promise(resolve => setTimeout(resolve, 750));
     } while (progress.active);
-    const epoch = mailEpoch;
+    const epoch = shared.mailEpoch;
     const data = await api('/api/messages');
     // Read across a mute or a hidden event: the page's own muted senders and hidden events are the newer ones.
-    if (epoch !== mailEpoch) { delete data.mutedSenders; delete data.hiddenEvents; }
+    if (epoch !== shared.mailEpoch) { delete data.mutedSenders; delete data.hiddenEvents; }
     applyMailData({ ...data, lastRefreshAt: data.lastRefreshAt || new Date().toISOString() });
     // A check that went through clears an error left over from an earlier check (no network after sleep, etc.), not others.
-    if (message.classList.contains('loading') || (shownCheckError && messageText() === shownCheckError)) setMessage('');
-    shownCheckError = '';
+    if (message.classList.contains('loading') || (shared.shownCheckError && messageText() === shared.shownCheckError)) setMessage('');
+    shared.shownCheckError = '';
   } catch (error) {
     setMessage(error.message, 'error');
-    shownCheckError = error.message;
+    shared.shownCheckError = error.message;
     void checkModel(); // the model may be what is missing: the checklist does not wait for its minute
   } finally {
-    $('#refresh').disabled = gmailStatus?.modelReady === false; // the model may have gone during the check
+    $('#refresh').disabled = shared.gmailStatus?.modelReady === false; // the model may have gone during the check
   }
 }
 
@@ -5412,7 +5417,6 @@ $('#progress-stop').addEventListener('click', async () => {
   finally { button.disabled = false; }
 });
 // Model picker: lists chat models installed in Ollama; the choice applies to new analysis right away.
-let currentModelName = '';
 const modelMenu = $('#model-menu');
 const formatSize = bytes => bytes ? `${(bytes / 1024 ** 3).toLocaleString(uiLocale(), { maximumFractionDigits: 1 })} ГБ` : '';
 async function renderModelList() {
@@ -5421,7 +5425,7 @@ async function renderModelList() {
   let data;
   try { data = await api('/api/models'); }
   catch (error) { list.innerHTML = `<p class="model-note">${escapeText(error.message)}</p>`; return; }
-  currentModelName = data.current;
+  shared.currentModelName = data.current;
   const items = data.models.map(model => `<button class="menu-item model-item" type="button" role="menuitemradio" aria-checked="${model.name === data.current}" data-model="${escapeText(model.name)}"><span class="model-item-name">${escapeText(model.name)}</span><span class="model-item-meta">${escapeText([model.parameterSize, formatSize(model.size)].filter(Boolean).join(' · '))}</span></button>`).join('');
   list.innerHTML = `${items || '<p class="model-note">В Ollama нет моделей. Скачайте модель кнопкой на странице.</p>'}
     <p class="model-note">Новая модель разберёт новые письма; уже разобранные не меняются.</p><hr>
@@ -5431,10 +5435,10 @@ modelMenu.addEventListener('toggle', () => { if (modelMenu.open) void renderMode
 $('#model-list').addEventListener('click', async event => {
   const item = event.target.closest('[data-model]');
   if (event.target.closest('.menu-item')) modelMenu.open = false;
-  if (!item || item.dataset.model === currentModelName) return;
+  if (!item || item.dataset.model === shared.currentModelName) return;
   try {
     await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelName: item.dataset.model }) });
-    currentModelName = item.dataset.model;
+    shared.currentModelName = item.dataset.model;
     await updateStatus();
     showToast(`Модель: ${item.dataset.model}. Новые письма разберёт она.`);
   } catch (error) {
@@ -5517,31 +5521,31 @@ $('#shutdown-server').addEventListener('click', async () => {
 });
 // «Вернуть из архива и пометить непрочитанными» rewrites the whole list, so it cannot run inside a mail check; it waits for the check to end instead.
 function deferClearCache() {
-  if (!clearCachePending) showToast('Верну письма из архива и помечу сохранённые непрочитанными, как только закончится проверка почты.');
-  clearCachePending = true;
+  if (!shared.clearCachePending) showToast('Верну письма из архива и помечу сохранённые непрочитанными, как только закончится проверка почты.');
+  shared.clearCachePending = true;
   $('#clear-new-cache').disabled = true;
 }
 
 // No confirmation: this changes Gmail itself, so it starts only after the undo toast has expired.
 let clearCacheTimer = 0;
 $('#clear-new-cache').addEventListener('click', () => {
-  if (clearCacheTimer || clearCachePending) return;
+  if (clearCacheTimer || shared.clearCachePending) return;
   $('#clear-new-cache').disabled = true;
   showToast('Возвращаю письма из архива и помечаю сохранённые непрочитанными в Gmail.', { actionLabel: 'Отменить', onAction: () => {
     clearTimeout(clearCacheTimer);
     clearCacheTimer = 0;
-    $('#clear-new-cache').disabled = !gmailModifyEnabled;
+    $('#clear-new-cache').disabled = !shared.gmailModifyEnabled;
     showToast('Отменено: письма не вернутся из архива и не станут непрочитанными.');
   } });
   clearCacheTimer = setTimeout(() => {
     clearCacheTimer = 0;
-    if (mailRefreshActive) deferClearCache();
+    if (shared.mailRefreshActive) deferClearCache();
     else void clearCache();
   }, 6_000);
 });
 
 async function clearCache() {
-  clearCachePending = false;
+  shared.clearCachePending = false;
   const visibleIdsBeforeReset = getVisibleMailIds();
   const button = $('#clear-new-cache');
   button.disabled = true;
@@ -5552,16 +5556,16 @@ async function clearCache() {
     } catch (error) {
       if (error.status !== 409) throw error;
       // A check started a moment ago, or a short operation is running: wait instead of failing.
-      if (mailRefreshActive) deferClearCache();
-      else setTimeout(() => { if (mailRefreshActive) deferClearCache(); else void clearCache(); }, 1_500);
+      if (shared.mailRefreshActive) deferClearCache();
+      else setTimeout(() => { if (shared.mailRefreshActive) deferClearCache(); else void clearCache(); }, 1_500);
       return;
     }
     const data = await api('/api/messages');
-    newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
+    shared.newMessageIds = new Set(result.newMessageIds || data.newMessageIds || []);
     const resetUnreadIds = new Set(result.newMessageIds || []);
     const [nextMessages, nextHidden] = [data.messages, data.hiddenMessages].map(withKnownReadStatus);
-    allMessages = nextMessages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
-    hiddenMessages = nextHidden.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
+    shared.allMessages = nextMessages.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
+    shared.hiddenMessages = nextHidden.map(item => resetUnreadIds.has(item.id) ? { ...item, isRead: false } : item);
     suppressAutoReadUntilExit.clear();
     for (const id of visibleIdsBeforeReset) if (resetUnreadIds.has(id)) suppressAutoReadUntilExit.add(id);
     render();
@@ -5569,7 +5573,7 @@ async function clearCache() {
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
-    button.disabled = clearCachePending || !gmailModifyEnabled;
+    button.disabled = shared.clearCachePending || !shared.gmailModifyEnabled;
   }
 }
 let frequencySaving = false;
@@ -5577,8 +5581,8 @@ refreshFrequencyOptions.addEventListener('click', async event => {
   const option = event.target.closest('[data-interval-minutes]');
   if (!option || frequencySaving) return;
   const intervalMinutes = Number(option.dataset.intervalMinutes);
-  if (intervalMinutes === refreshIntervalMinutes) return;
-  const previousMinutes = refreshIntervalMinutes;
+  if (intervalMinutes === shared.refreshIntervalMinutes) return;
+  const previousMinutes = shared.refreshIntervalMinutes;
   // Optimistic: the pill moves at once and moves back if saving fails.
   markFrequency(intervalMinutes);
   frequencySaving = true;
@@ -5758,26 +5762,26 @@ function slideCalendar(direction) {
   days.classList.add('is-sliding');
 }
 $('#calendar-days').addEventListener('animationend', event => event.currentTarget.classList.remove('is-sliding'));
-$('#calendar-prev').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); slideCalendar(-1); });
-$('#calendar-next').addEventListener('click', () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); slideCalendar(1); });
+$('#calendar-prev').addEventListener('click', () => { shared.calendarMonth.setMonth(shared.calendarMonth.getMonth() - 1); renderCalendar(); slideCalendar(-1); });
+$('#calendar-next').addEventListener('click', () => { shared.calendarMonth.setMonth(shared.calendarMonth.getMonth() + 1); renderCalendar(); slideCalendar(1); });
 function renderCalendarExpand() {
-  $('#calendar-expand').setAttribute('aria-pressed', String(calendarExpanded));
-  $('#calendar-expand').title = calendarExpanded ? 'Показать один месяц' : 'Показать ещё два следующих месяца';
-  document.querySelector('.calendar-column').classList.toggle('is-expanded', calendarExpanded);
+  $('#calendar-expand').setAttribute('aria-pressed', String(shared.calendarExpanded));
+  $('#calendar-expand').title = shared.calendarExpanded ? 'Показать один месяц' : 'Показать ещё два следующих месяца';
+  document.querySelector('.calendar-column').classList.toggle('is-expanded', shared.calendarExpanded);
 }
 $('#calendar-expand').addEventListener('click', () => {
-  calendarExpanded = !calendarExpanded;
-  try { localStorage.setItem(calendarExpandedKey, calendarExpanded ? '3' : '1'); } catch { }
+  shared.calendarExpanded = !shared.calendarExpanded;
+  try { localStorage.setItem(calendarExpandedKey, shared.calendarExpanded ? '3' : '1'); } catch { }
   renderCalendarExpand();
   renderCalendar();
-  slideCalendar(calendarExpanded ? 1 : -1);
+  slideCalendar(shared.calendarExpanded ? 1 : -1);
 });
 renderCalendarExpand();
 $('#calendar-today').addEventListener('click', () => {
   const current = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const direction = Math.sign(current - calendarMonth);
-  calendarMonth = current;
-  selectedCalendarDate = '';
+  const direction = Math.sign(current - shared.calendarMonth);
+  shared.calendarMonth = current;
+  shared.selectedCalendarDate = '';
   renderCalendar();
   slideCalendar(direction);
 });
@@ -5958,7 +5962,7 @@ $('.owlet').addEventListener('click', event => {
 });
 
 // A click on the owl plays a little trick; clicking again restarts it.
-$('#progress').addEventListener('pointerdown', () => { lastOwlPoke = Date.now(); });
+$('#progress').addEventListener('pointerdown', () => { shared.lastOwlPoke = Date.now(); });
 // Sounds of the pixel props (sounds/pile.m4a, shelf.m4a, cheese.m4a): paper for the letters, a book for the shelf, a bite for the cheese.
 const propSoundVersion = { pile: 2, shelf: 2, cheese: 2, patter: 1, knock: 2 };
 // Some sounds are louder than the others: their own share of the volume.
@@ -5978,7 +5982,6 @@ function playPropSound(kind) {
   } catch { }
 }
 // The owl's speech bubble over her head: a line by her state (model-written or stock), a new one each time.
-let owlBubble = null;
 let lastOwlFact = '';
 // What is rated when the owl says `text`: where it comes from is found by the text itself.
 const owlTopics = new Map(owlFactTopics); // fact about owls → its topic; the model's facts are added as they come
@@ -6092,12 +6095,12 @@ function showOwlFact(text, { instead = false } = {}) {
   const scene = document.querySelector('.owl-scene');
   if (text === null || !scene || !scene.offsetWidth || !document.querySelector('#progress:not(.hidden)')) return;
   // What she says on her own does not take away a bubble someone is reading.
-  if (text && !instead && owlBubble?.clock.held()) return;
+  if (text && !instead && shared.owlBubble?.clock.held()) return;
   let toMouse = false;
   if (!text) {
     // What she says depends on her state: asleep (idle strip), busy with a check, or after an error.
     const panel = $('#progress');
-    const state = panel.classList.contains('is-error') ? 'error' : mailRefreshActive ? 'busy' : 'asleep';
+    const state = panel.classList.contains('is-error') ? 'error' : shared.mailRefreshActive ? 'busy' : 'asleep';
     const justWoke = !instead && state === 'asleep' && Date.now() - owlWokeAt > 60_000;
     if (justWoke) owlWokeAt = Date.now();
     // Plain counts are not told any more: the observations come from the stored statistics (prepareOwlMailFacts()).
@@ -6130,19 +6133,19 @@ function showOwlFact(text, { instead = false } = {}) {
   if ([...owlFacts, ...owlFactsGenerated].includes(text)) rememberOwlFact(text);
   recentOwlLines.push(text);
   if (recentOwlLines.length > 6) recentOwlLines.shift();
-  owlBubble?.clock.stop();
-  owlBubble?.remove();
-  const bubble = owlBubble = speechBubble(text, owlTarget(text), {
+  shared.owlBubble?.clock.stop();
+  shared.owlBubble?.remove();
+  const bubble = shared.owlBubble = speechBubble(text, owlTarget(text), {
     hide: hideOwlBubble,
-    sayElse: () => { showOwlFact('', { instead: true }); return owlBubble === bubble ? null : owlBubble; },
+    sayElse: () => { showOwlFact('', { instead: true }); return shared.owlBubble === bubble ? null : shared.owlBubble; },
     sayAgain: () => showOwlFact(text, { instead: true })
   });
-  owlBubble.classList.add('is-side');
-  document.body.append(owlBubble);
-  placeOwlBubble(owlBubble, scene);
+  shared.owlBubble.classList.add('is-side');
+  document.body.append(shared.owlBubble);
+  placeOwlBubble(shared.owlBubble, scene);
   mouseMakesRoom();
   // She talks awake: asleep, she opens her eyes while the bubble is shown.
-  owlBubble.clock = bubbleClock(owlBubble, owlBubbleMs(text), hideOwlBubble, ms => wakeOwl(ms + 500));
+  shared.owlBubble.clock = bubbleClock(shared.owlBubble, owlBubbleMs(text), hideOwlBubble, ms => wakeOwl(ms + 500));
   if (toMouse) setTimeout(mouseAnswers, 900);
 }
 let owlWokeAt = 0;
@@ -6254,7 +6257,7 @@ let lastMouseLine = 0;
 function mouseAnswers(text = '', anchor = null, { pause = 10_000, instead = false } = {}) {
   // From her hole she can answer too: the bubble then points at the hole.
   const mouse = anchor || document.querySelector('.owlet');
-  if (!mouse?.offsetWidth || (!anchor && mouse.classList.contains('is-gone')) || (!text && !mailRefreshActive)) return false;
+  if (!mouse?.offsetWidth || (!anchor && mouse.classList.contains('is-gone')) || (!text && !shared.mailRefreshActive)) return false;
   if (!instead && (Date.now() - lastMouseLine < pause || mouseBubble?.clock.held())) return false;
   const line = text === null ? null : text || pickMouseLine(mouseReplies);
   if (!line) return false;
@@ -6289,8 +6292,8 @@ function bubbleBox(bubble) {
 }
 // 10 px apart at least: on a phone the touch areas of 👍/👎 reach out of the bubbles.
 function meetsOwlBubble(box) {
-  if (!owlBubble?.isConnected || owlBubble.classList.contains('is-leaving')) return false;
-  const owl = bubbleBox(owlBubble);
+  if (!shared.owlBubble?.isConnected || shared.owlBubble.classList.contains('is-leaving')) return false;
+  const owl = bubbleBox(shared.owlBubble);
   return box.left < owl.right + 10 && box.right > owl.left - 10 && box.top < owl.bottom + 10 && box.bottom > owl.top - 10;
 }
 // Above the mouse; under the plaque where the owl's bubble is in the way (a phone). False when neither place is free.
@@ -6334,15 +6337,15 @@ function mouseMakesRoom() {
   mouseBubble.remove();
 }
 function hideOwlBubble(atOnce = false) {
-  const bubble = owlBubble;
+  const bubble = shared.owlBubble;
   if (!bubble) return;
   bubble.clock.stop();
-  const remove = () => { bubble.remove(); if (owlBubble === bubble) { owlBubble = null; owlMakesRoom(); } };
+  const remove = () => { bubble.remove(); if (shared.owlBubble === bubble) { shared.owlBubble = null; owlMakesRoom(); } };
   if (atOnce) return remove();
   bubble.classList.add('is-leaving');
   setTimeout(remove, 300);
 }
-window.addEventListener('resize', () => { owlBubble?.clock.stop(); owlBubble?.remove(); owlBubble = null; owlMakesRoom(); });
+window.addEventListener('resize', () => { shared.owlBubble?.clock.stop(); shared.owlBubble?.remove(); shared.owlBubble = null; owlMakesRoom(); });
 
 // The owl's bubble goes into free space in her plaque: first right of her head above the low shelf, then right of the
 // shelf above the status line. Where nothing is free (a phone), the shelf and then the status line step aside while she talks
@@ -6508,7 +6511,7 @@ $('.cheese').addEventListener('click', event => {
   if (Math.random() < 0.4) setTimeout(playMouseSqueak, 120);
 });
 $('.owl-scene').addEventListener('click', event => {
-  lastOwlPoke = Date.now();
+  shared.lastOwlPoke = Date.now();
   const scene = event.currentTarget;
   // The pile and the shelf have their own little shows; only the owl herself does the trick.
   if (event.target.closest('.px-pile2')) { playPropSound('pile'); if (overclicked('pile')) return pixelFuss('pile'); return replayPoke(scene, 'is-poke-pile', 900); }
@@ -6583,7 +6586,7 @@ function openTodaySheet() {
   trackActivity('sheet');
   const now = new Date();
   const date = isoDate(now);
-  dayFactsShown = false;
+  shared.dayFactsShown = false;
   const sheet = document.createElement('div');
   sheet.className = 'today-sheet';
   sheet.dataset.date = date;
@@ -6658,7 +6661,7 @@ function openAccountMenu(account, anchor) {
   closeAccountMenu();
   accountMenuAnchor = anchor;
   anchor.setAttribute('aria-expanded', 'true');
-  const email = account.email || currentEmail;
+  const email = account.email || shared.currentEmail;
   const gmailHome = `https://mail.google.com/mail/u/0/${email ? `?authuser=${encodeURIComponent(email)}` : ''}#inbox`;
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
   accountMenu.setAttribute('aria-label', email || 'Аккаунт Gmail');
@@ -6683,7 +6686,7 @@ accountMenu.addEventListener('click', async event => {
   const item = event.target.closest('.menu-item');
   if (!item) return;
   const id = accountMenu.dataset.accountId;
-  const account = accounts.find(entry => entry.id === id) || { id, email: currentEmail };
+  const account = shared.accounts.find(entry => entry.id === id) || { id, email: shared.currentEmail };
   const anchor = accountMenuAnchor;
   closeAccountMenu();
   const action = item.dataset.action;
@@ -6693,7 +6696,7 @@ accountMenu.addEventListener('click', async event => {
   } else if (action === 'notify') {
     await setAccountNotifications(account, !notificationsEnabled(account.id));
   } else if (action === 'password' || action === 'method') {
-    openConnect({ method: action === 'password' ? 'password' : '', email: account.email || currentEmail });
+    openConnect({ method: action === 'password' ? 'password' : '', email: account.email || shared.currentEmail });
   } else if (action === 'disconnect') {
     await disconnectAccount(account, anchor);
   }
@@ -6711,7 +6714,7 @@ document.addEventListener('keydown', event => {
 addEventListener('resize', closeAccountMenu);
 addEventListener('scroll', closeAccountMenu, { passive: true });
 $('#current-email').addEventListener('click', event => {
-  const account = accounts.find(entry => entry.id === currentAccountId) || { id: currentAccountId, email: currentEmail };
+  const account = shared.accounts.find(entry => entry.id === shared.currentAccountId) || { id: shared.currentAccountId, email: shared.currentEmail };
   openAccountMenu(account, event.currentTarget);
 });
 
@@ -6739,7 +6742,7 @@ let disconnecting = false; // from the question to the end of the request: one a
 async function disconnectAccount(account, anchor) {
   if (disconnecting) return;
   disconnecting = true;
-  const several = accounts.length > 1;
+  const several = shared.accounts.length > 1;
   const name = account.email || 'этот аккаунт';
   // Without an address some translations start with «this account»: a capital letter there, but never in an address.
   const line = text => account.email ? tr(text) : capitalize(tr(text));
@@ -6750,16 +6753,16 @@ async function disconnectAccount(account, anchor) {
       anchor?.focus({ preventScroll: true });
       return;
     }
-    const result = await api('/api/disconnect', { method: 'POST', headers: { 'X-Mail-Account': account.id || currentAccountId } });
-    const gone = account.id || currentAccountId;
-    if (gone === currentAccountId) {
+    const result = await api('/api/disconnect', { method: 'POST', headers: { 'X-Mail-Account': account.id || shared.currentAccountId } });
+    const gone = account.id || shared.currentAccountId;
+    if (gone === shared.currentAccountId) {
       // Drafts still open on the page must not be saved again.
       replyDrafts.clear();
       removedReplies.clear();
       closeReplyPopover();
     }
     forgetReplies(owner => owner === gone);
-    if (several && account.id !== currentAccountId) {
+    if (several && account.id !== shared.currentAccountId) {
       await updateStatus();
       showToast(line(`${name} отключён.`));
       return;
@@ -6786,13 +6789,13 @@ function applyMailData(data) {
   if (data.customCategories) setCustomCategories(data.customCategories, { rerender: false });
   if (data.mutedSenders) setMutedSenders(data.mutedSenders);
   const marksChanged = Boolean(data.hiddenEvents) && setHiddenEvents(data.hiddenEvents);
-  const previousIds = knownMessageIds;
+  const previousIds = shared.knownMessageIds;
   applyServerLists({ messages: data.messages || [], hiddenMessages: data.hiddenMessages || [], marketingMessages: data.marketingMessages || [], trashedMessages: data.trashedMessages || [] });
-  pinnedNewIds = updatePinnedNew(pinnedNewIds, allMessages, { reset: resetPinnedNew, knownIds: previousIds });
-  resetPinnedNew = false;
-  newMessageIds = new Set(data.newMessageIds || []);
-  messagesLoaded = true;
-  loadFailure = '';
+  shared.pinnedNewIds = updatePinnedNew(shared.pinnedNewIds, shared.allMessages, { reset: shared.resetPinnedNew, knownIds: previousIds });
+  shared.resetPinnedNew = false;
+  shared.newMessageIds = new Set(data.newMessageIds || []);
+  shared.messagesLoaded = true;
+  shared.loadFailure = '';
   showLastUpdated(data.lastRefreshAt);
   syncList();
   // Hidden in another window, or the titles were translated: the list of letters knows nothing of it.
@@ -6808,7 +6811,7 @@ function applyNotifySettings(settings) {
   serverNotify = { enabled: settings.notifyEnabled, disabled: settings.notifyDisabledAccounts || [], available: Boolean(settings.notificationsAvailable) };
   renderNotificationToggle();
 }
-function notificationsEnabled(accountId = currentAccountId) {
+function notificationsEnabled(accountId = shared.currentAccountId) {
   return serverNotify.available && serverNotify.enabled && !serverNotify.disabled.includes(accountId);
 }
 
@@ -6820,7 +6823,7 @@ async function setAccountNotifications(account, enabled) {
   try {
     if (enabled && !serverNotify.enabled) {
       // Turning one account on with the global switch off: the others stay off.
-      await saveNotifySettings(true, accounts.map(entry => entry.id).filter(id => id !== account.id));
+      await saveNotifySettings(true, shared.accounts.map(entry => entry.id).filter(id => id !== account.id));
       void api('/api/notifications/test', { method: 'POST' }).catch(() => {});
     } else {
       const disabled = new Set(serverNotify.disabled);
@@ -6833,7 +6836,7 @@ async function setAccountNotifications(account, enabled) {
 
 function renderNotificationToggle() {
   const button = $('#toggle-notifications');
-  const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
+  const enabled = serverNotify.enabled && shared.accounts.some(account => !serverNotify.disabled.includes(account.id));
   button.disabled = !serverNotify.available;
   // A bell in the header showing the state: crossed out while notifications are off; the tooltip says what a click does.
   const label = !serverNotify.available ? 'Уведомления недоступны: нужно приложение Mail Radar для macOS. Чтобы установить его, дважды нажмите «Install Mail Radar» в папке Mail Radar' : enabled ? 'Выключить уведомления для всех аккаунтов' : 'Включить уведомления для всех аккаунтов';
@@ -6844,7 +6847,7 @@ function renderNotificationToggle() {
 
 // The global switch turns every account on or off at once.
 $('#toggle-notifications').addEventListener('click', async () => {
-  const enabled = serverNotify.enabled && accounts.some(account => !serverNotify.disabled.includes(account.id));
+  const enabled = serverNotify.enabled && shared.accounts.some(account => !serverNotify.disabled.includes(account.id));
   try {
     await saveNotifySettings(!enabled, []);
     if (enabled) return showToast('Уведомления выключены для всех аккаунтов.');
@@ -6861,9 +6864,9 @@ function applyStyleVariant(choice) {
   else document.documentElement.dataset.style = 'mono';
   for (const button of document.querySelectorAll('[data-style-choice]')) button.setAttribute('aria-pressed', String(button.dataset.styleChoice === (choice === 'classic' ? 'classic' : 'mono')));
   updateDocumentTitle();
-  if (!mailRefreshActive && typeof progressHideTimer !== 'undefined' && !progressHideTimer) showIdleOwl();
+  if (!shared.mailRefreshActive && typeof progressHideTimer !== 'undefined' && !progressHideTimer) showIdleOwl();
   // Widths change with the font: let sliding indicators and tab dividers re-measure.
-  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+  requestAnimationFrame(() => { moveTabIndicator(); shared.accountIndicator?.move(); });
 }
 for (const button of document.querySelectorAll('[data-style-choice]')) button.addEventListener('click', event => {
   event.stopPropagation();
@@ -6886,7 +6889,7 @@ function applyColors() {
   document.documentElement.style.setProperty('--logo', logoColors[accent]);
   for (const button of document.querySelectorAll('[data-accent-choice]')) button.setAttribute('aria-pressed', String(button.dataset.accentChoice === accent));
   updateDocumentTitle();
-  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+  requestAnimationFrame(() => { moveTabIndicator(); shared.accountIndicator?.move(); });
 }
 for (const row of document.querySelectorAll('.menu-colors')) {
   row.addEventListener('click', event => {
@@ -6916,7 +6919,7 @@ function fitMoreMenu() {
 }
 moreMenu.addEventListener('toggle', fitMoreMenu);
 // The interval switch lives in the menu: its sliding mark is measured once the menu (and the section) is open.
-moreMenu.addEventListener('toggle', () => requestAnimationFrame(() => frequencyIndicator?.move()), true);
+moreMenu.addEventListener('toggle', () => requestAnimationFrame(() => shared.frequencyIndicator?.move()), true);
 addEventListener('resize', fitMoreMenu);
 const menuSectionsKey = 'mailRadar.menuSections';
 (() => {
@@ -6940,7 +6943,7 @@ function applyFont(choice) {
   const current = document.documentElement.dataset.font || 'jetbrains';
   for (const button of document.querySelectorAll('[data-font-choice]')) button.setAttribute('aria-pressed', String(button.dataset.fontChoice === current));
   // Widths change with the font: let sliding indicators re-measure once it has loaded.
-  void document.fonts?.ready.then(() => requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); }));
+  void document.fonts?.ready.then(() => requestAnimationFrame(() => { moveTabIndicator(); shared.accountIndicator?.move(); }));
 }
 document.querySelector('.menu-font')?.addEventListener('click', event => {
   const button = event.target.closest('[data-font-choice]');
@@ -6964,7 +6967,7 @@ function applyTextSize(value) {
   if (smaller) smaller.disabled = size <= 90;
   if (bigger) bigger.disabled = size >= 115;
   textSize = size;
-  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+  requestAnimationFrame(() => { moveTabIndicator(); shared.accountIndicator?.move(); });
   return size;
 }
 // − and + step by 5 % (a slider made the page jump under the finger while dragging).
@@ -6982,7 +6985,7 @@ function applyTheme(choice) {
   else delete document.documentElement.dataset.theme;
   for (const button of document.querySelectorAll('[data-theme-choice]')) button.setAttribute('aria-pressed', String(button.dataset.themeChoice === (choice || 'system')));
   // The red dot on the tab icon takes its colour from the theme.
-  faviconBadgeShown = null;
+  shared.faviconBadgeShown = null;
   updateDocumentTitle();
 }
 document.querySelector('.menu-theme').addEventListener('click', event => {
@@ -7040,12 +7043,12 @@ $('#mail-period').addEventListener('change', async event => {
       body: JSON.stringify({ mailPeriodDays: days })
     }));
     await loadSavedMessages();
-    if (mailRefreshActive || refreshRun) {
+    if (shared.mailRefreshActive || refreshRun) {
       // A running check uses the old period: stop it and start again with the new one.
       showToast(`Перезапускаю проверку за ${periodLabel(days)}.`);
       await stopRefresh();
       void refresh();
-    } else if (days > previous && gmailStatus?.modelReady !== false) {
+    } else if (days > previous && shared.gmailStatus?.modelReady !== false) {
       showToast(`Проверяю почту за ${periodLabel(days)}.`);
       void refresh();
     } else showToast(`Показываю письма за ${periodLabel(days)}.`);
@@ -7057,7 +7060,7 @@ $('#mail-period').addEventListener('change', async event => {
 
 const searchInput = $('#mail-search');
 searchInput.addEventListener('input', () => {
-  searchQuery = searchInput.value;
+  shared.searchQuery = searchInput.value;
   render();
 });
 searchInput.addEventListener('keydown', event => {
@@ -7065,7 +7068,7 @@ searchInput.addEventListener('keydown', event => {
   event.stopPropagation();
   if (searchInput.value) {
     searchInput.value = '';
-    searchQuery = '';
+    shared.searchQuery = '';
     render();
   } else searchInput.blur();
 });
@@ -7098,7 +7101,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   button.disabled = true;
   // Trash, archive and restoring from the archive move the selection to the next letter at once (sendOff()).
-  const restoring = !toTrash && (activeCategory === 'archive' || activeCategory === 'trash');
+  const restoring = !toTrash && (shared.activeCategory === 'archive' || shared.activeCategory === 'trash');
   const action = toTrash ? trashMail(item) : restoring ? restoreMails([item.id]) : archiveMail(item);
   void action.then(done => { if (!done || (restoring && findCard(item.id))) button.disabled = false; });
 });
@@ -7132,19 +7135,19 @@ document.addEventListener('keydown', event => {
 async function loadSavedMessages() {
   if (serverStopped) return;
   try {
-    const epoch = mailEpoch;
+    const epoch = shared.mailEpoch;
     const data = await api('/api/messages');
-    if (epoch !== mailEpoch) return;
+    if (epoch !== shared.mailEpoch) return;
     applyMailData(data);
     clearConnectionNotice();
   } catch (error) {
-    if (messagesLoaded) setMessage(error.message, 'error');
+    if (shared.messagesLoaded) setMessage(error.message, 'error');
     else showLoadFailure(error);
   }
 }
 
 function showLoadFailure(error) {
-  loadFailure = error.message || String(error);
+  shared.loadFailure = error.message || String(error);
   renderStartBlock();
 }
 
@@ -7156,7 +7159,7 @@ function loadPage() {
 }
 let settingsLoaded = false;
 async function initializePage() {
-  if (!settingsLoaded) loadRefreshSettings().then(() => { settingsLoaded = true; }).catch(error => { if (!loadFailure) setMessage(error.message, 'error'); });
+  if (!settingsLoaded) loadRefreshSettings().then(() => { settingsLoaded = true; }).catch(error => { if (!shared.loadFailure) setMessage(error.message, 'error'); });
   try {
     await updateStatus();
   } catch (error) {
@@ -7166,7 +7169,7 @@ async function initializePage() {
     return;
   }
   await loadSavedMessages();
-  if (loadFailure) return;
+  if (shared.loadFailure) return;
   const skipRefresh = storage.get('sessionStorage', skipAutoRefreshKey) === '1';
   storage.remove('sessionStorage', skipAutoRefreshKey);
   if (!$('#refresh').disabled && !skipRefresh) await refresh();
@@ -7178,20 +7181,20 @@ $('#start-retry').addEventListener('click', async event => {
   await loadPage().catch(() => {});
   button.disabled = false;
   // A disabled button loses the focus: it comes back when the load has failed again.
-  if (loadFailure && document.activeElement === document.body) button.focus({ preventScroll: true });
+  if (shared.loadFailure && document.activeElement === document.body) button.focus({ preventScroll: true });
 });
 loadPage();
 setInterval(() => {
-  if (messagesLoaded) void loadSavedMessages();
+  if (shared.messagesLoaded) void loadSavedMessages();
   else if (!serverStopped) void loadPage();
 }, 60_000);
 // Other accounts' counters follow the server's own checks: every 15 s and right after a check ends.
 async function refreshAccountCounts() {
-  if (serverStopped || accounts.length < 2) return;
+  if (serverStopped || shared.accounts.length < 2) return;
   try {
     const status = await api('/api/status');
     for (const account of status.accounts || []) {
-      if (account.id !== currentAccountId) setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(account.id)}"]`), account.newCount);
+      if (account.id !== shared.currentAccountId) setAccountCount(document.querySelector(`.account-count[data-account-id="${CSS.escape(account.id)}"]`), account.newCount);
     }
   } catch { }
 }
@@ -7199,19 +7202,19 @@ setInterval(refreshAccountCounts, 15_000);
 
 // The model at work (any call on the server, or one this page is waiting for): the header indicator comes alive.
 function renderModelBusy() {
-  const busy = modelBusyOnServer || modelWorkHere > 0;
+  const busy = shared.modelBusyOnServer || shared.modelWorkHere > 0;
   $('#model-status')?.classList.toggle('is-thinking', busy);
-  $('#model-status')?.classList.toggle('has-problem', Boolean(modelProblem));
+  $('#model-status')?.classList.toggle('has-problem', Boolean(shared.modelProblem));
   // Hover over the model: what it is doing right now, one line per task (or why it cannot work).
-  const lines = modelTasksNow.length ? modelTasksNow : busy ? [modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : modelProblem ? [modelProblem] : [];
+  const lines = shared.modelTasksNow.length ? shared.modelTasksNow : busy ? [shared.modelWorkHere ? 'Пишет черновик ответа' : 'Проверяет почту'] : shared.modelProblem ? [shared.modelProblem] : [];
   const activity = $('#model-activity');
   if (activity && activity.textContent !== lines.map(tr).join('')) activity.replaceChildren(...lines.map(text => Object.assign(document.createElement('span'), { textContent: text })));
 }
 async function withModelWork(promise) {
-  modelWorkHere++;
+  shared.modelWorkHere++;
   renderModelBusy();
   try { return await promise; }
-  finally { modelWorkHere--; renderModelBusy(); }
+  finally { shared.modelWorkHere--; renderModelBusy(); }
 }
 // The model's current jobs by the owl, one quiet row each: a small pale bar (14 cubes of 4 px in «Моно», stepped like the
 // main bar) and a line «Раскладываю «YouTrack» · 15 из 169». Jobs: preparing details and replies ahead (from
@@ -7235,7 +7238,7 @@ function jobRow(key) {
 }
 function modelJobs() {
   const jobs = [];
-  const prefetch = lastPrefetch;
+  const prefetch = shared.lastPrefetch;
   const total = prefetch?.total || 0;
   if (prefetch?.running && total > 0) {
     const text = prefetch.waiting
@@ -7243,7 +7246,7 @@ function modelJobs() {
       : `Готовлю пересказы и ответы · ${prefetch.done} из ${total}`;
     jobs.push({ key: 'prefetch', text, share: (prefetch.done + (prefetch.step || 0)) / total });
   }
-  for (const category of customCategories) {
+  for (const category of shared.customCategories) {
     if (category.status === 'rule') jobs.push({ key: `custom:${category.id}`, text: `Придумываю правило для «${category.name}»`, share: 0 });
     else if (category.status === 'sorting') {
       const sortTotal = Math.max(category.total || 0, category.decided || 0);
@@ -7257,7 +7260,7 @@ function renderModelJobs() {
   const host = $('#progress-prefetch');
   if (!panel || !host) return;
   // During a check the main bar speaks for the model.
-  const jobs = mailRefreshActive ? [] : modelJobs();
+  const jobs = shared.mailRefreshActive ? [] : modelJobs();
   panel.classList.toggle('is-prefetching', jobs.length > 0);
   for (const [key, entry] of jobRows) if (!jobs.some(job => job.key === key)) { entry.stepper.set(0); entry.row.remove(); jobRows.delete(key); }
   for (const job of jobs) {
@@ -7269,7 +7272,7 @@ function renderModelJobs() {
   }
 }
 function renderPrefetch(prefetch) {
-  lastPrefetch = prefetch || null;
+  shared.lastPrefetch = prefetch || null;
   renderModelJobs();
 }
 // After a language switch: what happens now, and a word when the model has translated the cards.
@@ -7277,7 +7280,7 @@ let translationWatch = (() => { try { const code = sessionStorage.getItem(langua
 if (translationWatch) setTimeout(() => showToast(tr(`Язык: ${languageInfo().name}. Модель переводит уже готовые карточки писем во всех аккаунтах, это займёт несколько минут — ход виден у совы. Новые письма, реплики совы и «Этот день» сразу на новом языке.`), { actionLabel: 'Понятно', onAction: () => {}, ms: 15_000 }), 600);
 function noticeTranslationDone() {
   if (!translationWatch) return;
-  const translating = modelTasksNow.some(task => /Переводит письма на язык интерфейса/.test(task));
+  const translating = shared.modelTasksNow.some(task => /Переводит письма на язык интерфейса/.test(task));
   if (translating) translationWatch = 'running';
   else if (translationWatch === 'running') { translationWatch = ''; showToast('Карточки писем переведены.'); }
 }
@@ -7285,18 +7288,18 @@ async function loadProgress() {
   try {
     const progress = await api('/api/progress');
     if (serverStopped) return location.reload();
-    modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
-    modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
+    shared.modelBusyOnServer = Boolean(progress.modelBusy || progress.active);
+    shared.modelTasksNow = Array.isArray(progress.modelTasks) ? progress.modelTasks : [];
     noticeTranslationDone();
     renderModelBusy();
     renderProgress(progress);
     renderPrefetch(progress.prefetch);
     const error = progress.phase === 'error' ? progress.error || progress.status : '';
-    if (!error) dismissedError = '';
-    if (error && messageText() !== error && error !== dismissedError) setMessage(error, 'error');
+    if (!error) shared.dismissedError = '';
+    if (error && messageText() !== error && error !== shared.dismissedError) setMessage(error, 'error');
     // The server's own scheduled check went through: its earlier error goes away.
-    else if (!error && shownCheckError && messageText() === shownCheckError) setMessage('');
-    shownCheckError = error;
+    else if (!error && shared.shownCheckError && messageText() === shared.shownCheckError) setMessage('');
+    shared.shownCheckError = error;
     clearConnectionNotice();
   }
   catch { }
@@ -7357,7 +7360,7 @@ if (!CSS.supports('overflow-anchor', 'auto')) {
 new ResizeObserver(() => {
   if (!narrowPage.matches) return;
   const scene = document.querySelector('.owl-scene');
-  if (owlBubble?.isConnected && scene?.offsetWidth) placeOwlBubble(owlBubble, scene);
+  if (shared.owlBubble?.isConnected && scene?.offsetWidth) placeOwlBubble(shared.owlBubble, scene);
   if (!mouseBubble?.isConnected || placeMouseBubble(mouseBubble, mouseBubbleAnchor)) return;
   mouseBubble.clock?.stop();
   mouseBubble.remove();
@@ -7369,7 +7372,7 @@ for (const section of document.querySelectorAll('.menu-owl, .menu-dev')) section
     owlPrefs[choice.dataset.owlPrefKey] = choice.dataset.owlPrefValue;
     saveOwlPrefs();
     // A new colouring is shown off with the owl's trick and a hoot.
-    if (choice.dataset.owlPrefKey === 'color') { lastOwlPoke = Date.now(); owlTrick(); }
+    if (choice.dataset.owlPrefKey === 'color') { shared.lastOwlPoke = Date.now(); owlTrick(); }
     return;
   }
   const button = event.target.closest('[data-owl-pref]');
@@ -7377,7 +7380,7 @@ for (const section of document.querySelectorAll('.menu-owl, .menu-dev')) section
   owlPrefs[button.dataset.owlPref] = button.dataset.value === 'on';
   saveOwlPrefs();
   // Let the new layout settle, then re-measure the sliding indicators.
-  requestAnimationFrame(() => { moveTabIndicator(); accountIndicator?.move(); });
+  requestAnimationFrame(() => { moveTabIndicator(); shared.accountIndicator?.move(); });
 });
 // Hovering the species name shows a card: photo, range map and summary from Wikipedia (through the server) and a few facts.
 const owlSpeciesCards = {};
@@ -7442,7 +7445,7 @@ applyOwlPrefs();
 
 // During a check the owl glances at the mouse every ~25 s and grumbles that the letters keep her from it.
 setInterval(() => {
-  if (!mailRefreshActive || owlBubble || document.hidden) return;
+  if (!shared.mailRefreshActive || shared.owlBubble || document.hidden) return;
   const scene = document.querySelector('.owl-scene');
   if (!scene?.offsetWidth) return;
   replayPoke(scene, 'is-eyeing-mouse', 1_600);
@@ -7451,7 +7454,7 @@ setInterval(() => {
 
 // The first line is prepared soon after the page has the mail.
 // Facts first, so the first prepared line can already use them.
-setTimeout(() => prepareOwlMailFacts().finally(() => prefetchOwlLine(mailRefreshActive ? 'busy' : 'asleep')).finally(prefetchOwlFacts), 4_000);
+setTimeout(() => prepareOwlMailFacts().finally(() => prefetchOwlLine(shared.mailRefreshActive ? 'busy' : 'asleep')).finally(prefetchOwlFacts), 4_000);
 
 
 // Charts for the debug panel from the stored statistics (GET /api/owl-stats): plain SVG bars in token colours.

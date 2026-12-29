@@ -2922,6 +2922,12 @@ async function route(req, res) {
     const script = await fs.readFile(path.join(root, 'app.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
+  const pageMatch = req.method === 'GET' && url.pathname.match(/^\/page\/([a-z-]+\.js)$/);
+  if (pageMatch) {
+    const script = await fs.readFile(path.join(root, 'page', pageMatch[1])).catch(() => null);
+    if (!script) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
+    return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
   if (req.method === 'GET' && url.pathname === '/mail-helpers.js') {
     const script = await fs.readFile(path.join(root, 'mail-helpers.js'));
     return send(res, 200, script, { 'Content-Type': 'text/javascript; charset=utf-8' });

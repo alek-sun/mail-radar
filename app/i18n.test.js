@@ -19,6 +19,13 @@ const english = createTranslator('en', {
   'Что было в этот день · часовой пояс: {0}': 'On this day · time zone: {0}'
 });
 
+// The page's script: app.js and the modules it is made of.
+function pageSource() {
+  const page = new URL('./page/', import.meta.url);
+  const modules = fs.existsSync(page) ? fs.readdirSync(page).map(name => new URL(name, page)) : [];
+  return [new URL('./app.js', import.meta.url), ...modules].map(file => fs.readFileSync(file, 'utf8')).join('\n');
+}
+
 test('exact texts, templates and nested interface words', () => {
   assert.equal(english.tr('Архив'), 'Archive');
   assert.equal(english.tr('В категории «Финансы» пока нет писем.'), 'No letters in “Finance” yet.');
@@ -157,7 +164,7 @@ test('recovery and deal notices name their actual actions in every translation',
 });
 
 test('Russian source accurately describes reauthentication, archive and send confirmation', () => {
-  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  const app = pageSource();
   const reauth = app.slice(app.indexOf('function renderReauth('), app.indexOf('\n}', app.indexOf('function renderReauth(')));
   assert.doesNotMatch(reauth, /7 дней|тестовое приложение|тестовое OAuth/);
   assert.match(reauth, /Войти заново/);
@@ -210,7 +217,7 @@ test('a missing refresh token points to the account menu in every language, not 
 });
 
 test('the page translator skips a textarea, so its hints are translated where they are written', () => {
-  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  const app = pageSource();
   const fields = app.match(/<textarea\b[^>]*>/g);
   assert.ok(fields.some(field => field.includes('какие письма относятся к этой категории')));
   for (const field of fields) assert.doesNotMatch(field, /(?:title|aria-label|placeholder)="[^"$]*[А-Яа-яЁё]/, field);
