@@ -2,8 +2,7 @@
 import './details.js';
 import { awaitsReply, filterMail, plural, searchElsewhere, senderOf } from '../mail-helpers.js';
 import {
-  accountMenuAnchor, isTypingTarget, mailTimeOpen, owlDebug, quietRender, setFaviconBadge, switchCategory, syncRender,
-  todaySheet
+  accountMenuAnchor, isTypingTarget, mailTimeOpen, owlDebug, quietRender, switchCategory, syncRender, todaySheet
 } from '../app.js';
 import { openedEventMenu } from './event-actions.js';
 import { categoryLabels, categoryOf } from './header.js';
@@ -12,6 +11,7 @@ import { archiveMails, findCard, leavingIds, restoringItems } from './moves.js';
 import { setRollingText } from './progress.js';
 import { replyInline, replyPopover, unsentReplies } from './replies.js';
 import { allWithTaken, categoryTabs, customPool, marketingVisible, shared } from './state.js';
+import { setFaviconBadge } from './tab-icon.js';
 
 export const isCustomCategory = category => category.startsWith('custom:');
 export const customCategoryFor = category => shared.customCategories.find(item => `custom:${item.id}` === category);
