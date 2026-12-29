@@ -6,10 +6,11 @@ import {
   settleReplyDrafts, toLanguage
 } from '../mail-helpers.js';
 import {
-  detailsById, expandedIds, heldUnsent, isIdleFocus, openSender, quietRender, senderMessages, syncRender,
-  syncUnsentFilter, toggleCardDetails, unsentFilter, withModelWork
+  heldUnsent, isIdleFocus, openSender, quietRender, senderMessages, syncRender, syncUnsentFilter, unsentFilter,
+  withModelWork
 } from '../app.js';
 import { api } from './connection.js';
+import { detailsById, expandedIds, toggleCardDetails } from './details.js';
 import { escapeText } from './event-row.js';
 import { $ } from './language.js';
 import { collapseCard, findCard, hasAttachments, moveSelectionFrom } from './moves.js';

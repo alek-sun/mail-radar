@@ -2,7 +2,7 @@
 import './progress.js';
 import { tr, uiLocale } from '../i18n.js';
 import { eventCountdown, linkifyParts } from '../mail-helpers.js';
-import { openMailCard } from '../app.js';
+import { openMailCard } from './details.js';
 import {
   calendarMatch, calendarSync, eventMenuButton, eventRowKey, eventTimeText, hideCalendarEvent, hideEventIcon,
   overlapLine, renderCalendarAction, showOverlap

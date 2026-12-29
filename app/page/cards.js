@@ -4,11 +4,9 @@ import { tr, uiLocale } from '../i18n.js';
 import {
   awaitsReply, cleanAddress, eventCountdown, mutedFilter, nearestUpcomingEvent, replyNotNeeded, senderOf
 } from '../mail-helpers.js';
-import {
-  expandedIds, isCustomCategory, loadSavedMessages, moreMenu, openSender, quietRender, render, setCardExpanded,
-  showSender
-} from '../app.js';
+import { isCustomCategory, loadSavedMessages, moreMenu, openSender, quietRender, render, showSender } from '../app.js';
 import { api } from './connection.js';
+import { expandedIds, setCardExpanded } from './details.js';
 import { archiveMailIcon, loadCalendarSync, restoreMailIcon, trashMailIcon } from './event-actions.js';
 import { capitalize, escapeText, eventKinds, summaryHtml } from './event-row.js';
 import { cardDateParts, categoryIcon, categoryOf, formatDate } from './header.js';
