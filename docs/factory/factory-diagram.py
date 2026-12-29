@@ -50,7 +50,7 @@ for label, i0, i1, col in [('IDEA', 0, 2, BLU), ('BUILD', 3, 5, MNT), ('SHIP', 6
 cx4, cx6 = xs[3] + W / 2, xs[5] + W / 2
 a(f'<path d="M{cx6},{Y-4} C{cx6},{Y-46} {cx4},{Y-46} {cx4},{Y-8}" fill="none" stroke="{AMB}" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#aa)"/>')
 a(f'<rect x="{(cx4+cx6)/2-112}" y="{Y-50}" width="224" height="28" rx="14" fill="{BG}" stroke="{AMB}" stroke-width="1.5"/>')
-a(f'<text x="{(cx4+cx6)/2}" y="{Y-30}" text-anchor="middle" class="m" font-size="15" fill="{AMB}">rework · up to 2 rounds</text>')
+a(f'<text x="{(cx4+cx6)/2}" y="{Y-30}" text-anchor="middle" class="m" font-size="15" fill="{AMB}">rework · as needed</text>')
 # arrows
 for i in range(len(nodes) - 1):
     a(f'<line x1="{xs[i]+W+6}" y1="{Y+H/2}" x2="{xs[i+1]-6}" y2="{Y+H/2}" stroke="{MUT}" stroke-width="2.2" marker-end="url(#ar)"/>')
@@ -183,7 +183,7 @@ svg{{display:block;font-family:-apple-system,"SF Pro Display","Helvetica Neue",s
     # rework loop on the right: QA browser (row 6) back to Developer (row 4)
     y4, y6, RX = TY + 3 * RH + RH / 2, TY + 5 * RH + RH / 2, PWID - M
     a(f'<path d="M{RX-30},{y6} C{RX+22},{y6} {RX+22},{y4} {RX-24},{y4}" fill="none" stroke="{AMB}" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#aa)"/>')
-    a(f'<text x="{RX-14}" y="{(y4+y6)/2+30}" text-anchor="end" class="m" font-size="18" fill="{AMB}">rework ×2</text>')
+    a(f'<text x="{RX-14}" y="{(y4+y6)/2+30}" text-anchor="end" class="m" font-size="18" fill="{AMB}">rework</text>')
     tiles = [
       ('Lean', MNT, 'A model per role, no', 'run without a change'),
       ('Locked down', BLU, 'Read-only agents; outside', 'PRs reviewed before a run'),
