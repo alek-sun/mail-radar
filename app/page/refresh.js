@@ -1,7 +1,6 @@
 // First: the page starts in this order.
 import { render } from './list.js';
 import { uiLocale } from '../i18n.js';
-import { isTypingTarget } from '../app.js';
 import { applyMailData } from './account-menu.js';
 import { api, checkModel, updateStatus } from './connection.js';
 import { escapeText } from './event-row.js';
@@ -11,6 +10,7 @@ import { apiWhenIdle, withKnownReadStatus } from './moves.js';
 import { messageText, setMessage, showToast } from './notices.js';
 import { renderProgress } from './progress.js';
 import { getVisibleMailIds } from './read-status.js';
+import { isTypingTarget } from './shortcuts.js';
 import { message, reducedMotion, refreshFrequencyOptions, shared, suppressAutoReadUntilExit } from './state.js';
 
 // One check run at a time on the client; stopping and restarting awaits it.
