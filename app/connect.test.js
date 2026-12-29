@@ -174,6 +174,25 @@ test('mail is checked without a Google key', async t => {
   assert.equal(messages[0].date, app.gmail.find(msgid(1)).date.toISOString());
 });
 
+test('archiving a letter removes its own calendar event, not one with a similar title', async t => {
+  const date = new Date().toISOString().slice(0, 10);
+  const day = { start: { date }, end: { date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) } };
+  const event = title => [{ date, title, kind: 'deadline', location: '' }];
+  const events = '/calendar/v3/calendars/primary/events';
+  const app = await install(t, {
+    files: { ...googleAccount, 'accounts/main/important-mail.json': { messages: [card(1, { events: event('Pay Amsterdam hotel') }), card(2, { events: event('Parcel from Utrecht') })] } },
+    google: {
+      [events]: [200, { items: [{ id: 'dinner', summary: 'Dinner Amsterdam', ...day }, { id: 'parcel', summary: 'Parcel from Utrecht', ...day }] }],
+      [`${events}/dinner`]: [200, {}], [`${events}/parcel`]: [200, {}],
+      'messages/batchModify': [200, {}], [`messages/${id(1)}/modify`]: [200, {}], [`messages/${id(2)}/modify`]: [200, {}]
+    }
+  });
+  assert.deepEqual(Object.values((await app.ask('/api/calendar/match')).matches).map(match => match.id), ['dinner', 'parcel']);
+  assert.deepEqual((await app.post(`/api/messages/${id(1)}/hide`)).calendar, { removed: 0 });
+  assert.deepEqual((await app.post(`/api/messages/${id(2)}/hide`)).calendar, { removed: 1 });
+  assert.deepEqual(JSON.parse(await fs.readFile(app.file('calendar-removed.json'), 'utf8')), { [id(2)]: ['parcel'] });
+});
+
 test('a revoked password asks for a new one; a busy or lost server does not', async t => {
   const app = await install(t, { mail: letters(1) });
   const { accountId } = await app.connect();

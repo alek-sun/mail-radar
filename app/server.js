@@ -45,7 +45,8 @@ let notifyDisabledAccounts = [];
 const macAppPath = path.join(process.env.HOME || '', 'Applications', 'Mail Radar.app');
 const isTabKey = key => typeof key === 'string' && (isMailCategory(key) || /^custom:[0-9a-f]{8}$/.test(key));
 const gmailModifyScope = 'https://www.googleapis.com/auth/gmail.modify';
-// Calendar: read the primary calendar and add events; Mail Radar never edits or deletes existing ones.
+// Calendar: read the primary calendar and add events. An event is removed only with its letter (removeMailCalendarEvents())
+// or by «Отменить» right after it was added.
 const calendarScope = 'https://www.googleapis.com/auth/calendar.events';
 const scopes = [gmailModifyScope, calendarScope];
 const states = new Map();
@@ -2825,13 +2826,15 @@ async function calendarMatches() {
   }
   const matches = {};
   for (const { mail, event } of pairs) {
-    const found = matchCalendarEvent(event, state.calendarCache.items);
-    if (found) matches[`${mail.id}|${event.date}|${event.title}`] = { id: found.id, htmlLink: found.htmlLink || '' };
+    const same = matchCalendarEvent(event, state.calendarCache.items, { exact: true });
+    const found = same || matchCalendarEvent(event, state.calendarCache.items);
+    // A similar title is enough for the «in calendar» mark, but not to remove the entry: it may be the user's own.
+    if (found) matches[`${mail.id}|${event.date}|${event.title}`] = { id: found.id, htmlLink: found.htmlLink || '', removable: Boolean(same) || state.calendarCreated?.has(found.id) === true };
   }
   return { status: 'ok', matches, busy: busyEvents(state.calendarCache.items), covered: state.calendarCache.covered };
 }
 
-// Archiving or deleting one mail removes its matched events from Google Calendar; restoring the mail brings them back.
+// Archiving or deleting one mail removes its events (`removable` in calendarMatches()) from Google Calendar; restoring the mail brings them back.
 // Only event IDs are kept on disk (calendar-removed.json), per mail.
 async function loadCalendarRemoved() {
   try { return JSON.parse(await fs.readFile(acct().calendarRemovedPath, 'utf8')); }
@@ -2847,7 +2850,7 @@ async function saveCalendarRemoved(removed) {
 async function removeMailCalendarEvents(mailId) {
   const sync = await calendarMatches();
   if (sync.status !== 'ok') return { removed: 0 };
-  const eventIds = [...new Set(Object.entries(sync.matches).filter(([key]) => key.startsWith(`${mailId}|`)).map(([, match]) => match.id))];
+  const eventIds = [...new Set(Object.entries(sync.matches).filter(([key, match]) => match.removable && key.startsWith(`${mailId}|`)).map(([, match]) => match.id))];
   if (!eventIds.length) return { removed: 0 };
   const access = await accessToken();
   const removed = [];
