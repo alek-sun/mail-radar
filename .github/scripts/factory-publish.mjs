@@ -242,7 +242,7 @@ if (mode === 'proposals') {
       : '⚠️ Тесты прошли, проверка в браузере не запустилась';
     const problems = (qa.problems_ru || []).slice(0, 3);
     const more = (qa.problems_ru || []).length > 3 ? [`и ещё ${(qa.problems_ru.length - 3)} — в PR`] : [];
-    // One automatic rework round, a second one by the button, then the owner decides.
+    // One automatic rework round, then as many by the button as the owner wants.
     const needsWork = !checksPassed || qa.verdict === 'issues';
     let autoRework = false;
     if (needsWork && rounds === 0) {
@@ -261,8 +261,7 @@ if (mode === 'proposals') {
         ] },
         { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },
       ],
-      note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1 из 2), пришлю новый итог.'
-        : needsWork && rounds >= 2 ? 'Два круга доработки прошли — дальше решаешь ты.' : '',
+      note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1), пришлю новый итог.' : '',
       link: ['Подробности и скриншоты в PR', prUrl],
     });
     // The browser check did not run or got stuck: run it again instead of asking the owner to check by hand.
@@ -270,7 +269,7 @@ if (mode === 'proposals') {
     const decisions = [
       ...(browserMissed ? [['🔁 Проверить снова', `qa:${pr}`]] : []),
       ...(checksPassed && !autoRework ? [['Влить в master', `merge:${pr}`]] : []),
-      ...(needsWork && !autoRework && rounds < 2 ? [['Доработать', `rework:${pr}`]] : []),
+      ...(needsWork && !autoRework ? [['Доработать', `rework:${pr}`]] : []),
       ['Отклонить', `close:${pr}`],
     ];
     // A second row: say what is wrong, or look at the PR on the Mac before deciding (mac/factory-preview.mjs).
@@ -340,7 +339,6 @@ if (mode === 'proposals') {
 } else if (mode === 'rework-result') {
   const { STATUS: status, PR: pr, ROUND: round, RUN_URL: runUrl } = process.env;
   const notes = {
-    limit: ['🛑 Лимит доработки', 'Два круга доработки уже были — дальше решаешь ты.'],
     unchanged: ['🤷 Доработка ничего не изменила', shorten(parse('DEV_JSON').summary_ru)],
     failed: [round === 'outside' ? '❌ Доводка чужого PR сорвалась' : '❌ Доработка сорвалась', ''],
   };
@@ -357,7 +355,7 @@ if (mode === 'proposals') {
     note: failure ? failureNote(failure) : '',
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
   }), [...(failure ? [[rerunButton(process.env.GITHUB_RUN_ID)]] : []), // Another person's PR is not offered for a merge before QA has seen it.
-    [...(round === 'outside' ? [] : [['Влить в master', `merge:${pr}`]]), ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root });
+    [...(round === 'outside' ? [] : [['Влить в master', `merge:${pr}`]]), ...(status === 'unchanged' ? [['Доработать', `rework:${pr}`]] : []), ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root });
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');

@@ -406,7 +406,6 @@ async function handle(action, number, extra, message) {
       gh('pr', 'edit', n, '--repo', repo, '--add-label', 'preview');
       return { note: '🖥 Открою на Mac в течение минуты, если он включён. Закроешь окно — превью уберётся. Увидишь проблему — жми «✍️ Что не так».', buttons: [[['Влить в master', `merge:${n}`], ['Отклонить', `close:${n}`]], [askButton(n)]] };
     }
-    // factory-rework.yml itself refuses a third round.
     if (action === 'rework') {
       dispatch('factory-rework.yml', '--repo', repo, '-f', `pr=${n}`);
       return '▶ Developer дорабатывает по замечаниям QA, затем QA проверит заново.';

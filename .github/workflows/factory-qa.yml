@@ -3,7 +3,7 @@ run-name: "QA PR #${{ inputs.pr }}"
 
 # Browser QA of a factory PR on demo mail: findings and screenshots go to a PR comment and to Telegram with the merge buttons.
 # Called by factory-implement.yml after it opens a PR and by factory-rework.yml after each rework round; can be run by hand for any open factory PR.
-# After the first «issues» verdict or failed checks it starts factory-rework.yml once; the second round is the «Доработать» button.
+# After the first «issues» verdict or failed checks it starts factory-rework.yml once; every further round is the «Доработать» button.
 on:
   workflow_call:
     inputs:

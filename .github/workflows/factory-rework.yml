@@ -2,9 +2,9 @@ name: Factory rework
 run-name: "Rework PR #${{ inputs.pr }}${{ inputs.request == 'true' && ' (owner)' || inputs.request == 'outside' && ' (outside)' || '' }}"
 
 # The Developer fixes a factory PR by the last browser QA report and the failing checks, then QA runs again.
-# Started by factory-qa.yml after the first «issues» verdict or failed checks, then by «Доработать» in Telegram; two rounds at most.
+# Started by factory-qa.yml after the first «issues» verdict or failed checks, then by «Доработать» in Telegram, as many times as the owner presses it.
 # With request=true it follows the owner's request instead («Что не так» or a reply to the PR's message in Telegram, posted on the PR by
-# the bot as «## Owner's request»); such rounds have no limit and do not count towards the two.
+# the bot as «## Owner's request»); such rounds are counted apart.
 # With request=outside (factory-external.yml) it finishes a PR taken from another person: by the review, before the first QA.
 on:
   workflow_dispatch:
@@ -37,7 +37,7 @@ jobs:
       issues: read
       pull-requests: read
     outputs:
-      status: ${{ steps.bundle.outputs.status || steps.prepare.outputs.status }}
+      status: ${{ steps.bundle.outputs.status }}
       round: ${{ steps.prepare.outputs.round }}
       branch: ${{ steps.prepare.outputs.branch }}
       head: ${{ steps.prepare.outputs.head }}
@@ -106,8 +106,6 @@ jobs:
             round=outside
           fi
           echo round=$round >> "$GITHUB_OUTPUT"
-          if [ "$round" != owner ] && [ "$round" != outside ] && [ "$round" -gt 2 ]; then echo status=limit >> "$GITHUB_OUTPUT"; exit 0; fi
-          echo status=run >> "$GITHUB_OUTPUT"
           issue=${branch##*-}
           mkdir -p .factory
           gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
@@ -128,7 +126,7 @@ jobs:
               fi
               cat /tmp/review.md; echo
             else
-              echo "# Rework round $round of 2"; echo
+              echo "# Rework round $round"; echo
               if [ -s /tmp/requests.md ]; then
                 echo "## The owner's requests — keep them, they win over the QA report"; echo
                 cat /tmp/requests.md; echo
@@ -143,7 +141,6 @@ jobs:
 
       - name: Developer reworks
         id: dev
-        if: steps.prepare.outputs.status == 'run'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -168,7 +165,6 @@ jobs:
 
       - name: Bundle the change
         id: bundle
-        if: steps.prepare.outputs.status == 'run'
         env:
           HEAD_SHA: ${{ steps.prepare.outputs.head }}
         run: |
@@ -216,7 +212,7 @@ jobs:
           ROUND: ${{ needs.rework.outputs.round }}
         run: |
           title=$(node -e 'console.log(JSON.parse(process.env.DEV_JSON).commit_message.split("\n")[0])')
-          # The trailer counts the QA rounds: the third one is refused. The owner's requests are counted apart.
+          # The trailer counts the QA rounds: only the first starts by itself. The owner's requests are counted apart.
           if [ "$ROUND" = owner ]; then trailer='Factory-owner-request: 1'
           elif [ "$ROUND" = outside ]; then trailer='Factory-outside: finished'; else trailer="Factory-rework: $ROUND"; fi
           printf '%s\n\n%s\nGenerated-by: factory developer (%s)\n' "$title" "$trailer" "$DEV_MODEL" > /tmp/message.txt

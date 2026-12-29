@@ -106,7 +106,7 @@ describe('«Что не так» under a PR', parallel, () => {
     const changed = await run(publish, { args: ['implemented'], env: { ...env, QA_JSON: '{"verdict":"pass"}', TESTS_CHANGED: 'a.test.js' } });
     assert.match(changed.tg.at(-1).text, /<b>Проверки<\/b>\n[\s\S]*a\.test\.js/);
     const rework = await run(publish, { args: ['rework-result'], env: { ...env, STATUS: 'unchanged', ROUND: 'owner' } });
-    assert.ok(buttons(rework.tg.at(-1)).flat().includes('ask:57'));
+    assert.deepEqual(buttons(rework.tg.at(-1)), [['merge:57', 'rework:57', 'close:57'], ['ask:57', 'preview:57']]);
   });
 });
 
@@ -438,6 +438,20 @@ describe('fewer messages', parallel, () => {
     const { tg } = await publish({ UX_JSON: JSON.stringify({ findings: [{ severity: 'low', problem: 'p', where: 'w', principle: 'x', suggestion: 's' }] }) });
     assert.deepEqual(tg.map((c) => /issues\/61">Все замечания обхода: 1</.test(c.text)), [true, false, false]);
     assert.match((await publish({}, 'cleanup')).tg[0].text, /<i>#61 · уборка кода<\/i>/);
+  });
+  it('only the first rework starts by itself, the button is there after any number of rounds', async () => {
+    const report = (rounds, verdict = 'issues') => run(path.join(scripts, 'factory-publish.mjs'), { args: ['implemented'], env: { ISSUE: '1', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true',
+      CHECKS_OK: 'true', DEV_JSON: '{"summary_ru":"x"}', QA_JSON: JSON.stringify({ verdict }), ROUNDS: rounds, RUN_URL: 'https://x' } });
+    const started = (r) => r.gh.filter((c) => c.startsWith('workflow run factory-rework.yml')).length;
+    const first = await report('0');
+    assert.deepEqual([started(first), buttons(first.tg.at(-1))], [1, [['close:57']]]);
+    for (const rounds of ['1', '2', '7']) {
+      const r = await report(rounds);
+      assert.deepEqual([started(r), buttons(r.tg.at(-1))[0]], [0, ['merge:57', 'rework:57', 'close:57']]);
+    }
+    assert.ok(!buttons((await report('7', 'pass')).tg.at(-1)).flat().includes('rework:57'));
+    const pressed = await bot(press('rework:57'));
+    assert.match(pressed.gh[0], /^workflow run factory-rework\.yml .*pr=57$/);
   });
   it('a report that needs nothing from the owner is silent', async () => {
     const report = (rounds) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['implemented'], env: { ISSUE: '1', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true',
