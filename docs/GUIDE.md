@@ -66,7 +66,7 @@ Letters that wait for an answer have two blue icons. **Awaiting reply** above th
 
 If a letter does not need an answer, press **No reply needed**: on the card while **Awaiting reply** is on, or in the letter details at any time. The letter leaves **Awaiting reply**, stays in the list and gets a **No reply needed** label. Nothing changes in Gmail. Press **Undo** in the message at the bottom, or **Awaiting reply again** in the letter details, to put it back.
 
-1. Press the **pencil**. The app writes a short draft in the letter's language.
+1. Press the **pencil**. The app writes a short draft in the letter's language. On a wide screen it opens in a small window next to the pencil. On a phone or in a narrow window it opens below the letter, so you can read the letter while you answer. Press the pencil again to close it.
 2. To read the draft in Russian, press **RU** in the switch at the top (for example **DE | RU**). Press the letter's language to switch back. For now the second language of the switch is always Russian: drafts are written for a Russian-speaking reader and translated into the letter's language.
 3. To add a question, press one of the phrases under **You can add more**.
 4. To write your own answer, press **Dictate** and speak, or just type.
