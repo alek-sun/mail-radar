@@ -2,7 +2,8 @@
 import './accounts.js';
 import { uiLocale } from '../i18n.js';
 import { dayAndMonth, formatNextRefresh, plural } from '../mail-helpers.js';
-import { applyNotifySettings, askMailTime } from '../app.js';
+import { askMailTime } from '../app.js';
+import { applyNotifySettings } from './account-menu.js';
 import { renderCalendar } from './calendar.js';
 import { applyHiddenCategories } from './categories.js';
 import { api } from './connection.js';

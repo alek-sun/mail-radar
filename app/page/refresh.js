@@ -1,7 +1,8 @@
 // First: the page starts in this order.
 import { render } from './list.js';
 import { uiLocale } from '../i18n.js';
-import { applyMailData, isTypingTarget } from '../app.js';
+import { isTypingTarget } from '../app.js';
+import { applyMailData } from './account-menu.js';
 import { api, checkModel, updateStatus } from './connection.js';
 import { escapeText } from './event-row.js';
 import { markFrequency, renderRefreshSettings } from './header.js';

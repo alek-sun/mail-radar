@@ -2,7 +2,7 @@
 import {
   accountKey, createSlidingIndicator, narrowPage, reducedMotion, shared, skipAutoRefreshKey, storage
 } from './state.js';
-import { openAccountMenu, renderNotificationToggle } from '../app.js';
+import { openAccountMenu, renderNotificationToggle } from './account-menu.js';
 import { currentUnreadCount, setAccountCount } from './filters.js';
 import { $ } from './language.js';
 import { markEdges } from './list.js';
