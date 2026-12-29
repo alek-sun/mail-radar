@@ -744,6 +744,10 @@ test('a date without its day number keeps the punctuation of the language', () =
   assert.deepEqual(rest('fr-FR'), ['', 'décembre']);
   assert.deepEqual(rest('nl-NL'), ['', 'december']);
   assert.deepEqual(rest('de-DE', { withYear: true }), ['.', 'Dezember 2026']);
+  // A narrow window: the short month, the day still apart.
+  assert.deepEqual(rest('ru-RU', { short: true }), ['', 'дек.']);
+  assert.deepEqual(rest('en-GB', { short: true }), ['', 'Dec']);
+  assert.deepEqual(rest('de-DE', { short: true }), ['.', 'Dez.']);
 });
 
 test('a text of the model in another language than the interface', async () => {

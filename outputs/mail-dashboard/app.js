@@ -188,6 +188,8 @@ let knownMessageIds = null;
 let lastRefreshAtValue = '';
 let nextRefreshAt = 0;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+// The narrow layout of index.html: one row of tabs, a short period date, a folding header, a low strip of the dozing owl.
+const narrowPage = window.matchMedia('(max-width: 620px)');
 const accountKey = 'mailRadar.account';
 const skipAutoRefreshKey = 'mailRadar.skipAutoRefresh';
 const storage = {
@@ -222,6 +224,28 @@ function switchAccount(id, { skipRefresh = true } = {}) {
   } else location.reload();
 }
 
+// The strip of accounts or a tab in it has changed its size: the pill and the faded edges follow.
+const accountTabsSize = new ResizeObserver(() => {
+  accountIndicator?.move();
+  markAccountEdges();
+});
+$('#account-tabs').addEventListener('scroll', markAccountEdges, { passive: true });
+// Until the pill has reached its tab, it makes the row look longer than it is.
+$('#account-tabs').addEventListener('transitionend', markAccountEdges);
+// A counter is shown whole or not at all: one sliced by the edge of the row could be read as another number.
+function markAccountEdges() {
+  const row = $('#account-tabs');
+  markEdges(row);
+  // The outer pixels of the faded edge hide a digit, the inner ones do not.
+  const fade = (parseFloat(getComputedStyle(row).getPropertyValue('--fade')) || 0) - 4;
+  const left = row.scrollLeft + (row.classList.contains('has-more-left') ? fade : 0);
+  const right = row.scrollLeft + row.clientWidth - (row.classList.contains('has-more-right') ? fade : 0);
+  for (const count of row.querySelectorAll('.account-count')) {
+    const start = count.parentElement.offsetLeft + count.offsetLeft;
+    count.classList.toggle('is-cut', narrowPage.matches && (start < left || start + count.offsetWidth > right));
+  }
+}
+
 function renderAccounts() {
   const tabs = $('#account-tabs');
   const several = accounts.length > 1;
@@ -237,13 +261,16 @@ function renderAccounts() {
     const selected = account.id === currentAccountId;
     tab.setAttribute('aria-selected', String(selected));
     const [local, domain] = (account.email || `Аккаунт ${index + 1}`).split(/(?=@)/);
+    const name = document.createElement('span');
+    name.className = 'account-name';
+    name.textContent = local;
     const domainElement = document.createElement('span');
     domainElement.className = 'account-domain';
     domainElement.textContent = domain || '';
     const count = document.createElement('span');
     count.className = 'account-count';
     count.dataset.accountId = account.id;
-    tab.append(local, domainElement, count, accountCaret());
+    tab.append(name, domainElement, count, accountCaret());
     setAccountCount(count, account.id === currentAccountId ? currentUnreadCount() : account.newCount);
     tab.classList.toggle('needs-reauth', Boolean(account.needsReauth));
     if (account.needsReauth) tab.title = `${account.email}: доступ Google истёк, нужно войти заново`;
@@ -254,6 +281,8 @@ function renderAccounts() {
     return tab;
   }));
   accountIndicator.move();
+  accountTabsSize.disconnect();
+  for (const element of [tabs, ...tabs.querySelectorAll('.account-tab')]) accountTabsSize.observe(element);
   renderNotificationToggle();
 }
 
@@ -284,7 +313,8 @@ function showPeriod(days) {
 function showPeriodStart(days) {
   const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const sameYear = start.getFullYear() === new Date().getFullYear();
-  const { mark, month } = dayAndMonth(start, { withYear: !sameYear });
+  // In a narrow window «с 5 дек.» keeps the period on one row; the tooltip has the whole date.
+  const { mark, month } = dayAndMonth(start, { withYear: !sameYear && !narrowPage.matches, short: narrowPage.matches });
   setOdometer($('#mail-period-since-day'), start.getDate());
   $('#mail-period-since-mark').textContent = mark;
   const monthElement = $('#mail-period-since-month');
@@ -299,6 +329,7 @@ function showPeriodStart(days) {
   void monthElement.offsetWidth;
   monthElement.classList.add('is-changing');
 }
+narrowPage.addEventListener('change', () => showPeriodStart(Number($('#mail-period').value)));
 
 function renderRefreshSettings({ intervalMinutes, nextRefreshAt: next, mailPeriodDays: period, hiddenCategories: hidden, categoryOrder: order, suggestCategories: suggest }) {
   refreshIntervalMinutes = Number(intervalMinutes);
@@ -4812,6 +4843,28 @@ const groupCounts = new Map();
 
 const moveTabIndicator = createSlidingIndicator(categoryTabs, '.category-tab[aria-selected="true"]').move;
 
+// In a narrow window the tabs are one row that scrolls sideways: a faded edge says there are more of them.
+// The accounts in the header do the same.
+function markEdges(row) {
+  const { scrollLeft, clientWidth, scrollWidth } = row;
+  row.classList.toggle('has-more-left', narrowPage.matches && scrollLeft > 4);
+  row.classList.toggle('has-more-right', narrowPage.matches && scrollLeft + clientWidth < scrollWidth - 4);
+}
+const markTabEdges = () => markEdges(categoryTabs);
+// The tab comes into view with a bit of its neighbour, clear of the faded edge.
+function showInRow(row, tab, { margin, behavior }) {
+  if (!narrowPage.matches || !tab?.offsetWidth) return;
+  const first = tab.offsetLeft - margin;
+  const last = tab.offsetLeft + tab.offsetWidth + margin - row.clientWidth;
+  const left = Math.max(0, Math.min(first, Math.max(last, row.scrollLeft)));
+  if (Math.abs(left - row.scrollLeft) > 1) row.scrollTo({ left, behavior });
+}
+const showTab = (tab, behavior = reducedMotion.matches ? 'auto' : 'smooth') => showInRow(categoryTabs, tab, { margin: 40, behavior });
+const showOpenTab = behavior => showTab(categoryTabs.querySelector('.category-tab[aria-selected="true"]'), behavior);
+let shownTab = 'all';
+categoryTabs.addEventListener('scroll', markTabEdges, { passive: true });
+new ResizeObserver(() => { showOpenTab('auto'); markTabEdges(); }).observe(categoryTabs);
+
 function switchCategory(category) {
   if (category === activeCategory) return;
   activeCategory = category;
@@ -4901,6 +4954,7 @@ function renderTabCounts() {
     badge.textContent = unread ? String(unread) : '';
     badge.title = unread ? `Новых писем: ${unread}` : '';
   }
+  markTabEdges();
 }
 function render() {
   renderStartBlock();
@@ -4927,6 +4981,9 @@ function render() {
   renderTabCounts();
   renderCustomRule();
   moveTabIndicator();
+  // Only when another tab opens: a row scrolled by hand stays where it is.
+  if (shownTab !== activeCategory) showOpenTab();
+  shownTab = activeCategory;
   const switching = animateListSwitch;
   animateListSwitch = false;
   let switchIndex = 0;
@@ -5320,10 +5377,16 @@ async function releasePull() {
 addEventListener('scroll', () => { if (window.scrollY > 0 && pullState !== 'pulling' && pullTarget) setPullTarget(0); }, { passive: true });
 const pullBlocked = () => (pullState !== 'idle' && pullState !== 'pulling') || window.scrollY > 0 || Boolean(document.querySelector('dialog[open]')) || isTypingTarget(document.activeElement);
 let touchStartY = null;
-addEventListener('touchstart', event => { touchStartY = !pullBlocked() && event.touches.length === 1 ? event.touches[0].clientY : null; }, { passive: true });
+let touchStartX = 0;
+addEventListener('touchstart', event => {
+  touchStartY = !pullBlocked() && event.touches.length === 1 ? event.touches[0].clientY : null;
+  touchStartX = event.touches[0].clientX;
+}, { passive: true });
 addEventListener('touchmove', event => {
   if (touchStartY === null) return;
   const dy = event.touches[0].clientY - touchStartY;
+  // A sideways swipe scrolls the row of tabs (or moves a slider): it is not a pull.
+  if (pullState !== 'pulling' && Math.abs(event.touches[0].clientX - touchStartX) > Math.abs(dy)) { touchStartY = null; return; }
   if (dy <= 0 || window.scrollY > 0) return;
   event.preventDefault();
   showPull(dy);
@@ -5584,35 +5647,60 @@ categoryTabs.addEventListener('pointerdown', event => {
 });
 document.addEventListener('pointermove', event => {
   if (!tabDrag || event.pointerId !== tabDrag.pointerId) return;
-  const dx = event.clientX - tabDrag.startX;
-  const dy = event.clientY - tabDrag.startY;
   const { tab } = tabDrag;
+  tabDrag.x = event.clientX;
+  tabDrag.y = event.clientY;
   if (!tabDrag.active) {
-    if (Math.hypot(dx, dy) < 6) return;
+    if (Math.hypot(tabDrag.x - tabDrag.startX, tabDrag.y - tabDrag.startY) < 6) return;
     tabDrag.active = true;
     tabDrag.originLeft = tab.offsetLeft;
     tabDrag.originTop = tab.offsetTop;
+    tabDrag.startScroll = categoryTabs.scrollLeft;
+    tabDrag.rowWidth = categoryTabs.scrollWidth;
     tab.classList.add('is-dragging');
     categoryTabs.classList.add('is-reordering');
+    if (narrowPage.matches) requestAnimationFrame(scrollTabsByDrag);
   }
-  // Tabs wrap into rows, so the target is the tab under the pointer; its half decides before or after.
+  dragTab();
+});
+// The narrow row of tabs scrolls while a tab is held at its edge, so it can reach the tabs that are out of sight.
+function scrollTabsByDrag() {
+  if (!tabDrag?.active) return;
+  const row = categoryTabs.getBoundingClientRect();
+  const past = tabDrag.x < row.left + 36 ? tabDrag.x - row.left - 36 : tabDrag.x > row.right - 36 ? tabDrag.x - row.right + 36 : 0;
+  if (past) {
+    const before = categoryTabs.scrollLeft;
+    categoryTabs.scrollLeft += Math.max(-10, Math.min(10, past / 4));
+    if (categoryTabs.scrollLeft !== before) dragTab();
+  }
+  requestAnimationFrame(scrollTabsByDrag);
+}
+// Puts the held tab under the pointer and makes room for it among the others.
+function dragTab() {
+  const { tab, x, y } = tabDrag;
+  const oneRow = narrowPage.matches;
+  const dx = x - tabDrag.startX + categoryTabs.scrollLeft - tabDrag.startScroll;
+  const dy = y - tabDrag.startY;
+  // Tabs wrap into rows, so the target is the tab under the pointer; its half decides before or after. In one row the height does not matter.
   const target = [...movableTabs()].find(other => {
     if (other === tab) return false;
     const rect = other.getBoundingClientRect();
-    return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+    return x >= rect.left && x <= rect.right && (oneRow || (y >= rect.top && y <= rect.bottom));
   });
   if (target) {
     const rect = target.getBoundingClientRect();
-    const after = event.clientX > rect.left + rect.width / 2;
+    const after = x > rect.left + rect.width / 2;
     const tabs = movableTabs();
     const alreadyThere = after ? tabs[tabs.indexOf(target) + 1] === tab : tabs[tabs.indexOf(target) - 1] === tab;
     if (!alreadyThere) flipTabs(() => (after ? target.after(tab) : target.before(tab)), tab);
   }
-  const offsetX = tabDrag.originLeft + dx - tab.offsetLeft;
-  const offsetY = tabDrag.originTop + dy - tab.offsetTop;
+  // The row that scrolls would cut off a tab pulled out of it, and grow with one pulled past its end.
+  const left = tabDrag.originLeft + dx;
+  const offsetX = (oneRow ? Math.max(0, Math.min(tabDrag.rowWidth - tab.offsetWidth, left)) : left) - tab.offsetLeft;
+  const offsetY = oneRow ? 0 : tabDrag.originTop + dy - tab.offsetTop;
   tab.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
   if (tab.getAttribute('aria-selected') === 'true') moveTabIndicator(offsetX, offsetY);
-});
+}
 const endTabDrag = event => {
   if (!tabDrag || (event && event.pointerId !== tabDrag.pointerId)) return;
   const { tab, active } = tabDrag;
@@ -5640,6 +5728,7 @@ categoryTabs.addEventListener('keydown', event => {
     flipTabs(() => (event.key === 'ArrowRight' ? neighbour.after(tab) : neighbour.before(tab)));
     moveTabIndicator();
     tab.focus();
+    showTab(tab);
     return void saveTabOrder();
   }
   if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && isMovableTab(tab)) {
@@ -5657,6 +5746,7 @@ categoryTabs.addEventListener('keydown', event => {
   event.preventDefault();
   switchCategory(tabs[nextIndex].dataset.category);
   tabs[nextIndex].focus();
+  showTab(tabs[nextIndex]); // focus() has stopped the scroll that switchCategory() started
 });
 function slideCalendar(direction) {
   const days = $('#calendar-days');
@@ -7216,17 +7306,61 @@ setInterval(loadProgress, 1_500);
 
 
 // The sticky header: its height keeps the sticky calendar below it, and a line under it shows once the page scrolls.
+// In a narrow window it then folds into one row (`.is-compact`).
 {
   const header = document.querySelector('main > header');
+  // How much lower the folded header is. It folds once the page has scrolled that far, so no gap opens under it.
+  let saved = 0;
+  const measure = () => {
+    const [height, onScreen] = [header.offsetHeight, header.getBoundingClientRect().height];
+    header.classList.add('is-compact');
+    saved = onScreen - header.getBoundingClientRect().height;
+    header.style.setProperty('--header-saved', `${height - header.offsetHeight}px`);
+    header.classList.remove('is-compact');
+  };
+  const markStuck = () => {
+    header.classList.toggle('is-stuck', window.scrollY > 24);
+    // An open menu hangs from its button, so the header does not change under it.
+    if (header.querySelector('.menu[open]') || !accountMenu.classList.contains('hidden')) return;
+    const compact = narrowPage.matches && window.scrollY > Math.max(24, saved);
+    if (compact === header.classList.contains('is-compact')) return;
+    header.classList.toggle('is-compact', compact);
+    showInRow($('#account-tabs'), header.querySelector('.account-tab[aria-selected="true"]'), { margin: 18, behavior: 'auto' });
+  };
   new ResizeObserver(() => {
+    if (narrowPage.matches && !header.classList.contains('is-compact')) measure();
     document.querySelector('main').style.setProperty('--header-h', `${header.offsetHeight}px`);
     // Cards scrolled into view by the keyboard must not end up under it.
     document.documentElement.style.scrollPaddingTop = `${header.getBoundingClientRect().height + 8}px`;
   }).observe(header);
-  const markStuck = () => header.classList.toggle('is-stuck', window.scrollY > 24);
   addEventListener('scroll', markStuck, { passive: true });
+  narrowPage.addEventListener('change', markStuck);
+  header.addEventListener('toggle', markStuck, true); // a menu has closed
+  if (narrowPage.matches) measure();
   markStuck();
 }
+// Safari does not hold the page still when something above it changes height: when the owl's strip opens for a check
+// (or gets low again) out of sight, the letters on screen stay where they are.
+if (!CSS.supports('overflow-anchor', 'auto')) {
+  const toolbar = document.querySelector('.toolbar');
+  let height = 0;
+  new ResizeObserver(() => {
+    const rect = toolbar.getBoundingClientRect();
+    const change = rect.height - height;
+    const hidden = rect.bottom - change <= document.querySelector('main > header').getBoundingClientRect().bottom;
+    if (height && change && hidden && narrowPage.matches && window.scrollY > 0) window.scrollBy({ top: change, behavior: 'instant' });
+    height = rect.height;
+  }).observe(toolbar);
+}
+// The strip changes its height in a narrow window: a bubble on show moves with the owl or the mouse.
+new ResizeObserver(() => {
+  if (!narrowPage.matches) return;
+  const scene = document.querySelector('.owl-scene');
+  if (owlBubble?.isConnected && scene?.offsetWidth) placeOwlBubble(owlBubble, scene);
+  if (!mouseBubble?.isConnected || placeMouseBubble(mouseBubble, mouseBubbleAnchor)) return;
+  mouseBubble.clock?.stop();
+  mouseBubble.remove();
+}).observe($('#progress'));
 for (const section of document.querySelectorAll('.menu-owl, .menu-dev')) section.addEventListener('click', event => {
   event.stopPropagation();
   const choice = event.target.closest('[data-owl-pref-key]');
