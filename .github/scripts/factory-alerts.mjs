@@ -55,7 +55,7 @@ if (current && previous) {
     }
     const jobs = ghJson('api', `repos/${repo}/actions/runs/${run.id}/jobs`).jobs;
     // By the file: a run-name replaces run.name in the API.
-    const reported = /\/factory-(plan|brief|implement|rework|merge|docs|external)\.yml$/.test(String(run.path).split('@')[0])
+    const reported = /\/factory-(plan|brief|implement|rework|merge|docs|external|rollback)\.yml$/.test(String(run.path).split('@')[0])
       && jobs.some((j) => reporters.test(j.name) && j.conclusion === 'success');
     if (reported) continue;
     const failed = jobs.filter((j) => j.conclusion === 'failure').map((j) => {

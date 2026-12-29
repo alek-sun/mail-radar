@@ -151,7 +151,7 @@ export async function advance() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await advance();
   await refreshCards();
   try { await reportGist(); } catch (error) { console.log(`::warning::Gist: ${error.message}`); }

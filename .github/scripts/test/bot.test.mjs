@@ -129,7 +129,7 @@ describe('the preview on the Mac', { ...parallel, skip: process.platform !== 'da
   const open = async (oid) => {
     const window = spawn('sleep', ['60']);
     const gone = new Promise((resolve) => { window.on('exit', () => resolve(true)); });
-    const db = world((d) => { Object.assign(d.prs[0], { labels: [{ name: 'preview' }], headRefOid: oid }); d.prs.length = 1; });
+    const db = world((d) => { Object.assign(d.prs[0], { labels: ['preview'], headRefOid: oid }); d.prs.length = 1; });
     const prepare = (dir) => {
       const folder = path.join(dir, 'Library/Caches/MailRadarPreview/pr-57');
       fs.mkdirSync(folder, { recursive: true });

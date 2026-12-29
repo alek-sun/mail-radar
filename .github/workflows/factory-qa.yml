@@ -45,6 +45,7 @@ jobs:
     outputs:
       issue: ${{ steps.pr.outputs.issue }}
       url: ${{ steps.pr.outputs.url }}
+      head: ${{ steps.pr.outputs.head }}
       title: ${{ steps.pr.outputs.title }}
       checks: ${{ steps.checks.outputs.ok }}
       tests_changed: ${{ steps.checks.outputs.tests_changed }}
@@ -102,6 +103,7 @@ jobs:
           # Before the switch: the script is master's, an older branch may not have it.
           node .github/scripts/factory-requests.mjs /tmp/pr.json > /tmp/requests.md
           git switch "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).headRefName')"
+          echo head=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"
           issue=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pr.json","utf8")).headRefName.split("-").pop()')
           gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
             --jq 'if .author.login == "app/github-actions" then "# #'"$issue"' \(.title)\n\n\(.body)" else "Issue text unavailable." end' > .factory-qa/issue.md
@@ -237,6 +239,7 @@ jobs:
           ISSUE: ${{ needs.qa.outputs.issue }}
           PR_URL: ${{ needs.qa.outputs.url }}
           CHANGED: 'true'
+          HEAD_SHA: ${{ needs.qa.outputs.head }}
           CHECKS_OK: ${{ needs.qa.outputs.checks }}
           TESTS_CHANGED: ${{ needs.qa.outputs.tests_changed }}
           ROUNDS: ${{ needs.qa.outputs.rounds }}

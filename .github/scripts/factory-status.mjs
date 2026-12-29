@@ -24,6 +24,7 @@ const runLabel = (run) => {
     [/^QA PR #(\d+)/, (n) => ({ icon: '🧪', kind: 'QA в браузере', pr: n })],
     [/^Review outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Проверка чужого PR', outside: n })],
     [/^Take outside PR #(\d+)/, (n) => ({ icon: '🛂', kind: 'Перенос чужого PR в фабрику', outside: n })],
+    [/^Roll back PR/, () => ({ icon: '↩', kind: 'Откат изменений' })],
     [/^New brief/, () => ({ icon: '🧭', kind: 'Бриф: PM изучает новую задачу' })],
     [/^Brief #(\d+)/, (n) => ({ icon: '🧭', kind: `Бриф #${n}: PM продолжает` })],
     [/^Docs/, () => ({ icon: '📚', kind: 'Docs обновляет документы' })],
@@ -62,10 +63,12 @@ export function collect() {
   let limits = null;
   let tasks = [];
   let skipped = [];
+  let auto = false;
   try {
     const { state } = readState();
     tasks = state.tasks || [];
     limits = state.limits || null;
+    auto = Boolean(state.auto?.on);
     skipped = skippedOutside(state);
     if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
   } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
@@ -83,7 +86,7 @@ export function collect() {
   }
   // The task queue (factory-queue.mjs) and what holds it.
   const current = running.find((r) => r.kind === 'Реализация') || running.find((r) => r.kind === 'План');
-  return { pause, limits,
+  return { pause, limits, auto,
     running,
     outside,
     queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '', plan: Boolean(i && needsPlan(i)) }; }),
@@ -160,6 +163,6 @@ export function statusCard(s, { at = new Date() } = {}) {
         s.pause ? `⏸ Лимит Claude: после ≈${amsterdamTime(s.pause.until)} само запустится отложенное (${s.pause.queued})` : '',
       ] },
     ],
-    note: [windows.length ? `🔋 ${windows.map((w) => w.text).join(' · ')}` : '', `${STATUS_MARK} · ${clock(at)}`].filter(Boolean).join('\n'),
+    note: [windows.length ? `🔋 ${windows.map((w) => w.text).join(' · ')}` : '', `${STATUS_MARK} · ${clock(at)}${s.auto ? ' · 🤖 авторежим' : ''}`].filter(Boolean).join('\n'),
   });
 }

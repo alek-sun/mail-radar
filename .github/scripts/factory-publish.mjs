@@ -2,13 +2,14 @@
 // `resend <issue>…` repeats the notes for existing proposals, `audit` creates one qa-report issue when the weekly
 // audit found problems, `implemented` reports a finished implementation or QA run (and starts the first rework round),
 // `rework-result` reports a rework run that produced nothing to check, `plan` posts the Developer's plan for an L proposal,
-// `brief` posts the PM's questions or requirements for a task from the owner.
+// `rollback` reports what was undone (factory-rollback.yml), `brief` posts the PM's questions or requirements for a task from the owner.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, askButton, lookButtons, optionLetter } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, rejectReasons, askButton, lookButtons, optionLetter } from './telegram.mjs';
 import { nextTask } from './factory-queue.mjs';
 import { askGist } from './factory-gist.mjs';
+import { autoOn, isAuto, qaMark, holdReason } from './factory-auto.mjs';
 
 // PRIVACY.md or TERMS.md changed in master: asks the Mac to update the gist, and gives the note and, if it could not ask,
 // the button for the message.
@@ -225,11 +226,14 @@ if (mode === 'proposals') {
     const qa = parse('QA_JSON');
     const shots = (qa.shots || []).filter((s) => shotsDir && fs.existsSync(path.join(shotsDir, path.basename(s.file))))
       .map((s) => ({ ...s, file: path.join(shotsDir, path.basename(s.file)) }));
+    // What the auto mode decides by; it also stays in the PR comment for the poll (factory-auto.mjs).
+    const result = { head: process.env.HEAD_SHA, checks: checksOk === 'true', verdict: qa.verdict, testsChanged: testsChanged.length > 0 };
+    let commented = false;
     if (qa.verdict) {
       const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
       const warning = testsChanged.length ? `⚠️ **Existing tests changed:** ${testsChanged.map((f) => `\`${f}\``).join(', ')}\n\n` : '';
-      const comment = `## Browser QA: ${qa.verdict}${rounds ? ` (after rework round ${rounds})` : ''}\n\n${warning}${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.`;
-      try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
+      const comment = `## Browser QA: ${qa.verdict}${rounds ? ` (after rework round ${rounds})` : ''}\n\n${warning}${qa.findings_en || ''}\n\n${images}\n\nChecked on made-up mail by the factory QA agent.\n\n${qaMark(result)}`;
+      try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', comment); commented = true; } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
     }
     const task = taskOf({ issue });
     await sendPhotos(shots.map((s) => ({ file: s.file, caption: s.caption_ru || s.caption_en })), { replyTo: task.root });
@@ -249,6 +253,10 @@ if (mode === 'proposals') {
       try { gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`); autoRework = true; }
       catch (error) { console.log(`::warning::Rework: ${error.message}`); }
     }
+    // In the auto mode: null for a task of the owner's, '' when it will be merged by itself, otherwise why it will not.
+    let hold = null;
+    try { if (!autoRework && autoOn() && isAuto(issue)) hold = commented ? holdReason(pr, result, result.head) : 'отчёт QA не записан в PR'; }
+    catch (error) { console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`); }
     const message = card({
       title: task.title ? `${head}: ${task.title}` : `${head} · PR #${pr}`,
       subtitle: `${taskNumbers(issue, pr)}${rounds ? ` · после доработки ${rounds}` : ''}`,
@@ -261,7 +269,7 @@ if (mode === 'proposals') {
         ] },
         { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },
       ],
-      note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1), пришлю новый итог.' : '',
+      note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1), пришлю новый итог.' : hold === '' ? '🤖 Волью сам в течение пары минут.' : hold ? `🤖 Сам не вливаю: ${hold}. Реши ты.` : '',
       link: ['Подробности и скриншоты в PR', prUrl],
     });
     // The browser check did not run or got stuck: run it again instead of asking the owner to check by hand.
@@ -275,7 +283,7 @@ if (mode === 'proposals') {
     // A second row: say what is wrong, or look at the PR on the Mac before deciding (mac/factory-preview.mjs).
     const buttons = autoRework ? decisions : [decisions, lookButtons(pr)];
     // While the Developer already reworks it, the owner has nothing to decide: no sound.
-    await send(message, buttons, { replyTo: task.root, ...(autoRework ? { silent: true } : {}) });
+    await send(message, buttons, { replyTo: task.root, ...(autoRework || hold === '' ? { silent: true } : {}) });
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
@@ -298,6 +306,12 @@ if (mode === 'proposals') {
   const next = status === 'merged' && nextTask();
   const copies = gistUpdate(status === 'merged' && process.env.GIST === 'true');
   buttons ||= copies.buttons;
+  if (status === 'merged' && process.env.AUTO === 'true') {
+    title = '🤖 Улучшение дня влито';
+    buttons = [[['↩ Откатить', `undo:${pr}:${pr}`]], ...(copies.buttons ? [copies.buttons] : [])];
+  } else if (status === 'resolved' && process.env.AUTO === 'true') {
+    text = 'Перед слиянием Developer поправил ветку, а QA этого не видел, поэтому сам не вливаю. Проверки прошли, посмотри PR.';
+  }
   const task = taskOf({ pr });
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
@@ -307,6 +321,24 @@ if (mode === 'proposals') {
     note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : [copies.note, next && `▶ Дальше по очереди: ${next}, начну сам.`].filter(Boolean).join('\n'),
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
   }), buttons, { replyTo: task.root, silent: !buttons });
+} else if (mode === 'rollback') {
+  const { STATUS: status, RUN_URL: runUrl, PRS: prs = '' } = process.env;
+  const numbers = (name) => (process.env[name] || '').split(' ').filter(Boolean);
+  const lines = (list) => list.map((n) => `${taskOf({ pr: n }).title || 'Изменение'} · PR #${n}`);
+  const done = status === 'done' ? numbers('DONE') : [];
+  const all = prs.split(' ');
+  const [title, note] = {
+    done: ['↩ Откат сделан', 'PM не предложит это снова. Вернуть — задачей: /task.'],
+    nothing: ['⚠️ Откатить не получилось', ''],
+    'checks-failed': ['⚠️ Откат не сделан: без этих изменений тесты не проходят', 'В master ничего не изменилось. Попробуй откатить меньше или опиши, что убрать: /task.'],
+    moved: ['⚠️ Откат не сделан: master изменился во время проверки', 'Нажми ещё раз.'],
+  }[status] || ['❌ Откат сорвался', 'В master могло ничего не измениться: смотри журнал.'];
+  await send(card({ title, sections: [
+    { title: 'Откачено', lines: lines(done) },
+    ...(['done', 'nothing'].includes(status) ? [{ title: 'Осталось: этот код потом меняли ещё раз', lines: lines(numbers('SKIPPED')) }] : []),
+  ], note: numbers('SKIPPED').length && status === 'nothing' ? 'Опиши, что убрать, задачей: /task.' : note, link: ['Журнал запуска', runUrl] }),
+  done.length === 1 ? [Object.entries(rejectReasons).map(([key, label]) => [label, `why:${taskOf({ pr: done[0] }).issue}:${key}`])]
+    : ['moved', 'failed'].includes(status) ? [['Повторить', `undoyes:${all.at(-1)}:${all[0]}`]] : null);
 } else if (mode === 'docs') {
   const { STATUS: status, CHANGED: changed, GIST: gist, SHA: sha, REASON: reason, RUN_URL: runUrl } = process.env;
   const writer = parse('WRITER_JSON');

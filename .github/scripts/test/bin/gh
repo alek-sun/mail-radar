@@ -12,7 +12,7 @@ const all = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
 const bot = { is_bot: true, login: 'app/github-actions' };
 const comment = (body) => ({ author: { login: 'github-actions' }, body });
 const issueOut = (i) => ({ author: bot, state: 'OPEN', title: '', ...i, labels: i.labels.map((name) => ({ name })), comments: (i.comments || []).map(comment) });
-const prOut = (p) => ({ author: bot, state: 'OPEN', title: '', labels: [], baseRefName: 'master', ...p, comments: (p.comments || []).map(comment) });
+const prOut = (p) => ({ author: bot, state: 'OPEN', title: '', headRefOid: 'head1', baseRefName: 'master', ...p, labels: (p.labels || []).map((name) => ({ name })), comments: (p.comments || []).map(comment) });
 const [what, verb, id] = args;
 const issue = db.issues.find((i) => String(i.number) === id);
 const pr = db.prs.find((p) => String(p.number) === id);
@@ -31,7 +31,11 @@ else if (what === 'issue' && verb === 'edit') {
 else if (what === 'issue' && verb === 'comment') (issue.comments ||= []).push(input ?? all('--body')[0]);
 else if (what === 'issue' && verb === 'reopen') issue.state = 'OPEN';
 else if (what === 'pr' && verb === 'list') {
-  print(db.prs.filter((p) => (p.state || 'OPEN') === 'OPEN' && all('--head').every((h) => p.headRefName === h)).map(prOut));
+  print(db.prs.filter((p) => (p.state || 'OPEN') === (all('--state')[0] || 'open').toUpperCase() && all('--label').every((l) => (p.labels || []).includes(l)) && all('--head').every((h) => p.headRefName === h)).map(prOut));
+} else if (what === 'pr' && verb === 'edit') {
+  pr.labels = [...new Set([...(pr.labels || []), ...all('--add-label')])].filter((l) => !all('--remove-label').includes(l));
+} else if (what === 'api' && /pulls\/\d+\/files/.test(line)) {
+  print(db.prs.find((p) => p.number === Number(line.match(/pulls\/(\d+)/)[1])).files || []);
 } else if (what === 'pr' && verb === 'view') print(prOut(pr));
 else if (what === 'pr' && verb === 'create') {
   const number = Math.max(...db.issues.map((i) => i.number), ...db.prs.map((p) => p.number)) + 1;

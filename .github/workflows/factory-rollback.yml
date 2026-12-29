@@ -1,0 +1,134 @@
+name: Factory rollback
+run-name: "Roll back PR #${{ inputs.prs }}"
+
+# Undoes changes of the auto mode, one commit per PR: the buttons «Откатить» in Telegram start it. No model here.
+on:
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: 'Merged factory PR numbers, the newest first, e.g. "101 98"'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: factory-rollback
+
+jobs:
+  # Runs the app's tests on the reverted code, so it holds no token that can push.
+  revert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.revert.outputs.base }}
+      tree: ${{ steps.revert.outputs.tree }}
+      done: ${{ steps.revert.outputs.done }}
+      skipped: ${{ steps.revert.outputs.skipped }}
+      status: ${{ steps.revert.outputs.status }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Revert and check
+        id: revert
+        env:
+          PRS: ${{ inputs.prs }}
+          TZ: Europe/Amsterdam
+        run: |
+          [[ "$PRS" =~ ^[0-9]+(\ [0-9]+)*$ ]] || { echo "::error::Not a list of PR numbers"; exit 1; }
+          echo base=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"
+          .github/scripts/factory-revert.sh $PRS | tee /tmp/result.txt
+          echo tree=$(git rev-parse 'HEAD^{tree}') >> "$GITHUB_OUTPUT"
+          echo done=$(sed -n 's/^done //p' /tmp/result.txt) >> "$GITHUB_OUTPUT"
+          echo skipped=$(sed -n 's/^skipped //p' /tmp/result.txt) >> "$GITHUB_OUTPUT"
+          if ! grep -q '^done ' /tmp/result.txt; then echo status=nothing >> "$GITHUB_OUTPUT"; exit 0; fi
+          mkdir -p /tmp/pw && (cd /tmp/pw && npm i --silent --no-audit --no-fund acorn acorn-walk)
+          export NODE_PATH=/tmp/pw/node_modules
+          ok=true
+          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
+          echo status=$([ $ok = true ] && echo ready || echo checks-failed) >> "$GITHUB_OUTPUT"
+
+  # Makes the same reverts again, without running any of the code, and pushes them only if the files are the checked ones.
+  publish:
+    needs: revert
+    if: needs.revert.outputs.status == 'ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    outputs:
+      status: ${{ steps.push.outputs.status }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.revert.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push the reverts
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ inputs.prs }}
+          TREE: ${{ needs.revert.outputs.tree }}
+          DONE: ${{ needs.revert.outputs.done }}
+        run: |
+          .github/scripts/factory-revert.sh $PRS
+          [ "$(git rev-parse 'HEAD^{tree}')" = "$TREE" ] || { echo "::error::The reverts differ from the checked ones"; exit 1; }
+          # Refused if master moved since the check: the owner can repeat it.
+          if ! git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/master; then
+            echo status=moved >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo status=done >> "$GITHUB_OUTPUT"
+          # The PM does not propose rejected ideas again, and a PR with this label is not offered for a rollback.
+          gh label create rolled-back -R "$GITHUB_REPOSITORY" --color cccccc --description 'Undone by the owner' --force || true
+          for pr in $DONE; do
+            gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --add-label rolled-back || true
+            issue=$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json headRefName --jq '.headRefName | ltrimstr("factory/issue-")' || true)
+            [[ "$issue" =~ ^[0-9]+$ ]] && gh issue edit "$issue" -R "$GITHUB_REPOSITORY" --add-label rejected --add-label rolled-back --remove-label accepted || true
+          done
+          gh workflow run factory-docs.yml -R "$GITHUB_REPOSITORY" -f reason="отката PR #${DONE// /, #}" || true
+
+  report:
+    needs: [revert, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: master
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Report to Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PRS: ${{ inputs.prs }}
+          DONE: ${{ needs.revert.outputs.done }}
+          SKIPPED: ${{ needs.revert.outputs.skipped }}
+          STATUS: ${{ (needs.revert.result == 'failure' || needs.publish.result == 'failure') && 'failed' || needs.publish.outputs.status || needs.revert.outputs.status || 'failed' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/factory-publish.mjs rollback

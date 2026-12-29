@@ -13,6 +13,11 @@ on:
         required: true
         type: choice
         options: [merge, resolve]
+      auto:
+        description: 'Started by the auto mode: several commits, and the owner decides if the Developer had to change the branch'
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -132,6 +137,8 @@ jobs:
         env:
           HEAD_SHA: ${{ steps.update.outputs.head }}
           MASTER_SHA: ${{ steps.update.outputs.master }}
+          # QA has not seen what the Developer changed here, so the auto mode does not merge it.
+          UNSEEN: ${{ inputs.auto && steps.dev.outcome != 'skipped' }}
           TZ: Europe/Amsterdam
         run: |
           if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' > /tmp/markers.txt; then
@@ -149,7 +156,7 @@ jobs:
             mkdir -p /tmp/change && git bundle create /tmp/change/change.bundle HEAD "^$HEAD_SHA" "^$MASTER_SHA"
           fi
           if [ "$ok" != true ]; then echo status=checks-failed >> "$GITHUB_OUTPUT"
-          elif [ "$ACTION" = resolve ]; then echo status=resolved >> "$GITHUB_OUTPUT"
+          elif [ "$ACTION" = resolve ] || [ "$UNSEEN" = true ]; then echo status=resolved >> "$GITHUB_OUTPUT"
           else echo status=ready >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.result.outputs.changed == 'true'
@@ -197,6 +204,7 @@ jobs:
           SECRET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CHANGED: ${{ needs.merge.outputs.changed }}
           DEV: ${{ needs.merge.outputs.dev }}
+          SPLIT: ${{ inputs.auto }}
         run: |
           head=$HEAD_SHA
           if [ "$CHANGED" = true ]; then
@@ -217,7 +225,7 @@ jobs:
             git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$head:refs/heads/$BRANCH"
           fi
           if [ "$STATUS" != ready ]; then echo status=$STATUS >> "$GITHUB_OUTPUT"; exit 0; fi
-          # One commit by the owner instead of GitHub's squash; the lease fails if the branch moved since the checks.
+          # One commit by the owner (several in the auto mode) instead of GitHub's squash; the lease fails if the branch moved since the checks.
           title=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json title --jq .title)
           squashed=$(.github/scripts/factory-squash.sh "$head" "$MASTER_SHA" "$title (#$PR)")
           # Taken from another person's PR (factory-external.yml): that PR is closed with a thank-you after the merge.
@@ -279,5 +287,6 @@ jobs:
           STATUS: ${{ needs.publish.result == 'failure' && 'failed' || needs.publish.outputs.status || needs.merge.result == 'success' && needs.merge.outputs.status || 'failed' }}
           DEV_JSON: ${{ needs.merge.outputs.dev }}
           GIST: ${{ needs.publish.outputs.gist }}
+          AUTO: ${{ inputs.auto }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/factory-publish.mjs merge-result

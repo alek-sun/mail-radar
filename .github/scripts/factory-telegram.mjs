@@ -8,6 +8,7 @@ import { pinStatus } from './factory-pin.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
 import { outsideOf, outsideSubtitle, viewOutside, refusal, markOutside, shaOf, outsideCard, outsideButtons, reviewButton, leaveButtons, notesOf, addNotes, takenPr } from './factory-outside.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextTask, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
+import { autoCard, setAuto, undoList, undoRange } from './factory-auto.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
 // the start waits in the queue instead (factory-pause.mjs), and the press gets a note about it.
@@ -36,7 +37,7 @@ const clock = () => new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/A
 // Buttons under the input field: they send these words, which work like the commands.
 const KEYBOARD = { keyboard: [[{ text: 'Задача' }, { text: 'Статус' }, { text: 'Список' }]], resize_keyboard: true, is_persistent: true };
 const WORDS = { 'Задача': '/task', 'Статус': '/status', 'Список': '/list' };
-const HELP = 'Напиши, что нужно, — предложу сделать это задачей для PM. Ответ (reply) на моё сообщение — уточнение или доработка.\n\n/status — что решить и что в работе\n/list — решения по одному, с кнопками\n/task — задача для PM\n/ideas — новые предложения\n/pr 12 — чужой PR\n\nРедко: /docs — обновить документы, /gist — копии PRIVACY.md и TERMS.md, /usage — расход агентов.';
+const HELP = 'Напиши, что нужно, — предложу сделать это задачей для PM. Ответ (reply) на моё сообщение — уточнение или доработка.\n\n/status — что решить и что в работе\n/list — решения по одному, с кнопками\n/task — задача для PM\n/ideas — новые предложения\n/pr 12 — чужой PR\n/auto — авторежим или ручной, откат\n\nРедко: /docs — обновить документы, /gist — копии PRIVACY.md и TERMS.md, /usage — расход агентов.';
 
 // /list: what waits for the owner's decision, one message with one item at a time and «‹ 2 из 6 ›» under its buttons. The
 // queue and the deferred proposals are lists of their own, opened by the buttons in its last row.
@@ -263,6 +264,18 @@ async function handle(action, number, extra, message) {
     gh('pr', 'close', n, '--repo', repo, '--comment', 'Thank you for the contribution. It will not be merged into Mail Radar, so this pull request is closed.');
     return '✖ PR закрыт, автору написан короткий комментарий.';
   }
+  if (action === 'auto') return n === '2' ? undoList() : setAuto(n === '1');
+  if (action === 'undo' || action === 'undoyes') {
+    if (n === '0') return 'Ничего не откатываю.';
+    const list = undoRange(n, extra);
+    if (!list.length) return 'Это уже откачено или список устарел: /auto.';
+    if (action === 'undo') {
+      return { note: `Откатить из master: ${list.map((p) => `«${p.title}»`).join(', ')}?`, buttons: [[`⚠️ Да, откатить: ${list.length}`, `undoyes:${n}:${extra}`], ['Не надо', 'undo:0']] };
+    }
+    // Needs no agent, so it does not wait for the Claude limit.
+    lastRunUrl = gh('workflow', 'run', 'factory-rollback.yml', '--repo', repo, '-f', `prs=${list.map((p) => p.number).join(' ')}`).match(/https:\/\/\S+\/actions\/runs\/\d+/)?.[0];
+    return '↩ Откатываю и проверяю тесты, пришлю итог.';
+  }
   if (action === 'pm') return runPm(n === '1');
   if (action === 'qa') {
     const pr = ghJson('pr', 'view', n, '--repo', repo, '--json', 'state');
@@ -377,7 +390,9 @@ async function handle(action, number, extra, message) {
     const place = tasks().indexOf(Number(n)) + 1;
     if (place && action !== 'retry') return { note: `#${n}: уже в очереди, ${place}-я.`, buttons: queueButtons(n, needsPlan(issue)) };
     if (labels.includes('accepted') && action !== 'retry') return `#${n}: уже в работе. Если реализация закончилась ничем, под её итогом есть «Повторить».`;
-    gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []));
+    gh('issue', 'edit', n, '--repo', repo, '--add-label', 'accepted', ...(labels.includes('deferred') ? ['--remove-label', 'deferred'] : []),
+      // Taken by the owner: the auto mode does not merge it.
+      ...(action === 'impl' && labels.includes('auto') ? ['--remove-label', 'auto'] : []));
     // «Повторить» keeps its turn: the task goes to the front.
     enqueue(n, { first: action === 'retry' });
     return queued(n, issue);
@@ -429,6 +444,7 @@ async function setProfile() {
     { command: 'task', description: 'Задача для PM' },
     { command: 'ideas', description: 'Новые предложения от PM' },
     { command: 'pr', description: 'Чужие PR: проверить и взять' },
+    { command: 'auto', description: 'Авторежим или ручной, откат' },
   ] }).catch(() => {});
   // The bot's name and texts in its profile and in an empty chat; set only when they differ, so polls stay cheap.
   const PROFILE = {
@@ -480,6 +496,7 @@ async function onMessage(message) {
       : command === '/pr' ? await sendOutside(text.match(/^\/pr(?:@\S+)?\s+#?(\d+)/)?.[1])
       : command === '/ideas' ? askIdeas() : command === '/pm' ? runPm() : command === '/pmux' ? runPm(true) : command === '/docs' ? runDocs()
       : command === '/gist' ? requestGist()
+      : command === '/auto' ? autoCard()
       : command === '/status' ? await sendStatus()
       : command === '/list' ? await sendList()
       : command === '/usage' ? await sendUsage()
@@ -569,7 +586,7 @@ async function onPress(query) {
     } catch (error) { console.log(`::warning::Thread of #${number}: ${error.message}`); }
   }
   // An old press can no longer be answered; the edited message is what matters.
-  await tg('answerCallbackQuery', { callback_query_id: query.id, text: note ?? '' }).catch(() => {});
+  await tg('answerCallbackQuery', { callback_query_id: query.id, text: (note ?? '').slice(0, 200) }).catch(() => {});
   // The status keeps its text and its other buttons: the result comes as a message, and only the pressed button goes away
   // (the next refresh of the pin rebuilds them all).
   if (mine && String(query.message?.text || '').includes(STATUS_MARK)) {
