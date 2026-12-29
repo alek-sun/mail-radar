@@ -2,7 +2,6 @@
 import { deleteCategory, hiddenCategories, renderCustomRule, setCustomCategories } from './categories.js';
 import { tr } from '../i18n.js';
 import { filterMail, groupByDay } from '../mail-helpers.js';
-import { isMovableTab } from '../app.js';
 import { renderCalendar } from './calendar.js';
 import { renderMailCard } from './cards.js';
 import { api, renderStartBlock } from './connection.js';
@@ -28,6 +27,7 @@ import {
   marketingVisible, narrowPage, reducedMotion, shared
 } from './state.js';
 import { renderSkeletons } from './tab-icon.js';
+import { isMovableTab } from './tabs.js';
 
 let animateListSwitch = false;
 // Last count per day group, so a re-rendered heading rolls from the old number.

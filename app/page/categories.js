@@ -1,7 +1,7 @@
 // First: the page starts in this order.
 import './tab-icon.js';
 import { tr, uiLocale } from '../i18n.js';
-import { applyTabOrder, renderModelJobs } from '../app.js';
+import { renderModelJobs } from '../app.js';
 import { api } from './connection.js';
 import { customCategoryFor, isCustomCategory } from './filters.js';
 import { categoryLabels, iconSvg, messageCategories, renderRefreshSettings } from './header.js';
@@ -10,6 +10,7 @@ import { render, switchCategory, syncList } from './list.js';
 import { setMessage, showToast } from './notices.js';
 import { setRollingText } from './progress.js';
 import { categoryTabs, shared } from './state.js';
+import { applyTabOrder } from './tabs.js';
 
 // User categories: tabs before the archive, a quiet rule line with delete, polling while the model works.
 export function setCustomCategories(list, { rerender = true } = {}) {
