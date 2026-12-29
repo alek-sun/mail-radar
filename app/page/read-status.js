@@ -1,8 +1,8 @@
 // First: the page starts in this order.
 import './connection.js';
-import { renderTabCounts } from '../app.js';
 import { renderCalendar } from './calendar.js';
 import { updateListSummary } from './filters.js';
+import { renderTabCounts } from './list.js';
 import { apiWhenIdle, leavingIds, mailRequest } from './moves.js';
 import { setMessage } from './notices.js';
 import { pendingReadTimers, readStatusInFlight, shared, suppressAutoReadUntilExit } from './state.js';

@@ -1,12 +1,11 @@
 // First: the page starts in this order.
 import './details.js';
 import { awaitsReply, filterMail, plural, searchElsewhere, senderOf } from '../mail-helpers.js';
-import {
-  accountMenuAnchor, isTypingTarget, mailTimeOpen, owlDebug, quietRender, switchCategory, syncRender, todaySheet
-} from '../app.js';
+import { accountMenuAnchor, isTypingTarget, mailTimeOpen, owlDebug, todaySheet } from '../app.js';
 import { openedEventMenu } from './event-actions.js';
 import { categoryLabels, categoryOf } from './header.js';
 import { $ } from './language.js';
+import { quietRender, switchCategory, syncRender } from './list.js';
 import { archiveMails, findCard, leavingIds, restoringItems } from './moves.js';
 import { setRollingText } from './progress.js';
 import { replyInline, replyPopover, unsentReplies } from './replies.js';

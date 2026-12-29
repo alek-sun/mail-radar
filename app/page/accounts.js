@@ -2,9 +2,10 @@
 import {
   accountKey, createSlidingIndicator, narrowPage, reducedMotion, shared, skipAutoRefreshKey, storage
 } from './state.js';
-import { markEdges, openAccountMenu, renderNotificationToggle } from '../app.js';
+import { openAccountMenu, renderNotificationToggle } from '../app.js';
 import { currentUnreadCount, setAccountCount } from './filters.js';
 import { $ } from './language.js';
+import { markEdges } from './list.js';
 import { accountCaret } from './notices.js';
 
 // The page reloads on switch so that no response of the previous account can leak into the new view.

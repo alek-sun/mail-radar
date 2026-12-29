@@ -2,12 +2,13 @@
 import './accounts.js';
 import { uiLocale } from '../i18n.js';
 import { dayAndMonth, formatNextRefresh, plural } from '../mail-helpers.js';
-import { applyNotifySettings, applyTabOrder, askMailTime, render } from '../app.js';
+import { applyNotifySettings, applyTabOrder, askMailTime } from '../app.js';
 import { renderCalendar } from './calendar.js';
 import { applyHiddenCategories } from './categories.js';
 import { api } from './connection.js';
 import { capitalize, isoDate } from './event-row.js';
 import { $ } from './language.js';
+import { render } from './list.js';
 import { renderIdlePhase, setOdometer, setRollingText } from './progress.js';
 import {
   categoryTabs, createSlidingIndicator, narrowPage, reducedMotion, refreshFrequencyOptions, shared

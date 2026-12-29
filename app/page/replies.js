@@ -5,12 +5,13 @@ import {
   awaitsReply, inLanguage, readReplyDraft, removeReplyDraft, replyTextLanguage, saveReplyDraft, savedReplyDrafts,
   settleReplyDrafts, toLanguage
 } from '../mail-helpers.js';
-import { isIdleFocus, quietRender, syncRender, withModelWork } from '../app.js';
+import { withModelWork } from '../app.js';
 import { api } from './connection.js';
 import { detailsById, expandedIds, toggleCardDetails } from './details.js';
 import { escapeText } from './event-row.js';
 import { heldUnsent, openSender, senderMessages, syncUnsentFilter, unsentFilter } from './filters.js';
 import { $ } from './language.js';
+import { isIdleFocus, quietRender, syncRender } from './list.js';
 import { collapseCard, findCard, hasAttachments, moveSelectionFrom } from './moves.js';
 import { messageText, setMessage, showToast } from './notices.js';
 import { cards, reducedMotion, shared, storage } from './state.js';

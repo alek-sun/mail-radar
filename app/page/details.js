@@ -4,7 +4,7 @@ import {
 } from './replies.js';
 import { uiLocale } from '../i18n.js';
 import { awaitsReply, cleanAddress, eventCountdown, replyNotNeeded } from '../mail-helpers.js';
-import { listSignature, render, slideCalendar } from '../app.js';
+import { slideCalendar } from '../app.js';
 import { gmailUrl } from './accounts.js';
 import { renderCalendar } from './calendar.js';
 import {
@@ -14,6 +14,7 @@ import { api } from './connection.js';
 import { fillCalendarSlots } from './event-actions.js';
 import { capitalize, escapeText, linkifyText } from './event-row.js';
 import { $ } from './language.js';
+import { listSignature, render } from './list.js';
 import { archiveMail, findCard, restoreMails, trashMail } from './moves.js';
 import { setMessage } from './notices.js';
 import { getMailById } from './read-status.js';

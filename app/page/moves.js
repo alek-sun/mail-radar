@@ -2,10 +2,11 @@
 import './event-row.js';
 import { sentences } from '../i18n.js';
 import { mutedFilter } from '../mail-helpers.js';
-import { loadSavedMessages, quietRender, render, syncList, syncRender, targetCard, trashAllMarketing } from '../app.js';
+import { loadSavedMessages } from '../app.js';
 import { api } from './connection.js';
 import { detailsById } from './details.js';
 import { loadCalendarSync } from './event-actions.js';
+import { quietRender, render, syncList, syncRender, targetCard, trashAllMarketing } from './list.js';
 import { hideToastLine, messageText, setMessage, showToast, toastLines, toastSeq } from './notices.js';
 import { getMailById } from './read-status.js';
 import { replyMarks, settleReplies } from './replies.js';
