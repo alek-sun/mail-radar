@@ -286,9 +286,9 @@ export function isForeignOrigin(origin, port) {
 }
 
 // A date without its day number, for a line where the day rolls on its own: `mark` is what sticks to the day («.» in
-// German), `month` is the rest as the language writes it («декабря», «de diciembre», «December 2024»).
-export function dayAndMonth(date, { withYear = false, locale = uiLocale() } = {}) {
-  const parts = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }).formatToParts(date);
+// German), `month` is the rest as the language writes it («декабря», «de diciembre», «December 2024»); `short` shortens the month.
+export function dayAndMonth(date, { withYear = false, short = false, locale = uiLocale() } = {}) {
+  const parts = new Intl.DateTimeFormat(locale, { day: 'numeric', month: short ? 'short' : 'long',...(withYear ? { year: 'numeric' } : {}) }).formatToParts(date);
   const rest = parts.slice(parts.findIndex(part => part.type === 'day') + 1).map(part => part.value).join('');
   const [mark] = rest.match(/^\S*/);
   return { mark, month: rest.slice(mark.length).trim() };

@@ -49,6 +49,8 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - **Ready-made tabs:** **Security**, **Events** and **Finance** are offered in the **Add tabs** row, and later with **+** at the end of the tabs.
 - **Your own tab:** press **+** and describe which letters belong there, or list words from the subject or the sender. The model sorts your letters into it.
 - **Change or remove a tab:** open it. **Edit rule** (for your own tabs) and **Delete category** are above the list.
+- **On a phone or in a narrow window** the tabs are one row: swipe it sideways to see the rest. The archive, the bin and **+** are at its end.
+- **Marketing, Archive and Deleted** are tabs with only an icon and a number. Open one, and the line above the list starts with its name, for example **Archive · 40 emails**. The name stays while you search.
 - **Filter deals:** in **Marketing**, choose **All**, **Promotions**, **Deals** or **Best** above the list. **Delete all** moves the offers shown to the bin. **Pause deal search** makes mail checks skip newsletters; **Resume deal search** turns it back on.
 
 ## Calendar
@@ -104,6 +106,7 @@ There are two ways to connect a Gmail account. The page shows both when nothing 
 - **Time spent on mail:** the line **Mail this week** under the clock shows how long you were busy with mail since Monday, in all accounts. Click it to see each day. A page that is just left open does not count.
 - **If the model is missing:** the block **Set up the local model** appears with three steps: Ollama installed, Ollama running, model downloaded. It has a button for the step you are at: a link to ollama.com, **Start Ollama** (on a Mac; on Windows and Linux it says how to start it) or **Download the model**. The download goes on if you reload or close the page, but not if you stop Mail Radar. If something fails, the block says why and has **Try again**. Your letters stay in the list below, and the block goes away when all is ready.
 - **Another model:** press the model's name at the top and choose one of the models installed in Ollama. **Download the model** always downloads the one that is chosen there.
+- **On a phone or in a narrow window** the header becomes one row when you scroll down. The model is then just its dot with an arrow, and **Sign in again** is a key icon. The number of new letters is hidden for an account that does not fit: swipe the accounts sideways to see it. Scroll to the top to see the names again.
 - **What the model is doing:** its dot in the header blinks while it works. Point at the dot to see what it is doing. After each check the model prepares details and reply drafts in advance, so they open at once. By the owl, each job of the model (preparing letters, sorting a tab of your own) has its own line with a small pale bar.
 
 ---
