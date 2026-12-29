@@ -26,8 +26,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-    <img src="docs/screenshots/overview-light.png" alt="Mail Radar during a mail check: the owl sorts letters with a magnifier, letters with short summaries, and a calendar with dates from the letters" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/film-dark.gif">
+    <img src="docs/screenshots/film-light.gif" alt="Animation: Mail Radar checks the mail and two new letters appear with short summaries; a letter opens with its main points; a German reply draft is written; an appointment is added to Google Calendar" width="900">
   </picture>
 </p>
 
@@ -311,7 +311,7 @@ check the address, then create a new app password at [myaccount.google.com/apppa
 
 - How the app works: [PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and the [technical README](outputs/mail-dashboard/README.md).
 - The pixel owl: [OWL.md](outputs/mail-dashboard/OWL.md).
-- The screenshots are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs) and the banner, the “How it works” picture and the animated owl by [`readme-art.mjs`](outputs/mail-dashboard/tools/readme-art.mjs), on demo data.
+- The screenshots are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs), the film at the top by [`readme-film.mjs`](outputs/mail-dashboard/tools/readme-film.mjs), and the banner, the “How it works” picture and the animated owl by [`readme-art.mjs`](outputs/mail-dashboard/tools/readme-art.mjs), on demo data.
 
 ## License
 
