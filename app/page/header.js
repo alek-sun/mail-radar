@@ -4,9 +4,10 @@ import { uiLocale } from '../i18n.js';
 import { dayAndMonth, formatNextRefresh, plural } from '../mail-helpers.js';
 import {
   api, applyHiddenCategories, applyNotifySettings, applyTabOrder, askMailTime, capitalize, isoDate, render,
-  renderCalendar, renderIdlePhase, setOdometer, setRollingText
+  renderCalendar
 } from '../app.js';
 import { $ } from './language.js';
+import { renderIdlePhase, setOdometer, setRollingText } from './progress.js';
 import {
   categoryTabs, createSlidingIndicator, narrowPage, reducedMotion, refreshFrequencyOptions, shared
 } from './state.js';
