@@ -1048,7 +1048,7 @@
     .period-since-month { display: inline-block; color: var(--text-2); }
     .period-since-month.is-changing { animation: since-month-in var(--dur-slow) var(--ease); }
     @keyframes since-month-in { from { opacity: 0; transform: translateY(calc(var(--dir, 1) * 0.6em)); } }
-    /* All tabs stay visible: they wrap into extra rows instead of scrolling. */
+    /* All tabs stay visible: they wrap into extra rows instead of scrolling (up to 620 px wide: one row that scrolls). */
     .category-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: 23px; background: var(--surface-3); }
     .category-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; min-height: 36px; padding: 6px 13px; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
     .category-tab[aria-selected="true"] { color: var(--accent); }
@@ -1596,6 +1596,15 @@
       .account-domain { display: none; }
       .brand { flex-wrap: wrap; row-gap: 8px; }
       .account-tabs { min-width: auto; max-width: 100%; margin-left: 0; }
+      .account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .account-count { flex: none; transition: opacity var(--dur-fast) var(--ease); }
+      /* A counter the edge of the row would slice is not drawn until it fits whole (markAccountEdges() in app.js). */
+      .account-count.is-cut { opacity: 0; }
+      /* The rows that scroll sideways, accounts and categories: a faded edge says there are more tabs (markEdges() in app.js). */
+      :is(.account-tabs, .category-tabs) { --fade: 28px; --fade-left: 0px; --fade-right: 0px; -webkit-mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent); mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent); }
+      .account-tabs { --fade: 16px; }
+      .has-more-left { --fade-left: var(--fade); }
+      .has-more-right { --fade-right: var(--fade); }
       .brand > .account-add { order: 1; }
       .brand > .account-tabs, .brand > .header-current-mail { order: 2; }
       .header-actions { flex-wrap: wrap; width: 100%; }
@@ -1609,11 +1618,53 @@
       .header-actions .model-caret { flex: none; }
       .header-button, .status-chip { min-height: 40px; }
       .header-button.icon-only { width: 40px; }
+      /* Scrolled down, the header folds into one row: the account and every button stay, the title and the labels go.
+         The margin takes what the header gave up (--header-saved, measured in app.js), so the page under it does not move. */
+      main > header.is-compact { flex-wrap: nowrap; gap: 4px; margin-bottom: calc(12px + var(--header-saved, 0px)); padding: 6px 0; }
+      .is-compact .brand { flex: 1 1 0; flex-wrap: nowrap; gap: 4px; }
+      .is-compact .brand > .brand-logo { display: none; }
+      .is-compact .brand > h1, .is-compact .model-name, .is-compact #reauthorize > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .is-compact .header-current-mail::before { content: none; }
+      .is-compact .account-tabs { gap: 0; min-width: 0; padding: 3px 2px; }
+      /* The accounts share the little room there is: a name that does not fit ends with «…», its counter and its dot keep their size. */
+      .is-compact .account-tab { --count: 0px; --dot: 0px; flex: 0 1 auto; min-width: calc(34px + var(--count) + var(--dot)); padding: 6px 5px; }
+      .is-compact .account-count { margin-left: 4px; }
+      .is-compact .account-tab:has(> .account-count:not(:empty)) { --count: 22px; }
+      .is-compact .account-tab.needs-reauth { --dot: 13px; }
+      .is-compact .account-tab .account-caret { display: none; }
+      /* Next to the key of «Войти заново» the open account gives up both, so the other account stays in sight. */
+      .is-compact:has(#reauthorize:not(.hidden)) .account-tab[aria-selected="true"] { --count: 0px; --dot: 0px; }
+      .is-compact:has(#reauthorize:not(.hidden)) .account-tab[aria-selected="true"]::before, .is-compact:has(#reauthorize:not(.hidden)) .account-tab[aria-selected="true"] > .account-count { display: none; }
+      .is-compact .brand > .account-add { order: 3; }
+      .is-compact .header-actions { flex: none; flex-wrap: nowrap; gap: 4px; width: auto; }
+      .is-compact .header-actions > .status-chip { flex: none; }
+      .is-compact #reauthorize { flex: none; order: 0; width: 40px; padding: 0; }
+      /* The model chip is no longer at the left edge: its list and its hint open from the edge of the header. */
+      .is-compact :is(.model-menu, .model-status) { position: static; }
+      /* On the narrowest phones the buttons get slimmer (not lower), or «Войти заново» would leave no room for the other account. */
+      @media (max-width: 389px) {
+        main > header.is-compact, .is-compact :is(.brand, .header-actions) { gap: 2px; }
+        .is-compact :is(.header-button.icon-only, #reauthorize) { width: 32px; }
+        .is-compact .brand > .account-add { width: 26px; }
+        .is-compact .header-actions > .status-chip { padding: 0; }
+        .is-compact .model-status { gap: 4px; padding: 6px 4px 6px 6px; }
+      }
       .toolbar { gap: 10px; padding: 8px; }
       #refresh { min-height: 40px; }
       .toolbar-status { flex-basis: calc(100% - 150px); }
       .frequency-settings { width: 100%; margin-left: 0; justify-content: space-between; }
-      .period-control input[type="range"] { width: 110px; height: 34px; }
+      /* The period on the first row, everything else on the second: the two groups wrap as one list. */
+      .list-toolbar { justify-content: flex-start; gap: 4px; }
+      .list-toolbar-main, .list-toolbar:not(.is-marketing) .list-actions { display: contents; }
+      .period-control { flex: 1 0 100%; }
+      .period-control input[type="range"] { width: 104px; height: 34px; }
+      :root .list-toolbar .period-control .period-since, :root .list-toolbar .list-summary.list-summary, :root .list-toolbar .reply-filter.reply-filter { font-size: 12.5px; }
+      .list-toolbar .reply-filter { gap: 5px; min-height: 32px; padding: 2px 7px; }
+      .list-toolbar:not(.is-marketing) .list-actions .bulk-archive-button { min-height: 32px; }
+      .list-toolbar:not(.is-marketing) .list-actions .bulk-archive-button svg { display: none; }
+      /* It often wraps to a row of its own, where a divider would divide nothing: the free space sets it apart instead. */
+      .list-actions .category-delete { margin-left: auto; }
+      .list-actions .category-delete::before { content: none; }
       .shortcut-bar { display: none; }
       .frequency-options { flex: 1 1 auto; justify-content: space-between; }
       .frequency-option { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 5px 0; font-size: 11.5px; }
@@ -1624,7 +1675,10 @@
       .guide-step { padding: 10px 6px; }
       .guide-links a, .guide-manual summary { padding: 10px 0; }
       .panel { padding: 14px; }
-      .category-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; }
+      /* One row that scrolls sideways: showOpenTab() keeps the open tab in view, a faded edge says there are more tabs. */
+      .category-tabs { flex-wrap: nowrap; gap: 2px; padding: 3px; margin-bottom: 8px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+      .category-tabs::-webkit-scrollbar { display: none; }
+      .category-tabs > :is(.category-tab, .category-add):focus-visible { outline-offset: -2px; }
       .category-tab { gap: 5px; min-height: 40px; padding: 6px 10px; font-size: 13px; }
       .category-suggest { margin-top: 0; padding: 6px 8px; }
       .suggest-label { display: flex; flex: 1 0 100%; align-items: center; min-height: 38px; margin-right: 0; padding-right: 44px; }
@@ -1781,6 +1835,13 @@
       :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-phase, :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-row: auto; margin: 10px 0 0; }
       :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress :is(.progress-percent, .progress-stop) { grid-row: auto; align-self: end; margin: 10px 0 0; }
       :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-column: 1 / -1; }
+    }
+    /* A narrow window between checks: a low strip with the dozing owl at 2 px per pixel and her line next to her.
+       A check, its result and an error bring back the full panel. */
+    @media (max-width: 620px) {
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "scene phase"; column-gap: 12px; padding: 4px 16px 27px; }
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .owl-scene { width: 142px; height: 54px; margin: 3px 0 -13px -10px; }
+      :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress.is-idle .progress-phase { grid-area: phase; align-self: center; margin: 0; font-size: 12.5px; line-height: 1.35; }
     }
     /* Percent and «Остановить» sit small in the top right corner of the owl's panel; the stop is just a square icon. */
     :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress :is(.progress-percent, .progress-stop).progress-stop, :root[data-style="mono"]:not([data-owl="off"]) .toolbar-progress .progress-percent.progress-percent { position: absolute; z-index: 2; top: 10px; grid-area: auto; align-self: auto; margin: 0; }

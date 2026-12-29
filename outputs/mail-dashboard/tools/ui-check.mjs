@@ -60,9 +60,30 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   }), ['#more-menu > summary', ...(signIn ? ['#reauthorize'] : [])]);
   const name = `${width}-${scheme}-${style}-${state}${textSize ? `-text${textSize}` : ''}${signIn ? `-signin-${signIn}` : ''}.png`;
   await page.screenshot({ path: path.join(out, name) });
-  const ok = overflow <= 0 && !lost.length && !errors.length;
-  if (!ok) problems.push({ name, overflow, lost, errors });
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${overflow > 0 ? ` overflow ${overflow}px` : ''}${lost.length ? ` off screen: ${lost.join(', ')}` : ''}${errors.length ? ` errors: ${errors.join(' | ')}` : ''}`);
+  // A narrow window: the first headline is on the first screen (844 px, a phone), and the scrolled header is one row with «⋯» in it.
+  const narrow = [];
+  if (width <= 620) {
+    const headline = await page.evaluate(() => document.querySelector('#cards .mail-headline')?.getBoundingClientRect().bottom ?? 0);
+    if (headline > 844) narrow.push(`first headline ends at ${Math.round(headline)}px`);
+    await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' }));
+    await page.waitForTimeout(300);
+    const folded = await page.evaluate(() => {
+      const header = document.querySelector('main > header').getBoundingClientRect();
+      const more = document.querySelector('#more-menu > summary').getBoundingClientRect();
+      // The accounts' counters: whole or not drawn at all.
+      const row = document.querySelector('#account-tabs').getBoundingClientRect();
+      const sliced = [...document.querySelectorAll('#account-tabs .account-count:not(:empty, .is-cut)')].map(count => count.getBoundingClientRect()).filter(box => box.width && (box.left < row.left || box.right > row.right)).length;
+      return { sliced, scrolled: scrollY > 200, height: header.height, more: more.right <= document.documentElement.clientWidth && more.left >= 0, overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    if (folded.scrolled && folded.height > 72) narrow.push(`scrolled header ${Math.round(folded.height)}px`);
+    if (!folded.more) narrow.push('scrolled header: «⋯» off screen');
+    if (folded.sliced) narrow.push(`scrolled header: ${folded.sliced} sliced counter(s)`);
+    if (folded.overflow > 0) narrow.push(`scrolled: overflow ${folded.overflow}px`);
+    await page.screenshot({ path: path.join(out, name.replace('.png', '-scrolled.png')) });
+  }
+  const ok = overflow <= 0 && !lost.length && !errors.length && !narrow.length;
+  if (!ok) problems.push({ name, overflow, lost, errors, narrow });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${overflow > 0 ? ` overflow ${overflow}px` : ''}${lost.length ? ` off screen: ${lost.join(', ')}` : ''}${narrow.length ? ` ${narrow.join(', ')}` : ''}${errors.length ? ` errors: ${errors.join(' | ')}` : ''}`);
   await context.close();
 }
 await browser.close();
