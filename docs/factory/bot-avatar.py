@@ -3,7 +3,7 @@
 # Also writes the Dock icon of Mail Radar.app (mac/dock-icon.png) and owl-light.png.
 import re, sys
 from PIL import Image, ImageDraw
-src = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../outputs/mail-dashboard/art/owl.px.js')).read()
+src = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../app/art/owl.px.js')).read()
 pal = dict(re.findall(r'(\w): "(#[0-9a-f]{6})"', src.split('\n')[1]))
 # Accent schemes: eyes, beak and envelope (frame and flap). The first is the one in docs/factory/bot-avatar.png.
 SCHEMES = {
@@ -94,4 +94,4 @@ owl = cutout(1064)
 print('dock owl', owl.size)
 dock = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
 dock.paste(owl, ((1024 - owl.width) // 2, (1024 - owl.height) // 2))
-dock.save(__import__('os').path.join(here, '../../outputs/mail-dashboard/mac/dock-icon.png'), optimize=True)
+dock.save(__import__('os').path.join(here, '../../app/mac/dock-icon.png'), optimize=True)

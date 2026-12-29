@@ -1,6 +1,6 @@
 # Generates docs/factory/factory-diagram.html (16:9) and, with a second argument, factory-diagram-4x5.html (LinkedIn); render with Playwright at scale 2.
 import sys
-F = '../../outputs/mail-dashboard/fonts/'
+F = '../../app/fonts/'
 BG, CARD, LINE, TXT, MUT = '#0d1626', '#152238', '#2a3b58', '#eef3fb', '#8b9bb6'
 AMB, BLU, MNT = '#f5b642', '#8ecbff', '#7fd8be'
 

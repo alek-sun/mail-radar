@@ -56,7 +56,7 @@ describe('the task of the day', parallel, () => {
 });
 
 describe('merging by itself', parallel, () => {
-  const APP = 'outputs/mail-dashboard/app.js';
+  const APP = 'app/app.js';
   const clean = { head: 'head1', checks: true, verdict: 'pass', testsChanged: false };
   const ready = (qa = {}, files = [{ filename: APP, patch: '+const wide = 1;' }], { auto = true } = {}) => (d) => {
     if (auto) d.issue(1).labels.push('auto');
@@ -72,14 +72,14 @@ describe('merging by itself', parallel, () => {
   for (const [name, qa, files, options] of [
     ['old tests were changed', { testsChanged: true }],
     ['it is the owner’s own task', {}, undefined, { auto: false }],
-    ['it changes the mail client', {}, file('outputs/mail-dashboard/gmail-api.js')],
-    ['it renames the mail client', {}, [{ filename: APP, previous_filename: 'outputs/mail-dashboard/smtp-client.js', patch: '+x' }]],
-    ['it changes the privacy policy', {}, file('outputs/mail-dashboard/PRIVACY.md')],
+    ['it changes the mail client', {}, file('app/gmail-api.js')],
+    ['it renames the mail client', {}, [{ filename: APP, previous_filename: 'app/smtp-client.js', patch: '+x' }]],
+    ['it changes the privacy policy', {}, file('app/PRIVACY.md')],
     ['it changes the factory', {}, file('.github/workflows/x.yml')],
     ['it adds a request to the network', {}, file(APP, "+fetch('https://example.com/x')")],
     ['it changes deleting', {}, file(APP, "-  post('/trash')")],
     ['it changes who deletes', {}, file(APP, '+  await trashMail(mail);')],
-    ['it reads the sign-in', {}, file('outputs/mail-dashboard/server.js', '+  if (!token.refresh_token) return;')],
+    ['it reads the sign-in', {}, file('app/server.js', '+  if (!token.refresh_token) return;')],
     ['GitHub shows no patch', {}, [{ filename: APP }]],
   ]) {
     it(`does not happen when ${name}`, async () => {
@@ -92,7 +92,7 @@ describe('merging by itself', parallel, () => {
     assert.deepEqual((await tick((d) => { ready()(d); d.runs = ['Rework PR #57']; })).gh, []);
   });
   it('the words of a page or a translation do not stop it', async () => {
-    const r = await tick(ready({}, [...file('outputs/mail-dashboard/i18n/de.json', '+"Passwort": "password"'), ...file('outputs/mail-dashboard/ROADMAP.md', '+https://x.y'), ...file(APP, "+// trashMail() is not called\n+const all = trashedMessages.length;")]));
+    const r = await tick(ready({}, [...file('app/i18n/de.json', '+"Passwort": "password"'), ...file('app/ROADMAP.md', '+https://x.y'), ...file(APP, "+// trashMail() is not called\n+const all = trashedMessages.length;")]));
     assert.equal(dispatched(r, 'factory-merge.yml').length, 1);
   });
   const OLD = '2026-12-01T00:00:00Z';
@@ -164,7 +164,7 @@ describe('merging by itself', parallel, () => {
     assert.deepEqual(dispatched(again, 'factory'), []);
     assert.match((await report(true, undefined, { verdict: 'issues', rounds: '5' })).tg.at(-1).text, /доработок уже 5/);
     assert.equal(dispatched(await report(false, undefined, { verdict: 'issues' }), 'factory-rework.yml').length, 1);
-    const held = (await report(true, file('outputs/mail-dashboard/gmail-api.js'))).tg.at(-1);
+    const held = (await report(true, file('app/gmail-api.js'))).tg.at(-1);
     assert.match(held.text, /Сам не вливаю: изменён gmail-api\.js/);
     assert.equal(held.disable_notification, false);
     assert.doesNotMatch((await report(false)).tg.at(-1).text, /🤖/);

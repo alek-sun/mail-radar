@@ -92,7 +92,7 @@ async function notice() {
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 // The factory itself and what steers its agents. Without case: on the owner's Mac «claude.md» is «CLAUDE.md».
 const PROTECTED = [/(^|\/)\.(github|claude)\//i, /(^|\/)(claude(\.local)?|agents)\.md$/i, /(^|\/)\.(mcp\.json|gitmodules|gitattributes)$/i,
-  /^docs\/factory\//i, /^outputs\/mail-dashboard\/mac\/(install-)?factory-preview/i];
+  /^docs\/factory\//i, /^app\/mac\/(install-)?factory-preview/i];
 
 // What changed between two commits: [{ status, mode, path }].
 export function changes(base, head) {

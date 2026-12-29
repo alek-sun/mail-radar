@@ -3,7 +3,7 @@ name: Tests on push
 on:
   push:
     branches: [master]
-    paths: ['outputs/mail-dashboard/**', '.github/workflows/qa-push.yml']
+    paths: ['app/**', '.github/workflows/qa-push.yml']
   workflow_dispatch:
 
 permissions:
@@ -25,13 +25,13 @@ jobs:
         with:
           node-version: 24
       - name: node --test
-        working-directory: outputs/mail-dashboard
+        working-directory: app
         env:
           TZ: Europe/Amsterdam
         run: node --test
       - name: Translations
-        working-directory: outputs/mail-dashboard
+        working-directory: app
         run: node tools/i18n-check.mjs
       - name: Style rules (colour tokens, no radius in «Моно»)
-        working-directory: outputs/mail-dashboard
+        working-directory: app
         run: node tools/rules-check.mjs

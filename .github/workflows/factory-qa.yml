@@ -118,8 +118,8 @@ jobs:
           TZ: Europe/Amsterdam
         run: |
           ok=true
-          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
-          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          (cd app && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd app && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo ok=$ok >> "$GITHUB_OUTPUT"
           # Existing tests deleted or with lines removed (added tests and imports are fine): a sign the code was bent to pass them.
@@ -127,7 +127,7 @@ jobs:
             git cat-file -e "HEAD:$f" 2>/dev/null && ! git diff -U0 origin/master...HEAD -- "$f" | grep '^-' | grep -v '^---' | grep -qv '^-import ' || printf '%s ' "$f"
           done)" >> "$GITHUB_OUTPUT"
           # Only a change a person can see needs the browser: server code, tests, tools and docs alone are covered by the checks.
-          ui=$(git diff --name-only origin/master...HEAD -- outputs/mail-dashboard | grep -Ev '^outputs/mail-dashboard/(server\.js|.*\.test\.js|tools/|.*\.md$|\.claude/)' | head -1)
+          ui=$(git diff --name-only origin/master...HEAD -- app | grep -Ev '^app/(server\.js|.*\.test\.js|tools/|.*\.md$|\.claude/)' | head -1)
           echo "ui=$([ -n "$ui" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # Rework rounds already made on the branch (factory-rework.yml): the first failure starts one automatically.
           echo rounds=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true) >> "$GITHUB_OUTPUT"
@@ -147,7 +147,7 @@ jobs:
           install() { (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium) > /tmp/pw-install.log 2>&1; }
           mkdir -p /tmp/pw && { install || { sleep 20; install; } || { tail -40 /tmp/pw-install.log; exit 1; }; }
           echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
-          (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
+          (cd app && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
           for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
           curl -sf http://127.0.0.1:8765/ > /dev/null || { tail -30 /tmp/server.log; exit 1; }
 

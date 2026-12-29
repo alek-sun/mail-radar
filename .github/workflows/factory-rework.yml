@@ -110,8 +110,8 @@ jobs:
           mkdir -p .factory
           gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
             --jq 'if .author.login == "app/github-actions" then "# #'"$issue"' \(.title)\n\n\(.body)" else "Issue text unavailable." end' > .factory/issue.md
-          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) && tests=passed || tests=failed
-          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) && i18n=passed || i18n=failed
+          (cd app && node --test > /tmp/tests.txt 2>&1) && tests=passed || tests=failed
+          (cd app && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) && i18n=passed || i18n=failed
           {
             if [ "$round" = owner ]; then
               echo "# The owner's requests — do these first"; echo

@@ -4,7 +4,7 @@
 //
 // Playwright is not a dependency of the app. Run from a folder where it is installed:
 //   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115] [--lang en] [--signin again|access]
+//   cd /tmp/pw && node "<repo>/app/tools/ui-check.mjs" [--base http://127.0.0.1:8765] [--out /tmp/mail-radar-shots] [--state idle|busy] [--only 390] [--text 90..115] [--lang en] [--signin again|access]
 // --only takes any width (320 too). --signin shows the header button of an account that lost its access («Войти заново» or «Обновить доступ Gmail»).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';

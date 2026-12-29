@@ -2,7 +2,7 @@
 # Double-click this file on a Mac to install and open Mail Radar. It checks Node.js, builds «Mail Radar.app» in the
 # Applications folder of the home folder and opens it. Running it again is safe: `.env` and `.data` are not touched.
 here=$(cd "$(dirname "$0")" && pwd)
-mac="$here/outputs/mail-dashboard/mac"
+mac="$here/app/mac"
 server=http://127.0.0.1:8765
 
 # The first system language when Mail Radar speaks it, otherwise English.
@@ -108,6 +108,13 @@ if [ "$(curl -s -o /dev/null -w '%{http_code}' -m 2 -X POST "$server/api/shutdow
     tries=$((tries + 1))
   done
 fi
+
+# The app used to live in outputs/mail-dashboard: Git moves the code, the settings and saved data have to follow it.
+for name in .env .data; do
+  if [ -e "$here/outputs/mail-dashboard/$name" ] && [ ! -e "$here/app/$name" ]; then
+    mv "$here/outputs/mail-dashboard/$name" "$here/app/$name"
+  fi
+done
 
 open "$app" || exit 1
 printf '\n%s\n' "$ready"

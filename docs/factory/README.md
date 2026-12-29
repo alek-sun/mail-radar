@@ -161,7 +161,7 @@ To check the setup:
 
 1. `gh workflow run pm-daily.yml -R alek-sun/mail-radar`: after a few minutes there are three `feature-proposal` issues and a message in Telegram.
 2. `gh workflow run qa-weekly.yml -R alek-sun/mail-radar`: the report is in the run log; there is a `qa-report` issue only if problems were found.
-3. Any push to `outputs/mail-dashboard`: a green run of "Tests on push".
+3. Any push to `app`: a green run of "Tests on push".
 
 ## The Telegram bot
 
@@ -202,10 +202,10 @@ If a merged factory PR or Docs changed `PRIVACY.md` or `TERMS.md`, their copies 
 
 It is under a QA result, under the messages about a resolved conflict and about a merge that GitHub refused, and in `/list`.
 
-- The bot puts the label `preview` on the PR. On the owner's Mac a launchd agent (`outputs/mail-dashboard/mac/factory-preview.mjs`, every 30 seconds) finds such a factory PR, makes a shallow copy of the branch in `~/Library/Caches/MailRadarPreview/pr-N`, and starts its server on port 8766 and a Chromium window with made-up letters (the branch's `tools/demo-mail.mjs`).
+- The bot puts the label `preview` on the PR. On the owner's Mac a launchd agent (`app/mac/factory-preview.mjs`, every 30 seconds) finds such a factory PR, makes a shallow copy of the branch in `~/Library/Caches/MailRadarPreview/pr-N`, and starts its server on port 8766 and a Chromium window with made-up letters (the branch's `tools/demo-mail.mjs`).
 - Everything runs in the macOS sandbox (`mac/factory-preview.sb`): it cannot read `~/Documents` with the real copy and tokens, or keys and app data; it can write only to the preview folder and temporary ones; its network is localhost only.
 - A macOS notification and a PR comment come when the window is open. If new commits appear in the PR branch (for example, after a rework), the open window is replaced by the new version by itself. When the window is closed, the PR is closed or merged, or 2 hours have passed, the preview stops, the copy is deleted and the label is removed. One preview at a time, and only while the Mac is on.
-- Install once (and again after changes to the preview files): `outputs/mail-dashboard/mac/install-factory-preview.sh`; remove with `--remove`; the log is `~/Library/Caches/MailRadarPreview/agent.log`.
+- Install once (and again after changes to the preview files): `app/mac/install-factory-preview.sh`; remove with `--remove`; the log is `~/Library/Caches/MailRadarPreview/agent.log`.
 
 ### Button names
 

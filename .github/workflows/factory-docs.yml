@@ -91,7 +91,7 @@ jobs:
           shots=$(git log -1 --format=%B "$base" | sed -nE 's/^Screenshots-pending-since: ([0-9a-f]{40})$/\1/p' | head -1)
           [ -n "$shots" ] && git merge-base --is-ancestor "$shots" HEAD || shots=$base
           echo "shots_base=$shots" >> "$GITHUB_OUTPUT"
-          ui=$(git diff --name-only "$shots" HEAD -- outputs/mail-dashboard | grep -Ev '^outputs/mail-dashboard/(server\.js|.*\.test\.js|tools/|.*\.md$)' | head -1)
+          ui=$(git diff --name-only "$shots" HEAD -- app | grep -Ev '^app/(server\.js|.*\.test\.js|tools/|.*\.md$)' | head -1)
           echo "ui=$([ -n "$ui" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           mkdir -p .factory-docs
           echo "$base" > .factory-docs/base.txt
@@ -109,7 +109,7 @@ jobs:
           install() { (cd /tmp/pw && npm i --silent --no-audit --no-fund playwright acorn acorn-walk && npx playwright install --with-deps chromium) > /tmp/pw-install.log 2>&1; }
           mkdir -p /tmp/pw && { install || { sleep 20; install; } || { tail -40 /tmp/pw-install.log; exit 1; }; }
           echo NODE_PATH=/tmp/pw/node_modules >> "$GITHUB_ENV"
-          (cd outputs/mail-dashboard && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
+          (cd app && PORT=8765 nohup node server.js > /tmp/server.log 2>&1 &)
           for i in $(seq 30); do curl -sf http://127.0.0.1:8765/ > /dev/null && break; sleep 2; done
           curl -sf http://127.0.0.1:8765/ > /dev/null || { tail -30 /tmp/server.log; exit 1; }
 
@@ -210,7 +210,7 @@ jobs:
           if git diff --name-only "$GITHUB_SHA" "$commit" | grep -E '^docs/factory/' || git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
             echo "::error::The docs change touches files other than docs, or docs/factory/: nothing is published"; exit 1
           fi
-          git diff --name-only "$GITHUB_SHA" "$commit" | grep -qxE 'outputs/mail-dashboard/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
+          git diff --name-only "$GITHUB_SHA" "$commit" | grep -qxE 'app/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
           git switch -q --detach "$commit"
           # The same lines changed in master: one new run writes the docs again on the fresh master.
           conflict() {

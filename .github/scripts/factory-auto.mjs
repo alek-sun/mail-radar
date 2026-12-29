@@ -25,9 +25,9 @@ export function lastQa(comments) {
 }
 
 // Code that reaches mail, sign-in, the network or the system: such a change is never merged without the owner.
-const SENSITIVE_FILES = /^outputs\/mail-dashboard\/((gmail-|imap-|smtp-).*|PRIVACY\.md|TERMS\.md|owl-prompt\.txt|package\.json|mac\/.*)$/;
+const SENSITIVE_FILES = /^app\/((gmail-|imap-|smtp-).*|PRIVACY\.md|TERMS\.md|owl-prompt\.txt|package\.json|mac\/.*)$/;
 const SENSITIVE_CODE = /googleapis|oauth|(access|refresh|id)_?token|\btoken\.|client_?secret|password|\/send\b|\bsend(Mail|Message|Reply)|\/trash\b|\btrash\w*\(|batchDelete|batchModify|\bimap|\bsmtp|child_process|\bexec(File)?(Sync)?\(|\bspawn\(|\beval\(|https?:\/\/(?!127\.0\.0\.1|localhost|www\.w3\.org)/i;
-const isText = (file) => /\.md$|\.test\.js$|^docs\/|^outputs\/mail-dashboard\/i18n\//.test(file);
+const isText = (file) => /\.md$|\.test\.js$|^docs\/|^app\/i18n\//.test(file);
 // Why a PR that passed every check must still wait for the owner, in Russian; '' when it may be merged by itself.
 function holdReason(pr, qa) {
   if (qa.testsChanged) return 'изменены существующие тесты';
@@ -36,7 +36,7 @@ function holdReason(pr, qa) {
   for (const { filename, previous_filename: from, patch } of files) {
     for (const name of [filename, from].filter(Boolean)) {
       if (SENSITIVE_FILES.test(name)) return `изменён ${name.split('/').pop()}`;
-      if (!/^(outputs\/mail-dashboard|docs)\/|^README\.md$/.test(name) || name.startsWith('docs/factory/')) return `изменён ${name}`;
+      if (!/^(app|docs)\/|^README\.md$/.test(name) || name.startsWith('docs/factory/')) return `изменён ${name}`;
     }
     if (isText(filename) || /\.(png|svg|jpe?g|woff2|m4a)$/.test(filename)) continue;
     // GitHub leaves the patch out when it is too large.

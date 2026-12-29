@@ -4,7 +4,7 @@ name: Bot tests
 on:
   push:
     branches: [master]
-    paths: ['.github/**', 'outputs/mail-dashboard/mac/factory-preview.mjs']
+    paths: ['.github/**', 'app/mac/factory-preview.mjs']
   workflow_dispatch:
 
 permissions: {}

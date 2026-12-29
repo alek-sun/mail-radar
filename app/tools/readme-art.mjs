@@ -1,6 +1,6 @@
 // Pictures of the README that are not plain screenshots, drawn with the app's own owl, fonts and colours on made-up mail:
 // the banners, the card for social networks, the "How it works" picture and the animated owl. Needs a running server and python3 with Pillow (it joins the GIF).
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/readme-art.mjs" [--only banner|social|how|owl] [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
+//   cd /tmp/pw && node "<repo>/app/tools/readme-art.mjs" [--only banner|social|how|owl] [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
 // GitHub has no API for the social card: upload social-preview.png by hand in Settings → Social preview.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 const arg = (name, fallback) => { const index = process.argv.indexOf(`--${name}`); return index > 0 ? process.argv[index + 1] : fallback; };
 const here = path.dirname(fileURLToPath(import.meta.url));
 const base = arg('base', 'http://127.0.0.1:8765');
-const out = arg('out', path.resolve(here, '../../../docs/screenshots'));
+const out = arg('out', path.resolve(here, '../../docs/screenshots'));
 const only = arg('only', '');
 fs.mkdirSync(out, { recursive: true });
 

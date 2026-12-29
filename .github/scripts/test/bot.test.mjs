@@ -125,7 +125,7 @@ it('the agents get every request of the owner and nobody else\'s', async () => {
 
 // The preview itself needs the macOS sandbox.
 describe('the preview on the Mac', { ...parallel, skip: process.platform !== 'darwin' }, () => {
-  const mac = path.join(root, 'outputs/mail-dashboard/mac/factory-preview.mjs');
+  const mac = path.join(root, 'app/mac/factory-preview.mjs');
   const open = async (oid) => {
     const window = spawn('sleep', ['60']);
     const gone = new Promise((resolve) => { window.on('exit', () => resolve(true)); });
@@ -576,7 +576,7 @@ describe('the gist', parallel, () => {
     assert.equal(r.tg.length, 1);
     assert.match(r.tg[0].text, /Mac не отвечает/);
   });
-  const mac = path.join(root, 'outputs/mail-dashboard/mac/factory-preview.mjs');
+  const mac = path.join(root, 'app/mac/factory-preview.mjs');
   const ask = (change = () => {}) => world((d) => { d.issue(31).labels.push('gist-sync'); d.prs = []; change(d); });
   it('the Mac updates only the file that differs', async () => {
     const r = await run(mac, { db: ask() });

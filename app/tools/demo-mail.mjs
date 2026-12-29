@@ -1,6 +1,6 @@
 // Made-up mail and request mocks for Playwright: every request with mail data is answered with demo letters, so no real
 // letter, address or calendar entry gets into a page or a picture. Used by readme-shots.mjs and by the factory QA agent.
-//   import { openDemo, letter, demoMail } from '<repo>/outputs/mail-dashboard/tools/demo-mail.mjs';
+//   import { openDemo, letter, demoMail } from '<repo>/app/tools/demo-mail.mjs';
 //   const page = await openDemo(browser, { width: 1440, mail: { ...demoMail, trashedMessages: [letter({ … })] } });
 
 import { hideEvent, showEvent } from '../calendar-events.js';

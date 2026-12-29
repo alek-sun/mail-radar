@@ -207,7 +207,7 @@ All important letters are in one list at first. The row **Add tabs** above it of
 <details>
 <summary><b>Windows, Linux, or a Mac without the app</b></summary>
 
-1. Open a terminal and go to the folder `outputs/mail-dashboard` inside the Mail Radar folder.
+1. Open a terminal and go to the folder `app` inside the Mail Radar folder.
 2. Run `npm start` and keep this window open while you use Mail Radar.
 3. Open [http://localhost:8765](http://localhost:8765) in your browser.
 
@@ -215,7 +215,7 @@ All important letters are in one list at first. The row **Add tabs** above it of
 
 ## Everyday use
 
-- **Start:** open the Mail Radar app. Without it, run `npm start` in `outputs/mail-dashboard` and open [http://localhost:8765](http://localhost:8765).
+- **Start:** open the Mail Radar app. Without it, run `npm start` in `app` and open [http://localhost:8765](http://localhost:8765).
 - **Mail is checked automatically.** To check now, pull the page down at the very top.
 - **Click a card** to read the details. The **pencil** writes a reply draft.
 - **Archive** with `Cmd+]`, **delete** with `Cmd+Backspace`. **Undo** is in the notice at the bottom.
@@ -245,7 +245,7 @@ Search, unsubscribing, muting senders, replies, settings: all of it is in the **
   - **delete** moves it to the Gmail Trash, where Gmail keeps it for 30 days.
 - It adds events to Google Calendar only after you confirm. With an app password it has no access to your calendar: **Open in Google Calendar** sends the event's title, date, time and place to Google when you click it.
 
-More detail: [PRIVACY.md](outputs/mail-dashboard/PRIVACY.md).
+More detail: [PRIVACY.md](app/PRIVACY.md).
 
 ## If something doesn't work
 
@@ -309,10 +309,10 @@ check the address, then create a new app password at [myaccount.google.com/apppa
 
 ## For developers
 
-- How the app works: [PROJECT_SUMMARY.md](outputs/mail-dashboard/PROJECT_SUMMARY.md) and the [technical README](outputs/mail-dashboard/README.md).
-- The pixel owl: [OWL.md](outputs/mail-dashboard/OWL.md).
-- The screenshots are made by [`readme-shots.mjs`](outputs/mail-dashboard/tools/readme-shots.mjs), the film at the top by [`readme-film.mjs`](outputs/mail-dashboard/tools/readme-film.mjs), and the banner, the “How it works” picture and the animated owl by [`readme-art.mjs`](outputs/mail-dashboard/tools/readme-art.mjs), on demo data.
+- How the app works: [PROJECT_SUMMARY.md](app/PROJECT_SUMMARY.md) and the [technical README](app/README.md).
+- The pixel owl: [OWL.md](app/OWL.md).
+- The screenshots are made by [`readme-shots.mjs`](app/tools/readme-shots.mjs), the film at the top by [`readme-film.mjs`](app/tools/readme-film.mjs), and the banner, the “How it works” picture and the animated owl by [`readme-art.mjs`](app/tools/readme-art.mjs), on demo data.
 
 ## License
 
-[MIT](LICENSE) © 2026 Irina Fediaeva. The bundled fonts keep their own licenses ([`fonts/*-LICENSE.txt`](outputs/mail-dashboard/fonts)), and the sound sources are listed in [`sounds/CREDITS*.txt`](outputs/mail-dashboard/sounds).
+[MIT](LICENSE) © 2026 Irina Fediaeva. The bundled fonts keep their own licenses ([`fonts/*-LICENSE.txt`](app/fonts)), and the sound sources are listed in [`sounds/CREDITS*.txt`](app/sounds).

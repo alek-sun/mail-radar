@@ -41,7 +41,7 @@ function syncGist() {
   try {
     const { files } = JSON.parse(gh('api', `gists/${GIST}`));
     for (const name of ['PRIVACY.md', 'TERMS.md']) {
-      const text = execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/outputs/mail-dashboard/${name}?ref=master`], { encoding: 'utf8' });
+      const text = execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/app/${name}?ref=master`], { encoding: 'utf8' });
       if (!text.trim() || !files[name]) throw new Error(`${name} is empty in master or missing in the gist`);
       if (files[name].content === text) continue;
       fs.writeFileSync(path.join(tmp, name), text);

@@ -156,12 +156,12 @@ describe('the report of a review', parallel, () => {
 });
 
 it('a long unbroken string never gets out of a review', () => {
-  assert.deepEqual(clean({ a: [`x ${'k'.repeat(60)} y`], b: 'outputs/mail-dashboard/tools/demo-mail.mjs' }), { a: ['x … y'], b: 'outputs/mail-dashboard/tools/demo-mail.mjs' });
+  assert.deepEqual(clean({ a: [`x ${'k'.repeat(60)} y`], b: 'app/tools/demo-mail.mjs' }), { a: ['x … y'], b: 'app/tools/demo-mail.mjs' });
 });
 
 it('the factory\'s files, links and odd paths are refused', () => {
-  const no = ['.github/workflows/a.yml', 'x/.claude/settings.json', 'Claude.md', 'outputs/AGENTS.md', 'docs/factory/RULES.md', '.gitattributes', 'a/../b', 'outputs/mail-dashboard/mac/factory-preview.sb'];
-  const yes = ['outputs/mail-dashboard/app.js', 'docs/notes.md', 'outputs/mail-dashboard/mac/build-app.sh'];
+  const no = ['.github/workflows/a.yml', 'x/.claude/settings.json', 'Claude.md', 'outputs/AGENTS.md', 'docs/factory/RULES.md', '.gitattributes', 'a/../b', 'app/mac/factory-preview.sb'];
+  const yes = ['app/app.js', 'docs/notes.md', 'app/mac/build-app.sh'];
   assert.deepEqual(refused([...no, ...yes].map((p) => ({ mode: '100644', path: p }))), no);
   assert.deepEqual(refused([{ mode: '120000', path: 'link' }, { mode: '160000', path: 'sub' }]), ['link', 'sub']);
 });

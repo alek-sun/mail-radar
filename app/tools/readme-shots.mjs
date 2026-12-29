@@ -1,6 +1,6 @@
 // Screenshots for the README on made-up mail (demo-mail.mjs), with the interface in English: no real letter, address or calendar entry gets
 // into a picture. Needs a running server (for the page and its static files).
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/readme-shots.mjs" [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
+//   cd /tmp/pw && node "<repo>/app/tools/readme-shots.mjs" [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const arg = (name, fallback) => { const index = process.argv.indexOf(`--${name}`); return index > 0 ? process.argv[index + 1] : fallback; };
 const here = path.dirname(fileURLToPath(import.meta.url));
 const base = arg('base', 'http://127.0.0.1:8765');
-const out = arg('out', path.resolve(here, '../../../docs/screenshots'));
+const out = arg('out', path.resolve(here, '../../docs/screenshots'));
 fs.mkdirSync(out, { recursive: true });
 
 const card = index => `.card[data-message-id="${messages[index].id}"]`;

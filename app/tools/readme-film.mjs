@@ -1,6 +1,6 @@
 // The short film at the top of the README, on made-up mail (demo-mail.mjs): a mail check, a letter's details, a reply draft, an event for
 // the calendar. Needs a running server and python3 with Pillow (it joins the GIF).
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/readme-film.mjs" [--only light|dark] [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
+//   cd /tmp/pw && node "<repo>/app/tools/readme-film.mjs" [--only light|dark] [--base http://127.0.0.1:8765] [--out <repo>/docs/screenshots]
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 const arg = (name, fallback) => { const index = process.argv.indexOf(`--${name}`); return index > 0 ? process.argv[index + 1] : fallback; };
 const here = path.dirname(fileURLToPath(import.meta.url));
 const base = arg('base', 'http://127.0.0.1:8765');
-const out = arg('out', path.resolve(here, '../../../docs/screenshots'));
+const out = arg('out', path.resolve(here, '../../docs/screenshots'));
 const only = arg('only', '');
 fs.mkdirSync(out, { recursive: true });
 

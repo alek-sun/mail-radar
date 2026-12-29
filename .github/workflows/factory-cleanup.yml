@@ -84,7 +84,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           prompt: |
-            Прочитай `.claude/agents/qa.md` (общие правила) и `PROJECT_SUMMARY.md` в `outputs/mail-dashboard`.
+            Прочитай `.claude/agents/qa.md` (общие правила) и `PROJECT_SUMMARY.md` в `app`.
             Задача — ежемесячная уборка кода Mail Radar: найди одно самое полезное улучшение без изменения поведения —
             повторяющийся код, который стоит вынести в общую функцию, мёртвый или устаревший код (не вызывается, остался
             от старого поведения), устаревшие места в документах. Сверься с `.factory/proposals.json` (не повторяй

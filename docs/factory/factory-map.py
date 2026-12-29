@@ -1,7 +1,7 @@
 # Generates factory-map.html: the agent factory with measured results. Run in docs/factory, then shoot .page with Playwright at scale 2.
 # The numbers are a snapshot of GitHub data (pull requests, issue labels, run times, "Usage" notices) for 23-28 December 2026.
 import math
-F = '../../outputs/mail-dashboard/fonts/'
+F = '../../app/fonts/'
 BG, INK, MUT, LINE, BLUE, PALE = '#f4f6fa', '#172033', '#56627a', '#cfd8e8', '#2457c5', '#e8eefb'
 AMB, AMBP, GRN, GRNP = '#a84f0a', '#fff0de', '#23744a', '#e6f4ea'
 # Minutes from "Do" to merge, one per shipped idea.

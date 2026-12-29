@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [repoDir, port, pwDir] = process.argv.slice(2);
-const app = path.join(repoDir, 'outputs/mail-dashboard');
+const app = path.join(repoDir, 'app');
 const { chromium } = createRequire(path.join(pwDir, 'x.js'))('playwright');
 const { openDemo } = await import(pathToFileURL(path.join(app, 'tools/demo-mail.mjs')).href);
 

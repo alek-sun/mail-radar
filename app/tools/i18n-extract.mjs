@@ -2,7 +2,7 @@
 // {0}, {1}…; HTML inside a template is split into its text and its title/aria-label/placeholder/alt values), the texts
 // and those attributes in index.html, and plural() word triples (as «one|few|many»). Model prompts (long texts) and
 // regular expressions are left out. Needs acorn: run from /tmp/pw (`npm i acorn acorn-walk` there once).
-//   cd /tmp/pw && node "<repo>/outputs/mail-dashboard/tools/i18n-extract.mjs"
+//   cd /tmp/pw && node "<repo>/app/tools/i18n-extract.mjs"
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';

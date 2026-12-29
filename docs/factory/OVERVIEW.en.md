@@ -157,4 +157,4 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
 | `.github/scripts/factory-summary.mjs` | weekly numbers |
 | `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |
-| `outputs/mail-dashboard/tools/rules-check.mjs` | colour tokens and «Mono» style rules as a test |
+| `app/tools/rules-check.mjs` | colour tokens and «Mono» style rules as a test |

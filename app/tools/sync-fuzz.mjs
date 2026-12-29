@@ -4,7 +4,7 @@
 // check. At the end the page must match the server:
 // the same letters in «Все» and «Архив», right counters, no dimmed leftovers, no error in the message bar.
 // Only GET goes to the real server (read-only); every change is mocked. Needs Playwright in /tmp/pw (see CLAUDE.md).
-// Run: cd /tmp/pw && SEED=1 STEPS=60 node "<repo>/outputs/mail-dashboard/tools/sync-fuzz.mjs"
+// Run: cd /tmp/pw && SEED=1 STEPS=60 node "<repo>/app/tools/sync-fuzz.mjs"
 // BATCH=36 first archives 36 letters of one sender with «Архивировать эти» and brings them back with «Отменить» (add STEPS=0 for
 // only that).
 

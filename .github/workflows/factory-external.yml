@@ -104,8 +104,8 @@ jobs:
         run: |
           [ "$(git rev-parse HEAD)" = "$HEAD" ] || { echo "::error::The PR has new commits"; exit 1; }
           tests=true; i18n=true
-          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || tests=false
-          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || i18n=false
+          (cd app && node --test > /tmp/tests.txt 2>&1) || tests=false
+          (cd app && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || i18n=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo tests=$tests >> "$GITHUB_OUTPUT"
           echo i18n=$i18n >> "$GITHUB_OUTPUT"

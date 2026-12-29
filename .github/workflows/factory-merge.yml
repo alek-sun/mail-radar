@@ -105,8 +105,8 @@ jobs:
         if: steps.update.outputs.conflict == 'false' && inputs.action == 'merge'
         run: |
           ok=true
-          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
-          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          (cd app && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd app && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo ok=$ok >> "$GITHUB_OUTPUT"
 
@@ -148,8 +148,8 @@ jobs:
           if [ -f .git/MERGE_HEAD ]; then git commit -q --no-edit
           elif ! git diff --cached --quiet; then git commit -q -m fix; fi
           ok=true
-          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
-          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          (cd app && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd app && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
             echo changed=true >> "$GITHUB_OUTPUT"
@@ -233,7 +233,7 @@ jobs:
           taken=$(git log -1 --format='%(trailers:key=Factory-outside-head,valueonly)' "$squashed" | cut -c1-12 | head -1)
           git push -q --force-with-lease="refs/heads/$BRANCH:$head" \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$squashed:refs/heads/$BRANCH"
-          git diff --name-only "$MASTER_SHA" "$squashed" | grep -qxE 'outputs/mail-dashboard/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
+          git diff --name-only "$MASTER_SHA" "$squashed" | grep -qxE 'app/(PRIVACY|TERMS)\.md' && echo gist=true >> "$GITHUB_OUTPUT"
           # GitHub needs a moment to recompute mergeability after the push. A rebase merge keeps the commit's author.
           for i in 1 2 3 4 5 6; do
             if gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --rebase --delete-branch --match-head-commit "$squashed"; then

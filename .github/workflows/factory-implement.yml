@@ -128,8 +128,8 @@ jobs:
           TZ: Europe/Amsterdam
         run: |
           ok=true
-          (cd outputs/mail-dashboard && node --test > /tmp/tests.txt 2>&1) || ok=false
-          (cd outputs/mail-dashboard && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
+          (cd app && node --test > /tmp/tests.txt 2>&1) || ok=false
+          (cd app && node tools/i18n-check.mjs > /tmp/i18n.txt 2>&1) || ok=false
           tail -5 /tmp/tests.txt; tail -3 /tmp/i18n.txt
           echo ok=$ok >> "$GITHUB_OUTPUT"
 

@@ -54,7 +54,7 @@ jobs:
             [ "$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select(.name == "summary" and .conclusion != "skipped")] | length')" != 0 ] && done_today=1
           done
           # Nothing in the app changed this week: there is nothing new to audit.
-          commits=$(gh api "repos/$GITHUB_REPOSITORY/commits?path=outputs/mail-dashboard&since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)&per_page=1" --jq length)
+          commits=$(gh api "repos/$GITHUB_REPOSITORY/commits?path=app&since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)&per_page=1" --jq length)
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || { [ "$weekday" = 7 ] && [ "$hour" -ge 10 ] && [ "$done_today" = 0 ]; }; then run=true; else run=false; fi
           # The summary goes out every week; the audit only when something to audit changed.
           if [ "$run" = true ] && { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$commits" != 0 ]; }; then audit=true; else audit=false; fi
@@ -79,7 +79,7 @@ jobs:
           TZ: Europe/Amsterdam
         run: |
           mkdir -p .factory
-          (cd outputs/mail-dashboard && node --test > ../../.factory/tests.txt 2>&1) || echo "TESTS FAILED" >> .factory/tests.txt
+          (cd app && node --test > ../.factory/tests.txt 2>&1) || echo "TESTS FAILED" >> .factory/tests.txt
           base=$(git rev-list -1 --before='7 days ago' HEAD)
           echo "${base:-$(git rev-list --max-parents=0 HEAD)}" > .factory/base.txt
           git log --since='7 days ago' --format='%h %ad %s' --date=short > .factory/week-commits.txt

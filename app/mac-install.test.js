@@ -15,12 +15,12 @@ function setup(t, { folder = 'Mail Radar', language = 'en-US', press = true, ser
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mail-radar-mac-')));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const project = path.join(base, folder);
-  const dashboard = path.join(project, 'outputs', 'mail-dashboard');
+  const dashboard = path.join(project, 'app');
   const bin = path.join(base, 'bin');
   const home = path.join(base, 'home');
   const log = path.join(base, 'log');
   for (const dir of [path.join(dashboard, 'mac'), path.join(dashboard, '.data'), bin, home]) fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync(path.join(root, '..', '..', installer), path.join(project, installer));
+  fs.copyFileSync(path.join(root, '..', installer), path.join(project, installer));
   for (const name of ['build-app.sh', 'MailRadar.applescript']) fs.copyFileSync(path.join(root, 'mac', name), path.join(dashboard, 'mac', name));
   // The usual install places move into the temporary folder, so the Node.js of this computer is not found.
   const findNode = fs.readFileSync(path.join(root, 'mac', 'find-node.sh'), 'utf8').replace(/ (\/usr\/local|\/opt)\//g, ` "${base}"$1/`);
@@ -28,7 +28,7 @@ function setup(t, { folder = 'Mail Radar', language = 'en-US', press = true, ser
   fs.writeFileSync(path.join(dashboard, '.env'), 'SECRET=1');
   fs.writeFileSync(path.join(dashboard, '.data', 'settings.json'), '{}');
 
-  for (const name of ['sh', 'sed', 'dirname', 'mktemp', 'mkdir', 'rm', 'touch', 'tr', 'grep', 'cut', 'cat']) {
+  for (const name of ['sh', 'sed', 'dirname', 'mktemp', 'mkdir', 'rm', 'touch', 'tr', 'grep', 'cut', 'cat', 'mv']) {
     fs.symlinkSync(['/bin', '/usr/bin'].map(dir => path.join(dir, name)).find(file => fs.existsSync(file)), path.join(bin, name));
   }
   const stub = (file, body) => {
@@ -62,7 +62,7 @@ function setup(t, { folder = 'Mail Radar', language = 'en-US', press = true, ser
 
 // Finder does not open a `.command` file without the executable bit, and a ZIP from GitHub keeps the mode from Git.
 test('the installer is executable, so a double click can start it', { skip }, () => {
-  assert.equal(fs.statSync(path.join(root, '..', '..', installer)).mode & 0o111, 0o111);
+  assert.equal(fs.statSync(path.join(root, '..', installer)).mode & 0o111, 0o111);
 });
 
 test('installer builds the app with the Node.js from the usual place and opens it', { skip }, t => {
@@ -127,7 +127,7 @@ test('an installer without the project next to it and a failed build say so', { 
   fs.writeFileSync(path.join(mac.bin, 'osacompile'), '#!/bin/sh\nexit 1\n');
   assert.equal(mac.install().status, 1);
   assert.match(mac.log(), /Не удалось собрать приложение/);
-  fs.rmSync(path.join(mac.project, 'outputs'), { recursive: true });
+  fs.rmSync(mac.dashboard, { recursive: true });
   assert.equal(mac.install().status, 1);
   assert.match(mac.log(), /Рядом с этим файлом нет/);
   assert.doesNotMatch(mac.log(), /^open/m);
@@ -135,11 +135,27 @@ test('an installer without the project next to it and a failed build say so', { 
 
 test('the app speaks about a moved folder in the same languages as the installer', () => {
   const script = fs.readFileSync(path.join(root, 'mac', 'MailRadar.applescript'), 'utf8');
-  const shell = fs.readFileSync(path.join(root, '..', '..', installer), 'utf8');
+  const shell = fs.readFileSync(path.join(root, '..', installer), 'utf8');
   const languages = [...script.matchAll(/if lang is "(\w+)"/g)].map(match => match[1]);
   assert.deepEqual(languages, ['ru', 'de', 'es', 'fr', 'nl']);
   assert.deepEqual([...shell.matchAll(/^ {2}(\w\w)\)$/gm)].map(match => match[1]), languages);
   for (const name of ['missing', 'old', 'install', 'open_site', 'alone', 'failed', 'building', 'ready']) {
     assert.equal(shell.match(new RegExp(`^ {4}${name}=`, 'gm')).length, 6, name);
   }
+});
+
+test('data from the old place of the app moves once and never replaces newer data', { skip }, t => {
+  const mac = setup(t);
+  mac.addNode(mac.bin, '22.9.0');
+  const old = path.join(mac.project, 'outputs', 'mail-dashboard');
+  const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
+  fs.mkdirSync(path.join(old, '.data'), { recursive: true });
+  fs.writeFileSync(path.join(old, '.data', 'settings.json'), 'old');
+  fs.writeFileSync(path.join(old, '.env'), 'SECRET=old');
+  fs.rmSync(path.join(mac.dashboard, '.data'), { recursive: true });
+  assert.equal(mac.install().status, 0);
+  assert.equal(read(mac.dashboard, '.data/settings.json'), 'old');
+  assert.equal(fs.existsSync(path.join(old, '.data')), false);
+  assert.equal(read(mac.dashboard, '.env'), 'SECRET=1');
+  assert.equal(read(old, '.env'), 'SECRET=old');
 });

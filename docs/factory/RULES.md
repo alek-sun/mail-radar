@@ -4,8 +4,8 @@
 
 ## Продукт
 
-- Mail Radar — локальная панель Gmail: сервер на Node (`outputs/mail-dashboard/server.js`), страница на чистом JS (`app.js`, `index.html`), локальная модель через Ollama, переводы в `i18n/`.
-- Устройство — `outputs/mail-dashboard/PROJECT_SUMMARY.md`, сова — `OWL.md`, сделанное и одобренные планы — `ROADMAP.md`, какие данные куда уходят — `PRIVACY.md`. Источник истины — код: документы большие, нужное место искать поиском и сверять с кодом.
+- Mail Radar — локальная панель Gmail: сервер на Node (`app/server.js`), страница на чистом JS (`app.js`, `index.html`), локальная модель через Ollama, переводы в `i18n/`.
+- Устройство — `app/PROJECT_SUMMARY.md`, сова — `OWL.md`, сделанное и одобренные планы — `ROADMAP.md`, какие данные куда уходят — `PRIVACY.md`. Источник истины — код: документы большие, нужное место искать поиском и сверять с кодом.
 - Экономь лимит: каждый прочитанный кусок остаётся в контексте и оплачивается на всех следующих шагах. Большие файлы (`PROJECT_SUMMARY.md` — около 260 КБ, `app.js`, `server.js`, `index.html`, `ROADMAP.md`, `OWL.md`) целиком не читай: найди место `Grep` и прочитай его `Read` с `offset` и `limit`. Начинай с файлов, названных в задаче.
 
 ## Приватность и безопасность
@@ -28,7 +28,7 @@
 
 ## Код и проверка
 
-- Тесты: `node --test` в `outputs/mail-dashboard` — все должны проходить.
+- Тесты: `node --test` в `app` — все должны проходить.
 - Стили: после правок CSS в `index.html` — `node tools/rules-check.mjs`, новых проблем быть не должно. Эта проверка идёт только в тестах на push в `master`: workflow фабрики перед PR и слиянием её не запускают.
 - Вёрстка: `tools/ui-check.mjs`; синхронизация списка: `tools/sync-fuzz.mjs` (после правок вокруг `leavingIds`, `sendOff()`, `flushOut()`, `applyServerLists()`, `archiveMails()`, `mailRequestsInTurn()`; большие пачки — с `BATCH=36`).
 - Комментарии в коде — по-английски и коротко.
