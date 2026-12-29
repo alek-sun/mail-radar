@@ -4,8 +4,8 @@ import {
 } from './replies.js';
 import { uiLocale } from '../i18n.js';
 import { awaitsReply, cleanAddress, eventCountdown, replyNotNeeded } from '../mail-helpers.js';
-import { slideCalendar } from '../app.js';
 import { gmailUrl } from './accounts.js';
+import { slideCalendar } from './calendar-paging.js';
 import { renderCalendar } from './calendar.js';
 import {
   canMute, canUnsubscribe, isMutedSender, muteSender, noReplyHint, unmuteSender, unsubscribeMarketing

@@ -1,12 +1,12 @@
 // First: the page starts in this order.
-import './page/tabs.js';
+import './page/calendar-paging.js';
 import { fussLines, mouseReplies, owlFactTopics, owlFacts, owlLine, pixelFussLines } from './owl-lines.js';
 import { pickWeighted, textWeight } from './feedback.js';
 import { owlSpeciesByKey } from './owl-species.js';
 import { language, languageInfo, tr, uiLocale } from './i18n.js';
 import { createActiveTime, formatMinutes, isOtherLanguage, plural, updatePinnedNew } from './mail-helpers.js';
 import { switchAccount } from './page/accounts.js';
-import { dayFactsBlock, renderCalendar } from './page/calendar.js';
+import { dayFactsBlock } from './page/calendar.js';
 import { setMutedSenders } from './page/cards.js';
 import { setCustomCategories } from './page/categories.js';
 import { api, openConnect, renderStartBlock, returnFocus, saveGoogleKey, updateStatus } from './page/connection.js';
@@ -32,41 +32,9 @@ import { getMailById } from './page/read-status.js';
 import { modelMenu, moreMenu, refresh, refreshRun, serverStopped, stopRefresh } from './page/refresh.js';
 import { closeReplyPopover, forgetReplies, removedReplies, replyDrafts } from './page/replies.js';
 import {
-  calendarExpandedKey, cards, jobCubes, jobRows, narrowPage, reducedMotion, shared, skipAutoRefreshKey, storage
+  cards, jobCubes, jobRows, narrowPage, reducedMotion, shared, skipAutoRefreshKey, storage
 } from './page/state.js';
 
-export function slideCalendar(direction) {
-  const days = $('#calendar-days');
-  if (reducedMotion.matches || !direction) return;
-  days.classList.remove('is-sliding');
-  days.style.setProperty('--dir', String(direction));
-  void days.offsetWidth;
-  days.classList.add('is-sliding');
-}
-$('#calendar-days').addEventListener('animationend', event => event.currentTarget.classList.remove('is-sliding'));
-$('#calendar-prev').addEventListener('click', () => { shared.calendarMonth.setMonth(shared.calendarMonth.getMonth() - 1); renderCalendar(); slideCalendar(-1); });
-$('#calendar-next').addEventListener('click', () => { shared.calendarMonth.setMonth(shared.calendarMonth.getMonth() + 1); renderCalendar(); slideCalendar(1); });
-function renderCalendarExpand() {
-  $('#calendar-expand').setAttribute('aria-pressed', String(shared.calendarExpanded));
-  $('#calendar-expand').title = shared.calendarExpanded ? 'Показать один месяц' : 'Показать ещё два следующих месяца';
-  document.querySelector('.calendar-column').classList.toggle('is-expanded', shared.calendarExpanded);
-}
-$('#calendar-expand').addEventListener('click', () => {
-  shared.calendarExpanded = !shared.calendarExpanded;
-  try { localStorage.setItem(calendarExpandedKey, shared.calendarExpanded ? '3' : '1'); } catch { }
-  renderCalendarExpand();
-  renderCalendar();
-  slideCalendar(shared.calendarExpanded ? 1 : -1);
-});
-renderCalendarExpand();
-$('#calendar-today').addEventListener('click', () => {
-  const current = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const direction = Math.sign(current - shared.calendarMonth);
-  shared.calendarMonth = current;
-  shared.selectedCalendarDate = '';
-  renderCalendar();
-  slideCalendar(direction);
-});
 // A click on the progress mouse makes her jump.
 // A click on the progress bar sends a wave from that spot to the end; if the mouse is ahead, the wave tosses her up with a squeak.
 document.querySelector('.progress-bar').addEventListener('click', event => {
