@@ -246,7 +246,7 @@ Search, unsubscribing, muting senders, replies, settings: all of it is in the **
   - it marks a letter as read after you have seen it for a second;
   - **archive** moves a letter out of the inbox;
   - **delete** moves it to the Gmail Trash, where Gmail keeps it for 30 days.
-- It adds events to Google Calendar only after you confirm. With an app password it has no access to your calendar: **Open in Google Calendar** sends the event's title, date, time and place to Google when you click it.
+- It adds events to Google Calendar only after you confirm. When you archive or delete a letter, it also removes that letter's event (an entry with the same title, or one added from Mail Radar since the app last started), and bringing the letter back restores it. With an app password it has no access to your calendar: **Open in Google Calendar** sends the event's title, date, time and place to Google when you click it.
 
 More detail: [PRIVACY.md](app/PRIVACY.md).
 
