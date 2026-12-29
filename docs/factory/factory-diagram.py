@@ -95,7 +95,7 @@ a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">Answers in second
 # panels
 panels = [
   ('Locked down', BLU, ['Read-only token, no sudo, egress blocked', 'Outside PRs: read as text, then taken in', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),
-  ('Self-healing', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Transient errors retried once', 'Every failure explained + Retry', 'Watchdog on the Telegram poll']),
+  ('Self-healing', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Retried once; in auto mode up to 5×', 'Every failure explained + Retry', 'Watchdog on the Telegram poll']),
   ('Lean on credits', MNT, ['A model per role: Opus builds,', '  Sonnet checks, Haiku sizes', 'Browser QA only if the UI changed', 'PM only tops ideas up to 3', 'Usage per role in /usage']),
 ]
 PY, PH, PG = 724, 268, 32

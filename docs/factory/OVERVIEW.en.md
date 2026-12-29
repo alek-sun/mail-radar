@@ -27,7 +27,7 @@ flowchart TD
     D1 -->|Do| Queue["Task queue, one at a time<br/>factory-queue.mjs"]
     Queue -->|previous PR merged or closed| Impl["Developer implements<br/>factory-implement.yml"]
     Impl --> QA["Checks + browser QA<br/>factory-qa.yml"]
-    QA -->|issues or failed checks, round 1| Rework["Developer reworks<br/>factory-rework.yml"]
+    QA -->|issues or failed checks: round 1, in auto mode up to 5| Rework["Developer reworks<br/>factory-rework.yml"]
     Rework --> QA
     QA --> D3{"Owner: Merge / Rework / Reject"}
     D3 -->|Rework, any further round| Rework
@@ -42,9 +42,11 @@ flowchart TD
 
 Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by every Telegram poll).
 
-- **One improvement a day**: after 10:00 Amsterdam, with an empty queue and no open factory PR, it takes one undecided proposal that QA rated feasible with effort S or M (the owner's own tasks first). If none fits, it asks the PM once.
+- **One improvement a day**: after 10:00 Amsterdam, with an empty queue and no task in progress, it takes one undecided proposal that QA rated feasible with effort S or M (the owner's own tasks first). If none fits, it asks the PM once.
 - **Merges by itself** only when QA passed the exact last version of the branch, the tests passed and no existing test was changed. The change lands as a few commits: code, tests, translations, docs.
-- **Leaves to the owner**: L and partly feasible proposals, any QA finding, and changes to the mail clients, sending, deleting, sign-in, tokens, network addresses, the privacy documents or anything outside the app and its docs.
+- **Reworks and repeats by itself**: QA problems and failed checks start up to five rework rounds. Apart from them, a task gets up to five repeats: a failed implementation, rework or merge, a stuck browser check, a version QA has not seen. A run the owner stopped is not repeated until the branch changes.
+- **A waiting PR does not hold the next task**: once a PR is left to the owner, the queue goes on. Several PRs may then be open, and the Developer resolves their conflicts at the merge.
+- **Leaves to the owner**: L and partly feasible proposals, problems that five reworks or repeats did not fix, and changes to the mail clients, sending, deleting, sign-in, tokens, network addresses, the privacy documents or anything outside the app and its docs.
 - **Rollback** (`factory-rollback.yml`, no model): switching back to manual offers to undo the last one to five automatic changes. The tests run on the result in a job without write access, then a second job repeats the reverts and pushes them only if the files are the same. A PR whose code was changed again later is skipped and reported.
 
 ## Agents
@@ -123,9 +125,9 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 - **One message for `/list`**: only what waits for a decision, one item per page with its buttons; the pages stay after a decision. Rejecting a PR asks for a second press, because the branch is deleted.
 - **Gist copies**: when a merged factory PR or Docs changes PRIVACY.md or TERMS.md, the owner's Mac copies them to a gist by itself (`/gist` for direct edits in master); the factory's token cannot edit gists.
 - **Buttons in the pinned status**: merge a PR that passed QA, open the card of one that did not, approve a plan, get the undecided proposals.
-- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict. A failed or empty run does not hold the queue. Plans for L tasks wait for their turn too and hold the queue while they are written, but not while they wait for approval; a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
+- **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict (in the auto mode a PR that waits for the owner does not hold it). A failed or empty run does not hold the queue. Plans for L tasks wait for their turn too and hold the queue while they are written, but not while they wait for approval; a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
 - **Other people's PRs**: each poll looks for open PRs to `master` by people (not bots) and tells the owner once. «Take» copies the reviewed commit into `factory/issue-N` as one commit on top of `master` and opens the factory's own PR; the Developer finishes it first, then the usual QA, rework and merge follow. The owner's replies to messages about the PR are kept in the "Factory state" issue until then and become `## Owner's request` comments on the new PR; after that a reply starts a rework at once. A conflict arrives as markers that the Developer resolves. After the merge the original PR is closed with a thank-you; if the factory's copy is rejected, the original stays open for a separate decision.
-- **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically; every further round needs the button, with no limit. Rounds are counted by `Factory-rework: N` trailers in the branch.
+- **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically (up to five in the auto mode); every further round needs the button, with no limit. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: the «What is wrong» button opens the reply field; its answer, or a text reply to any message about a PR, becomes an `## Owner's request` comment of the bot. The Developer (in every rework round) and QA get all requests of the PR (`factory-requests.mjs`): they win over the task and the QA report, and QA says for each one whether it is done. An open Mac preview is replaced with the new version by itself. These rounds are counted apart and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
 - **Failures**: a note names the failed step and the reason. When Claude itself refused (usage limit, credits, token, overload), `claude-error.mjs` says which, with the reset time of a limit if Claude gave it.
