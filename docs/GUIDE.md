@@ -50,6 +50,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - **Your own tab:** press **+** and describe which letters belong there, or list words from the subject or the sender. The model sorts your letters into it.
 - **Change or remove a tab:** open it. **Edit rule** (for your own tabs) and **Delete category** are above the list.
 - **On a phone or in a narrow window** the tabs are one row: swipe it sideways to see the rest. The archive, the bin and **+** are at its end.
+- **Marketing, Archive and Deleted** are tabs with only an icon and a number. Open one, and the line above the list starts with its name, for example **Archive · 40 emails**. The name stays while you search.
 - **Filter deals:** in **Marketing**, choose **All**, **Promotions**, **Deals** or **Best** above the list. **Delete all** moves the offers shown to the bin. **Pause deal search** makes mail checks skip newsletters; **Resume deal search** turns it back on.
 
 ## Calendar

@@ -230,6 +230,21 @@ test('the question before disconnecting an account is whole in every language, a
   }
 });
 
+test('the line above the list names Marketing, Archive and Deleted in every language, while searching too', () => {
+  for (const { code } of languages.filter(item => item.code !== 'ru')) {
+    const { tr, plural } = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    for (const name of ['Маркетинг', 'Архив', 'Удалённые']) {
+      for (const count of [0, 1, 40]) {
+        const emails = `${count} ${plural(count, 'письмо', 'письма', 'писем')}`;
+        assert.equal(tr(`${name} · ${emails}`), `${tr(name)} · ${emails}`, code);
+      }
+      const line = tr(`${name} · Найдено 2 из 40`);
+      assert.equal(line, `${tr(name)} · ${tr('Найдено 2 из 40')}`, code);
+      assert.doesNotMatch(line, /[А-Яа-яЁё]/, code);
+    }
+  }
+});
+
 test('the rule of a category reads as a description in every language', () => {
   for (const { code } of languages.filter(item => item.code !== 'ru')) {
     const translator = createTranslator(code, JSON.parse(fs.readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));

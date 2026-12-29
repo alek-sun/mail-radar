@@ -4521,11 +4521,12 @@ function updateListSummary() {
   if (!summary) return;
   const visible = visibleMessages();
   const unread = visible.filter(item => item.isRead !== true).length;
-  const count = `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`;
-  if (searchQuery.trim()) setRollingText(summary, `Найдено ${visible.length} из ${categoryMessages().length}`);
-  else setRollingText(summary, activeCategory === 'archive' ? `${count} в архиве`
-    : activeCategory === 'trash' ? `${count} в корзине`
-    : unread ? `${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : '');
+  // The tabs of these three are an icon with a number: the line names the open list, while searching too.
+  const name = ['marketing', 'archive', 'trash'].includes(activeCategory) ? categoryLabels[activeCategory] : '';
+  const text = searchQuery.trim() ? `Найдено ${visible.length} из ${categoryMessages().length}`
+    : name ? `${visible.length} ${plural(visible.length, 'письмо', 'письма', 'писем')}`
+    : unread ? `${unread} ${plural(unread, 'новое', 'новых', 'новых')}` : '';
+  setRollingText(summary, name ? `${name} · ${text}` : text);
 }
 
 function currentUnreadCount() {
