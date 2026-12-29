@@ -1,8 +1,8 @@
 // First: the page starts in this order.
 import './details.js';
 import { awaitsReply, filterMail, plural, searchElsewhere, senderOf } from '../mail-helpers.js';
-import { mailTimeOpen } from '../app.js';
 import { accountMenuAnchor } from './account-menu.js';
+import { mailTimeOpen } from './activity.js';
 import { openedEventMenu } from './event-actions.js';
 import { categoryLabels, categoryOf } from './header.js';
 import { $ } from './language.js';

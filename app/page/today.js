@@ -1,7 +1,7 @@
 // First: the page starts in this order.
 import './owl-bubble.js';
 import { uiLocale } from '../i18n.js';
-import { trackActivity } from '../app.js';
+import { trackActivity } from './activity.js';
 import { dayFactsBlock } from './calendar.js';
 import { returnFocus, saveGoogleKey } from './connection.js';
 import { capitalize, isoDate } from './event-row.js';

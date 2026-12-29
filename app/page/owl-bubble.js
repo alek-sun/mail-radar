@@ -1,7 +1,7 @@
 // First: the page starts in this order.
 import { bubbleClock, mouseTarget, pickLine, pickMouseLine, showOwlFact, speechBubble } from './owl-talk.js';
 import { fussLines, mouseReplies, pixelFussLines } from '../owl-lines.js';
-import { trackActivity } from '../app.js';
+import { trackActivity } from './activity.js';
 import { $ } from './language.js';
 import { owlLogAdd } from './owl-log.js';
 import { playMouseSqueak, playPropSound, wakeOwl } from './owl-mouse.js';

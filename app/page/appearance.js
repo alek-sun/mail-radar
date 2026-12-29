@@ -1,6 +1,6 @@
 // First: the page starts in this order.
 import './account-menu.js';
-import { trackActivity } from '../app.js';
+import { trackActivity } from './activity.js';
 import { updateDocumentTitle } from './filters.js';
 import { moveTabIndicator } from './list.js';
 import { progressHideTimer, showIdleOwl } from './progress.js';
