@@ -3,10 +3,9 @@ import { archiveMail, findCard, trashMail } from './moves.js';
 import { sentences, tr, uiLocale } from '../i18n.js';
 import { busyTimeText, calendarOverlaps, extractEventTime, googleCalendarUrl } from '../mail-helpers.js';
 import { calendarEventKey, isHiddenEvent } from '../calendar-events.js';
-import {
-  api, closeDayPopover, expandedIds, fillDetails, placeDayPopover, renderCalendar, renderDayPopover
-} from '../app.js';
+import { api, expandedIds, fillDetails, renderCalendar } from '../app.js';
 import { gmailUrl } from './accounts.js';
+import { closeDayPopover, placeDayPopover, renderDayPopover } from './day-popover.js';
 import { escapeText } from './event-row.js';
 import { $ } from './language.js';
 import { setMessage, showToast } from './notices.js';
