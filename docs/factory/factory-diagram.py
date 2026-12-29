@@ -7,11 +7,11 @@ AMB, BLU, MNT = '#f5b642', '#8ecbff', '#7fd8be'
 nodes = [
   ('01', 'PM', ['Keeps 3 ideas', 'waiting; reviews', 'the UI on request'], 'Sonnet', 'agent'),
   ('02', 'QA review', ['Sizes each idea', 'S · M · L and', 'names the risks'], 'Haiku', 'agent'),
-  ('03', 'You', ['Do · Defer · Reject', 'tasks queue up,', 'one at a time'], None, 'gate'),
+  ('03', 'You', ['Do · Defer · Reject', 'or auto mode: one', 'idea a day by itself'], None, 'gate'),
   ('04', 'Developer', ['Writes code and', 'tests; L tasks', 'get a plan first'], 'Opus', 'agent'),
   ('05', 'Publisher', ['Takes the diff,', 'scans it, commits', 'and opens the PR'], 'no model', 'plain'),
   ('06', 'QA browser', ['Runs the UI on', 'demo mail, takes', 'screenshots'], 'Sonnet', 'agent'),
-  ('07', 'You', ['Merge, or check', 'on the Mac and', 'type what’s wrong'], None, 'gate'),
+  ('07', 'You', ['Merge or rework;', 'auto mode merges', 'clean PRs itself'], None, 'gate'),
   ('08', 'Writer', ['Updates the docs', 'and screenshots', 'in master'], 'Sonnet', 'agent'),
 ]
 W, H, GAP, X0, Y = 180, 196, 48, 72, 300
@@ -91,7 +91,7 @@ a(f'<rect x="{X0}" y="{BY}" width="{xs[-1]+W-X0}" height="{BH}" rx="22" fill="#1
 a(f'<circle cx="{X0+56}" cy="{BY+BH/2}" r="28" fill="#2aabee"/>')
 a(f'<path d="M{X0+42},{BY+BH/2+1} L{X0+70},{BY+BH/2-11} L{X0+64},{BY+BH/2+14} L{X0+56},{BY+BH/2+5} L{X0+52},{BY+BH/2+12} L{X0+51},{BY+BH/2+3} z" fill="#fff"/>')
 a(f'<text x="{X0+104}" y="{BY+44}" font-size="25" font-weight="700" fill="{TXT}">Telegram is the control room</text>')
-a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">Answers in seconds (GitHub Actions, no server)  ·  live progress by stage  ·  pinned status  ·  /status  /list  /task  /ideas  ·  morning digest</text>')
+a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">Answers in seconds (GitHub Actions, no server)  ·  live progress by stage  ·  pinned status  ·  /status  /list  /task  /ideas  /auto  ·  morning digest</text>')
 # panels
 panels = [
   ('Locked down', BLU, ['Read-only token, no sudo, egress blocked', 'Outside PRs: read as text, then taken in', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),
@@ -123,11 +123,11 @@ if len(sys.argv) > 2:
     rows = [
       ('PM', 'Sonnet', 'Keeps 3 ideas waiting, reviews the UI on request', 'agent'),
       ('QA review', 'Haiku', 'Sizes each idea: S · M · L, with risks', 'agent'),
-      ('You', None, 'Do · Defer · Reject — tasks run one at a time', 'gate'),
+      ('You', None, 'Do · Defer · Reject — or auto mode, one idea a day', 'gate'),
       ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
       ('Publisher', 'no model', 'Scans the diff and opens the PR', 'plain'),
       ('QA browser', 'Sonnet', 'Clicks through the UI, sends screenshots', 'agent'),
-      ('You', None, 'Merge, or try it on the Mac and type what’s wrong', 'gate'),
+      ('You', None, 'Merge or type what’s wrong; auto merges clean PRs', 'gate'),
       ('Writer', 'Sonnet', 'Updates the docs in master', 'agent'),
     ]
     o = []

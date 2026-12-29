@@ -32,9 +32,20 @@ flowchart TD
     QA --> D3{"Owner: Merge / Rework / Reject"}
     D3 -->|Rework, any further round| Rework
     D3 -->|says what is wrong| Rework
+    D1 -.->|auto mode: one a day| Queue
+    D3 -.->|auto mode: clean checks| Merge
     D3 -->|Merge| Merge["Update with master, fix conflicts,<br/>check, merge as one commit<br/>factory-merge.yml"]
     Merge --> Docs["Tech Writer updates docs<br/>factory-docs.yml"]
 ```
+
+## Auto mode
+
+Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by every Telegram poll).
+
+- **One improvement a day**: after 10:00 Amsterdam, with an empty queue and no open factory PR, it takes one undecided proposal that QA rated feasible with effort S or M (the owner's own tasks first). If none fits, it asks the PM once.
+- **Merges by itself** only when QA passed the exact last version of the branch, the tests passed and no existing test was changed. The change lands as a few commits: code, tests, translations, docs.
+- **Leaves to the owner**: L and partly feasible proposals, any QA finding, and changes to the mail clients, sending, deleting, sign-in, tokens, network addresses, the privacy documents or anything outside the app and its docs.
+- **Rollback** (`factory-rollback.yml`, no model): switching back to manual offers to undo the last one to five automatic changes. The tests run on the result in a job without write access, then a second job repeats the reverts and pushes them only if the files are the same. A PR whose code was changed again later is skipped and reported.
 
 ## Agents
 
@@ -98,7 +109,7 @@ flowchart LR
 | Failed run | Retry (re-runs the failed jobs; for Docs starts a new run on the current `master`; after a conflict with `master` Docs first does this once by itself) · a failed or empty implementation: Retry (a new implementation) / Later / Reject · a failed plan: Plan again / Reject |
 | Merge failed | Resolve (Developer tries again) · Reject |
 | Brief | reply to the PM's questions · Up to the PM · Cancel brief |
-| Commands | `/status` what to decide and what runs · `/list` the decisions one by one, with the queue and the deferred proposals behind their own buttons · `/task` give the PM a task · `/ideas` three more proposals, from the code or after a UI walk-through (`/pm` and `/pmux` do it without asking) · `/pr` or `/pr N` other people's PRs · typed only: `/docs`, `/gist`, `/usage` |
+| Commands | `/status` what to decide and what runs · `/list` the decisions one by one, with the queue and the deferred proposals behind their own buttons · `/task` give the PM a task · `/ideas` three more proposals, from the code or after a UI walk-through (`/pm` and `/pmux` do it without asking) · `/auto` switch the auto mode, undo its changes · `/pr` or `/pr N` other people's PRs · typed only: `/docs`, `/gist`, `/usage` |
 
 Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a bold title, a subtitle, sections and a link; all text is escaped. They are short, with details left to GitHub. Messages about a task use its Russian title, kept in a hidden `factory-ru` block of the proposal issue; proposal cards show `#N · effort`, work reports label the numbers as proposal and PR.
 
