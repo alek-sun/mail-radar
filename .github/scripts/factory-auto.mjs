@@ -1,7 +1,7 @@
 // The auto mode (/auto): once a day the best undecided proposal is taken into work without the owner, and its PR is merged
 // by itself when every check is clean. Problems are reworked and failed runs repeated up to LIMIT times; what is left waits for
 // the owner and does not hold the next task. The mode is kept in the factory state: `auto` { on, day — the day whose task is
-// chosen, pm and pmAt — when the PM was asked, waits — PRs left for the owner, work — per task: repeats made, the last start
+// chosen, pm, asks and pmAt — the day, how many times and when the PM was asked, waits — PRs left for the owner, work — per task: repeats made, the last start
 // (did, on which PR head, at), stopped — the head on which the owner stopped a run }. The task and its PR carry the label `auto`; the rollback finds them by it.
 import { pathToFileURL } from 'node:url';
 import { repo, gh, ghJson, send, card, taskOf, parseRu, readState, writeState } from './telegram.mjs';
@@ -147,11 +147,12 @@ function moveOn() {
   if (JSON.stringify([waits, work]) !== JSON.stringify([auto.waits || [], auto.work || {}])) save({ waits, work });
 }
 
-// The owner's own tasks first, then the small ones, then the older ones. L needs a plan, «partly» needs a decision.
+// The owner's own tasks first, then the small ones, then the older ones. L needs a plan. «partly» is taken
+// only when the PM has brought nothing better (pickTask).
 const review = (issue) => issue.body.match(/Feasible: \*\*(\w+)\*\* · effort: \*\*([SML])\*\*/) || [];
-export function candidates(issues) {
+export function candidates(issues, feasible = ['yes']) {
   const has = (i, name) => i.labels.some((l) => l.name === name);
-  return issues.filter((i) => review(i)[1] === 'yes' && ['S', 'M'].includes(review(i)[2]))
+  return issues.filter((i) => feasible.includes(review(i)[1]) && ['S', 'M'].includes(review(i)[2]))
     .sort((a, b) => has(b, 'from-owner') - has(a, 'from-owner') || review(b)[2].localeCompare(review(a)[2]) || a.number - b.number);
 }
 
@@ -162,27 +163,32 @@ async function pickTask(now) {
   if (auto.day === today || hour < 10 || tasks().length || blocker()) return;
   const waiting = ghJson('issue', 'list', '--repo', repo, '--label', 'feature-proposal', '--state', 'open', '--author', 'github-actions[bot]', '--limit', '50', '--json', 'number,title,body,labels')
     .filter((i) => !i.labels.some((l) => ['accepted', 'deferred', 'rejected'].includes(l.name)));
-  const task = candidates(waiting).find((i) => !missingBase(i));
+  // How many times the PM was asked today.
+  const asks = auto.pm === today ? auto.asks || 1 : 0;
+  const free = (list) => list.find((i) => !missingBase(i));
+  const pmRuns = ghJson('api', `repos/${repo}/actions/workflows/pm-daily.yml/runs?per_page=5`).workflow_runs;
+  // A run started a moment ago may not be in GitHub's list yet; one that has just failed may be re-run by the next poll.
+  const pmBusy = ago(auto.pmAt) < 3 * 60 * 1000 || pmRuns.some((r) => r.status !== 'completed' || (r.conclusion === 'failure' && ago(r.updated_at) < 3 * 60 * 1000));
+  const task = free(candidates(waiting)) || (asks >= 2 && !pmBusy && free(candidates(waiting, ['partly'])));
   if (task) {
-    save({ day: today });
+    // The day is closed last: if a call to GitHub fails, the next poll chooses again.
     makeLabel();
-    gh('issue', 'edit', String(task.number), '--repo', repo, '--add-label', 'accepted', '--add-label', LABEL);
     enqueue(task.number);
+    gh('issue', 'edit', String(task.number), '--repo', repo, '--add-label', 'accepted', '--add-label', LABEL);
+    save({ day: today });
     const { title, root } = taskOf({ issue: task.number });
     await send(card({ title: `🤖 Улучшение дня: ${title || task.title}`, subtitle: `предложение #${task.number}`, text: parseRu(task.body).summary,
       note: 'Взял в работу сам. Если проверки чистые, волью; если нет, пришлю на решение.' }), null, { replyTo: root });
     return;
   }
-  const pmRuns = () => ghJson('api', `repos/${repo}/actions/workflows/pm-daily.yml/runs?per_page=5`).workflow_runs.some((r) => r.status !== 'completed');
-  // A run started a moment ago may not be in GitHub's list yet.
-  if (pmRuns() || Date.now() - new Date(auto.pmAt || 0) < 3 * 60 * 1000) return;
-  if (auto.pm !== today && waiting.length < 6) {
+  if (pmBusy) return;
+  if (asks < LIMIT) {
     gh('workflow', 'run', 'pm-daily.yml', '--repo', repo);
-    save({ pm: today, pmAt: new Date().toISOString() });
+    save({ pm: today, asks: asks + 1, pmAt: new Date().toISOString() });
     return;
   }
   save({ day: today });
-  await send(card({ title: '🤖 Сегодня без улучшения', text: 'Подходящих предложений нет: остались большие или спорные, их решаешь ты.', note: 'Посмотреть — /list. Завтра попробую снова.' }));
+  await send(card({ title: '🤖 Сегодня без улучшения', text: `Просил PM ${LIMIT} раз, небольшой выполнимой задачи не нашлось.`, note: 'Дай свою — /task, возьму её первой. Завтра попробую снова.' }), [['Посмотреть предложения', 'cards:0']]);
 }
 
 export async function tick(now = new Date()) {

@@ -45,13 +45,40 @@ describe('the task of the day', parallel, () => {
     assert.equal(dispatched(await queue(true), 'factory-implement.yml').length, 1);
     assert.equal(dispatched(await queue(false), 'factory-implement.yml').length, 0);
   });
-  it('asks the PM once when nothing fits, then says so', async () => {
-    const r = await tick(idle);
+  const asked = (asks, change = () => {}) => tick((d) => { idle(d); change(d); }, { state: { pm: '2026-12-30', asks, pmAt: '2026-12-29T10:00:00Z' } });
+  it('asks the PM until something fits, five times a day', async () => {
+    const r = await tick(idle, { state: { pm: '2026-12-29', asks: 5 } });
     assert.equal(dispatched(r, 'pm-daily.yml').length, 1);
-    const later = await tick(idle, { state: { pm: '2026-12-30', pmAt: '2026-12-29T10:00:00Z' } });
-    assert.equal(dispatched(later, 'pm-daily.yml').length, 0);
-    assert.match(later.tg[0].text, /Сегодня без улучшения/);
-    assert.equal(later.state.auto.day, '2026-12-30');
+    assert.deepEqual([r.state.auto.pm, r.state.auto.asks, r.state.auto.day], ['2026-12-30', 1, undefined]);
+    const again = await asked(4, (d) => { for (let n = 70; n < 80; n++) idea(d, n, 'L'); });
+    assert.equal(dispatched(again, 'pm-daily.yml').length, 1);
+    assert.equal(again.state.auto.asks, 5);
+    const enough = await asked(5);
+    assert.equal(dispatched(enough, 'pm-daily.yml').length, 0);
+    assert.match(enough.tg[0].text, /Сегодня без улучшения/);
+    assert.equal(enough.tg[0].disable_notification, false);
+    assert.equal(enough.state.auto.day, '2026-12-30');
+  });
+  it('waits for the PM that is working or has just failed', async () => {
+    for (const run of [{ display_title: 'PM proposals' }, { display_title: 'PM proposals', status: 'completed', conclusion: 'failure', updated_at: new Date().toISOString() }]) {
+      assert.deepEqual((await asked(1, (d) => { d.runs = [run]; })).gh, []);
+    }
+  });
+  it('is a partly feasible one when two requests brought nothing better, never a deferred one', async () => {
+    const partly = (d) => { idea(d, 73, 'S', [], 'partly'); idea(d, 72, 'S', ['deferred']); };
+    assert.equal((await asked(1, partly)).state.tasks, undefined);
+    assert.deepEqual((await asked(2, partly)).state.tasks, [73]);
+    assert.equal((await asked(2, (d) => idea(d, 74, 'S', [], 'no'))).state.tasks, undefined);
+  });
+  it('big proposals are not shown, the rest keep their reviews', async () => {
+    const p = (title) => ({ title, title_ru: title, summary_ru: 's', problem: 'p', proposal: 'p', value: 'v', scope: 's', files: [], privacy: 'n' });
+    const publish = (efforts) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['proposals'], env: { PM_JSON: JSON.stringify({ proposals: efforts.map((e, i) => p(`N${i}`)) }),
+      QA_JSON: JSON.stringify({ reviews: efforts.map((effort, i) => ({ index: i + 1, feasible: 'yes', effort, risks: 'r', tests: 't' })) }) } });
+    const made = (await publish(['L', 'S', 'M'])).db.issues.filter((i) => /^N/.test(i.title));
+    assert.deepEqual(made.map((i) => [i.title, i.body.match(/effort: \*\*(\w)/)[1]]), [['N1', 'S'], ['N2', 'M']]);
+    const none = await publish(['L']);
+    assert.equal(none.db.issues.filter((i) => /^N/.test(i.title)).length, 0);
+    assert.match(none.tg[0].text, /Небольших улучшений в этот раз нет/);
   });
 });
 

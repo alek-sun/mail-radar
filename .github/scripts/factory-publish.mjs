@@ -141,7 +141,12 @@ if (mode === 'proposals') {
   const ux = cleanup ? {} : parse('UX_JSON');
   // Today's review, or else the open backlog review the PM may have proposed from.
   const review = cleanup ? null : (createUxReview(ux) || Number(process.env.UX_BACKLOG) || null);
-  const notes = createProposals(proposals, reviews, { kind: cleanup ? 'cleanup' : '', review, found: ux.findings?.length });
+  // Only small improvements are proposed: what QA rated L or not feasible is dropped. The owner's own tasks (/task) are not cut.
+  const kept = proposals.map((p, i) => ({ p, qa: reviews.find((r) => r.index === i + 1) })).filter(({ qa }) => cleanup || (qa?.effort !== 'L' && qa?.feasible !== 'no'));
+  if (kept.length < proposals.length) console.log(`Dropped as too big or not feasible: ${proposals.filter((p) => !kept.some((k) => k.p === p)).map((p) => p.title).join('; ')}`);
+  // In the auto mode the poll asks the PM again by itself.
+  if (proposals.length && !kept.length && !autoOn()) await send(card({ title: '💡 Небольших улучшений в этот раз нет', text: 'PM предложил только большие или невыполнимые, я их не показываю.', note: 'Попросить ещё — /ideas.' }));
+  const notes = createProposals(kept.map((k) => k.p), kept.flatMap(({ qa }, i) => (qa ? [{ ...qa, index: i + 1 }] : [])), { kind: cleanup ? 'cleanup' : '', review, found: ux.findings?.length });
   try { tickFindings(review, ux, notes); } catch (error) { console.log(`::warning::Could not tick the UX findings: ${error.message}`); }
   await sendProposals(notes);
 } else if (mode === 'brief') {

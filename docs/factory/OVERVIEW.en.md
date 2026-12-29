@@ -42,11 +42,11 @@ flowchart TD
 
 Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by every Telegram poll).
 
-- **One improvement a day**: after 10:00 Amsterdam, with an empty queue and no task in progress, it takes one undecided proposal that QA rated feasible with effort S or M (the owner's own tasks first). If none fits, it asks the PM once.
+- **One improvement a day**: after 10:00 Amsterdam, with an empty queue and no task in progress, it takes one undecided proposal that QA rated feasible with effort S or M (the owner's own tasks first). If none fits, it asks the PM again, up to five times a day; after two requests a partly feasible one will do.
 - **Merges by itself** only when QA passed the exact last version of the branch, the tests passed and no existing test was changed. The change lands as a few commits: code, tests, translations, docs.
 - **Reworks and repeats by itself**: QA problems and failed checks start up to five rework rounds. Apart from them, a task gets up to five repeats: a failed implementation, rework or merge, a stuck browser check, a version QA has not seen. A run the owner stopped is not repeated until the branch changes.
 - **A waiting PR does not hold the next task**: once a PR is left to the owner, the queue goes on. Several PRs may then be open, and the Developer resolves their conflicts at the merge.
-- **Leaves to the owner**: L and partly feasible proposals, problems that five reworks or repeats did not fix, and changes to the mail clients, sending, deleting, sign-in, tokens, network addresses, the privacy documents or anything outside the app and its docs.
+- **Leaves to the owner**: L and deferred proposals, problems that five reworks or repeats did not fix, and changes to the mail clients, sending, deleting, sign-in, tokens, network addresses, the privacy documents or anything outside the app and its docs.
 - **Rollback** (`factory-rollback.yml`, no model): switching back to manual offers to undo the last one to five automatic changes. The tests run on the result in a job without write access, then a second job repeats the reverts and pushes them only if the files are the same. A PR whose code was changed again later is skipped and reported.
 
 ## Agents
@@ -54,7 +54,7 @@ Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by ever
 | Role | Workflow | Trigger | Model | Can do |
 |---|---|---|---|---|
 | PM (UX review) | `pm-daily.yml` | only on request (`/ideas` → in the interface, or `/pmux`), before the PM | Sonnet | open every tab, menu and dialog and walk the main flows in a browser on demo mail (1440/390 px, dark, Classic, German), judge them by Nielsen's heuristics, consistency, hierarchy and WCAG 2.2 AA; return up to 12 findings with screenshots and what it could not open; all findings are kept in a `ux-review` issue |
-| PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/ideas` (`/pm`, `/pmux`) always brings 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
+| PM | `pm-daily.yml` | daily, 10:00 Amsterdam: tops undecided proposals up to 3 (skipped at 3); `/ideas` (`/pm`, `/pmux`) always brings 3 | Sonnet | read code (and the UX findings), return the missing proposals as JSON, small ones only: L and not feasible are dropped after the QA review (after a UX review all from its findings, with screenshots; otherwise at least one from the open review's unticked findings) |
 | PM (brief) | `factory-brief.yml` | `/task` in Telegram | Sonnet | read code, ask up to 5 questions with lettered options or write requirements and a proposal (up to 3 for independent parts) |
 | QA (review) | `pm-daily.yml`, `factory-brief.yml` | after the PM | Haiku | rate feasibility, effort S/M/L, risks, how to test |
 | Developer (plan) | `factory-plan.yml` | the queue, for an L proposal | Opus | read code, return a plan |
