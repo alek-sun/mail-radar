@@ -2,10 +2,9 @@
 import {
   accountKey, createSlidingIndicator, narrowPage, reducedMotion, shared, skipAutoRefreshKey, storage
 } from './state.js';
-import {
-  accountCaret, currentUnreadCount, markEdges, openAccountMenu, renderNotificationToggle, setAccountCount
-} from '../app.js';
+import { currentUnreadCount, markEdges, openAccountMenu, renderNotificationToggle, setAccountCount } from '../app.js';
 import { $ } from './language.js';
+import { accountCaret } from './notices.js';
 
 // The page reloads on switch so that no response of the previous account can leak into the new view.
 export function switchAccount(id, { skipRefresh = true } = {}) {
