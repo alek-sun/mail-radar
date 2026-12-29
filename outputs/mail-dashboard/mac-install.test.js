@@ -77,7 +77,9 @@ test('installer builds the app with the Node.js from the usual place and opens i
   assert.ok(script.includes(`property projectDir : "${mac.dashboard.replaceAll('"', '\\"')}"`));
   assert.ok(script.includes(`property nodeDir : "${nodeDir}"`));
   assert.ok(mac.log().includes(`open <${mac.app}>`));
-  assert.doesNotMatch(mac.log(), /osascript|nodejs\.org/);
+  // The build sets the icon with osascript; any other call would be an error dialog.
+  assert.ok(mac.log().includes(`osascript <-l> <JavaScript> <-> <${path.join(mac.dashboard, 'mac', 'dock-icon.png')}> <${mac.app}>`));
+  assert.doesNotMatch(mac.log(), /osascript (?!<-l> <JavaScript>)|nodejs\.org/);
   assert.equal(fs.readFileSync(path.join(mac.dashboard, '.env'), 'utf8'), 'SECRET=1');
   assert.equal(fs.readFileSync(path.join(mac.dashboard, '.data', 'settings.json'), 'utf8'), '{}');
 });

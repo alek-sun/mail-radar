@@ -68,23 +68,30 @@ row = Image.new('RGB', (640 * 3 + 40, 640), '#17212b')
 for i, name in enumerate(SCHEMES):
     row.paste(Image.open(f'/tmp/bot-avatar-{name}-circle.png'), (i * 660, 0))
 row.save('/tmp/bot-avatar-compare.png')
-# The Dock icon: the same owl, drawn at the largest size an .icns holds.
-render(bg, SCHEMES['night'], size=1024).save(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../outputs/mail-dashboard/mac/dock-icon.png'), optimize=True)
 
-# The same owl for light pages (factory-map.png): no background, the envelope in the app's blue.
+# The same owl without a background, the envelope in the app's blue: for light pages (factory-map.png) and the Dock.
 KEY = (255, 0, 255)
-owl = render(KEY, SCHEMES['night'], badge=False)
-cell = int(640 * 0.77 / max(w, h))
-mask = Image.new('L', owl.size)
-mask.putdata([0 if px == KEY else 255 for px in owl.get_flattened_data()])
-light = Image.new('RGBA', owl.size, (0, 0, 0, 0))
-light.paste(owl, (0, 0), mask)
-c, ew, eh = cell * 3 // 2, 10, 7
-ex, ey = int(640 * 0.86) - ew * c, int(640 * 0.845) - eh * c
-d = ImageDraw.Draw(light)
-d.rectangle([ex, ey, ex + ew * c, ey + eh * c], fill='#2457c5')
-d.rectangle([ex + c, ey + c, ex + (ew - 1) * c, ey + (eh - 1) * c], fill='#ffffff')
-for i in range(4):
-    for col in (1 + i, ew - 2 - i):
-        d.rectangle([ex + col * c, ey + (1 + i) * c, ex + (col + 1) * c, ey + (2 + i) * c], fill='#2457c5')
-light.crop(light.getbbox()).save(__import__('os').path.join(__import__('os').path.dirname(__file__), 'owl-light.png'))
+def cutout(size):
+    owl = render(KEY, SCHEMES['night'], size, badge=False)
+    cell = int(size * 0.77 / max(w, h))
+    mask = Image.new('L', owl.size)
+    mask.putdata([0 if px == KEY else 255 for px in owl.get_flattened_data()])
+    light = Image.new('RGBA', owl.size, (0, 0, 0, 0))
+    light.paste(owl, (0, 0), mask)
+    c, ew, eh = cell * 3 // 2, 10, 7
+    ex, ey = int(size * 0.86) - ew * c, int(size * 0.845) - eh * c
+    d = ImageDraw.Draw(light)
+    d.rectangle([ex, ey, ex + ew * c, ey + eh * c], fill='#2457c5')
+    d.rectangle([ex + c, ey + c, ex + (ew - 1) * c, ey + (eh - 1) * c], fill='#ffffff')
+    for i in range(4):
+        for col in (1 + i, ew - 2 - i):
+            d.rectangle([ex + col * c, ey + (1 + i) * c, ex + (col + 1) * c, ey + (2 + i) * c], fill='#2457c5')
+    return light.crop(light.getbbox())
+here = __import__('os').path.dirname(__file__)
+cutout(640).save(__import__('os').path.join(here, 'owl-light.png'))
+# The Dock icon: 1024 px with the owl about 824 px, the size of the neighbours' tiles in Apple's icon grid.
+owl = cutout(1064)
+print('dock owl', owl.size)
+dock = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+dock.paste(owl, ((1024 - owl.width) // 2, (1024 - owl.height) // 2))
+dock.save(__import__('os').path.join(here, '../../outputs/mail-dashboard/mac/dock-icon.png'), optimize=True)

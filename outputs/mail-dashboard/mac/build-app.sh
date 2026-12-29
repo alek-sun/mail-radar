@@ -31,6 +31,13 @@ plutil -replace CFBundleIconFile -string "applet" "$app/Contents/Info.plist"
 # mailradar://start lets the page start a stopped server.
 plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"local.mailradar.start","CFBundleURLSchemes":["mailradar"]}]' "$app/Contents/Info.plist"
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
+# macOS 26+ puts a transparent bundle icon on a grey tile; a custom file icon is shown as is. After signing: codesign rejects it.
+osascript -l JavaScript - "$icon" "$app" >/dev/null <<'JS' || echo "The Dock icon was not set: macOS will show it on a grey tile." >&2
+ObjC.import('AppKit');
+function run([icon, app]) {
+  if (!$.NSWorkspace.sharedWorkspace.setIconForFileOptions($.NSImage.alloc.initWithContentsOfFile(icon), app, 0)) throw new Error('setIcon failed');
+}
+JS
 touch "$app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" >/dev/null || true
 rm -rf "$tmp"
