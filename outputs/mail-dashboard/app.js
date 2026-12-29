@@ -4567,7 +4567,7 @@ async function setFaviconBadge(show) {
   } catch { }
   syncAppIcon(look);
 }
-// The installed app (Chrome app, Mail Radar.app) gets the same icon: sent to the server once per colour and style.
+// The installed Chrome app gets the same icon (Mail Radar.app keeps its owl, mac/dock-icon.png): sent to the server once per colour and style.
 let appIconTimer = 0;
 function syncAppIcon(look) {
   const key = `${look.color}|${look.classic}`;

@@ -1,5 +1,6 @@
 # Draws the Telegram bot avatar from the pixel owl (art/owl.px.js), a snowy owl, with a small envelope: three backgrounds and a
 # side-by-side preview in /tmp/bot-avatar-*.png. The chosen scheme is copied to docs/factory/bot-avatar.png.
+# Also writes the Dock icon of Mail Radar.app (mac/dock-icon.png) and owl-light.png.
 import re, sys
 from PIL import Image, ImageDraw
 src = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../outputs/mail-dashboard/art/owl.px.js')).read()
@@ -67,6 +68,8 @@ row = Image.new('RGB', (640 * 3 + 40, 640), '#17212b')
 for i, name in enumerate(SCHEMES):
     row.paste(Image.open(f'/tmp/bot-avatar-{name}-circle.png'), (i * 660, 0))
 row.save('/tmp/bot-avatar-compare.png')
+# The Dock icon: the same owl, drawn at the largest size an .icns holds.
+render(bg, SCHEMES['night'], size=1024).save(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../outputs/mail-dashboard/mac/dock-icon.png'), optimize=True)
 
 # The same owl for light pages (factory-map.png): no background, the envelope in the app's blue.
 KEY = (255, 0, 255)

@@ -13,9 +13,8 @@ sed -e "s|PROJECT_DIR|$(quoted "$project")|" -e "s|NODE_DIR|$(quoted "$node_dir"
 mkdir -p "$HOME/Applications"
 rm -rf "$app"
 osacompile -o "$app" "$tmp/MailRadar.applescript"
-# The icon the page last sent (colour and style chosen in «⋯»), or the default one.
-icon="$project/.data/app-icon/icon-512.png"
-[ -f "$icon" ] || icon="$project/icon-512.png"
+# The owl, drawn by docs/factory/bot-avatar.py.
+icon="$here/dock-icon.png"
 mkdir -p "$tmp/icon.iconset"
 for size in 16 32 128 256 512; do
   sips -z $size $size "$icon" --out "$tmp/icon.iconset/icon_${size}x${size}.png" >/dev/null

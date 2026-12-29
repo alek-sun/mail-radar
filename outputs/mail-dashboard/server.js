@@ -2977,8 +2977,6 @@ async function route(req, res) {
     await fs.mkdir(appIconDir, { recursive: true });
     await fs.writeFile(path.join(appIconDir, 'icon-512.png'), icon512, { mode: 0o600 });
     await fs.writeFile(path.join(appIconDir, 'icon-192.png'), icon192, { mode: 0o600 });
-    // Mail Radar.app (if it is installed) gets the same Dock icon.
-    if (process.platform === 'darwin') spawn('sh', [path.join(root, 'mac', 'update-icon.sh'), path.join(appIconDir, 'icon-512.png')], { stdio: 'ignore', detached: true }).unref();
     return json(res, 200, { ok: true });
   }
   // Fonts for the style variants are bundled so the page loads nothing from the web.
