@@ -14,7 +14,7 @@ import { isIdleFocus, quietRender, syncRender } from './list.js';
 import { withModelWork } from './loading.js';
 import { collapseCard, findCard, hasAttachments, moveSelectionFrom } from './moves.js';
 import { messageText, setMessage, showToast } from './notices.js';
-import { cards, reducedMotion, shared, storage } from './state.js';
+import { cards, narrowPage, reducedMotion, shared, storage } from './state.js';
 
 // Replies. ChatGPT: the tab opens at the click (a later window.open is blocked) and gets the prompt with the letter
 // once the server has fetched it from Gmail. Local: the draft from the local model shows under the summary, editable,
@@ -207,9 +207,15 @@ export function closeReplyPopover() {
   replyPopover = null;
   if (heldUnsent.size) syncUnsentFilter();
 }
-// The pencil: a quick reply in a popover under the button.
-export function openReplyPopover(button, item) {
+// The pencil: a quick reply in a popover under the button. In a narrow window the popover would cover the letter, so the
+// full draft opens below it instead. A second press closes either.
+export function toggleQuickReply(button, item) {
   if (replyPopover?.item.id === item.id) return closeReplyPopover();
+  if (!narrowPage.matches) return openReplyPopover(button, item);
+  if (findCard(item.id)?.querySelector(':scope > .reply-draft')) closeReplyInline(item);
+  else openReplyBelow(item);
+}
+function openReplyPopover(button, item) {
   closeReplyPopover();
   const element = document.createElement('div');
   element.className = 'reply-draft reply-popover';
@@ -250,6 +256,23 @@ export function openReplyInline(card, item) {
   if (haveReply(item)) renderReplyDraft(card, item);
   else void generateReplyDraft(item);
 }
+// The full draft below the letter with its details open, and the page goes to it: «Развернуть» and the pencil in a narrow window.
+function openReplyBelow(item) {
+  closeReplyPopover();
+  const card = findCard(item.id);
+  if (!card) return;
+  if (!expandedIds.has(item.id)) toggleCardDetails(card);
+  openReplyInline(card, item);
+  followedReply = item.id;
+  void scrollToFollowedReply();
+}
+function closeReplyInline(item) {
+  if (dictation?.item.id === item.id) void stopDictation();
+  if (followedReply === item.id) followedReply = '';
+  replyInline.delete(item.id);
+  findCard(item.id)?.querySelector(':scope > .reply-draft')?.remove();
+  if (heldUnsent.size) syncUnsentFilter();
+}
 export function renderReplyDraft(card, item) {
   let box = card.querySelector(':scope > .reply-draft');
   if (!replyInline.has(item.id) || !replyDrafts.has(item.id)) { box?.remove(); return; }
@@ -261,7 +284,7 @@ export function renderReplyDraft(card, item) {
   }
   fillReplyBox(box, item, { compact: false });
 }
-// «Развернуть»: the page goes to the full draft below the letter, and once more when the details above it have loaded,
+// After openReplyBelow() the page goes to the full draft below the letter, and once more when the details above it have loaded,
 // unless the reader has scrolled or gone elsewhere meanwhile.
 export let followedReply = ''; // the letter's id
 export async function scrollToFollowedReply() {
@@ -651,24 +674,15 @@ function fillReplyBox(box, item, { compact }) {
       showToast('Ответ скопирован.');
     });
     box.querySelector('.reply-draft-expand')?.addEventListener('click', () => {
-      closeReplyPopover();
-      const card = findCard(item.id);
-      // The details open too: the full draft stands below the letter.
-      if (!card) return;
-      if (!expandedIds.has(item.id)) toggleCardDetails(card);
-      openReplyInline(card, item);
-      card.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true });
-      followedReply = item.id;
-      void scrollToFollowedReply();
+      openReplyBelow(item);
+      // Only here: after the pencil in a narrow window a phone's keyboard would cover the letter.
+      findCard(item.id)?.querySelector(':scope > .reply-draft textarea')?.focus({ preventScroll: true });
     });
     syncReplyBox(box, item);
   }
   box.querySelector('.reply-draft-close').addEventListener('click', () => {
-    if (compact) return closeReplyPopover();
-    if (dictation?.item.id === item.id) void stopDictation();
-    replyInline.delete(item.id);
-    box.remove();
-    if (heldUnsent.size) syncUnsentFilter();
+    if (compact) closeReplyPopover();
+    else closeReplyInline(item);
   });
   box.querySelector('.reply-draft-retry')?.addEventListener('click', () => void generateReplyDraft(item, { fresh: true }));
   if (compact) placeReplyPopover();
