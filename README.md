@@ -128,7 +128,7 @@ Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM 
 ![The Mail Radar agent factory: the path of a change through agents, scripts and the owner, control from Telegram, and results for 23–28 December 2026](docs/factory/factory-map.png)
 
 - How it works, with diagrams: [docs/factory/OVERVIEW.en.md](docs/factory/OVERVIEW.en.md).
-- Full description and setup (in Russian): [docs/factory/README.md](docs/factory/README.md).
+- Full description and setup: [docs/factory/README.md](docs/factory/README.md).
 
 ## Setup
 
