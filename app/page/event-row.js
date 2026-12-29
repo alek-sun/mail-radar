@@ -2,10 +2,11 @@
 import './progress.js';
 import { tr, uiLocale } from '../i18n.js';
 import { eventCountdown, linkifyParts } from '../mail-helpers.js';
+import { openMailCard } from '../app.js';
 import {
   calendarMatch, calendarSync, eventMenuButton, eventRowKey, eventTimeText, hideCalendarEvent, hideEventIcon,
-  openMailCard, overlapLine, renderCalendarAction, showOverlap
-} from '../app.js';
+  overlapLine, renderCalendarAction, showOverlap
+} from './event-actions.js';
 import { categoryOf } from './header.js';
 
 // Escaped text with clickable links; links open in a new tab.

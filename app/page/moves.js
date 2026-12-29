@@ -3,9 +3,10 @@ import './event-row.js';
 import { sentences } from '../i18n.js';
 import { mutedFilter } from '../mail-helpers.js';
 import {
-  api, detailsById, getMailById, loadCalendarSync, loadSavedMessages, quietRender, render, replyMarks, settleReplies,
-  syncList, syncRender, targetCard, trashAllMarketing
+  api, detailsById, getMailById, loadSavedMessages, quietRender, render, replyMarks, settleReplies, syncList,
+  syncRender, targetCard, trashAllMarketing
 } from '../app.js';
+import { loadCalendarSync } from './event-actions.js';
 import { hideToastLine, messageText, setMessage, showToast, toastLines, toastSeq } from './notices.js';
 import { cards, reducedMotion, shared } from './state.js';
 
