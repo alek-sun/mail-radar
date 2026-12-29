@@ -64,11 +64,14 @@ export function collect() {
   let tasks = [];
   let skipped = [];
   let auto = false;
+  let waits = [];
   try {
     const { state } = readState();
     tasks = state.tasks || [];
     limits = state.limits || null;
     auto = Boolean(state.auto?.on);
+    // They wait for the owner but do not hold the queue in the auto mode.
+    waits = auto ? state.auto.waits || [] : [];
     skipped = skippedOutside(state);
     if (state.pause && new Date(state.pause.until) > new Date()) pause = { until: state.pause.until, queued: (state.queue || []).length };
   } catch (error) { console.log(`::warning::Pause: ${error.message}`); }
@@ -85,17 +88,20 @@ export function collect() {
     r.ref = r.pr ? `PR #${r.pr}` : r.outside ? `#${r.outside}` : r.issue ? `#${r.issue}` : '';
   }
   // The task queue (factory-queue.mjs) and what holds it.
+  const holding = prs.filter((p) => !waits.includes(p.number));
   const current = running.find((r) => r.kind === 'Реализация') || running.find((r) => r.kind === 'План');
   return { pause, limits, auto,
     running,
     outside,
     queue: tasks.map((n) => { const i = issues.find((x) => x.number === n); return { number: n, title: i ? ruTitle(i) : '', plan: Boolean(i && needsPlan(i)) }; }),
-    queueWaits: pause ? 'ждёт сброса лимита' : current ? `идёт ${current.kind.toLowerCase()} #${current.issue}` : prs.length ? `ждёт решения по PR #${prs.map((p) => p.number).join(', #')}` : '',
+    queueWaits: pause ? 'ждёт сброса лимита' : current ? `идёт ${current.kind.toLowerCase()} #${current.issue}` : holding.length ? `ждёт решения по PR #${holding.map((p) => p.number).join(', #')}` : '',
     proposals: proposals.map((i) => ({ number: i.number, title: ruTitle(i), summary: parseRu(i.body).summary })),
     deferred: deferred.map((i) => ({ number: i.number, title: ruTitle(i), summary: parseRu(i.body).summary })),
     // A plan that waits to be written again is not offered for approval.
     plans: plans.filter((i) => !tasks.includes(i.number)).map((i) => ({ number: i.number, title: ruTitle(i) })),
     briefs: briefs.map((i) => ({ number: i.number, title: i.title.replace(/^Brief:\s*/, '') })),
+    // Issues that have an open PR, running or not.
+    open: prs.map(issueOf),
     prs: prs.filter((p) => !busy(p)).map((p) => ({ number: p.number, issue: issueOf(p), title: titleOf(p), preview: p.labels?.some((l) => l.name === 'preview'), ready: qaPassed(p) })),
   };
 }

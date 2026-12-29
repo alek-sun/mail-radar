@@ -1,7 +1,8 @@
 // The auto mode (/auto): once a day the best undecided proposal is taken into work without the owner, and its PR is merged
-// by itself when every check is clean. Anything doubtful waits for the owner, as in the manual mode. The mode is kept in the
-// factory state: `auto` { on, day — the day whose task is chosen, pm and pmAt — when the PM was asked, tried — the PR head
-// already sent to merge }. The task and its PR carry the label `auto`; the rollback finds them by it.
+// by itself when every check is clean. Problems are reworked and failed runs repeated up to LIMIT times; what is left waits for
+// the owner and does not hold the next task. The mode is kept in the factory state: `auto` { on, day — the day whose task is
+// chosen, pm and pmAt — when the PM was asked, waits — PRs left for the owner, work — per task: repeats made, the last start
+// (did, on which PR head, at), stopped — the head on which the owner stopped a run }. The task and its PR carry the label `auto`; the rollback finds them by it.
 import { pathToFileURL } from 'node:url';
 import { repo, gh, ghJson, send, card, taskOf, parseRu, readState, writeState } from './telegram.mjs';
 import { pausedUntil } from './factory-pause.mjs';
@@ -27,11 +28,8 @@ export function lastQa(comments) {
 const SENSITIVE_FILES = /^outputs\/mail-dashboard\/((gmail-|imap-|smtp-).*|PRIVACY\.md|TERMS\.md|owl-prompt\.txt|package\.json|mac\/.*)$/;
 const SENSITIVE_CODE = /googleapis|oauth|(access|refresh|id)_?token|\btoken\.|client_?secret|password|\/send\b|\bsend(Mail|Message|Reply)|\/trash\b|\btrash\w*\(|batchDelete|batchModify|\bimap|\bsmtp|child_process|\bexec(File)?(Sync)?\(|\bspawn\(|\beval\(|https?:\/\/(?!127\.0\.0\.1|localhost|www\.w3\.org)/i;
 const isText = (file) => /\.md$|\.test\.js$|^docs\/|^outputs\/mail-dashboard\/i18n\//.test(file);
-// Why a factory PR must wait for the owner, in Russian; '' when it may be merged by itself.
-export function holdReason(pr, qa, head) {
-  if (!qa || qa.head !== head) return 'последняя версия не проверена QA';
-  if (!qa.checks) return 'тесты не прошли';
-  if (!['pass', 'skipped'].includes(qa.verdict)) return qa.verdict === 'issues' ? 'QA нашёл проблемы' : 'QA не смог проверить в браузере';
+// Why a PR that passed every check must still wait for the owner, in Russian; '' when it may be merged by itself.
+function holdReason(pr, qa) {
   if (qa.testsChanged) return 'изменены существующие тесты';
   const files = ghJson('api', `repos/${repo}/pulls/${pr}/files?per_page=100`);
   if (files.length >= 100) return 'слишком много файлов';
@@ -48,24 +46,105 @@ export function holdReason(pr, qa, head) {
   return '';
 }
 
-// Merges the task of the day once nothing runs on its PR and every check is clean. One try per version of the branch.
-function mergeReady() {
-  const mine = ghJson('issue', 'list', '--repo', repo, '--label', LABEL, '--state', 'open', '--json', 'number').map((i) => String(i.number));
-  if (!mine.length) return;
-  for (const { number, issue } of collect().prs) {
-    if (!mine.includes(issue)) continue;
-    const pr = ghJson('pr', 'view', String(number), '--repo', repo, '--json', 'comments,headRefOid');
-    if (readState().state.auto?.tried === pr.headRefOid) continue;
-    const hold = holdReason(number, lastQa(pr.comments), pr.headRefOid);
-    if (hold) { console.log(`PR #${number} waits for the owner: ${hold}`); continue; }
-    save({ tried: pr.headRefOid });
-    try {
-      makeLabel();
-      gh('pr', 'edit', String(number), '--repo', repo, '--add-label', LABEL);
-      gh('workflow', 'run', 'factory-merge.yml', '--repo', repo, '-f', `pr=${number}`, '-f', 'action=merge', '-f', 'auto=true');
-    } catch (error) { save({ tried: undefined }); throw error; }
-    console.log(`PR #${number}: merging by itself`);
+// How many rework rounds and, apart from them, repeats (a failed run, a stuck check, a merge that did not go through)
+// one task gets without the owner.
+export const LIMIT = 5;
+const ago = (date) => Date.now() - new Date(date || 0);
+const workOf = (issue) => readState().state.auto?.work?.[issue] || {};
+
+// What the auto mode does next with a PR on which nothing runs: { action, repeat } or { wait: the reason, in Russian }.
+export function nextStep(pr, qa, head, work = {}) {
+  const repeat = (action, wait) => ((work.repeats || 0) < LIMIT ? { action, repeat: true } : { wait: `${wait}, ${LIMIT} повторов не помогли` });
+  const again = work.head === head && work.did;
+  if (work.stopped === head) return { wait: 'запуск остановлен тобой' };
+  if (!qa || qa.head !== head) return repeat('qa', 'последняя версия не проверена QA');
+  if (!qa.checks || qa.verdict === 'issues') {
+    const why = qa.checks ? 'QA нашёл проблемы' : 'тесты не прошли';
+    if ((qa.rounds || 0) >= LIMIT) return { wait: `${why}, доработок уже ${qa.rounds}` };
+    return again === 'rework' ? repeat('rework', `${why}, доработка не удалась`) : { action: 'rework' };
   }
+  if (!['pass', 'skipped'].includes(qa.verdict)) return repeat('qa', 'QA не смог проверить в браузере');
+  const wait = holdReason(pr, qa);
+  if (wait) return { wait };
+  return again === 'merge' ? repeat('merge', 'слияние не проходит') : { action: 'merge' };
+}
+
+// For the report of a failed run: which repeat the auto mode will make by itself; '' when the owner decides. Never throws.
+export function repeatNote(issue, what = 'Повторю сам') {
+  try {
+    if (!issue || !autoOn()) return '';
+    const { repeats = 0, stopped } = workOf(issue);
+    return !stopped && isAuto(issue) && repeats < LIMIT ? `🤖 ${what}: повтор ${repeats + 1} из ${LIMIT}.` : '';
+  } catch (error) {
+    console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`);
+    return '';
+  }
+}
+
+// Remembered before the start, so that a failed save cannot start the same thing every minute.
+function note(issue, did, head, repeat) {
+  const work = workOf(issue);
+  save({ work: { ...readState().state.auto.work, [issue]: { repeats: (work.repeats || 0) + (repeat ? 1 : 0), did, head, at: new Date().toISOString() } } });
+}
+// The owner stopped a run: the auto mode leaves the PR alone until its branch changes. `title` is the run's name.
+export function stopped(title = '') {
+  const pr = title.match(/ PR #(\d+)/)?.[1];
+  const issue = title.match(/^Implement proposal #(\d+)/)?.[1];
+  if (!autoOn() || !(pr || issue)) return;
+  const found = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,headRefName,headRefOid')
+    .find((p) => (pr ? String(p.number) === pr : p.headRefName === `factory/issue-${issue}`));
+  const n = found?.headRefName.match(/^factory\/issue-(\d+)$/)?.[1];
+  if (n) save({ work: { ...readState().state.auto.work, [n]: { ...workOf(n), stopped: found.headRefOid } } });
+}
+const DISPATCH = {
+  qa: (pr) => ['factory-qa.yml', '-f', `pr=${pr}`],
+  rework: (pr) => ['factory-rework.yml', '-f', `pr=${pr}`],
+  merge: (pr) => ['factory-merge.yml', '-f', `pr=${pr}`, '-f', 'action=merge', '-f', 'auto=true'],
+};
+
+// Moves the tasks of the auto mode on: reworks, checks again, merges, repeats what failed. The PRs left for the owner are
+// kept in `waits`: they do not hold the queue (factory-queue.mjs).
+function moveOn() {
+  const mine = ghJson('issue', 'list', '--repo', repo, '--label', LABEL, '--state', 'open', '--json', 'number,labels')
+    .filter((i) => i.labels.some((l) => l.name === 'accepted')).map((i) => String(i.number));
+  const { prs, open } = collect();
+  // The next poll re-runs a transient failure or pauses on a limit (factory-alerts.mjs): what has just failed is left to it.
+  const failed = ghJson('api', `repos/${repo}/actions/runs?status=failure&per_page=30`).workflow_runs.filter((r) => ago(r.updated_at) < 3 * 60 * 1000);
+  const settling = (issue, pr) => ago(workOf(issue).at) < 2 * 60 * 1000
+    || failed.some((r) => (pr && new RegExp(` PR #${pr}\\b`).test(r.display_title)) || r.display_title === `Implement proposal #${issue}`);
+  const waits = [];
+  for (const { number, issue } of prs) {
+    if (!mine.includes(issue)) { waits.push(number); continue; }
+    if (settling(issue, number)) continue;
+    try {
+      const pr = ghJson('pr', 'view', String(number), '--repo', repo, '--json', 'comments,headRefOid');
+      const step = nextStep(number, lastQa(pr.comments), pr.headRefOid, workOf(issue));
+      if (step.wait) { waits.push(number); console.log(`PR #${number} waits for the owner: ${step.wait}`); continue; }
+      note(issue, step.action, pr.headRefOid, step.repeat);
+      if (step.action === 'merge') { makeLabel(); gh('pr', 'edit', String(number), '--repo', repo, '--add-label', LABEL); }
+      const [file, ...inputs] = DISPATCH[step.action](number);
+      gh('workflow', 'run', file, '--repo', repo, ...inputs);
+      console.log(`PR #${number}: ${step.action}${step.repeat ? ', a repeat' : ''}`);
+    } catch (error) { console.log(`::warning::Auto mode, PR #${number}: ${String(error.message).split('\n')[0]}`); }
+  }
+  const { state } = readState();
+  // An implementation that failed before it opened a PR goes back to the front of the queue.
+  const lost = mine.filter((n) => !open.includes(n) && !(state.tasks || []).includes(Number(n)) && !settling(n)
+    && !(state.started?.issue === Number(n) && ago(state.started.at) < 2 * 60 * 1000));
+  if (lost.length) {
+    const runs = ghJson('api', `repos/${repo}/actions/workflows/factory-implement.yml/runs?per_page=20`).workflow_runs;
+    for (const n of lost) {
+      const last = runs.find((r) => r.display_title === `Implement proposal #${n}`);
+      if (last?.status !== 'completed' || last.conclusion !== 'failure' || (workOf(n).repeats || 0) >= LIMIT) continue;
+      note(n, 'implement', '', true);
+      enqueue(n, { first: true });
+      console.log(`#${n}: implemented again`);
+    }
+  }
+  // Finished tasks are forgotten; the state is written only when something changed.
+  const auto = readState().state.auto;
+  const work = Object.fromEntries(Object.entries(auto.work || {}).filter(([n]) => mine.includes(n)));
+  if (JSON.stringify([waits, work]) !== JSON.stringify([auto.waits || [], auto.work || {}])) save({ waits, work });
 }
 
 // The owner's own tasks first, then the small ones, then the older ones. L needs a plan, «partly» needs a decision.
@@ -108,7 +187,7 @@ async function pickTask(now) {
 
 export async function tick(now = new Date()) {
   if (!autoOn() || pausedUntil()) return;
-  try { mergeReady(); } catch (error) { console.log(`::warning::Auto merge: ${String(error.message).split('\n')[0]}`); }
+  try { moveOn(); } catch (error) { console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`); }
   await pickTask(now);
 }
 
@@ -135,7 +214,7 @@ export function undoRange(oldest, newest) {
 
 export function autoCard() {
   const on = autoOn();
-  return { note: on ? '🤖 Сейчас авторежим: каждый день после 10:00 беру одно предложение, делаю, проверяю и вливаю сам. Сомнительное присылаю тебе.'
+  return { note: on ? '🤖 Сейчас авторежим: каждый день после 10:00 беру одно предложение, делаю, проверяю и вливаю сам. Доработки и повторы — до пяти, сомнительное присылаю тебе; оно не мешает следующим.'
     : '✋ Сейчас ручной режим: берёшь предложения и вливаешь PR ты.\n\nВ авторежиме я каждый день сам делаю и вливаю одно улучшение. Большие задачи, проблемы QA и всё, что связано с письмами, входом и сетью, по-прежнему решаешь ты.',
     buttons: [[on ? ['✋ Вернуть ручной', 'auto:0'] : ['🤖 Включить авто', 'auto:1']], [['↩ Откатить изменения', 'auto:2']]] };
 }

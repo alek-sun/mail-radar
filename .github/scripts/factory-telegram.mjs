@@ -8,7 +8,7 @@ import { pinStatus } from './factory-pin.mjs';
 import { pausedUntil, pause, resume } from './factory-pause.mjs';
 import { outsideOf, outsideSubtitle, viewOutside, refusal, markOutside, shaOf, outsideCard, outsideButtons, reviewButton, leaveButtons, notesOf, addNotes, takenPr } from './factory-outside.mjs';
 import { tasks, enqueue, dequeue, needsPlan, missingBase, waitNote, start, nextTask, queueButtons, cardOf, track, untrack } from './factory-queue.mjs';
-import { autoCard, setAuto, undoList, undoRange } from './factory-auto.mjs';
+import { autoCard, setAuto, undoList, undoRange, stopped } from './factory-auto.mjs';
 
 // gh prints the URL of the run it started; the pressed message links to it. During the pause on a Claude usage limit
 // the start waits in the queue instead (factory-pause.mjs), and the press gets a note about it.
@@ -317,6 +317,8 @@ async function handle(action, number, extra, message) {
     // By the file: a run-name replaces run.name in the API.
     if (!/\/factory-[\w-]+\.yml$/.test(String(run.path).split('@')[0])) return 'Это не запуск фабрики.';
     if (run.status === 'completed') return 'Запуск уже закончился.';
+    // Before the cancel: its report must not promise a repeat.
+    try { stopped(run.display_title); } catch (error) { console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`); }
     gh('run', 'cancel', n, '--repo', repo);
     return '⏹ Останавливаю запуск: ветка и PR остаются как есть, задачу можно запустить снова.';
   }

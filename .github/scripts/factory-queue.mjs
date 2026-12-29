@@ -1,5 +1,6 @@
 // The queue of accepted tasks: one plan or implementation at a time. The next one starts from a fresh master only when no
 // plan or implementation runs and no factory PR is open, so each task sees the result of the previous one and PRs do not conflict.
+// In the auto mode a PR that waits for the owner does not hold it (`auto.waits`, factory-auto.mjs).
 // The order is kept in the factory state (`tasks`: issue numbers). Run by itself (each Telegram poll), it starts what can start.
 import { pathToFileURL } from 'node:url';
 import { repo, owner, tg, gh, ghJson, send, card, inlineKeyboard, hasTelegram, parseRu, taskOf, proposalButtons, readState, writeState, amsterdamTime } from './telegram.mjs';
@@ -54,8 +55,10 @@ export function blocker() {
   if (active) return `закончится реализация ${numberOf(active)} и решится её PR`;
   const planning = plans.find((r) => r.status !== 'completed');
   if (planning) return `будет готов план ${numberOf(planning)}`;
+  const { started, auto } = readState().state;
+  const waits = auto?.on ? auto.waits || [] : [];
   const pr = ghJson('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '30', '--json', 'number,author,headRefName')
-    .find((p) => p.author?.is_bot && /^factory\/issue-\d+$/.test(p.headRefName));
+    .find((p) => p.author?.is_bot && /^factory\/issue-\d+$/.test(p.headRefName) && !waits.includes(p.number));
   if (pr) return `PR #${pr.number} будет влит или отклонён`;
   // A run that has just failed may still be re-run or put on pause by the next poll (factory-alerts.mjs).
   const justFailed = (r) => r.conclusion === 'failure' && Date.now() - new Date(r.updated_at) < 3 * 60 * 1000;
@@ -64,7 +67,6 @@ export function blocker() {
   const failedPlan = plans.find(justFailed);
   if (failedPlan) return `разберусь со сбоем плана ${numberOf(failedPlan)}`;
   // A run started a moment ago may not be in GitHub's list yet.
-  const { started } = readState().state;
   if (started && Date.now() - new Date(started.at) < 2 * 60 * 1000 && ![...runs, ...plans].some((r) => r.id === started.run)) {
     return started.plan ? `будет готов план #${started.issue}` : `закончится реализация #${started.issue} и решится её PR`;
   }

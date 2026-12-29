@@ -6,10 +6,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, rejectReasons, askButton, lookButtons, optionLetter } from './telegram.mjs';
+import { repo, send, sendPhotos, gh, ghJson, proposalButtons, BRIEF_MARK, card, ruBlock, parseRu, taskOf, taskNumbers, saveTg, shorten, failureOf, failureNote, rerunButton, quietFailure, rejectReasons, askButton, lookButtons, optionLetter, readState } from './telegram.mjs';
 import { nextTask } from './factory-queue.mjs';
 import { askGist } from './factory-gist.mjs';
-import { autoOn, isAuto, qaMark, holdReason } from './factory-auto.mjs';
+import { LIMIT, autoOn, isAuto, qaMark, nextStep, repeatNote } from './factory-auto.mjs';
 
 // PRIVACY.md or TERMS.md changed in master: asks the Mac to update the gist, and gives the note and, if it could not ask,
 // the button for the message.
@@ -227,7 +227,7 @@ if (mode === 'proposals') {
     const shots = (qa.shots || []).filter((s) => shotsDir && fs.existsSync(path.join(shotsDir, path.basename(s.file))))
       .map((s) => ({ ...s, file: path.join(shotsDir, path.basename(s.file)) }));
     // What the auto mode decides by; it also stays in the PR comment for the poll (factory-auto.mjs).
-    const result = { head: process.env.HEAD_SHA, checks: checksOk === 'true', verdict: qa.verdict, testsChanged: testsChanged.length > 0 };
+    const result = { head: process.env.HEAD_SHA, checks: checksOk === 'true', verdict: qa.verdict, testsChanged: testsChanged.length > 0, rounds };
     let commented = false;
     if (qa.verdict) {
       const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
@@ -246,17 +246,17 @@ if (mode === 'proposals') {
       : '⚠️ Тесты прошли, проверка в браузере не запустилась';
     const problems = (qa.problems_ru || []).slice(0, 3);
     const more = (qa.problems_ru || []).length > 3 ? [`и ещё ${(qa.problems_ru.length - 3)} — в PR`] : [];
-    // One automatic rework round, then as many by the button as the owner wants.
+    // In the auto mode the poll makes the next step (factory-auto.mjs), the report only tells it; null for the owner's own task.
+    let step = null;
+    try { if (autoOn() && isAuto(issue)) step = nextStep(pr, commented ? result : null, result.head, readState().state.auto.work?.[issue]); }
+    catch (error) { console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`); }
+    // Otherwise one automatic rework round, then as many by the button as the owner wants.
     const needsWork = !checksPassed || qa.verdict === 'issues';
-    let autoRework = false;
-    if (needsWork && rounds === 0) {
+    let autoRework = step?.action === 'rework';
+    if (!step && needsWork && rounds === 0) {
       try { gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`); autoRework = true; }
       catch (error) { console.log(`::warning::Rework: ${error.message}`); }
     }
-    // In the auto mode: null for a task of the owner's, '' when it will be merged by itself, otherwise why it will not.
-    let hold = null;
-    try { if (!autoRework && autoOn() && isAuto(issue)) hold = commented ? holdReason(pr, result, result.head) : 'отчёт QA не записан в PR'; }
-    catch (error) { console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`); }
     const message = card({
       title: task.title ? `${head}: ${task.title}` : `${head} · PR #${pr}`,
       subtitle: `${taskNumbers(issue, pr)}${rounds ? ` · после доработки ${rounds}` : ''}`,
@@ -269,13 +269,15 @@ if (mode === 'proposals') {
         ] },
         { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },
       ],
-      note: autoRework ? '🔁 Developer дорабатывает по замечаниям (круг 1), пришлю новый итог.' : hold === '' ? '🤖 Волью сам в течение пары минут.' : hold ? `🤖 Сам не вливаю: ${hold}. Реши ты.` : '',
+      note: autoRework ? `🔁 Developer дорабатывает по замечаниям (круг ${rounds + 1}${step ? ` из ${LIMIT}` : ''}), пришлю новый итог.`
+        : step?.action === 'merge' ? '🤖 Волью сам в течение пары минут.' : step?.action === 'qa' ? repeatNote(issue, 'Проверю ещё раз сам')
+        : step ? `🤖 Сам не вливаю: ${step.wait}. Реши ты, новые улучшения это не держит.` : '',
       link: ['Подробности и скриншоты в PR', prUrl],
     });
     // The browser check did not run or got stuck: run it again instead of asking the owner to check by hand.
     const browserMissed = checksPassed && !['pass', 'issues', 'skipped'].includes(qa.verdict);
     const decisions = [
-      ...(browserMissed ? [['🔁 Проверить снова', `qa:${pr}`]] : []),
+      ...(browserMissed && !step?.action ? [['🔁 Проверить снова', `qa:${pr}`]] : []),
       ...(checksPassed && !autoRework ? [['Влить в master', `merge:${pr}`]] : []),
       ...(needsWork && !autoRework ? [['Доработать', `rework:${pr}`]] : []),
       ['Отклонить', `close:${pr}`],
@@ -283,7 +285,7 @@ if (mode === 'proposals') {
     // A second row: say what is wrong, or look at the PR on the Mac before deciding (mac/factory-preview.mjs).
     const buttons = autoRework ? decisions : [decisions, lookButtons(pr)];
     // While the Developer already reworks it, the owner has nothing to decide: no sound.
-    await send(message, buttons, { replyTo: task.root, ...(autoRework || hold === '' ? { silent: true } : {}) });
+    await send(message, buttons, { replyTo: task.root, ...(autoRework || step?.action ? { silent: true } : {}) });
   }
 } else if (mode === 'merge-result') {
   const { STATUS: status, PR_URL: prUrl = '', RUN_URL: runUrl } = process.env;
@@ -309,18 +311,21 @@ if (mode === 'proposals') {
   if (status === 'merged' && process.env.AUTO === 'true') {
     title = '🤖 Улучшение дня влито';
     buttons = [[['↩ Откатить', `undo:${pr}:${pr}`]], ...(copies.buttons ? [copies.buttons] : [])];
-  } else if (status === 'resolved' && process.env.AUTO === 'true') {
-    text = 'Перед слиянием Developer поправил ветку, а QA этого не видел, поэтому сам не вливаю. Проверки прошли, посмотри PR.';
   }
   const task = taskOf({ pr });
+  const repeat = process.env.AUTO === 'true' && status !== 'merged' ? repeatNote(task.issue, status === 'resolved' ? 'QA проверит новую версию, и волью сам' : 'Попробую влить ещё раз сам') : '';
+  if (repeat) {
+    buttons = [['Отклонить', `close:${pr}`]];
+    if (status === 'resolved') text = 'Перед слиянием Developer поправил ветку, а QA этого ещё не видел.';
+  }
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr || '?'}`,
     subtitle: taskNumbers(task.issue, pr),
     text,
     sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [{ title: 'Что сделал Developer', lines: summary ? [shorten(summary)] : [] }],
-    note: failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : [copies.note, next && `▶ Дальше по очереди: ${next}, начну сам.`].filter(Boolean).join('\n'),
+    note: repeat || (failure ? failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый).') : [copies.note, next && `▶ Дальше по очереди: ${next}, начну сам.`].filter(Boolean).join('\n')),
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', prUrl],
-  }), buttons, { replyTo: task.root, silent: !buttons });
+  }), buttons, { replyTo: task.root, silent: !buttons || Boolean(repeat) });
 } else if (mode === 'rollback') {
   const { STATUS: status, RUN_URL: runUrl, PRS: prs = '' } = process.env;
   const numbers = (name) => (process.env[name] || '').split(' ').filter(Boolean);
@@ -380,15 +385,16 @@ if (mode === 'proposals') {
   if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
   // «Влить» is safe here: factory-merge.yml runs the checks again and merges only when they pass.
   const task = taskOf({ pr });
+  const repeat = round === 'outside' ? '' : repeatNote(task.issue);
   await send(card({
     title: task.title ? `${title}: ${task.title}` : `${title} · PR #${pr}`,
     subtitle: [taskNumbers(task.issue, pr), round && ({ owner: 'по твоему комментарию', outside: 'до первой проверки QA' }[round] || `круг ${round}`)].filter(Boolean).join(' · '),
     text,
     sections: failure ? [{ title: 'Почему', lines: failure.lines }] : [],
-    note: failure ? failureNote(failure) : '',
+    note: repeat || (failure ? failureNote(failure) : ''),
     link: status === 'failed' || !notes[status] ? ['Журнал запуска', runUrl] : ['PR в GitHub', `https://github.com/${repo}/pull/${pr}`],
-  }), [...(failure ? [[rerunButton(process.env.GITHUB_RUN_ID)]] : []), // Another person's PR is not offered for a merge before QA has seen it.
-    [...(round === 'outside' ? [] : [['Влить в master', `merge:${pr}`]]), ...(status === 'unchanged' ? [['Доработать', `rework:${pr}`]] : []), ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root });
+  }), repeat ? [['Отклонить', `close:${pr}`]] : [...(failure ? [[rerunButton(process.env.GITHUB_RUN_ID)]] : []), // Another person's PR is not offered for a merge before QA has seen it.
+    [...(round === 'outside' ? [] : [['Влить в master', `merge:${pr}`]]), ...(status === 'unchanged' ? [['Доработать', `rework:${pr}`]] : []), ['Отклонить', `close:${pr}`]], lookButtons(pr)], { replyTo: task.root, ...(repeat ? { silent: true } : {}) });
 } else if (mode === 'plan') {
   const { ISSUE: issue, STATUS: status, RUN_URL: runUrl, DEV_MODEL: model } = process.env;
   const plan = parse('PLAN_JSON');
@@ -414,14 +420,15 @@ if (mode === 'proposals') {
   const task = taskOf({ issue: process.env.ISSUE });
   const failure = failureOf(process.env.GITHUB_RUN_ID);
   if (failure && quietFailure(failure)) { console.log('Quiet: the Telegram poll handles this failure.'); process.exit(0); }
+  const repeat = repeatNote(process.env.ISSUE);
   await send(card({
     title: `❌ Реализация сорвалась: ${task.title || `#${process.env.ISSUE}`}`,
     subtitle: taskNumbers(process.env.ISSUE),
     sections: [{ title: 'Почему', lines: failure.lines },
       ...(process.env.WIP_FILES ? [{ title: 'Сделанное сохранено', lines: [`файлов: ${process.env.WIP_FILES} — «Повторить» продолжит с этого места, а не с нуля`] }] : [])],
-    note: failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.'),
+    note: repeat || failureNote(failure, '«Повторить» — ещё раз (обычно сбой разовый); «Отложить» — вернуться позже; «Отклонить» — не делать.'),
     link: ['Журнал запуска', process.env.RUN_URL],
-  }), [['Повторить', `retry:${process.env.ISSUE}`], ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root });
+  }), [...(repeat ? [] : [['Повторить', `retry:${process.env.ISSUE}`]]), ['Отложить', `later:${process.env.ISSUE}`], ['Отклонить', `reject:${process.env.ISSUE}`]], { replyTo: task.root, ...(repeat ? { silent: true } : {}) });
 } else {
   throw new Error(`Unknown mode: ${mode}`);
 }

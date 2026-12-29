@@ -30,7 +30,7 @@ describe('the task of the day', parallel, () => {
     ['the mode is off', idle, { on: false }],
     ['it is before 10:00', idle, { at: '2026-12-30T08:30:00Z' }],
     ['today’s is already chosen', idle, { state: { day: '2026-12-30' } }],
-    ['a PR waits for the owner', () => {}],
+    ['the auto mode still works on a PR', (d) => { d.prs.length = 1; d.issue(1).labels.push('auto'); d.runs = ['Rework PR #57']; }],
     ['another task is in the queue', (d) => { idle(d); d.state({ auto: { on: true }, tasks: [1] }); }],
   ]) {
     it(`is not taken when ${name}`, async () => {
@@ -38,6 +38,13 @@ describe('the task of the day', parallel, () => {
       assert.deepEqual([r.gh, r.tg], [[], []]);
     });
   }
+  it('is taken while PRs wait for the owner, and starts', async () => {
+    const r = await tick((d) => idea(d, 71, 'S'));
+    assert.deepEqual([r.state.tasks, r.state.auto.waits], [[71], [57, 58]]);
+    const queue = (on) => run(path.join(scripts, 'factory-queue.mjs'), { db: world((d) => { d.issue(55).labels.push('accepted'); d.state({ tasks: [55], auto: { on, waits: [57, 58] } }); }) });
+    assert.equal(dispatched(await queue(true), 'factory-implement.yml').length, 1);
+    assert.equal(dispatched(await queue(false), 'factory-implement.yml').length, 0);
+  });
   it('asks the PM once when nothing fits, then says so', async () => {
     const r = await tick(idle);
     assert.equal(dispatched(r, 'pm-daily.yml').length, 1);
@@ -59,16 +66,11 @@ describe('merging by itself', parallel, () => {
     const r = await tick(ready());
     assert.match(dispatched(r, 'factory-merge.yml')[0], /pr=57 -f action=merge -f auto=true/);
     assert.deepEqual(r.pr(57).labels, ['auto']);
-    const again = await tick(ready(), { state: { tried: 'head1' } });
-    assert.deepEqual(again.gh, []);
+    assert.deepEqual(dispatched(await tick(ready(), { state: { work: { 1: { did: 'merge', head: 'head1', at: new Date().toISOString() } } } }), 'factory-merge.yml'), []);
   });
   const file = (filename, patch = '+x') => [{ filename, patch }];
   for (const [name, qa, files, options] of [
-    ['QA found problems', { verdict: 'issues' }],
-    ['the browser check got stuck', { verdict: 'blocked' }],
-    ['the tests failed', { checks: false }],
     ['old tests were changed', { testsChanged: true }],
-    ['the branch changed after QA', { head: 'old' }],
     ['it is the owner’s own task', {}, undefined, { auto: false }],
     ['it changes the mail client', {}, file('outputs/mail-dashboard/gmail-api.js')],
     ['it renames the mail client', {}, [{ filename: APP, previous_filename: 'outputs/mail-dashboard/smtp-client.js', patch: '+x' }]],
@@ -80,7 +82,10 @@ describe('merging by itself', parallel, () => {
     ['it reads the sign-in', {}, file('outputs/mail-dashboard/server.js', '+  if (!token.refresh_token) return;')],
     ['GitHub shows no patch', {}, [{ filename: APP }]],
   ]) {
-    it(`does not happen when ${name}`, async () => { assert.deepEqual((await tick(ready(qa, files, options))).gh, []); });
+    it(`does not happen when ${name}`, async () => {
+      const r = await tick(ready(qa, files, options));
+      assert.deepEqual([dispatched(r, 'factory'), r.state.auto.waits], [[], [57]]);
+    });
   }
   it('does not happen in the manual mode or while a run works on the PR', async () => {
     assert.deepEqual((await tick(ready(), { on: false })).gh, []);
@@ -90,13 +95,75 @@ describe('merging by itself', parallel, () => {
     const r = await tick(ready({}, [...file('outputs/mail-dashboard/i18n/de.json', '+"Passwort": "password"'), ...file('outputs/mail-dashboard/ROADMAP.md', '+https://x.y'), ...file(APP, "+// trashMail() is not called\n+const all = trashedMessages.length;")]));
     assert.equal(dispatched(r, 'factory-merge.yml').length, 1);
   });
-  const report = (auto, files) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['implemented'], db: world((d) => { ready({}, files, { auto })(d); d.state({ auto: { on: true } }); }),
-    env: { ISSUE: '1', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true', CHECKS_OK: 'true', HEAD_SHA: 'head1', DEV_JSON: '{}', QA_JSON: '{"verdict":"pass"}', ROUNDS: '0', RUN_URL: 'https://x' } });
+  const OLD = '2026-12-01T00:00:00Z';
+  const work = (more) => ({ state: { work: { 1: { repeats: 0, head: 'head1', at: OLD, ...more } } } });
+  for (const [name, qa, options, file, repeats] of [
+    ['QA problems are reworked', { verdict: 'issues' }, {}, 'factory-rework.yml', 0],
+    ['failed tests are reworked, the fifth time too', { checks: false, rounds: 4 }, {}, 'factory-rework.yml', 0],
+    ['a rework that changed nothing is repeated', { verdict: 'issues' }, work({ did: 'rework' }), 'factory-rework.yml', 1],
+    ['a stuck browser check is repeated', { verdict: 'blocked' }, work({ repeats: 4 }), 'factory-qa.yml', 5],
+    ['a version QA has not seen is checked', { head: 'old' }, {}, 'factory-qa.yml', 1],
+    ['a merge that did not go through is repeated', {}, work({ did: 'merge', repeats: 2 }), 'factory-merge.yml', 3],
+  ]) {
+    it(name, async () => {
+      const r = await tick(ready(qa), options);
+      assert.equal(dispatched(r, 'factory').length, 1);
+      assert.equal(dispatched(r, file).length, 1);
+      assert.equal(r.state.auto.work[1].repeats, repeats);
+      assert.deepEqual(r.state.auto.waits || [], []);
+    });
+  }
+  for (const [name, qa, options] of [
+    ['five reworks did not help', { verdict: 'issues', rounds: 5 }, {}],
+    ['five repeats did not help', { verdict: 'blocked' }, work({ repeats: 5 })],
+    ['the merge failed five times more', {}, work({ did: 'merge', repeats: 5 })],
+    ['the owner stopped the run', { verdict: 'issues' }, work({ stopped: 'head1' })],
+  ]) {
+    it(`the owner decides when ${name}`, async () => {
+      const r = await tick(ready(qa), options);
+      assert.deepEqual([dispatched(r, 'factory'), r.state.auto.waits], [[], [57]]);
+    });
+  }
+  it('a run that has just failed is left to the next poll', async () => {
+    const r = await tick((d) => { ready({ verdict: 'issues' })(d); d.runs = [{ display_title: 'Rework PR #57', status: 'completed', conclusion: 'failure', updated_at: new Date().toISOString() }]; });
+    assert.deepEqual([r.gh, r.state.auto.waits], [[], undefined]);
+  });
+  it('a failed implementation goes back to the queue, five times', async () => {
+    const lost = (d) => { d.prs = []; d.issue(1).labels.push('auto'); d.runs = [{ display_title: 'Implement proposal #1', status: 'completed', conclusion: 'failure', updated_at: OLD }]; };
+    const r = await tick(lost);
+    assert.deepEqual([r.state.tasks, r.state.auto.work[1].repeats], [[1], 1]);
+    assert.equal((await tick(lost, work({ repeats: 5 }))).state.tasks, undefined);
+    assert.equal((await tick((d) => { lost(d); d.runs[0].conclusion = 'cancelled'; })).state.tasks, undefined);
+  });
+  it('stopping a run is remembered', async () => {
+    const r = await bot(press('stop:9'), { db: world((d) => { d.state({ auto: { on: true } }); d.run = { path: '.github/workflows/factory-rework.yml', status: 'in_progress', display_title: 'Rework PR #57 (owner)' }; }) });
+    assert.equal(r.state.auto.work[1].stopped, 'head1');
+  });
+  it('the reports of failures promise the repeat only while it will happen', async () => {
+    const failed = (mode, env, state) => run(path.join(scripts, 'factory-publish.mjs'), { args: [mode], db: world((d) => { d.issue(1).labels.push('auto'); d.state({ auto: { on: true, ...state } }); }),
+      env: { ISSUE: '1', PR: '57', PR_URL: 'https://github.com/x/y/pull/57', RUN_URL: 'https://x', GITHUB_RUN_ID: '9', ...env } });
+    for (const [mode, env] of [['failed', {}], ['rework-result', { STATUS: 'unchanged', ROUND: '1' }], ['merge-result', { STATUS: 'merge-failed', AUTO: 'true' }], ['merge-result', { STATUS: 'resolved', AUTO: 'true' }]]) {
+      const [soon] = (await failed(mode, env)).tg;
+      assert.match(soon.text, /повтор 1 из 5/);
+      assert.equal(soon.disable_notification, true);
+      const [enough] = (await failed(mode, env, work({ repeats: 5 }).state)).tg;
+      assert.doesNotMatch(enough.text, /повтор \d/);
+      assert.equal(enough.disable_notification, false);
+    }
+  });
+  const report = (auto, files, { verdict = 'pass', rounds = '0' } = {}) => run(path.join(scripts, 'factory-publish.mjs'), { args: ['implemented'], db: world((d) => { ready({}, files, { auto })(d); d.state({ auto: { on: true } }); }),
+    env: { ISSUE: '1', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true', CHECKS_OK: 'true', HEAD_SHA: 'head1', DEV_JSON: '{}', QA_JSON: JSON.stringify({ verdict }), ROUNDS: rounds, RUN_URL: 'https://x' } });
   it('the QA report says what happens next and leaves the mark the poll reads', async () => {
     const r = await report(true);
     assert.match(r.tg.at(-1).text, /Волью сам/);
     assert.equal(r.tg.at(-1).disable_notification, true);
-    assert.ok(r.pr(57).comments.at(-1).endsWith(`<!-- factory-qa ${JSON.stringify(clean)} -->`));
+    assert.ok(r.pr(57).comments.at(-1).endsWith(`<!-- factory-qa ${JSON.stringify({ ...clean, rounds: 0 })} -->`));
+    const again = await report(true, undefined, { verdict: 'issues', rounds: '3' });
+    assert.match(again.tg.at(-1).text, /круг 4 из 5/);
+    // The poll starts it, not the report.
+    assert.deepEqual(dispatched(again, 'factory'), []);
+    assert.match((await report(true, undefined, { verdict: 'issues', rounds: '5' })).tg.at(-1).text, /доработок уже 5/);
+    assert.equal(dispatched(await report(false, undefined, { verdict: 'issues' }), 'factory-rework.yml').length, 1);
     const held = (await report(true, file('outputs/mail-dashboard/gmail-api.js'))).tg.at(-1);
     assert.match(held.text, /Сам не вливаю: изменён gmail-api\.js/);
     assert.equal(held.disable_notification, false);
