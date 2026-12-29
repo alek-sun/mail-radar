@@ -2237,7 +2237,7 @@ function withCustomLock(action) {
   return run;
 }
 
-// Icons a user category can get; the model picks one by meaning, the page draws it (categoryIcons in app.js).
+// Icons a user category can get; the model picks one by meaning, the page draws it (categoryIcons in page/header.js).
 const categoryIconNames = ['book', 'graduation', 'home', 'cart', 'suitcase', 'car', 'heart', 'paw', 'briefcase', 'music', 'ticket', 'gift', 'tool', 'leaf', 'dumbbell', 'food', 'globe', 'language', 'chat', 'document', 'coin', 'star', 'package', 'tag', 'mail'];
 const iconPrompt = 'icon — значок вкладки из списка: book (книги, чтение), graduation (учёба, курсы, школа), home (дом, жильё, аренда), cart (покупки, заказы), suitcase (поездки, путешествия), car (машина, транспорт), heart (здоровье, врачи), paw (животные), briefcase (работа), music (музыка, концерты), ticket (билеты, мероприятия), gift (подарки, праздники), tool (ремонт, сервис), leaf (природа, сад), dumbbell (спорт), food (еда, рестораны), globe (страны, международное), language (языки), chat (общение, сообщества), document (документы, госуслуги), coin (деньги, налоги), star (избранное, другое важное), package (доставка, посылки), tag (скидки, магазины), mail (всё остальное). Выбери самый подходящий по смыслу.';
 

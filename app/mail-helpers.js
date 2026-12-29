@@ -1,5 +1,5 @@
 import { language, plural, uiLocale } from './i18n.js';
-// Чистые функции интерфейса без DOM: их использует app.js и проверяет mail-helpers.test.js.
+// Чистые функции интерфейса без DOM: их использует страница (page/) и проверяет mail-helpers.test.js.
 
 const dayMs = 86_400_000;
 

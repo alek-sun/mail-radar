@@ -1,7 +1,7 @@
 // What the owl says, by her state: a calm, slightly grumpy and ironic owl who grumbles about the mail and the mouse (never at the user),
 // with no pet names and nothing that depends on the user's gender
 // and would love to catch the mouse but has the mail to sort.
-// Pure data and a picker, so the page (app.js) and the tests can use it.
+// Pure data and a picker, so the page and the tests can use it.
 
 // Real owl facts, told the granny way, by topic (the keys of feedbackTopics.owl in feedback.js). A like or dislike of a
 // built-in text is kept under its Russian text here: an edited text loses its rating.

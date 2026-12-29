@@ -1,5 +1,5 @@
 // Likes and dislikes of the texts Mail Radar says by itself: what is stored, which text is never shown again and what is
-// picked more often. Pure functions, shared by the page (app.js) and the server (server.js).
+// picked more often. Pure functions, shared by the page and the server (server.js).
 
 // `day` — facts of «Этот день», `mail` — the owl's facts about the mail, `owl` — her facts about owls, `line` — her other
 // lines, `mouse` — the mouse's. Topics are keys for the code; the words after them are for the model.
