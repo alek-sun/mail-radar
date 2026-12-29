@@ -160,18 +160,30 @@ test('mail is checked without a Google key', async t => {
   const results = [1, 2].map(index => ({ id: id(index), candidate: true, important: index === 1, category: 'finance', headline: `Headline ${index}`, summary: 'Pay by Friday.', events: [], level: 0 }));
   const google = { '/api/tags': [200, { models: [{ name: 'qwen3.5:4b' }] }], '/api/chat': [200, { message: { content: JSON.stringify({ results, reply: [1], ids: [] }) } }] };
   const own = plainLetter({ msgid: msgid(7), from: email, to: 'lena@example.com', labels: ['\\Sent'], subject: 'Sent by me' });
-  const app = await install(t, { mail: [...letters(2), own], google, env: { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
+  const mail = letters(2);
+  mail[0].headers += 'List-Unsubscribe: <mailto:leave@list.example?subject=stop>\r\n';
+  const app = await install(t, { mail: [...mail, own], google, env: { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
   assert.equal((await app.ask('/api/status')).configured, false);
   await app.connect();
-  let progress;
-  for (let attempt = 0; attempt < 100 && !['complete', 'error'].includes(progress?.phase); attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 50));
-    progress = await app.ask('/api/progress');
-  }
-  assert.deepEqual([progress.phase, progress.error || ''], ['complete', '']);
+  const checked = async (before = 0) => {
+    let progress;
+    for (let attempt = 0; attempt < 100 && !(['complete', 'error'].includes(progress?.phase) && progress.lastUpdated !== before); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      progress = await app.ask('/api/progress');
+    }
+    assert.deepEqual([progress.phase, progress.error || ''], ['complete', '']);
+    return progress.lastUpdated;
+  };
+  const first = await checked();
   const { messages } = await app.ask('/api/messages');
   assert.deepEqual(messages.map(item => [item.id, item.threadId, item.subject, item.headline, item.senderEmail, item.isRead]), [[id(1), id(1), 'Letter 1', 'Headline 1', 'lena@example.com', false]]);
   assert.equal(messages[0].date, app.gmail.find(msgid(1)).date.toISOString());
+
+  // «Отписано» outlives the next check, which builds the letters anew.
+  assert.equal((await app.post(`/api/messages/${id(1)}/unsubscribe`)).method, 'mailto');
+  assert.equal((await app.post('/api/refresh')).code, 202);
+  await checked(first);
+  assert.equal((await app.ask('/api/messages')).messages[0].unsubscribed, 'mailto');
 });
 
 test('«Архивировать прочитанные» takes only the letters the page shows', async t => {

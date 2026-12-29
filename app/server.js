@@ -1213,6 +1213,10 @@ async function refreshImportantMail() {
     };
     const saveCheckpoint = (overrides = {}) => withMailFileLock(async () => {
       applyArchiveOps();
+      // The check builds its letters anew: «Отписано» comes from the file, also when it was set during the check.
+      const current = await loadImportantMail();
+      const unsubscribed = new Map([...(current.messages || []), ...(current.hiddenMessages || []), ...(current.marketingMessages || [])].filter(item => item.unsubscribed).map(item => [item.id, item.unsubscribed]));
+      for (const letters of [messagesById, hiddenMessagesById, marketingById]) for (const [id, item] of letters) if (unsubscribed.has(id)) letters.set(id, { ...item, unsubscribed: unsubscribed.get(id) });
       const newMessageIds = overrides.newMessageIds || [...new Set([...(saved.newMessageIds || []), ...discoveredNewMessageIds()])];
       const markedUnread = [...readOverrides].filter(([, isRead]) => !isRead).map(([id]) => id);
       const finalNewIds = [...new Set([...newMessageIds, ...markedUnread])].filter(id => !droppedNewIds.has(id) && readOverrides.get(id) !== true);
@@ -3341,13 +3345,13 @@ async function accountRoute(req, res, url) {
     catch { return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' }); }
     const category = values?.category;
     if (category !== 'all' && !isMailCategory(category)) return json(res, 400, { error: 'Выберите категорию писем для архивации.' });
+    // Only the letters the page shows: a search or a filter hides others of the same tab.
+    if (!Array.isArray(values.ids)) return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' });
+    const shownIds = new Set(values.ids);
     acct().updatingMailState = true;
     try {
       return await withMailFileLock(async () => {
       const saved = await loadImportantMail();
-    // Only the letters the page shows: a search or a filter hides others of the same tab.
-    if (!Array.isArray(values.ids)) return json(res, 400, { error: 'Не удалось архивировать письма категории. Попробуйте ещё раз.' });
-    const shownIds = new Set(values.ids);
       const cutoff = Date.now() - periodMs();
       const cache = await loadSummaryCache();
       const getCategory = item => isMailCategory(item.category) ? item.category : isMailCategory(cache[item.id]?.category) ? cache[item.id].category : 'other';
