@@ -5,9 +5,8 @@ import {
   awaitsReply, cleanAddress, eventCountdown, mutedFilter, nearestUpcomingEvent, replyNotNeeded, senderOf
 } from '../mail-helpers.js';
 import {
-  expandedIds, isCustomCategory, loadSavedMessages, moreMenu, openReplyInChatGpt, openReplyPopover, openSender,
-  quietRender, render, renderReplyDraft, replyInline, setAwaitingReply, setCardExpanded, showSender, syncAttachMark,
-  syncReplyMark
+  expandedIds, isCustomCategory, loadSavedMessages, moreMenu, openSender, quietRender, render, setCardExpanded,
+  showSender
 } from '../app.js';
 import { api } from './connection.js';
 import { archiveMailIcon, loadCalendarSync, restoreMailIcon, trashMailIcon } from './event-actions.js';
@@ -16,6 +15,10 @@ import { cardDateParts, categoryIcon, categoryOf, formatDate } from './header.js
 import { $ } from './language.js';
 import { applyServerLists, archiveMail, collapseCard, findCard, restoreMails, trashMail } from './moves.js';
 import { setMessage, showToast } from './notices.js';
+import {
+  openReplyInChatGpt, openReplyPopover, renderReplyDraft, replyInline, setAwaitingReply, syncAttachMark,
+  syncReplyMark
+} from './replies.js';
 import { shared } from './state.js';
 
 // Any mailing can be left: «Маркетинг» always, other letters when they carry List-Unsubscribe (`canUnsubscribe` from the server).

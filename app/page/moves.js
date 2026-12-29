@@ -3,13 +3,13 @@ import './event-row.js';
 import { sentences } from '../i18n.js';
 import { mutedFilter } from '../mail-helpers.js';
 import {
-  detailsById, loadSavedMessages, quietRender, render, replyMarks, settleReplies, syncList, syncRender, targetCard,
-  trashAllMarketing
+  detailsById, loadSavedMessages, quietRender, render, syncList, syncRender, targetCard, trashAllMarketing
 } from '../app.js';
 import { api } from './connection.js';
 import { loadCalendarSync } from './event-actions.js';
 import { hideToastLine, messageText, setMessage, showToast, toastLines, toastSeq } from './notices.js';
 import { getMailById } from './read-status.js';
+import { replyMarks, settleReplies } from './replies.js';
 import { cards, reducedMotion, shared } from './state.js';
 
 // Ответы hide/restore/archive-read собраны из сохранённых данных и могут не знать прочитанность по Gmail.
