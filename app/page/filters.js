@@ -1,7 +1,7 @@
 // First: the page starts in this order.
 import './details.js';
 import { awaitsReply, filterMail, plural, searchElsewhere, senderOf } from '../mail-helpers.js';
-import { accountMenuAnchor, isTypingTarget, mailTimeOpen, owlDebug, todaySheet } from '../app.js';
+import { accountMenuAnchor, isTypingTarget, mailTimeOpen, owlDebug } from '../app.js';
 import { openedEventMenu } from './event-actions.js';
 import { categoryLabels, categoryOf } from './header.js';
 import { $ } from './language.js';
@@ -11,6 +11,7 @@ import { setRollingText } from './progress.js';
 import { replyInline, replyPopover, unsentReplies } from './replies.js';
 import { allWithTaken, categoryTabs, customPool, marketingVisible, shared } from './state.js';
 import { setFaviconBadge } from './tab-icon.js';
+import { todaySheet } from './today.js';
 
 export const isCustomCategory = category => category.startsWith('custom:');
 export const customCategoryFor = category => shared.customCategories.find(item => `custom:${item.id}` === category);

@@ -4,7 +4,6 @@ import { ratingOf } from '../feedback.js';
 import { language, languages, tr, uiLocale } from '../i18n.js';
 import { eventCountdown } from '../mail-helpers.js';
 import { splitHiddenEvents, upcomingEvents } from '../calendar-events.js';
-import { todaySheet } from '../app.js';
 import { closeDayPopover, placeDayPopover, renderDayPopover } from './day-popover.js';
 import { calendarMatch, calendarSync, calendarSyncHint, renderHiddenEvents, syncEventMenu } from './event-actions.js';
 import { capitalize, eventKinds, isoDate, markBriefly, newEventAge, renderCalendarEvent } from './event-row.js';
@@ -13,6 +12,7 @@ import { categoryLabels, categoryOf, messageCategories, updateCurrentDateTime } 
 import { $, serverKnowsLanguage } from './language.js';
 import { setRollingText } from './progress.js';
 import { reducedMotion, shared } from './state.js';
+import { todaySheet } from './today.js';
 
 // «Этот день» (today only): Dutch and world holidays and a few facts (/api/day-facts), kept for the session.
 // The first time the facts appear in an opened popover they play in: chips pop, lines slide in, years spin like a slot machine.
