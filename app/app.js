@@ -1,14 +1,16 @@
 // First: the page starts in this order.
-import { getMailById, getVisibleMailIds, observeUnreadCards } from './page/read-status.js';
+import {
+  canMute, canUnsubscribe, isMutedSender, muteSender, noReplyHint, renderMailCard, setMutedSenders, unmuteSender,
+  unsubscribeMarketing
+} from './page/cards.js';
 import { fussLines, mouseReplies, owlFactTopics, owlFacts, owlLine, pixelFussLines } from './owl-lines.js';
 import { pickWeighted, textWeight } from './feedback.js';
 import { owlSpeciesByKey } from './owl-species.js';
 import { language, languageInfo, tr, uiLocale } from './i18n.js';
 import {
   awaitsReply, cleanAddress, createActiveTime, eventCountdown, filterMail, formatMinutes, groupByDay, inLanguage,
-  isOtherLanguage, mutedFilter, nearestUpcomingEvent, plural, readReplyDraft, removeReplyDraft, replyNotNeeded,
-  replyTextLanguage, saveReplyDraft, savedReplyDrafts, searchElsewhere, senderOf, settleReplyDrafts, toLanguage,
-  updatePinnedNew
+  isOtherLanguage, plural, readReplyDraft, removeReplyDraft, replyNotNeeded, replyTextLanguage, saveReplyDraft,
+  savedReplyDrafts, searchElsewhere, senderOf, settleReplyDrafts, toLanguage, updatePinnedNew
 } from './mail-helpers.js';
 import { gmailUrl, switchAccount } from './page/accounts.js';
 import { dayFactsBlock, renderCalendar } from './page/calendar.js';
@@ -16,13 +18,12 @@ import {
   api, checkModel, openConnect, renderStartBlock, returnFocus, saveGoogleKey, updateStatus
 } from './page/connection.js';
 import {
-  archiveMailIcon, fillCalendarSlots, loadCalendarSync, openedEventMenu, redrawCalendar, restoreMailIcon,
-  setHiddenEvents, trashMailIcon
+  fillCalendarSlots, loadCalendarSync, openedEventMenu, redrawCalendar, setHiddenEvents
 } from './page/event-actions.js';
-import { capitalize, escapeText, eventKinds, isoDate, linkifyText, summaryHtml } from './page/event-row.js';
+import { capitalize, escapeText, isoDate, linkifyText } from './page/event-row.js';
 import {
-  cardDateParts, categoryIcon, categoryLabels, categoryOf, formatDate, iconSvg, loadRefreshSettings, mailPeriodDays,
-  markFrequency, messageCategories, periodLabel, renderRefreshSettings, scheduleClock, showLastUpdated, showPeriod
+  categoryLabels, categoryOf, iconSvg, loadRefreshSettings, mailPeriodDays, markFrequency, messageCategories,
+  periodLabel, renderRefreshSettings, scheduleClock, showLastUpdated, showPeriod
 } from './page/header.js';
 import { $, languageSwitchedKey, serverKnowsLanguage } from './page/language.js';
 import {
@@ -37,250 +38,12 @@ import {
   saveOwlPrefs, setOdometer, setRollingText, showIdleOwl
 } from './page/progress.js';
 import { feedback, feedbackAccount, isAllowed, loadFeedback, rateButtons } from './page/ratings.js';
+import { getMailById, getVisibleMailIds, observeUnreadCards } from './page/read-status.js';
 import {
   allWithTaken, calendarExpandedKey, cards, categoryTabs, createSlidingIndicator, customPool, jobCubes, jobRows,
   marketingLevelKey, marketingLevelOptions, marketingVisible, message, narrowPage, reducedMotion,
   refreshFrequencyOptions, shared, skipAutoRefreshKey, storage, suppressAutoReadUntilExit
 } from './page/state.js';
-
-// Any mailing can be left: «Маркетинг» always, other letters when they carry List-Unsubscribe (`canUnsubscribe` from the server).
-const canUnsubscribe = item => !item.unsubscribed && shared.activeCategory !== 'trash' && (item.marketing || shared.marketingMessages.some(mail => mail.id === item.id) || item.canUnsubscribe === true);
-
-// The server keeps `unsubscribed` on the letter; the page marks its copies the same way, so the button goes.
-function markUnsubscribed(id, method) {
-  const mark = list => list.map(mail => mail.id === id ? { ...mail, unsubscribed: method } : mail);
-  shared.allMessages = mark(shared.allMessages);
-  shared.hiddenMessages = mark(shared.hiddenMessages);
-  shared.marketingMessages = mark(shared.marketingMessages);
-}
-
-// Leaving a mailing cannot be undone, so it waits 6 s with «Отменить», like «Вернуть из архива и пометить непрочитанными».
-// One at a time per letter: the card and the details both have the button, and a second click must not send twice.
-const unsubscribing = new Set();
-function unsubscribeMarketing(item) {
-  if (unsubscribing.has(item.id)) return;
-  unsubscribing.add(item.id);
-  const sender = item.senderName || 'рассылки';
-  let cancelled = false;
-  const timer = setTimeout(async () => {
-    if (cancelled) return;
-    try {
-      const result = await api(`/api/messages/${encodeURIComponent(item.id)}/unsubscribe`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
-      if (result.method !== 'link') markUnsubscribed(item.id, result.method);
-      if (result.method === 'link') window.open(result.url, '_blank', 'noopener');
-      const lead = result.method === 'link' ? `Открыта страница отписки от ${sender}: подтвердите отписку там. `
-        : result.method === 'mailto' ? `Письмо об отписке от ${sender} отправлено. ` : `Вы отписались от ${sender}. `;
-      // Only a «Маркетинг» mailing goes to the Gmail Trash after it; another letter (a bank, an event) stays where it is.
-      if (!shared.marketingMessages.some(mail => mail.id === item.id)) {
-        render();
-        return void showToast(lead.trim());
-      }
-      if (!await trashMail(item, { lead })) { render(); showToast(lead.trim()); }
-    } catch (error) {
-      // The message bar may be scrolled away; the toast is always in view.
-      setMessage(error.message, 'error');
-      showToast(error.message);
-    } finally { unsubscribing.delete(item.id); }
-  }, 6_000);
-  showToast(`Отписываюсь от ${sender}…`, { actionLabel: 'Отменить', onAction: () => { cancelled = true; clearTimeout(timer); unsubscribing.delete(item.id); showToast('Отписка отменена.'); } });
-}
-
-// «Скрыть отправителя» in the details: letters from that exact address leave every tab, the calendar and the counters, now
-// and after later checks; security letters stay. Gmail and Google Calendar are not touched, so it can always be undone.
-const isMutedSender = item => shared.mutedSenders.some(sender => cleanAddress(sender.email) === cleanAddress(item.senderEmail));
-const canMute = item => shared.activeCategory !== 'trash' && Boolean(cleanAddress(item.senderEmail));
-function setMutedSenders(list) {
-  // Every poll brings the list: the menu is rebuilt only when it has changed.
-  if (JSON.stringify(list) === JSON.stringify(shared.mutedSenders)) return;
-  shared.mutedSenders = list;
-  renderMutedSenders();
-}
-const mutedRequest = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
-async function muteSender(item) {
-  shared.mailEpoch++;
-  const { email, mutedSenders: next } = await mutedRequest('/api/muted-senders', { id: item.id });
-  shared.mailEpoch++;
-  const isMuted = mutedFilter(next);
-  await Promise.all([...shared.allMessages, ...shared.hiddenMessages, ...shared.marketingMessages].filter(isMuted).map(mail => collapseCard(findCard(mail.id))));
-  setMutedSenders(next);
-  applyServerLists();
-  quietRender();
-  void loadCalendarSync();
-  showToast(isMuted(item) ? `Письма от ${email} скрыты. В Gmail ничего не изменилось.` : `Письма от ${email} скрыты, кроме «Безопасности». В Gmail ничего не изменилось.`, { actionLabel: 'Отменить', onAction: () => void unmuteSender(email) });
-}
-async function unmuteSender(email) {
-  try {
-    const result = await mutedRequest('/api/muted-senders/remove', { email });
-    shared.mailEpoch++;
-    setMutedSenders(result.mutedSenders);
-    await loadSavedMessages();
-    quietRender();
-    showToast(`Письма от ${email} снова показываются.`);
-  } catch (error) { setMessage(error.message, 'error'); }
-}
-// «⋯ → Почта → Скрытые отправители».
-function renderMutedSenders() {
-  const list = $('#muted-list');
-  $('#muted-note').textContent = shared.mutedSenders.length
-    ? 'Письма из «Безопасности» всё равно видны. В Gmail ничего не меняется, события в Google Календаре остаются.'
-    : 'Пока никого. Отправителя можно скрыть в подробностях письма.';
-  list.replaceChildren(...shared.mutedSenders.map(({ email, name }) => {
-    const row = document.createElement('li');
-    const sender = document.createElement('span');
-    sender.className = 'muted-sender';
-    if (name && cleanAddress(name) !== cleanAddress(email)) sender.append(name);
-    const address = document.createElement('span');
-    address.className = 'muted-sender-address';
-    address.textContent = email;
-    sender.append(address);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Вернуть';
-    button.setAttribute('aria-label', `Снова показывать письма от ${email}`);
-    button.addEventListener('click', async event => {
-      // The row goes with the click: without this the menu would take it for a click outside and close.
-      event.stopPropagation();
-      const index = [...list.children].indexOf(row);
-      button.disabled = true;
-      await unmuteSender(email);
-      button.disabled = false;
-      // The keyboard stays in the menu, on the row that took this one's place, scrolled into view: the next Enter must not bring back a sender out of sight.
-      if (!button.isConnected && moreMenu.open) {
-        const buttons = list.querySelectorAll('button');
-        (buttons[Math.min(index, buttons.length - 1)] || moreMenu.querySelector('[data-section="mail"] > summary')).focus();
-      }
-    });
-    row.append(sender, button);
-    return row;
-  }));
-}
-
-// The sender, the headline and the offer link are the same on both kinds of cards, so a click does the same in every tab.
-// The sender: a button that leaves only their letters; plain text without a name, or when the list is already theirs.
-function cardSender(item) {
-  const content = `<svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span class="mail-sender-name">${escapeText(item.senderName || '')}</span>`;
-  return senderOf(item) && senderOf(item) !== openSender()
-    ? `<button type="button" class="mail-sender" title="Показать только письма этого отправителя">${content}</button>`
-    : `<span class="mail-sender">${content}</span>`;
-}
-// The headline: plain text, so a click on it toggles the details like the rest of the card; Gmail opens from the details.
-const cardHeadline = item => `<span class="mail-headline-text">${escapeText(item.headline || item.subject || 'Важное письмо')}</span>`;
-// The seller's page, only for a mailing with a valid http(s) link.
-function cardOffer(item) {
-  let url;
-  try { url = new URL(item.url); } catch { return ''; }
-  if (!/^https?:$/.test(url.protocol)) return '';
-  return `<a class="offer-link" href="${escapeText(url.href)}" target="_blank" rel="noreferrer nofollow" title="${escapeText(`Перейти к предложению: ${url.host}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg><span class="offer-label">Открыть предложение</span></a>`;
-}
-
-// One short line per offer: sender, the gain, last day and promo code; a click opens the same details as on a letter.
-function renderMarketingCard(item, archived = false) {
-  const card = document.createElement('article');
-  card.dataset.messageId = item.id;
-  card.tabIndex = -1;
-  card.className = `card is-marketing${archived ? ' archived-mail' : ''}${item.isRead !== true ? ' unread-mail' : ''}`;
-  const until = item.until ? eventCountdown(item.until) : null;
-  const untilText = item.until ? `до ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${item.until}T12:00:00`)).replace('.', '')}` : '';
-  const actionLabel = archived ? 'Вернуть в список' : 'В архив';
-  card.innerHTML = `<div class="mkt-row">
-      ${cardSender(item)}
-      <span class="mkt-headline">${cardHeadline(item)}</span>
-      ${untilText ? `<span class="mkt-until${until?.soon ? ' is-soon' : ''}" title="Последний день предложения">${escapeText(untilText)}</span>` : ''}
-      ${item.code ? `<button type="button" class="mkt-code" title="Скопировать промокод">${escapeText(item.code)}</button>` : ''}
-      ${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}
-      ${cardOffer(item)}
-      <div class="mail-title-actions"><button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button><button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button><button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-    </div>
-    ${item.details ? `<p class="mkt-details">${escapeText(item.details)}</p>` : ''}
-    <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
-  if (expandedIds.has(item.id)) setCardExpanded(card, true);
-  card.querySelector('button.mail-sender')?.addEventListener('click', () => showSender(item));
-  const unsub = card.querySelector('.mkt-unsub');
-  if (!canUnsubscribe(item)) unsub.remove();
-  else unsub.addEventListener('click', () => unsubscribeMarketing(item));
-  card.querySelector('.mkt-code')?.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(item.code); showToast(`Промокод ${item.code} скопирован.`); }
-    catch { setMessage('Не удалось скопировать промокод. Попробуйте ещё раз.', 'error'); }
-  });
-  const trashButton = card.querySelector('.mail-trash');
-  trashButton.addEventListener('click', async () => {
-    trashButton.disabled = true;
-    if (!await trashMail(item)) trashButton.disabled = false;
-  });
-  const actionButton = card.querySelector('.mail-action');
-  actionButton.addEventListener('click', async () => {
-    actionButton.disabled = true;
-    if (!(archived ? await restoreMails([item.id]) : await archiveMail(item))) actionButton.disabled = false;
-  });
-  return card;
-}
-
-const noReplyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="m10 8 4 4M14 8l-4 4"/></svg>';
-const noReplyHint = 'Убрать письмо из «Ждут ответа». Оно останется в списке, в Gmail ничего не меняется';
-
-function renderMailCard(item, archived = false) {
-  // In an own category a mailing is a letter like any other: the ordinary card, with the headline and summary the model
-  // wrote for it (the subject until then).
-  if (item.marketing && !isCustomCategory(shared.activeCategory) && shared.activeCategory !== 'all') return renderMarketingCard(item, archived);
-  if (item.marketing && !item.summary) item = { ...item, headline: item.subject };
-  const card = document.createElement('article');
-  card.dataset.messageId = item.id;
-  card.tabIndex = -1;
-  const isRead = item.isRead === true;
-  card.className = `card${archived ? ' archived-mail' : ''}${!isRead ? ' unread-mail' : ''}`;
-  const actionLabel = archived ? 'Вернуть в список' : 'В архив';
-  const category = categoryOf(item);
-  card.dataset.category = category;
-  const nearestEvent = archived ? null : nearestUpcomingEvent(item.events);
-  // The card chip is only for the coming week; later events stay in the calendar.
-  const nearestCountdown = nearestEvent && eventCountdown(nearestEvent.date);
-  const countdown = nearestCountdown && nearestCountdown.days <= 7 ? nearestCountdown : null;
-  const eventChip = countdown
-    ? `<span class="event-chip${countdown.soon ? ' is-soon' : ''}" title="${escapeText(`${tr(eventKinds[nearestEvent.kind] || 'Событие')}: ${nearestEvent.title}, ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(new Date(`${nearestEvent.date}T12:00:00`))}`)}">${categoryIcon('appointments')}${escapeText(capitalize(countdown.label))}</span>`
-    : '';
-  // Answered or marked «Ответ не нужен»: the reply buttons stay, but quiet like the other actions (index.html).
-  card.classList.toggle('is-replied', Boolean(item.replied));
-  card.classList.toggle('is-no-reply', replyNotNeeded(item));
-  const noReplyChip = replyNotNeeded(item) ? `<span class="event-chip no-reply-chip">${noReplyIcon}<span>Ответ не нужен</span></span>` : '';
-  // One press clears the letter while «Ждут ответа» is on; otherwise the same button is in the details.
-  const noReplyButton = shared.replyFilter && awaitsReply(item) ? `<button type="button" class="no-reply-button" title="${noReplyHint}">${noReplyIcon}<span>Ответ не нужен</span></button>` : '';
-  const repliedChip = item.replied ? '<span class="event-chip replied-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Отвечено</span>' : '';
-  // A one-time code of a letter under a day old (`signInCode` from the server).
-  const codeChip = item.signInCode && shared.activeCategory !== 'trash'
-    ? `<button type="button" class="code-chip"><span class="code-value">${escapeText(item.signInCode)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg><span>Скопировать код</span></button>`
-    : '';
-  card.innerHTML = `<div class="mail-title-row"><h2 class="mail-headline">${cardHeadline(item)}</h2>
-    <div class="mail-title-actions">${canUnsubscribe(item) ? `<button type="button" class="mkt-unsub" aria-label="Отписаться от рассылки" title="Отписаться от рассылки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V6H4v12h9"/><path d="m4 7 8 6 8-6"/><path d="M16 18h6"/></svg></button>` : ''}<button type="button" class="mail-action" aria-label="${actionLabel}" title="${actionLabel}">${archived ? restoreMailIcon : archiveMailIcon}</button><button type="button" class="mail-trash" aria-label="Удалить в корзину Gmail" title="Удалить в корзину Gmail">${trashMailIcon}</button>${item.canReply ? `<button type="button" class="mail-reply-gpt" aria-label="Ответ в ChatGPT" title="Ответ в ChatGPT: открыть ChatGPT с готовым промптом и текстом письма"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5Z"/><path d="M12 7.5v5M9.5 10h5"/></svg></button><button type="button" class="mail-reply-local" aria-label="Быстрый ответ" title="Быстрый ответ: черновик локальной моделью во всплывающем окне"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg></button>` : ''}<button type="button" class="mail-expand" aria-expanded="false" aria-controls="details-${escapeText(item.id)}" aria-label="Подробнее" title="Подробнее"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
-    <p class="mail-meta">${cardSender(item)}<span class="mail-date" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>${escapeText(cardDateParts(item.date).day)}</span><span class="mail-when"><time datetime="${escapeText(item.date)}" title="${escapeText(formatDate(item.date))}"><svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>${escapeText(cardDateParts(item.date).time)}</time></span>${codeChip}${eventChip}${repliedChip}${noReplyChip}${noReplyButton}${item.unsubscribed ? `<span class="mkt-unsubscribed" title="${item.unsubscribed === 'mailto' ? 'Письмо об отписке отправлено' : 'Отписка принята рассылкой'}">Отписано</span>` : ''}${cardOffer(item)}</p>
-    <div class="summary-plate"><div class="ai-summary">${summaryHtml(item.summary || '')}</div></div>
-    <div class="mail-details" id="details-${escapeText(item.id)}"><div class="mail-details-inner"></div></div>`;
-  if (expandedIds.has(item.id)) setCardExpanded(card, true);
-  card.querySelector('button.mail-sender')?.addEventListener('click', () => showSender(item));
-  card.querySelector('.mkt-unsub')?.addEventListener('click', () => unsubscribeMarketing(item));
-  card.querySelector('.code-chip')?.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(item.signInCode); showToast(`Код ${item.signInCode} скопирован.`); }
-    catch { setMessage('Не удалось скопировать код. Попробуйте ещё раз.', 'error'); }
-  });
-  const trashButton = card.querySelector('.mail-trash');
-  trashButton.addEventListener('click', async () => {
-    trashButton.disabled = true;
-    if (!await trashMail(item)) trashButton.disabled = false;
-  });
-  // Reply buttons only on letters that can take a reply (`canReply` from the server: no no-reply senders, lists, robots).
-  card.querySelector('.mail-reply-gpt')?.addEventListener('click', () => void openReplyInChatGpt(item));
-  const replyButton = card.querySelector('.mail-reply-local');
-  replyButton?.addEventListener('click', () => openReplyPopover(replyButton, item));
-  card.querySelector('.no-reply-button')?.addEventListener('click', () => void setAwaitingReply(item, false));
-  if (replyInline.has(item.id)) renderReplyDraft(card, item);
-  syncReplyMark(card);
-  syncAttachMark(card);
-  const actionButton = card.querySelector('.mail-action');
-  actionButton.addEventListener('click', async () => {
-    actionButton.disabled = true;
-    if (!(archived ? await restoreMails([item.id]) : await archiveMail(item))) actionButton.disabled = false;
-  });
-  return card;
-}
 
 // Replies. ChatGPT: the tab opens at the click (a later window.open is blocked) and gets the prompt with the letter
 // once the server has fetched it from Gmail. Local: the draft from the local model shows under the summary, editable,
@@ -288,7 +51,7 @@ function renderMailCard(item, archived = false) {
 // id → { status: 'busy' | 'ready' | 'error', text, shown, versions, language, … }. `shown` is the language of the text,
 // `language` the letter's; `versions` keeps the same reply by language, good for as long as versions[shown] is the text.
 const replyDrafts = new Map();
-const replyInline = new Set(); // letters whose full draft is open under the details
+export const replyInline = new Set(); // letters whose full draft is open under the details
 let replyPopover = null; // { element, item, button }
 // Replies the user has changed are also kept in the browser (mail-helpers.js), so a reload does not lose them. In the
 // draft: `stored` — what is saved now, `kept` — a rewritten draft that took the place of a saved reply.
@@ -336,7 +99,7 @@ function haveReply(item) {
   return true;
 }
 // «Неотправленный ответ» on the card, put in and taken out in place: the list signature does not know about drafts.
-function syncReplyMark(card) {
+export function syncReplyMark(card) {
   const mark = card.querySelector('.draft-chip');
   if (!card.querySelector('.mail-reply-local') || !savedReply(card.dataset.messageId)) mark?.remove();
   else if (!mark) card.querySelector('.mail-meta').insertAdjacentHTML('beforeend', '<span class="event-chip draft-chip" title="Ответ сохранён в этом браузере. Его откроет «Быстрый ответ» или «Ответить»"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19l-4 1Z"/><path d="m14 7 3 3"/></svg>Неотправленный ответ</span>');
@@ -344,7 +107,7 @@ function syncReplyMark(card) {
 // The paperclip next to the time, put in and taken out in place when the loaded details know better. The compact rows of
 // «Маркетинг» have no place for it.
 const attachmentIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.6 1.6 0 0 1-2.3-2.3l7.3-7.3"/></svg>';
-function syncAttachMark(card) {
+export function syncAttachMark(card) {
   const mark = card.querySelector('.attach-chip');
   if (!hasAttachments(card.dataset.messageId)) mark?.remove();
   else if (!mark) card.querySelector('.mail-when')?.insertAdjacentHTML('beforeend', `<span class="attach-chip" role="img" aria-label="Есть вложения" title="Есть вложения">${attachmentIcon}</span>`);
@@ -353,7 +116,7 @@ function syncAttachMark(card) {
 export function forgetReplies(ofAccount) {
   for (const { account, id } of savedReplyDrafts(replyStore)) if (ofAccount(account)) removeReplyDraft(replyStore, account, id);
 }
-async function openReplyInChatGpt(item) {
+export async function openReplyInChatGpt(item) {
   const tab = window.open('', '_blank');
   try {
     const { prompt, truncated } = await api(`/api/messages/${encodeURIComponent(item.id)}/reply-prompt`, { method: 'POST', signal: AbortSignal.timeout(20_000) });
@@ -425,7 +188,7 @@ function keepReplyMark(id, dismissed) {
 }
 const replyMarking = new Set(); // letters whose mark is on its way
 // `undo`: «Отменить» of the mark, { refilter } — with the place where it had switched «Ждут ответа» off.
-async function setAwaitingReply(item, awaiting, { undo = null } = {}) {
+export async function setAwaitingReply(item, awaiting, { undo = null } = {}) {
   const { id } = item;
   if (replyMarking.has(id)) return;
   replyMarking.add(id);
@@ -474,7 +237,7 @@ function closeReplyPopover() {
   if (heldUnsent.size) syncUnsentFilter();
 }
 // The pencil: a quick reply in a popover under the button.
-function openReplyPopover(button, item) {
+export function openReplyPopover(button, item) {
   if (replyPopover?.item.id === item.id) return closeReplyPopover();
   closeReplyPopover();
   const element = document.createElement('div');
@@ -516,7 +279,7 @@ function openReplyInline(card, item) {
   if (haveReply(item)) renderReplyDraft(card, item);
   else void generateReplyDraft(item);
 }
-function renderReplyDraft(card, item) {
+export function renderReplyDraft(card, item) {
   let box = card.querySelector(':scope > .reply-draft');
   if (!replyInline.has(item.id) || !replyDrafts.has(item.id)) { box?.remove(); return; }
   if (!box) {
@@ -1047,7 +810,7 @@ export const expandedIds = new Set();
 export const detailsById = new Map();
 const originalsById = new Map(); // id → { open, status: 'loading' | 'ready' | 'error', text, truncated, error }
 
-function setCardExpanded(card, expanded) {
+export function setCardExpanded(card, expanded) {
   card.classList.toggle('is-expanded', expanded);
   const toggle = card.querySelector('.mail-expand');
   toggle.setAttribute('aria-expanded', String(expanded));
@@ -1241,7 +1004,7 @@ const unsentShown = () => new Set([...unsentReplies(), ...[...heldUnsent].filter
 const replyFilters = () => ({ replyOnly: shared.replyFilter, unsent: unsentFilter ? unsentShown() : null });
 // The sender whose letters alone are shown: { name, category, id } (id — the letter it was opened from). It belongs to the
 // tab it was opened in and goes away on a tab switch, or when the tab has no letter from them left.
-const openSender = () => (shared.senderFilter?.category === shared.activeCategory ? shared.senderFilter.name : '');
+export const openSender = () => (shared.senderFilter?.category === shared.activeCategory ? shared.senderFilter.name : '');
 const senderMessages = () => filterMail(categoryMessages(), { sender: openSender() });
 function visibleMessages() {
   return filterMail(categoryMessages(), { query: shared.searchQuery, sender: openSender(), ...replyFilters() });
@@ -1281,7 +1044,7 @@ $('#unsent-filter').addEventListener('click', () => {
   quietRender();
 });
 
-function showSender(item) {
+export function showSender(item) {
   shared.senderFilter = { name: senderOf(item), category: shared.activeCategory, id: item.id };
   quietRender();
   // From far down the list the page goes back up to the chip, or it would stay out of sight above.
@@ -2298,7 +2061,7 @@ document.addEventListener('keydown', event => {
   }
 });
 
-const moreMenu = $('#more-menu');
+export const moreMenu = $('#more-menu');
 moreMenu.addEventListener('click', event => {
   if (event.target.closest('.menu-item')) moreMenu.open = false;
 });
