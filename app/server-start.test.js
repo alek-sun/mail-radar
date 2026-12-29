@@ -313,6 +313,24 @@ test('the model checklist: only the chosen model is downloaded, a reload finds t
   assert.deepEqual([done.modelReady, done.pull, pulls.length], [true, null, 1]);
 });
 
+test('another site can neither disconnect an account nor read the mail', async t => {
+  const app = await install(t, twoAccounts);
+  await fs.mkdir(path.join(app.data, 'accounts', 'work'), { recursive: true });
+  // fetch() does not let a test set Host.
+  const ask = (method, url, headers) => new Promise((resolve, reject) => {
+    http.request(app.base + url, { method, headers }, response => { response.resume(); response.on('end', () => resolve(response.statusCode)); }).on('error', reject).end();
+  });
+  const foreign = [{ Origin: 'https://evil.example' }, { Origin: 'null' }, { Host: `evil.example:${new URL(app.base).port}` }];
+  // Every route of the server is behind the same check, a new one too.
+  const code = await fs.readFile(path.join(source, 'server.js'), 'utf8');
+  const routes = [...code.matchAll(/req\.method === '([A-Z]+)' && url\.pathname === '([^']+)'/g)].map(match => match.slice(1));
+  assert.ok(routes.length > 40 && routes.some(([, url]) => url === '/api/disconnect'), String(routes.length));
+  for (const [method, url] of routes) for (const headers of foreign) assert.equal(await ask(method, url, headers), 403, `${method} ${url} ${JSON.stringify(headers)}`);
+  assert.equal(await exists(path.join(app.data, 'accounts', 'work')), true);
+  const { port } = new URL(app.base);
+  for (const name of ['localhost', '127.0.0.1']) assert.equal(await ask('GET', '/api/messages', { Host: `${name}:${port}`, Origin: `http://${name}:${port}` }), 200, name);
+});
+
 test('an existing install keeps its tabs', async t => {
   const kept = { hiddenCategories: [], suggestCategories: false };
   const cases = {

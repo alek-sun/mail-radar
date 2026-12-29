@@ -4,7 +4,7 @@ import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl,
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { awaitsReply, filterMail, replyNotNeeded, senderOf } from './mail-helpers.js';
-import { isForeignOrigin } from './mail-helpers.js';
+import { isForeignHost, isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 import { modelChecklist, startState } from './mail-helpers.js';
@@ -330,6 +330,11 @@ test('parseListUnsubscribe prefers one-click, then mailto, then a link', () => {
   assert.deepEqual(parseListUnsubscribe('<https://shop.example/u/1>'), { method: 'link', url: 'https://shop.example/u/1' });
   assert.equal(parseListUnsubscribe('<http://insecure.example/u>'), null);
   assert.equal(parseListUnsubscribe(''), null);
+});
+
+test('isForeignHost lets in only the two local names on the own port', () => {
+  for (const host of ['localhost:8765', '127.0.0.1:8765']) assert.equal(isForeignHost(host, 8765), false, host);
+  for (const host of [undefined, '', 'evil.example:8765', 'localhost', 'localhost:9999', 'localhost:8765.evil.example', '127.0.0.1.evil.example:8765']) assert.equal(isForeignHost(host, 8765), true, String(host));
 });
 
 test('isForeignOrigin lets in only the local page on its own port', () => {

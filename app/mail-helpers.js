@@ -285,6 +285,12 @@ export function isForeignOrigin(origin, port) {
   return Boolean(origin) && origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`;
 }
 
+// Whether a request was sent to another name than this computer's. A site can point its own domain at 127.0.0.1 (DNS
+// rebinding) and then read the answers as its own, without an Origin header.
+export function isForeignHost(host, port) {
+  return host !== `localhost:${port}` && host !== `127.0.0.1:${port}`;
+}
+
 // A date without its day number, for a line where the day rolls on its own: `mark` is what sticks to the day («.» in
 // German), `month` is the rest as the language writes it («декабря», «de diciembre», «December 2024»); `short` shortens the month.
 export function dayAndMonth(date, { withYear = false, short = false, locale = uiLocale() } = {}) {
