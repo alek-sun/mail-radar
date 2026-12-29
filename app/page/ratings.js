@@ -2,8 +2,9 @@
 import './day-popover.js';
 import { feedbackStore, isRejected, rateText, ratingOf } from '../feedback.js';
 import { tr } from '../i18n.js';
-import { api, dropRejectedLines, prepareOwlMailFacts, todaySheet } from '../app.js';
+import { dropRejectedLines, prepareOwlMailFacts, todaySheet } from '../app.js';
 import { dayFactsBlock, dayFactsCache, refreshDayFacts } from './calendar.js';
+import { api } from './connection.js';
 import { $ } from './language.js';
 import { hideToastLine, setMessage, showToast, toastSeq } from './notices.js';
 
