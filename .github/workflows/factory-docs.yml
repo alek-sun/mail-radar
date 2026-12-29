@@ -38,6 +38,8 @@ jobs:
       run: ${{ steps.gate.outputs.run }}
       changed: ${{ steps.commit.outputs.changed }}
       writer: ${{ steps.writer.outputs.structured_output }}
+      # Set when the screenshots could not be re-shot: the commit from which they are still to be checked.
+      shots_pending: ${{ steps.shots.outcome == 'failure' && steps.gate.outputs.shots_base || '' }}
     env:
       MARK: 'Mail Radar: docs brought up to date (factory)'
       REASON: ${{ inputs.reason || 'schedule' }}
@@ -83,7 +85,11 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$code" = 0 ]; then echo run=false >> "$GITHUB_OUTPUT"; exit 0; fi
           echo run=true >> "$GITHUB_OUTPUT"
           # Screenshots are re-shot only when something a person sees changed: then the server and Playwright are needed.
-          ui=$(git diff --name-only "$base" HEAD -- outputs/mail-dashboard | grep -Ev '^outputs/mail-dashboard/(server\.js|.*\.test\.js|tools/|.*\.md$)' | head -1)
+          # A pass that had to skip them leaves a trailer in its commit, and the next pass looks from that commit on.
+          shots=$(git log -1 --format=%B "$base" | sed -nE 's/^Screenshots-pending-since: ([0-9a-f]{40})$/\1/p' | head -1)
+          [ -n "$shots" ] && git merge-base --is-ancestor "$shots" HEAD || shots=$base
+          echo "shots_base=$shots" >> "$GITHUB_OUTPUT"
+          ui=$(git diff --name-only "$shots" HEAD -- outputs/mail-dashboard | grep -Ev '^outputs/mail-dashboard/(server\.js|.*\.test\.js|tools/|.*\.md$)' | head -1)
           echo "ui=$([ -n "$ui" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           mkdir -p .factory-docs
           echo "$base" > .factory-docs/base.txt
@@ -91,6 +97,10 @@ jobs:
           git diff --stat "$base" HEAD > .factory-docs/diffstat.txt
 
       - name: Start the server and Playwright for screenshots
+        id: shots
+        # Without screenshots the texts are still updated, and the report says so.
+        continue-on-error: true
+        timeout-minutes: 10
         if: steps.gate.outputs.run == 'true' && steps.gate.outputs.ui == 'true'
         run: |
           # A second try covers a flaky apt or CDN download; the log shows what failed.
@@ -112,6 +122,8 @@ jobs:
           prompt: |
             Прочитай `.claude/agents/tech-writer.md`, раздел «Работник Docs в облаке», и приведи документы в соответствие с кодом. `docs/factory/` (описание фабрики, обзор, слайды) не трогай: его обновляют коммиты, которые меняют фабрику.
             ${{ steps.gate.outputs.ui == 'false' && 'Интерфейс с прошлого раза не менялся: скриншоты не переснимай (сервер и Playwright не запущены).' || '' }}
+            ${{ steps.shots.outcome == 'failure' && 'Подготовить сервер и Playwright не удалось: скриншоты не переснимай, обнови только тексты.' || '' }}
+            ${{ steps.shots.outcome == 'success' && steps.gate.outputs.shots_base != '' && format('Скриншоты сверяй с изменениями вида с коммита {0}: `git diff {0} HEAD -- <файл>`.', steps.gate.outputs.shots_base) || '' }}
             Ответ — только структурированный результат.
           claude_args: |
             --model ${{ env.WRITER_MODEL }}
@@ -183,13 +195,15 @@ jobs:
           REASON: ${{ inputs.reason || 'schedule' }}
           RETRY: ${{ inputs.retry || false }}
           WRITER_JSON: ${{ needs.docs.outputs.writer }}
+          SHOTS_PENDING: ${{ needs.docs.outputs.shots_pending }}
           # The owner is the author of the factory's commits, the bot is the committer and co-author.
           GIT_AUTHOR_NAME: Irina Fediaeva
           GIT_AUTHOR_EMAIL: const.sunrise@gmail.com
         run: |
           summary=$(node -e 'console.log(JSON.parse(process.env.WRITER_JSON || "{}").summary_en || "")')
-          printf '%s\n\n%s\n\nGenerated-by: factory tech-writer (%s)\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n' \
-            "$MARK" "$summary" "$WRITER_MODEL" > /tmp/message.txt
+          pending=${SHOTS_PENDING:+"Screenshots-pending-since: $SHOTS_PENDING"$'\n'}
+          printf '%s\n\n%s\n\n%sGenerated-by: factory tech-writer (%s)\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n' \
+            "$MARK" "$summary" "$pending" "$WRITER_MODEL" > /tmp/message.txt
           commit=$(.github/scripts/factory-take.sh /tmp/change/change.bundle /tmp/message.txt "$GITHUB_SHA")
           if git diff --name-only "$GITHUB_SHA" "$commit" | grep -E '^docs/factory/' || git diff --name-only "$GITHUB_SHA" "$commit" | grep -vE '\.md$|^docs/|^\.claude/agents/'; then
             echo "::error::The docs change touches files other than docs, or docs/factory/: nothing is published"; exit 1
@@ -246,6 +260,7 @@ jobs:
           CHANGED: ${{ needs.docs.outputs.changed }}
           GIST: ${{ needs.publish.outputs.gist }}
           SHA: ${{ needs.publish.outputs.sha }}
+          SHOTS_PENDING: ${{ needs.docs.outputs.shots_pending }}
           REASON: ${{ inputs.reason || 'schedule' }}
           WRITER_JSON: ${{ needs.docs.outputs.writer }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

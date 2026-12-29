@@ -533,6 +533,15 @@ describe('the gist', parallel, () => {
     assert.match((await docs('', { env: { REASON: 'telegram', CHANGED: 'false' } })).tg[0].text, /всё актуально/);
     assert.match((await docs('', { env: { STATUS: 'failure' } })).tg[0].text, /не обновлены/);
   });
+  it('Docs tells about skipped screenshots even when nobody asked for the run', async () => {
+    const env = { SHOTS_PENDING: 'a'.repeat(40) };
+    const updated = (await docs('', { env })).tg[0].text;
+    assert.match(updated, /Документы обновлены/);
+    assert.match(updated, /Скриншоты не проверены/);
+    const same = (await docs('', { env: { ...env, CHANGED: 'false' } })).tg[0].text;
+    assert.match(same, /Тексты уже соответствуют/);
+    assert.match(same, /Скриншоты не проверены/);
+  });
   it('Docs gives the button when it could not ask', async () => {
     const r = await docs('true', { db: world((d) => { d.issue(31).labels = ['other']; }) });
     assert.deepEqual(buttons(r.tg[0]), [['gist:0']]);

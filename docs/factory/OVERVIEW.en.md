@@ -104,7 +104,7 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 
 - **One thread per task**: messages about a task reply to its proposal. While an implementation, plan, rework, merge or QA run goes, one message in the thread shows its stages and minutes and is refreshed by every poll; it is deleted when the run ends, because the result comes as its own message. Message ids are kept in a hidden `factory-tg` block of the issue.
 - **Pinned status**: one short pinned message shows what to decide, what runs now and what is left of the Claude subscription's 5-hour and weekly limits as of the last agent run. `/status` moves it to the end of the chat instead of sending a copy.
-- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons, failure reports included, make a sound; the rest arrive silently, and so does a QA report that already started a rework. Several proposals at once make one sound. A routine Docs success and an empty morning note are not sent.
+- **Receipts and sound**: a pressed message gets the time, the outcome and a link to the started run. Messages with buttons, failure reports included, make a sound; the rest arrive silently, and so does a QA report that already started a rework. Several proposals at once make one sound. A routine Docs success and an empty morning note are not sent; a Docs run that had to skip the screenshots (the browser could not be set up) updates the texts and says so.
 
 ## Feedback loops
 

@@ -324,15 +324,16 @@ if (mode === 'proposals') {
   }
   else {
     const copies = gistUpdate(changed === 'true' && gist === 'true');
-    // A success is told only to the owner who asked for it, or with the button when the gist needs a hand.
+    const noShots = process.env.SHOTS_PENDING ? '⚠️ Скриншоты не проверены: не удалось подготовить браузер. Проверю при следующем обновлении, сейчас — /docs.' : '';
+    // A success is told only to the owner who asked for it, when the screenshots were skipped, or with the button when the gist needs a hand.
     const asked = reason === 'manual' || reason === 'telegram';
-    if (!asked && !copies.buttons) console.log('Docs are up to date, no message.');
-    else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: 'Документы и скриншоты уже соответствуют коду.' }));
+    if (!asked && !copies.buttons && !noShots) console.log('Docs are up to date, no message.');
+    else if (changed !== 'true') await send(card({ title: '📝 Docs: всё актуально', subtitle: why, text: noShots ? 'Тексты уже соответствуют коду.' : 'Документы и скриншоты уже соответствуют коду.', note: noShots }));
     else await send(card({
       title: '📝 Документы обновлены',
       subtitle: why,
       text: shorten(writer.summary_ru),
-      note: copies.note,
+      note: [noShots, copies.note].filter(Boolean).join('\n'),
       link: [`Коммит ${String(sha).slice(0, 7)}`, `https://github.com/${repo}/commit/${sha}`],
     }), copies.buttons);
   }
