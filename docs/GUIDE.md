@@ -40,7 +40,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 - **Read and unread:** a letter is marked read, in Gmail too, once its card has been on screen for a second.
 - **Clear what you have read:** **Archive read emails** above the list archives the read letters you see in the open tab, in Gmail too. With a search or a filter on, the other letters stay.
 - **Start over:** **⋯** → **Mail** → **Restore archived and mark unread** brings archived letters back and marks saved letters unread, in Gmail too.
-- **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved.
+- **Undo:** the notice at the bottom has **Undo**. It brings back all the letters you have just moved. While the notice is there (about 6 seconds), `Cmd+Z` does the same, for every notice with **Undo**: a muted sender or a hidden event too. In a text field or a reply draft, `Cmd+Z` undoes your typing as usual.
 - **If something fails:** when a letter could not be archived, deleted or brought back, the notice at the bottom says why and has **Try again**. The letter stays where it was.
 - **All shortcuts:** the keyboard button at the top.
 

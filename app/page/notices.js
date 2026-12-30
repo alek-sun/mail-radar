@@ -9,6 +9,7 @@ import { message, shared } from './state.js';
 // or the second click of a double click on «Отменить» would press «Повторить» (and the other way round).
 export const toastLines = { failure: { live: false }, notice: { live: false } };
 const toastSettleMs = 600;
+const undoLabel = 'Отменить'; // only this button answers Cmd+Z, not «Понятно» or «Вернуть»
 let toastBottom = null; // the line last seen at the bottom edge, kept while the toast is hidden
 export let toastSeq = 0;
 export function showToast(text, { actionLabel = '', onAction, ms = 0, line = 'notice' } = {}) {
@@ -19,19 +20,22 @@ export function showToast(text, { actionLabel = '', onAction, ms = 0, line = 'no
   const textElement = document.createElement('span');
   textElement.textContent = text;
   element.append(textElement);
+  own.undo = null;
   if (actionLabel && onAction) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'toast-action';
     button.textContent = actionLabel;
     let pressed = false; // once only: the pressed line may stay on screen while the toast fades out
-    button.addEventListener('click', event => {
-      // detail is 0 for the keyboard, which needs no wait.
-      if (pressed || (event.detail && event.timeStamp < own.settledAt)) return;
+    const press = () => {
+      if (pressed) return;
       pressed = true;
       hideToastLine(line);
       onAction();
-    });
+    };
+    // detail is 0 for the keyboard, which needs no wait.
+    button.addEventListener('click', event => { if (!event.detail || !(event.timeStamp < own.settledAt)) press(); });
+    if (actionLabel === undoLabel) own.undo = press;
     element.append(button);
   }
   own.element?.remove();
@@ -45,6 +49,13 @@ export function hideToastLine(line) {
   clearTimeout(toastLines[line].timer);
   toastLines[line].live = false;
   drawToast();
+}
+// Cmd+Z: the same as «Отменить» of the ordinary notice while it is on screen. No click event: that would close an open popover.
+export function undoNotice() {
+  const { live, undo } = toastLines.notice;
+  if (!live || !undo) return false;
+  undo();
+  return true;
 }
 function drawToast() {
   const toast = $('#toast');

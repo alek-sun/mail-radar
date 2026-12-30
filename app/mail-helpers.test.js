@@ -10,9 +10,19 @@ import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.
 import { modelChecklist, startState } from './mail-helpers.js';
 import { dayAndMonth } from './mail-helpers.js';
 import { signInCode } from './mail-helpers.js';
+import { isUndoKey } from './mail-helpers.js';
 import { gmailKey, googleSetupStep, parseGoogleClient } from './mail-helpers.js';
 
 const now = new Date(2026, 11, 19, 15, 30);
+
+test('Cmd+Z on different keyboard layouts', () => {
+  const press = (key, code, more) => isUndoKey({ key, code, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, ...more });
+  const yes = [['z', 'KeyZ'], ['Z', 'KeyZ'], ['я', 'KeyZ'], ['z', 'KeyW'], ['z', 'KeyY']]; // English, Caps Lock, Russian, French, German
+  const no = [['w', 'KeyZ'], ['y', 'KeyZ'], ['à', 'KeyZ'], [';', 'KeyZ'], ['н', 'KeyY'], ['ц', 'KeyW'], [undefined, undefined]]; // the first one is French Cmd+W
+  for (const [key, code] of yes) assert.ok(press(key, code), `${key} ${code}`);
+  for (const [key, code] of no) assert.ok(!press(key, code), `${key} ${code}`);
+  for (const more of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: false }]) assert.ok(!press('z', 'KeyZ', more), JSON.stringify(more));
+});
 
 test('what stands in place of an empty list', () => {
   const accounts = [{ id: 'main' }];

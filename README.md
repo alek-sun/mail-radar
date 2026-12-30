@@ -221,7 +221,7 @@ All important letters are in one list at first. The row **Add tabs** above it of
 - **Start:** open the Mail Radar app. Without it, run `npm start` in `app` and open [http://localhost:8765](http://localhost:8765).
 - **Mail is checked automatically.** To check now, pull the page down at the very top.
 - **Click a card** to read the details. The **pencil** writes a reply draft.
-- **Archive** with `Cmd+]`, **delete** with `Cmd+Backspace`. **Undo** is in the notice at the bottom.
+- **Archive** with `Cmd+]`, **delete** with `Cmd+Backspace`. **Undo** with `Cmd+Z` or the button while the notice is at the bottom.
 - **Settings** are under **⋯**: theme, language, sounds, the owl and more.
 
 Search, unsubscribing, muting senders, replies, settings: all of it is in the **[user guide](docs/GUIDE.md)**.

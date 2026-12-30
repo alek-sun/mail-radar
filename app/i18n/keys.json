@@ -750,7 +750,7 @@
  "Отмена": "page/account-menu.js,page/event-actions.js,page/list.js,page/replies.js,index.html",
  "Отменено: оценки остались.": "page/ratings.js",
  "Отменено: письма не вернутся из архива и не станут непрочитанными.": "page/refresh.js",
- "Отменить": "page/cards.js,page/categories.js,page/event-actions.js,page/list.js,page/moves.js,page/ratings.js,page/refresh.js,page/replies.js",
+ "Отменить": "page/cards.js,page/categories.js,page/event-actions.js,page/list.js,page/moves.js,page/notices.js,page/ratings.js,page/refresh.js,page/replies.js,index.html",
  "отметки прочитанности": "mail-stats.js",
  "Отметок и проверки пересечений в Google Календаре: событие можно только открыть в нём и сохранить. Рабочий аккаунт может не разрешать такие пароли.": "index.html",
  "Отписано": "page/cards.js",
