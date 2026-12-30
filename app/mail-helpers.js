@@ -747,6 +747,13 @@ export function signInCode({ subject = '', snippet = '', date = '' } = {}, now =
   return codes.size === 1 ? [...codes][0] : '';
 }
 
+// Cmd+Z goes by the letter: where Z is on an English keyboard, a French one has W (Cmd+W closes the tab), a German one Y.
+// A layout without Latin letters (Russian «я») goes by the place of the key.
+export function isUndoKey({ key = '', code = '', metaKey, ctrlKey, altKey, shiftKey }) {
+  if (!metaKey || ctrlKey || altKey || shiftKey) return false;
+  return key.toLowerCase() === 'z' || (code === 'KeyZ' && /^\p{L}$/u.test(key) && !/\p{Script=Latin}/u.test(key));
+}
+
 // «2 ч 40 мин», «2 ч», «40 мин».
 export function formatMinutes(minutes) {
   const hours = Math.floor(minutes / 60);

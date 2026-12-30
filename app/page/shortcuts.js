@@ -1,5 +1,6 @@
 // First: the page starts in this order.
 import './appearance.js';
+import { isUndoKey } from '../mail-helpers.js';
 import { api } from './connection.js';
 import { toggleCardDetails } from './details.js';
 import { mailPeriodDays, periodLabel, renderRefreshSettings, showPeriod } from './header.js';
@@ -7,7 +8,7 @@ import { $ } from './language.js';
 import { firstCardOnScreen, isIdleFocus, render, targetCard } from './list.js';
 import { loadSavedMessages } from './loading.js';
 import { archiveMail, findCard, restoreMails, trashMail } from './moves.js';
-import { setMessage, showToast } from './notices.js';
+import { setMessage, showToast, undoNotice } from './notices.js';
 import { getMailById } from './read-status.js';
 import { modelMenu, moreMenu, refresh, refreshRun, stopRefresh } from './refresh.js';
 import { cards, reducedMotion, shared } from './state.js';
@@ -117,6 +118,13 @@ document.addEventListener('keydown', event => {
   const restoring = !toTrash && (shared.activeCategory === 'archive' || shared.activeCategory === 'trash');
   const action = toTrash ? trashMail(item) : restoring ? restoreMails([item.id]) : archiveMail(item);
   void action.then(done => { if (!done || (restoring && findCard(item.id))) button.disabled = false; });
+});
+
+// Cmd+Z takes back the last action while its notice shows «Отменить». In fields and reply drafts the browser's own undo stays.
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.repeat || !isUndoKey(event)) return;
+  if (isTypingTarget(event.target) || event.target.closest?.('.reply-draft') || document.querySelector('dialog[open]')) return;
+  if (undoNotice()) event.preventDefault();
 });
 
 // Клавиши определяются по event.code, поэтому работают и в русской раскладке.
