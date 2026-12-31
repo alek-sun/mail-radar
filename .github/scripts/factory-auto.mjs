@@ -49,6 +49,8 @@ function holdReason(pr, qa) {
 // How many rework rounds and, apart from them, repeats (a failed run, a stuck check, a merge that did not go through)
 // one task gets without the owner.
 export const LIMIT = 5;
+// The code review starts no rework after this many rounds: a dispute between two agents goes to the owner.
+export const REVIEW_LIMIT = 2;
 const ago = (date) => Date.now() - new Date(date || 0);
 const workOf = (issue) => readState().state.auto?.work?.[issue] || {};
 
@@ -62,6 +64,11 @@ export function nextStep(pr, qa, head, work = {}) {
     const why = qa.checks ? 'QA нашёл проблемы' : 'тесты не прошли';
     if ((qa.rounds || 0) >= LIMIT) return { wait: `${why}, доработок уже ${qa.rounds}` };
     return again === 'rework' ? repeat('rework', `${why}, доработка не удалась`) : { action: 'rework' };
+  }
+  // Without a review (it failed or got stuck: `none`) the PR goes on: the review never holds the auto mode.
+  if (qa.review === 'problems') {
+    if ((qa.rounds || 0) >= REVIEW_LIMIT) return { wait: `ревьюер нашёл ошибки, доработок уже ${qa.rounds}` };
+    return again === 'rework' ? repeat('rework', 'ревьюер нашёл ошибки, доработка не удалась') : { action: 'rework' };
   }
   if (!['pass', 'skipped'].includes(qa.verdict)) return repeat('qa', 'QA не смог проверить в браузере');
   const wait = holdReason(pr, qa);

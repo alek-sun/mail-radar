@@ -270,7 +270,7 @@ export const AGENT_WORKFLOWS = ['factory-implement.yml', 'factory-rework.yml', '
   'factory-docs.yml', 'factory-brief.yml', 'factory-cleanup.yml', 'factory-external.yml', 'pm-daily.yml', 'qa-weekly.yml'];
 // The roles as the owner knows them: every kind of work counts for the agent that does it.
 const AGENT_OF = { developer: 'Developer', rework: 'Developer', resolver: 'Developer', planner: 'Developer', cleanup: 'Developer',
-  'qa-browser': 'QA', 'qa-review': 'QA', audit: 'QA', outside: 'QA', writer: 'Docs', pm: 'PM', 'pm-ux': 'PM', 'pm-brief': 'PM' };
+  'qa-browser': 'QA', 'qa-review': 'QA', audit: 'QA', outside: 'QA', review: 'Reviewer', writer: 'Docs', pm: 'PM', 'pm-ux': 'PM', 'pm-brief': 'PM' };
 export function usageSince(since) {
   const roles = {};
   try {

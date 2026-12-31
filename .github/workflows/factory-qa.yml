@@ -1,9 +1,10 @@
-name: Factory QA (browser check)
+name: Factory QA (browser check and code review)
 run-name: "QA PR #${{ inputs.pr }}"
 
-# Browser QA of a factory PR on demo mail: findings and screenshots go to a PR comment and to Telegram with the merge buttons.
+# Browser QA of a factory PR on demo mail and, at the same time, a code review: findings and screenshots go to PR comments and to
+# Telegram with the merge buttons.
 # Called by factory-implement.yml after it opens a PR and by factory-rework.yml after each rework round; can be run by hand for any open factory PR.
-# After the first «issues» verdict or failed checks it starts factory-rework.yml once; every further round is the «Доработать» button.
+# After the first «issues» verdict, errors found by the review or failed checks it starts factory-rework.yml once; every further round is the «Доработать» button.
 # In the auto mode the poll starts up to five rounds instead (factory-auto.mjs).
 on:
   workflow_call:
@@ -182,9 +183,106 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  # The Reviewer reads the diff while QA clicks through the page, so the result comes no later than it did without a review.
+  # It never holds a PR up: a review that failed, got stuck or hit a limit leaves the output empty, and the report says so.
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    continue-on-error: true
+    # Read-only, like the QA job.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.review.outputs.structured_output || steps.prepare.outputs.review }}
+    env:
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          # Only what Claude Code and checkout need: no Telegram, no other hosts.
+          egress-policy: block
+          # Without sudo the agent cannot lift the network block.
+          disable-sudo: true
+          allowed-endpoints: >
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            registry.npmjs.org:443
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+
+      - name: Collect the task, the knowledge base and the last review
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo .factory-review >> .git/info/exclude
+          mkdir -p .factory-review
+          gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json state,headRefName,author,comments > /tmp/pr.json
+          # Only the factory's own PRs, and only the bot's comments: anyone can comment on a public PR.
+          node -e '
+            const fs = require("fs");
+            const p = JSON.parse(fs.readFileSync("/tmp/pr.json", "utf8"));
+            if (p.state !== "OPEN" || p.author.login !== "app/github-actions" || !/^factory\/issue-\d+$/.test(p.headRefName)) process.exit(1);
+            fs.writeFileSync("/tmp/branch", p.headRefName);
+            const last = p.comments.filter((c) => c.author?.login === "github-actions" && c.body.startsWith("## Code review:")).at(-1)?.body;
+            const head = last?.match(/<!-- factory-review ([0-9a-f]{40}) -->\s*$/)?.[1];
+            if (head) fs.writeFileSync(".factory-review/previous.md", `Reviewed commit: ${head}\n\n${last}`);
+          ' || { echo "Not an open factory PR"; exit 1; }
+          # Before the switch: the guide, the knowledge base and the script are master's. The branch cannot change its own
+          # reviewer, and an older one may not have them.
+          cp .claude/agents/reviewer.md .factory-review/reviewer.md
+          cp -R docs/knowledge .factory-review/knowledge
+          node .github/scripts/factory-requests.mjs /tmp/pr.json > /tmp/requests.md
+          branch=$(cat /tmp/branch)
+          git switch "$branch"
+          issue=${branch##*-}
+          gh issue view "$issue" -R "$GITHUB_REPOSITORY" --json title,body,author \
+            --jq 'if .author.login == "app/github-actions" then "# #'"$issue"' \(.title)\n\n\(.body)" else "Issue text unavailable." end' > .factory-review/issue.md
+          if [ -s /tmp/requests.md ]; then
+            { echo; echo "# The owner's requests on this PR"; echo; echo "Oldest first; a later one wins. They win over the task above."; echo; cat /tmp/requests.md; } >> .factory-review/issue.md
+          fi
+          # Documents alone have nothing to review.
+          code=$(git diff --name-only origin/master...HEAD | grep -cv '\.md$' || true)
+          echo "Changed files other than documents: $code"
+          if [ "$code" = 0 ]; then echo 'review={"skipped":true,"summary_en":"","blocking":[],"advice_en":[]}' >> "$GITHUB_OUTPUT"; else echo code=true >> "$GITHUB_OUTPUT"; fi
+
+      - name: Reviewer reads the change
+        id: review
+        if: steps.prepare.outputs.code == 'true'
+        continue-on-error: true
+        timeout-minutes: 12
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Прочитай `.factory-review/reviewer.md` и сделай ревью ветки PR. Ответ — только структурированный результат.
+            На работу есть 12 минут: начни с самых рискованных файлов и не читай то, чего правка не касается.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 80
+            --allowedTools Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*)
+            --disallowedTools Edit,Write,WebFetch,WebSearch,Bash(git push:*),Bash(git commit:*),Bash(gh:*),Bash(curl:*)
+            --json-schema '{"type":"object","required":["summary_en","blocking","advice_en"],"properties":{"summary_en":{"type":"string"},"blocking":{"type":"array","maxItems":5,"items":{"type":"object","required":["where","title_en","scenario_en","fix_en","title_ru"],"properties":{"where":{"type":"string"},"title_en":{"type":"string"},"scenario_en":{"type":"string"},"fix_en":{"type":"string"},"title_ru":{"type":"string"}}}},"advice_en":{"type":"array","maxItems":5,"items":{"type":"string"}}}}'
+      - name: Record usage and explain a refusal by Claude
+        if: always() && steps.review.conclusion != 'skipped'
+        run: node .github/scripts/claude-error.mjs "${{ steps.review.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}" review
+
   # Telegram is reached only from jobs without the model: the agent's job cannot talk to it.
   report:
-    needs: qa
+    needs: [qa, review]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -247,6 +345,8 @@ jobs:
           SUMMARY_RU: ${{ inputs.summary_ru }}
           PR_TITLE: ${{ needs.qa.outputs.title }}
           QA_JSON: ${{ needs.qa.outputs.qa }}
+          # Empty when there was no review.
+          REVIEW_JSON: ${{ needs.review.outputs.review }}
           SHOTS_DIR: /tmp/qa-shots
           SHOTS_URL: ${{ steps.shots.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

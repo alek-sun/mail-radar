@@ -86,6 +86,8 @@ jobs:
             const qa = own.filter((c) => c.body.startsWith("## Browser QA")).at(-1);
             fs.writeFileSync("/tmp/qa.md", qa ? qa.body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, "") : "No browser QA report.\n");
             const review = own.filter((c) => c.body.startsWith("## Outside PR review")).at(-1);
+            const code = own.filter((c) => c.body.startsWith("## Code review:")).at(-1);
+            fs.writeFileSync("/tmp/code.md", code ? code.body : "");
             fs.writeFileSync("/tmp/review.md", review ? review.body : "");
             fs.writeFileSync("/tmp/branch", p.headRefName);
           ' || { echo "Not an open factory PR"; exit 1; }
@@ -95,6 +97,8 @@ jobs:
           echo branch=$branch >> "$GITHUB_OUTPUT"
           git switch "$branch"
           echo head=$(git rev-parse HEAD) >> "$GITHUB_OUTPUT"
+          # A review of an older commit is out of date: its errors may be fixed already.
+          grep -qF "factory-review $(git rev-parse HEAD)" /tmp/code.md || : > /tmp/code.md
           done=$(git log --format=%B origin/master..HEAD | grep -c '^Factory-rework:' || true)
           round=$((done + 1))
           if [ "$REQUEST" = true ]; then
@@ -133,6 +137,7 @@ jobs:
               fi
             fi
             [ "$round" = outside ] || cat /tmp/qa.md; echo
+            if [ -s /tmp/code.md ]; then cat /tmp/code.md; echo; fi
             echo "## node --test: $tests"; echo '```'; tail -60 /tmp/tests.txt; echo '```'; echo
             echo "## i18n-check: $i18n"; echo '```'; tail -20 /tmp/i18n.txt; echo '```'
           } > .factory/rework.md

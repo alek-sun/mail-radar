@@ -114,6 +114,9 @@ describe('merging by itself', parallel, () => {
       assert.deepEqual([dispatched(r, 'factory'), r.state.auto.waits], [[], [57]]);
     });
   }
+  it('a PR without a review is merged all the same', async () => {
+    for (const review of ['none', 'clean', 'skipped']) assert.equal(dispatched(await tick(ready({ review })), 'factory-merge.yml').length, 1);
+  });
   it('does not happen in the manual mode or while a run works on the PR', async () => {
     assert.deepEqual((await tick(ready(), { on: false })).gh, []);
     assert.deepEqual((await tick((d) => { ready()(d); d.runs = ['Rework PR #57']; })).gh, []);
@@ -126,6 +129,8 @@ describe('merging by itself', parallel, () => {
   const work = (more) => ({ state: { work: { 1: { repeats: 0, head: 'head1', at: OLD, ...more } } } });
   for (const [name, qa, options, file, repeats] of [
     ['QA problems are reworked', { verdict: 'issues' }, {}, 'factory-rework.yml', 0],
+    ['errors found by the review are reworked', { review: 'problems', rounds: 1 }, {}, 'factory-rework.yml', 0],
+    ['errors found by the review are reworked before a stuck browser check is repeated', { review: 'problems', verdict: 'blocked' }, {}, 'factory-rework.yml', 0],
     ['failed tests are reworked, the fifth time too', { checks: false, rounds: 4 }, {}, 'factory-rework.yml', 0],
     ['a rework that changed nothing is repeated', { verdict: 'issues' }, work({ did: 'rework' }), 'factory-rework.yml', 1],
     ['a stuck browser check is repeated', { verdict: 'blocked' }, work({ repeats: 4 }), 'factory-qa.yml', 5],
@@ -142,6 +147,7 @@ describe('merging by itself', parallel, () => {
   }
   for (const [name, qa, options] of [
     ['five reworks did not help', { verdict: 'issues', rounds: 5 }, {}],
+    ['the review still finds errors after two reworks', { review: 'problems', rounds: 2 }, {}],
     ['five repeats did not help', { verdict: 'blocked' }, work({ repeats: 5 })],
     ['the merge failed five times more', {}, work({ did: 'merge', repeats: 5 })],
     ['the owner stopped the run', { verdict: 'issues' }, work({ stopped: 'head1' })],
@@ -184,7 +190,7 @@ describe('merging by itself', parallel, () => {
     const r = await report(true);
     assert.match(r.tg.at(-1).text, /Волью сам/);
     assert.equal(r.tg.at(-1).disable_notification, true);
-    assert.ok(r.pr(57).comments.at(-1).endsWith(`<!-- factory-qa ${JSON.stringify({ ...clean, rounds: 0 })} -->`));
+    assert.ok(r.pr(57).comments.at(-1).endsWith(`<!-- factory-qa ${JSON.stringify({ ...clean, rounds: 0, review: 'none' })} -->`));
     const again = await report(true, undefined, { verdict: 'issues', rounds: '3' });
     assert.match(again.tg.at(-1).text, /круг 4 из 5/);
     // The poll starts it, not the report.

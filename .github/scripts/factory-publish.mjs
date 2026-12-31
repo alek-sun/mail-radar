@@ -231,8 +231,21 @@ if (mode === 'proposals') {
     const qa = parse('QA_JSON');
     const shots = (qa.shots || []).filter((s) => shotsDir && fs.existsSync(path.join(shotsDir, path.basename(s.file))))
       .map((s) => ({ ...s, file: path.join(shotsDir, path.basename(s.file)) }));
+    // The code review (factory-qa.yml, job `review`): an empty answer means it did not take place.
+    const review = parse('REVIEW_JSON');
+    const errors = review.blocking || [];
+    const reviewState = !review.blocking ? 'none' : review.skipped ? 'skipped' : errors.length ? 'problems' : 'clean';
+    if (['problems', 'clean'].includes(reviewState)) {
+      const body = [`## Code review: ${reviewState}`, review.summary_en,
+        errors.length && `### Errors\n\n${errors.map((e, i) => `${i + 1}. **${e.title_en}** (\`${e.where}\`)\n   - ${e.scenario_en}\n   - Fix: ${e.fix_en}`).join('\n')}`,
+        review.advice_en?.length && `### Advice, not required\n\n${review.advice_en.map((a) => `- ${a}`).join('\n')}`,
+        'Read by the factory Reviewer agent, which has not seen how the code was written.', `<!-- factory-review ${process.env.HEAD_SHA} -->`].filter(Boolean).join('\n\n');
+      try { gh('pr', 'comment', String(pr), '--repo', repo, '--body', body); } catch (error) { console.log(`::warning::PR comment: ${error.message}`); }
+    }
     // What the auto mode decides by; it also stays in the PR comment for the poll (factory-auto.mjs).
-    const result = { head: process.env.HEAD_SHA, checks: checksOk === 'true', verdict: qa.verdict, testsChanged: testsChanged.length > 0, rounds };
+    const result = { head: process.env.HEAD_SHA, checks: checksOk === 'true', verdict: qa.verdict, testsChanged: testsChanged.length > 0, rounds,
+      // problems, clean, skipped (documents only) or none (no review: it failed or ran out of time).
+      review: reviewState };
     let commented = false;
     if (qa.verdict) {
       const images = shotsUrl ? shots.map((s) => `![${s.caption_en}](${shotsUrl}/${path.basename(s.file)})\n*${s.caption_en}*`).join('\n\n') : '';
@@ -245,18 +258,20 @@ if (mode === 'proposals') {
     const checksPassed = checksOk === 'true';
     // The first line answers «did it pass?»; details stay in the PR comment.
     const head = !checksPassed ? '❌ Тесты не прошли'
+      : errors.length ? (qa.verdict === 'issues' ? '⚠️ QA и ревьюер нашли проблемы' : '⚠️ Ревьюер нашёл ошибки')
       : qa.verdict === 'pass' ? '✅ Проверки пройдены'
       : qa.verdict === 'skipped' ? '✅ Тесты пройдены'
       : qa.verdict === 'issues' ? '⚠️ QA нашёл проблемы'
       : '⚠️ Тесты прошли, проверка в браузере не запустилась';
-    const problems = (qa.problems_ru || []).slice(0, 3);
-    const more = (qa.problems_ru || []).length > 3 ? [`и ещё ${(qa.problems_ru.length - 3)} — в PR`] : [];
+    const found = [...(qa.problems_ru || []), ...errors.map((e) => `Код: ${e.title_ru}`)];
+    const problems = found.slice(0, 3);
+    const more = found.length > 3 ? [`и ещё ${found.length - 3} — в PR`] : [];
     // In the auto mode the poll makes the next step (factory-auto.mjs), the report only tells it; null for the owner's own task.
     let step = null;
     try { if (autoOn() && isAuto(issue)) step = nextStep(pr, commented ? result : null, result.head, readState().state.auto.work?.[issue]); }
     catch (error) { console.log(`::warning::Auto mode: ${String(error.message).split('\n')[0]}`); }
     // Otherwise one automatic rework round, then as many by the button as the owner wants.
-    const needsWork = !checksPassed || qa.verdict === 'issues';
+    const needsWork = !checksPassed || qa.verdict === 'issues' || errors.length > 0;
     let autoRework = step?.action === 'rework';
     if (!step && needsWork && rounds === 0) {
       try { gh('workflow', 'run', 'factory-rework.yml', '--repo', repo, '-f', `pr=${pr}`); autoRework = true; }
@@ -268,8 +283,8 @@ if (mode === 'proposals') {
       text: shorten(process.env.SUMMARY_RU || dev.summary_ru || process.env.PR_TITLE),
       sections: [
         // Said only when something is wrong: the title already tells that all passed.
-        { title: 'Проверки', lines: checksPassed && ['pass', 'skipped'].includes(qa.verdict) && !testsChanged.length ? [] : [
-          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '⚠️ не проверен', skipped: '— не нужен, интерфейс не менялся' }[qa.verdict] || '⚠️ не запустился'}`,
+        { title: 'Проверки', lines: checksPassed && ['pass', 'skipped'].includes(qa.verdict) && !testsChanged.length && ['clean', 'skipped'].includes(reviewState) ? [] : [
+          `Тесты ${checksPassed ? '✅' : '❌'} · браузер ${{ pass: '✅', issues: '⚠️', blocked: '⚠️ не проверен', skipped: '— не нужен, интерфейс не менялся' }[qa.verdict] || '⚠️ не запустился'}${{ clean: ' · ревью ✅', problems: ' · ревью ⚠️', none: ' · без ревью кода' }[reviewState] || ''}`,
           ...(testsChanged.length ? [`⚠️ Изменены существующие тесты: ${testsChanged.join(', ')}`] : []),
         ] },
         { title: 'Проблемы', lines: [...problems.map((p) => shorten(p, 140)), ...more] },

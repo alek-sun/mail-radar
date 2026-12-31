@@ -7,11 +7,11 @@ if (!hasTelegram()) process.exit(0);
 
 // Stages by job name, in order; the first job that has not finished is the current one.
 const FLOWS = {
-  implement: { re: /^Implement proposal #(\d+)/, kind: 'issue', title: 'Реализация', stages: [['implement', 'Developer пишет код и проверяет'], ['publish', 'PR'], ['qa / qa', 'QA в браузере'], ['qa / report', 'Итог']] },
+  implement: { re: /^Implement proposal #(\d+)/, kind: 'issue', title: 'Реализация', stages: [['implement', 'Developer пишет код и проверяет'], ['publish', 'PR'], ['qa / qa', 'QA в браузере'], ['qa / review', 'Ревью кода'], ['qa / report', 'Итог']] },
   plan: { re: /^Plan for proposal #(\d+)/, kind: 'issue', title: 'План', note: 'Только план, код не меняется. ', stages: [['plan', 'Developer изучает код и пишет план'], ['publish', 'План в issue']] },
-  rework: { re: /^Rework PR #(\d+)/, kind: 'pr', title: 'Доработка', stages: [['rework', 'Developer дорабатывает'], ['publish', 'Push в ветку'], ['qa / qa', 'QA в браузере'], ['qa / report', 'Итог']] },
+  rework: { re: /^Rework PR #(\d+)/, kind: 'pr', title: 'Доработка', stages: [['rework', 'Developer дорабатывает'], ['publish', 'Push в ветку'], ['qa / qa', 'QA в браузере'], ['qa / review', 'Ревью кода'], ['qa / report', 'Итог']] },
   merge: { re: /^(?:Merge|Resolve) PR #(\d+)/, kind: 'pr', title: 'Слияние', stages: [['merge', 'Обновление с master и проверки'], ['publish', 'Push и слияние'], ['report', 'Итог']] },
-  qa: { re: /^QA PR #(\d+)/, kind: 'pr', title: 'Проверка QA', stages: [['qa', 'QA в браузере'], ['report', 'Итог']] },
+  qa: { re: /^QA PR #(\d+)/, kind: 'pr', title: 'Проверка QA', stages: [['qa', 'QA в браузере'], ['review', 'Ревью кода'], ['report', 'Итог']] },
 };
 const STEP_RU = { 'Developer implements': 'пишет код', 'Run checks': 'тесты и переводы', 'Developer reworks': 'правит по замечаниям', 'Developer plans': 'пишет план', 'Developer resolves': 'разбирает конфликт', 'Check and bundle': 'проверки' };
 const minutes = (from, to = Date.now()) => Math.max(0, Math.round((new Date(to) - new Date(from)) / 60000));

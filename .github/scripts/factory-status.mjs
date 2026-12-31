@@ -106,10 +106,10 @@ export function collect() {
   };
 }
 
-// The last browser check passed (or was not needed) and no existing test was changed: such a PR may be merged from the status.
+// The last browser check passed (or was not needed), the code review found no errors and no existing test was changed: such a PR may be merged from the status.
 const qaPassed = (pr) => {
   const last = (pr.comments || []).filter((c) => c.author?.login === 'github-actions' && c.body.startsWith('## Browser QA:')).at(-1)?.body || '';
-  return /^## Browser QA: (pass|skipped)/.test(last) && !last.includes('Existing tests changed');
+  return /^## Browser QA: (pass|skipped)/.test(last) && !last.includes('Existing tests changed') && !last.includes('"review":"problems"');
 };
 
 // Buttons of the status message, one per row: the shortest way to each decision. A PR with problems opens its card instead.

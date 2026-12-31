@@ -98,7 +98,7 @@ describe('«Что не так» under a PR', parallel, () => {
   });
   it('is under the QA report and under a failed rework', async () => {
     const publish = path.join(scripts, 'factory-publish.mjs');
-    const env = { ISSUE: '1', PR: '57', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true', CHECKS_OK: 'true', DEV_JSON: '{"summary_ru":"x"}', RUN_URL: 'https://x' };
+    const env = { ISSUE: '1', PR: '57', PR_URL: 'https://github.com/x/y/pull/57', CHANGED: 'true', CHECKS_OK: 'true', DEV_JSON: '{"summary_ru":"x"}', RUN_URL: 'https://x', REVIEW_JSON: '{"blocking":[]}' };
     const report = await run(publish, { args: ['implemented'], env: { ...env, QA_JSON: '{"verdict":"pass"}' } });
     assert.deepEqual(buttons(report.tg.at(-1)), [['merge:57', 'close:57'], ['ask:57', 'preview:57']]);
     // The checks are listed only when something is wrong.
@@ -595,9 +595,9 @@ describe('the gist', parallel, () => {
 });
 
 it('usage is one line per agent, whatever its jobs were', async () => {
-  const roles = { developer: { cost: 9 }, rework: { cost: 3.4 }, 'qa-browser': { cost: 2 }, 'qa-review': { cost: 0.04 }, writer: { cost: 0.5 } };
+  const roles = { developer: { cost: 9 }, rework: { cost: 3.4 }, 'qa-browser': { cost: 2 }, 'qa-review': { cost: 0.04 }, review: { cost: 1 }, writer: { cost: 0.5 } };
   const { out } = await run(`console.log(JSON.stringify(m.usageLines(${JSON.stringify(roles)})))`, { module: 'telegram.mjs' });
-  assert.deepEqual(JSON.parse(out), ['Developer — $12', 'QA — $2.0', 'Docs — $0.5']);
+  assert.deepEqual(JSON.parse(out), ['Developer — $12', 'QA — $2.0', 'Reviewer — $1.0', 'Docs — $0.5']);
 });
 
 describe('the Claude limits', parallel, () => {
