@@ -61,7 +61,8 @@ Mail Radar — локальное веб-приложение, которое п
 | `PRIVACY.md`, `TERMS.md` | Политика конфиденциальности и условия использования для страницы Branding OAuth-приложения в Google Cloud (нужны для публикации приложения). Публичные копии с короткой домашней страницей — секретный Gist https://gist.github.com/alek-sun/e237fa720b9f6e7fb8a842c464856184; после правки файлов копии в нём обновляет Mac владельца — сам, если файлы изменил влитый PR фабрики или Docs, иначе по `/gist` в Telegram (`mac/factory-preview.mjs`, копирует из `master`). |
 | `mac/factory-preview.mjs`, `mac/factory-preview-open.mjs`, `mac/factory-preview.sb`, `mac/install-factory-preview.sh` | Mac-сторона фабрики. «Открыть на Mac» под PR: ветка открывается в песочнице macOS на выдуманных письмах, без токенов Gmail, и заменяется новой версией, когда в ветке появляются коммиты. Тот же агент launchd обновляет Gist. `install-factory-preview.sh` копирует три файла агента в кэш, поэтому после их правки установку нужно повторить. |
 | `.env.example` | Шаблон переменных OAuth и порта; секреты сюда не записывать. |
-| `.github/`, `.claude/agents/`, `docs/factory/` (в корне репозитория) | Фабрика агентов: workflow GitHub Actions и их скрипты, роли PM, QA, Developer и Tech Writer, устройство и общие правила (`docs/factory/README.md`, `RULES.md`). |
+| `.github/`, `.claude/agents/`, `docs/factory/` (в корне репозитория) | Фабрика агентов: workflow GitHub Actions и их скрипты, роли PM, QA, Developer, Reviewer и Tech Writer, устройство и общие правила (`docs/factory/README.md`, `RULES.md`). |
+| `docs/knowledge/` (в корне репозитория) | База знаний: чему проект научился на ревью кода, проверках QA и решениях владельца — правила с причиной и источником по темам. Агенты читают оглавление `README.md` и темы своей задачи. |
 | `.data/` | Локальные данные аккаунтов (токены, кэш анализа, важные письма) и общие настройки; каталог исключён из Git. |
 
 ## Запуск и подключение

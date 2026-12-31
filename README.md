@@ -123,7 +123,7 @@ The model works on your computer, so your letters are not sent to an online AI. 
 
 ## Agent factory
 
-Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM agent proposes ideas, a developer agent builds them, a QA agent checks them in a browser on demo mail, and a writer agent updates the docs. The owner decides with one tap in Telegram, or switches on the auto mode: one small improvement a day, merged only when every check is clean.
+Mail Radar is developed by a team of Claude Code agents on GitHub Actions. A PM agent proposes ideas, a developer agent builds them, a QA agent checks them in a browser on demo mail while a reviewer agent reads the code, and a writer agent updates the docs and adds what was learned to the [knowledge base](docs/knowledge/README.md). The owner decides with one tap in Telegram, or switches on the auto mode: one small improvement a day, merged only when every check is clean.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/factory/factory-map-dark.png">
