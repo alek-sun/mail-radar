@@ -55,7 +55,7 @@ Everything you can do once Mail Radar is [set up](../README.md#setup).
 
 ## Calendar
 
-- **Dates from letters** appear in the calendar and in the list of upcoming events. **3 months** shows two more months.
+- **Dates from letters** appear in the calendar and in the list of upcoming events. **3 months** shows two more months. After you move to another month, **Today** brings you back to the current one.
 - **Add to Google Calendar:** press **Add to calendar**, check the short form and confirm. If the time overlaps another entry in your calendar, you see what and when. An account connected with an app password has **Open in Google Calendar** instead: you save the event there, and there are no overlap warnings. See [Connecting Gmail](#connecting-gmail).
 - **Hide an event:** press the eye button. The letter and Google Calendar do not change. To bring the event back, open **Hidden events** under the list, or press **Show in calendar** in the letter details.
 - **Move the letter from the calendar:** the **⋯** button next to the eye archives the letter or moves it to the bin.

@@ -329,5 +329,5 @@ export function owlTrick(scene = document.querySelector('.owl-scene')) {
   scene.trickTimer = setTimeout(() => scene.classList.remove('is-tricking'), 1_900);
 }
 
-// The month title and the clock block bring the calendar back to today (the «Сегодня» button is hidden on desktop).
+// The month title and the clock block bring the calendar back to today (on desktop the «Сегодня» button shows only in another month).
 $('#calendar-title').addEventListener('click', () => $('#calendar-today').click());
