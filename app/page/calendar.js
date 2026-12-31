@@ -237,6 +237,8 @@ export function renderCalendar() {
     : first.getFullYear() === last.getFullYear() ? `${capitalize(monthName(first))} – ${monthName(last, true)}`
     : `${capitalize(monthName(first, true))} – ${monthName(last, true)}`;
   setRollingText($('#calendar-title'), calendarTitle);
+  // With a mouse the «Сегодня» button shows only while the first month is not the current one.
+  $('#calendar-title').closest('.calendar-head').classList.toggle('is-other-month', !todayDate.startsWith(monthKey(first)));
   const container = $('#calendar-days');
   container.classList.toggle('is-multi', monthCount > 1);
   container.replaceChildren(...months.map(date => renderCalendarMonth(date, eventsByDate, todayDate)));

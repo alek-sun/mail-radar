@@ -1763,13 +1763,22 @@
       .custom-rule { display: none; }
 
       /* Calendar: navigation and event buttons. */
-      .calendar-head { flex-wrap: nowrap; align-items: center; }
-      .calendar-heading { flex: 1 1 auto; }
+      /* The title is level with the first row of buttons: the arrows stay under the pointer while months change. */
+      .calendar-head { flex-wrap: nowrap; align-items: flex-start; }
+      .calendar-heading { display: grid; flex: 1 1 auto; min-height: 32px; align-content: center; }
       .calendar-heading h2 { cursor: pointer; text-wrap: balance; }
       .calendar-nav { flex: none; width: auto; }
       .calendar-nav .calendar-today-button { margin-right: 0; }
       .today-block { cursor: pointer; }
-      #calendar-today, .calendar-expand-text { display: none; }
+      .calendar-head:not(.is-other-month) #calendar-today, .calendar-expand-text { display: none; }
+      /* First in the row: coming and going, it moves no other button under the pointer (a double-click would open three months). */
+      #calendar-today { order: -1; }
+      /* «Сегодня» goes under the arrows where it would squeeze the title: always in the right column (up to 362 px inside). In one row
+         the longest month («Septiembre de 2027» in Mono) needs some 400 px, and a title that wraps in some months only moves the days. */
+      @container (max-width: 480px) {
+        .calendar-nav { display: grid; grid-template-columns: repeat(3, auto); }
+        #calendar-today { grid-area: 2 / 1 / auto / -1; }
+      }
       .calendar-nav button { min-width: 32px; height: 32px; padding: 0 8px; }
       .calendar-expand-icon { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
       #calendar-expand[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
