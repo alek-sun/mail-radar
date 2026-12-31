@@ -16,7 +16,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="factory-map-dark.png">
-  <img src="factory-map-light.png" alt="The path of a change: the PM agent brings an idea, the owner presses Do, the Developer agent builds it, a script opens the pull request, the QA agent checks it in a browser, the owner presses Merge and the Writer agent updates the docs. 33 improvements shipped on 24–29 December 2026, usually 1 h 13 min from Do to merged, 19 without rework, about $4 each" width="100%">
+  <img src="factory-map-light.png" alt="The path of a change: the PM agent brings an idea, the owner presses Do, the Developer agent builds it, a script opens the pull request, the QA agent checks it in a browser while the Reviewer agent reads the code, the owner presses Merge and the Writer agent updates the docs. 33 improvements shipped on 24–29 December 2026, usually 1 h 13 min from Do to merged, 19 without rework, about $4 each" width="100%">
 </picture>
 
 <details>

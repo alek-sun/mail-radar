@@ -29,6 +29,8 @@ const arrows = (w, h, list) => `<svg class="arrows" width="${w}" height="${h}"><
 const head = (kicker, title, text) => `<header><i>${kicker}</i><h1>${title}</h1><p>${text}</p></header>`;
 
 const agent = (x, kind, name, model, text) => `<div class="card agent" style="${at(x, 262, 273, 236)}"><div class="who">${owl(kind, 84)}<div><b>${name}</b><i>${model}</i></div></div><p>${text}</p></div>`;
+// Two agents that work at the same time share a card.
+const pair = (x, agents, text) => `<div class="card agent pair" style="${at(x, 262, 273, 236)}">${agents.map(([kind, name, model]) => `<div class="who">${owl(kind, 56)}<div><b>${name}</b><i>${model}</i></div></div>`).join('')}<p>${text}</p></div>`;
 const map = {
   height: 1018,
   html: () => `${head('Mail Radar · agent factory', 'AI agents build the app. I press the buttons.', 'Claude Code on GitHub Actions, run from Telegram.')}
@@ -36,7 +38,7 @@ const map = {
     <div class="tag" style="left:640px;top:226px">problems? rework</div>
     ${agent(40, 'eagle', 'PM', 'Sonnet', 'Reads the code and brings small, useful ideas')}
     ${agent(349, 'grey', 'Developer', 'Opus', 'Writes the code, tests and translations')}
-    ${agent(658, 'spectacled', 'QA', 'Sonnet', 'Clicks through it in a browser on demo mail')}
+    ${pair(658, [['spectacled', 'QA', 'Sonnet'], ['tawny', 'Reviewer', 'Opus']], 'One tries the app, one reads the code')}
     ${agent(967, 'barn', 'Writer', 'Sonnet', 'Updates the docs and the screenshots')}
     <div class="card me" style="${at(40, 570, 378, 196)}"><b>I choose</b>${chips('Do', 'Later', 'Reject')}<p>Auto mode: takes one small idea a day by itself</p></div>
     <div class="card" style="${at(451, 570, 378, 196)}"><b>Scripts publish</b><p>Agents cannot push. A script scans the change for secrets and opens the pull request</p></div>
@@ -97,6 +99,7 @@ const css = (t) => `
   .agent,.main{border-color:${t.accent}} .agent .who b,.main .who b{color:${t.accent}}
   .me{border-color:${t.me};background:${t.meSoft}} .me>b{color:${t.me}} .good{border-color:${t.good};background:${t.goodSoft}} .good>b{color:${t.good}} .quiet{background:transparent;border-style:dashed}
   .who{display:flex;align-items:center;gap:14px} .who i{display:block;color:${t.muted};margin-top:4px} .owl{display:block;image-rendering:pixelated}
+  .pair .who+.who{margin-top:8px} .pair .who i{margin-top:0} .pair>p{margin-top:8px}
   .chips{display:flex;gap:8px;margin-top:12px} .chips span,.keys span{padding:5px 13px;border:2px solid ${t.me};color:${t.me};font-weight:600;background:${t.surface}} .chips .on{background:${t.me};color:${t.on}}
   .numbers{position:absolute;left:40px;top:800px;width:1200px;height:142px;display:grid;grid-template-columns:repeat(4,1fr);background:${t.soft};border:2px solid ${t.accent}} .numbers div{padding:18px 20px} .numbers div+div{border-left:2px solid ${t.border}}
   .numbers b{display:block;font-size:38px;line-height:1.15;letter-spacing:-1.5px;color:${t.accent};white-space:nowrap;margin-bottom:6px} .numbers span{display:block;line-height:1.3}
