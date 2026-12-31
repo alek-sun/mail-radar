@@ -87,6 +87,9 @@
       --soon: #a84c00;
       --soon-soft: #fff0e0;
       --soon-line: #f08a24;
+      /* Words of the search on the cards. */
+      --match-bg: #ffe08a;
+      --match-text: #172033;
       --skeleton: #e9edf4;
       --skeleton-shine: #f6f8fb;
       --shadow: 0 1px 2px #1720330a, 0 6px 18px #1720330a;
@@ -176,6 +179,8 @@
         --soon: #ffc285;
         --soon-soft: #3f2a15;
         --soon-line: #f59e45;
+        --match-bg: #7a5c00;
+        --match-text: #fff6d6;
         --skeleton: #263246;
         --skeleton-shine: #2f3c52;
         --shadow: 0 1px 2px #00000040, 0 8px 22px #00000033;
@@ -253,6 +258,8 @@
       --soon: #ffc285;
       --soon-soft: #3f2a15;
       --soon-line: #f59e45;
+      --match-bg: #7a5c00;
+      --match-text: #fff6d6;
       --skeleton: #263246;
       --skeleton-shine: #2f3c52;
       --shadow: 0 1px 2px #00000040, 0 8px 22px #00000033;
@@ -1259,11 +1266,16 @@
     /* A word longer than the column breaks inside it instead of running under the buttons. */
     .mail-headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; color: var(--text-2); font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; overflow-wrap: anywhere; transition: color .5s ease-out; }
     .mail-headline-text { min-width: 0; }
+    /* While searching: the matched words, and the subject when only it has one of them (showSearchMatches() in page/cards.js). */
+    ::highlight(search-match) { background-color: var(--match-bg); color: var(--match-text); }
+    .mail-subject { margin: 0 0 8px; color: var(--text-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+    .card.is-marketing .mail-subject { margin: 4px 0 0; }
     .card.unread-mail .mail-headline { color: var(--text); font-weight: 720; }
     .card[data-message-id] { cursor: pointer; }
     .card .ai-summary, .mail-details { cursor: auto; }
     .card:not(.is-expanded) .ai-summary { cursor: pointer; }
-    .card.is-expanded .ai-summary { -webkit-line-clamp: unset; }
+    /* In full on an open card, and while the search finds a word in it: the word may stand below the fourth line. */
+    .card.is-expanded .ai-summary, .card .ai-summary.has-match { -webkit-line-clamp: unset; }
     .mail-expand svg { transition: transform var(--dur-slow) var(--ease); }
     .card.is-expanded .mail-expand { color: var(--accent); }
     .card.is-expanded .mail-expand svg { transform: rotate(180deg); }

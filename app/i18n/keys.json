@@ -1189,6 +1189,7 @@
  "те": "mail-helpers.js",
  "Текст ответа": "page/replies.js",
  "Тема": "index.html",
+ "Тема:": "page/cards.js",
  "Тема содержит": "page/list.js",
  "тема содержит: {0}": "page/categories.js",
  "Тёмная": "index.html",

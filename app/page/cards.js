@@ -2,7 +2,8 @@
 import './read-status.js';
 import { tr, uiLocale } from '../i18n.js';
 import {
-  awaitsReply, cleanAddress, eventCountdown, mutedFilter, nearestUpcomingEvent, replyNotNeeded, senderOf
+  awaitsReply, cleanAddress, eventCountdown, foundOnlyInSubject, mutedFilter, nearestUpcomingEvent, replyNotNeeded,
+  searchRanges, senderOf
 } from '../mail-helpers.js';
 import { api } from './connection.js';
 import { expandedIds, setCardExpanded } from './details.js';
@@ -259,4 +260,41 @@ export function renderMailCard(item, archived = false) {
     if (!(archived ? await restoreMails([item.id]) : await archiveMail(item))) actionButton.disabled = false;
   });
   return card;
+}
+
+// Why the search found a letter: its words are marked in the sender, the headline and the summary. The CSS Custom Highlight
+// API colours the text without touching the card; a browser without it shows only the subject line.
+const searchHighlight = globalThis.CSS?.highlights && typeof Highlight === 'function' ? new Highlight() : null;
+if (searchHighlight) CSS.highlights.set('search-match', searchHighlight);
+export const clearSearchMatches = () => searchHighlight?.clear();
+// The card shows the model's headline, so a word that stands only in the subject brings the subject under it.
+export function showSearchMatches(card, item, query) {
+  const shown = [...card.querySelectorAll('.mail-sender-name, .mail-headline-text, .ai-summary')];
+  if (foundOnlyInSubject(item.subject, shown.map(element => element.textContent), query)) {
+    const line = document.createElement('p');
+    line.className = 'mail-subject';
+    line.innerHTML = `<span>Тема:</span> <span class="mail-subject-text">${escapeText(item.subject)}</span>`;
+    card.querySelector('.mail-title-row, .mkt-row').after(line);
+    shown.push(line.querySelector('.mail-subject-text'));
+  }
+  // A summary with a match is not cut to four lines, so the word is on the screen whatever the width of the page.
+  const summary = card.querySelector('.ai-summary');
+  summary?.classList.toggle('has-match', searchRanges(summary.textContent, query).length > 0);
+  if (searchHighlight) for (const element of shown) markMatches(element, query);
+}
+// A match may run across elements (a date in bold, a link), so its ends are looked up in the text nodes.
+function markMatches(element, query) {
+  const matches = searchRanges(element.textContent, query);
+  if (!matches.length) return;
+  const nodes = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let start = 0; walker.nextNode(); start += walker.currentNode.length) nodes.push({ node: walker.currentNode, start });
+  for (const [start, end] of matches) {
+    const first = nodes.findLast(entry => entry.start <= start);
+    const last = nodes.findLast(entry => entry.start < end);
+    const range = new Range();
+    range.setStart(first.node, start - first.start);
+    range.setEnd(last.node, end - last.start);
+    searchHighlight.add(range);
+  }
 }

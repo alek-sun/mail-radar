@@ -51,7 +51,7 @@ export const $ = selector => document.querySelector(selector);
 // The page in another language: every interface text and its title / aria-label / placeholder / alt is translated as it
 // appears (rendered later, a toast, an error from the server). What letters and the model wrote is left alone,
 // with the attributes of those elements and of a textarea: an interface text there needs its own tr().
-const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mkt-headline, .mkt-details, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .hidden-event-text, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-raw, .owl-debug pre, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
+const untranslated = '[lang]:not(html), .ai-summary, .mail-headline, .mail-subject-text, .mkt-headline, .mkt-details, .mail-sender-name, .sender-chip-name, .muted-sender, .details-body, .details-points li, .details-actions li, .details-original-text, .details-event-title, .details-attachment-name, .reply-draft-text, .calendar-event-title, .hidden-event-text, .calendar-overlap-list, .day-popover-name, .day-facts-list, .owl-debug-raw, .owl-debug pre, .owl-species-card, .custom-tab-name, textarea, [contenteditable], script, style';
 const translatedAttributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasCyrillic = /[А-Яа-яЁё]/;
 function translateText(node) {

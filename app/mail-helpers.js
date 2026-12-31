@@ -110,16 +110,53 @@ export function updatePinnedNew(pinned, items, { reset = false, knownIds = null 
   return new Set([...[...pinned].filter(id => present.has(id)), ...arrived]);
 }
 
+const foldSearch = text => text.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е');
 export function normalizeSearch(value) {
-  return String(value || '').toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').replace(/\s+/g, ' ').trim();
+  return foldSearch(String(value || '')).replace(/\s+/g, ' ').trim();
 }
+const searchWords = query => normalizeSearch(query).split(' ').filter(Boolean);
 
 // Все слова запроса должны встретиться в отправителе, теме, заголовке или саммари.
 export function matchesSearch(item, query) {
-  const words = normalizeSearch(query).split(' ').filter(Boolean);
+  const words = searchWords(query);
   if (!words.length) return true;
   const haystack = normalizeSearch([item.senderName, item.subject, item.headline, item.summary].join(' '));
   return words.every(word => haystack.includes(word));
+}
+
+// Where the words of the query stand in a text, compared like matchesSearch() does: [start, end] pairs in the text as it
+// is written, in order, overlapping ones joined.
+export function searchRanges(text, query) {
+  const source = String(text || '');
+  const folded = foldSearch(source);
+  const found = [];
+  for (const word of searchWords(query)) {
+    for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + word.length)) found.push([at, at + word.length]);
+  }
+  // A lower-case letter may be longer («İ» becomes two characters): then the places are counted back letter by letter.
+  if (found.length && folded.length !== source.length) {
+    const places = [];
+    let at = 0;
+    for (const letter of source) {
+      for (let left = foldSearch(letter).length; left > 0; left--) places.push([at, at + letter.length]);
+      at += letter.length;
+    }
+    for (const range of found) range.splice(0, 2, places[range[0]][0], places[range[1] - 1][1]);
+  }
+  const joined = [];
+  for (const [start, end] of found.sort((a, b) => a[0] - b[0])) {
+    const last = joined.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else joined.push([start, end]);
+  }
+  return joined;
+}
+
+// Whether a word of the query stands in the subject and in none of the texts the card shows.
+export function foundOnlyInSubject(subject, shownTexts, query) {
+  const hidden = normalizeSearch(subject);
+  const shown = normalizeSearch(shownTexts.join(' '));
+  return searchWords(query).some(word => hidden.includes(word) && !shown.includes(word));
 }
 
 // «Ждут ответа»: the letter can be answered (`canReply`), is not answered yet and not marked «Ответ не нужен».

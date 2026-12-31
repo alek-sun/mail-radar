@@ -4,6 +4,7 @@ import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl,
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { awaitsReply, filterMail, replyNotNeeded, senderOf } from './mail-helpers.js';
+import { foundOnlyInSubject, searchRanges } from './mail-helpers.js';
 import { isForeignHost, isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
@@ -125,6 +126,36 @@ test('search matches every word in sender, subject, headline and summary', () =>
   assert.equal(matchesSearch(item, 'ВЫПИСКА карте'), true);
   assert.equal(matchesSearch(item, 'елка счет'), true);
   assert.equal(matchesSearch(item, 'выписка отпуск'), false);
+});
+
+test('the words of a search are found in a text as it is written', () => {
+  const marked = (text, query) => searchRanges(text, query).map(([start, end]) => text.slice(start, end));
+  assert.deepEqual(marked('Выписка по карте', ''), []);
+  assert.deepEqual(searchRanges(undefined, 'карта'), []);
+  assert.deepEqual(marked('Выписка по карте', 'отпуск'), []);
+  // Every place, whatever the letter case, «ё» like «е» both ways, in the order of the text.
+  assert.deepEqual(marked('Счёт: оплатите СЧЕТ', 'счет'), ['Счёт', 'СЧЕТ']);
+  assert.deepEqual(marked('Елка и счёт', 'СЧЁТ  ёлка'), ['Елка', 'счёт']);
+  // Spaces and line ends in the text do not move the places.
+  assert.deepEqual(marked('  Билет\n\n на  поезд', 'поезд'), ['поезд']);
+  // Overlapping words are one mark.
+  assert.deepEqual(marked('Предоплата', 'предо доплата оплата'), ['Предоплата']);
+  // Signs of a regular expression and of HTML are plain text.
+  assert.deepEqual(marked('Скидка (50%) <b>', '(50%) <b>'), ['(50%)', '<b>']);
+  // «İ» is two characters in lower case, an emoji is two in both.
+  assert.deepEqual(marked('İİ 🎫 Invoice', 'invoice'), ['Invoice']);
+  assert.deepEqual(marked('İstanbul invoice', 'İstanbul'), ['İstanbul']);
+});
+
+test('the subject is shown only when it alone explains a found word', () => {
+  const shown = ['Railway', 'Билет на поезд', 'Отправление в 10:00'];
+  assert.equal(foundOnlyInSubject('Your ticket: Ёлка', shown, 'TICKET'), true);
+  assert.equal(foundOnlyInSubject('Your ticket: Ёлка', shown, 'елка'), true);
+  assert.equal(foundOnlyInSubject('Your ticket', shown, 'билет ticket'), true);
+  assert.equal(foundOnlyInSubject('Билет ticket', shown, 'билет'), false);
+  assert.equal(foundOnlyInSubject('Your ticket', shown, 'отпуск'), false);
+  assert.equal(foundOnlyInSubject('Your ticket', shown, ' '), false);
+  assert.equal(foundOnlyInSubject(undefined, shown, 'ticket'), false);
 });
 
 test('search elsewhere: tabs with matches the open one does not show', () => {

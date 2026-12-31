@@ -3,7 +3,7 @@ import { deleteCategory, hiddenCategories, renderCustomRule, setCustomCategories
 import { tr } from '../i18n.js';
 import { filterMail, groupByDay } from '../mail-helpers.js';
 import { renderCalendar } from './calendar.js';
-import { renderMailCard } from './cards.js';
+import { clearSearchMatches, renderMailCard, showSearchMatches } from './cards.js';
 import { api, renderStartBlock } from './connection.js';
 import {
   customCategoryFor, customIds, isCustomCategory, openSender, renderReplyFilter, renderSearchElsewhere,
@@ -181,6 +181,7 @@ export function render() {
   renderCalendar();
   updateDocumentTitle();
   renderSearchElsewhere();
+  clearSearchMatches();
   cards.replaceChildren();
   listActions.replaceChildren();
   cards.setAttribute('aria-busy', String(!shared.messagesLoaded));
@@ -228,6 +229,7 @@ export function render() {
       for (const item of group.items) {
         const card = renderMailCard(item, showingArchive);
         if (showingTrash) adaptTrashedCard(card);
+        if (searching) showSearchMatches(card, item, shared.searchQuery);
         if (animateNew && !shared.knownMessageIds.has(item.id)) card.classList.add('is-entering');
         else if (switching && switchIndex < 12) {
           card.classList.add('is-switching');
