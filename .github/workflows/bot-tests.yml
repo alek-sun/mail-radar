@@ -1,10 +1,11 @@
 name: Bot tests
 # The Telegram bot and the Mac side of its gist button against a fake GitHub and a fake Telegram: no secrets, no real calls.
+# Also the form of the knowledge base (docs/knowledge/).
 
 on:
   push:
     branches: [master]
-    paths: ['.github/**', 'app/mac/factory-preview.mjs']
+    paths: ['.github/**', 'app/mac/factory-preview.mjs', 'docs/knowledge/**']
   workflow_dispatch:
 
 permissions: {}

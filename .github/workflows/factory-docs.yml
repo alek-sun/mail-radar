@@ -34,6 +34,8 @@ jobs:
     # Read-only: the model never holds a token that can push. The publish job does that.
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
       changed: ${{ steps.commit.outputs.changed }}
@@ -97,6 +99,18 @@ jobs:
           echo "$base" > .factory-docs/base.txt
           git log --format='%h %ad %s' --date=short "$base..HEAD" > .factory-docs/commits.txt
           git diff --stat "$base" HEAD > .factory-docs/diffstat.txt
+          echo "since=$(git log -1 --format=%cI "$base")" >> "$GITHUB_OUTPUT"
+
+      # Material for the knowledge base. Without it the docs are still updated.
+      - name: Collect the lessons of the merged PRs
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ steps.gate.outputs.since }}
+        run: |
+          node .github/scripts/factory-lessons.mjs "$SINCE" > .factory-docs/lessons.md
+          echo "Lessons: $(wc -c < .factory-docs/lessons.md) bytes"
 
       - name: Start the server and Playwright for screenshots
         id: shots
@@ -123,6 +137,7 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Прочитай `.claude/agents/tech-writer.md`, раздел «Работник Docs в облаке», и приведи документы в соответствие с кодом. `docs/factory/` (описание фабрики, обзор, слайды) не трогай: его обновляют коммиты, которые меняют фабрику.
+            Затем пополни базу знаний `docs/knowledge/` по разделу «База знаний» того же гайда: материал — `.factory-docs/lessons.md` (может быть пустым).
             ${{ steps.gate.outputs.ui == 'false' && 'Интерфейс с прошлого раза не менялся: скриншоты не переснимай (сервер и Playwright не запущены).' || '' }}
             ${{ steps.shots.outcome == 'failure' && 'Подготовить сервер и Playwright не удалось: скриншоты не переснимай, обнови только тексты.' || '' }}
             ${{ steps.shots.outcome == 'success' && steps.gate.outputs.shots_base != '' && format('Скриншоты сверяй с изменениями вида с коммита {0}: `git diff {0} HEAD -- <файл>`.', steps.gate.outputs.shots_base) || '' }}
@@ -152,6 +167,11 @@ jobs:
               *) echo "::warning::Reverting a non-doc change: $file"; git checkout -- "$file" 2>/dev/null || rm -rf "$file" ;;
             esac
           done
+          # A knowledge base out of form is put back; the other docs are published all the same.
+          if ! node .github/scripts/knowledge-check.mjs; then
+            echo "::warning::The new knowledge entries break the form: docs/knowledge/ is left as it was"
+            git checkout -- docs/knowledge && git clean -fdq docs/knowledge
+          fi
           git add -A
           if git diff --cached --quiet; then echo changed=false >> "$GITHUB_OUTPUT"; exit 0; fi
           echo changed=true >> "$GITHUB_OUTPUT"
