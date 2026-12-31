@@ -64,7 +64,7 @@ const auto = {
     <div class="tag" style="left:640px;top:202px">up to 5 reworks</div>
     ${stage(40, 'after 10:00', 'Pick', 'My own tasks first, then the smallest. No fit: the PM is asked again', 'eagle')}
     ${stage(349, 'Developer', 'Build', 'A run that failed is repeated, up to five times', 'grey')}
-    ${stage(658, 'QA', 'Check', 'Tests, translations and a walk in the browser', 'spectacled')}
+    ${stage(658, 'QA, Reviewer', 'Check', 'Tests, a walk in the browser and a code review', 'spectacled')}
     ${stage(967, 'a script', 'Merge?', 'Only if QA saw exactly this version and all is clean', 'snowy')}
     <div class="card good" style="${at(349, 540, 582, 188)}"><b>Clean: merged</b><p>It lands as a few commits: code, tests, translations, docs. One button undoes it. Back in manual mode, I can undo up to five.</p></div>
     <div class="card me" style="${at(967, 540, 273, 188)}"><b>Doubtful: mine</b><p>Mail, sign-in, network, privacy, old tests. It does not block tomorrow</p></div>

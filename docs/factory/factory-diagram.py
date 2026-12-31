@@ -10,9 +10,9 @@ nodes = [
   ('03', 'You', ['Do · Defer · Reject', 'or auto mode: one', 'idea a day by itself'], None, 'gate'),
   ('04', 'Developer', ['Writes code and', 'tests; L tasks', 'get a plan first'], 'Opus', 'agent'),
   ('05', 'Publisher', ['Takes the diff,', 'scans it, commits', 'and opens the PR'], 'no model', 'plain'),
-  ('06', 'QA browser', ['Runs the UI on', 'demo mail, takes', 'screenshots'], 'Sonnet', 'agent'),
+  ('06', 'QA + review', ['One clicks the UI,', 'one reads the code', 'at the same time'], None, 'agent'),
   ('07', 'You', ['Merge or rework;', 'auto mode merges', 'clean PRs itself'], None, 'gate'),
-  ('08', 'Writer', ['Updates the docs', 'and screenshots', 'in master'], 'Sonnet', 'agent'),
+  ('08', 'Writer', ['Updates docs and', 'the knowledge', 'base in master'], 'Sonnet', 'agent'),
 ]
 W, H, GAP, X0, Y = 180, 196, 48, 72, 300
 xs = [X0 + i * (W + GAP) for i in range(len(nodes))]
@@ -74,7 +74,7 @@ for (num, title, desc, model, kind), x in zip(nodes, xs):
         a(f'<text x="{x+W-20-pw/2}" y="{Y+34}" text-anchor="middle" class="m" font-size="14" fill="{col}">{model}</text>')
 # how each step is tuned: mint = credits, blue = safety, amber = recovery
 TAGS = {0: ('tops up to 3', MNT), 1: ('cheapest model', MNT), 3: ('keeps WIP work', AMB),
-        4: ('secret scan', BLU), 5: ('skips if no UI', MNT), 7: ('shots on UI only', MNT)}
+        4: ('secret scan', BLU), 5: ('Sonnet · Opus', BLU), 7: ('lessons kept', AMB)}
 for i, (text, col) in TAGS.items():
     x = xs[i]
     a(f'<line x1="{x+20}" y1="{Y+160}" x2="{x+W-20}" y2="{Y+160}" stroke="{LINE}" stroke-width="1"/>')
@@ -95,8 +95,8 @@ a(f'<text x="{X0+104}" y="{BY+78}" font-size="19" fill="{MUT}">Answers in second
 # panels
 panels = [
   ('Locked down', BLU, ['Read-only token, no sudo, egress blocked', 'Outside PRs: read as text, then taken in', 'Only a job without a model pushes', 'Diff scanned for the Claude token', 'actionlint + zizmor, Dependabot']),
-  ('Self-healing', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Retried once; in auto mode up to 5×', 'Every failure explained + Retry', 'Watchdog on the Telegram poll']),
-  ('Lean on credits', MNT, ['A model per role: Opus builds,', '  Sonnet checks, Haiku sizes', 'Browser QA only if the UI changed', 'PM only tops ideas up to 3', 'Usage per role in /usage']),
+  ('Self-healing', AMB, ['Usage limit → pause and auto-resume', 'Unfinished work kept in a WIP branch', 'Retried once; in auto mode up to 5×', 'A failed review never blocks', 'Lessons go to a knowledge base']),
+  ('Lean on credits', MNT, ['A model per role: Opus builds,', '  Opus reviews, Sonnet tests', 'Browser QA only if the UI changed', 'PM only tops ideas up to 3', 'Usage per role in /usage']),
 ]
 PY, PH, PG = 724, 268, 32
 PW = (xs[-1] + W - X0 - 2 * PG) / 3
@@ -126,9 +126,9 @@ if len(sys.argv) > 2:
       ('You', None, 'Do · Defer · Reject — or auto mode, one idea a day', 'gate'),
       ('Developer', 'Opus', 'Writes the code and the tests', 'agent'),
       ('Publisher', 'no model', 'Scans the diff and opens the PR', 'plain'),
-      ('QA browser', 'Sonnet', 'Clicks through the UI, sends screenshots', 'agent'),
+      ('QA + Reviewer', 'Sonnet · Opus', 'One clicks the UI, one reads the code', 'agent'),
       ('You', None, 'Merge or type what’s wrong; auto merges clean PRs', 'gate'),
-      ('Writer', 'Sonnet', 'Updates the docs in master', 'agent'),
+      ('Writer', 'Sonnet', 'Updates the docs and the knowledge base', 'agent'),
     ]
     o = []
     a = o.append
@@ -154,7 +154,7 @@ svg{{display:block;font-family:-apple-system,"SF Pro Display","Helvetica Neue",s
 <text x="{M}" y="338" font-size="68" font-weight="800" fill="{AMB}" letter-spacing="-1">“Merge”.</text>
 """)
     PTAGS = {0: ('tops ideas up to 3', MNT), 1: ('cheapest model', MNT), 3: ('saves unfinished work', AMB),
-             4: ('scans for secrets', BLU), 5: ('skipped if no UI change', MNT), 7: ('reshoots on UI change only', MNT)}
+             4: ('scans for secrets', BLU), 5: ('in parallel', MNT), 7: ('lessons kept', AMB)}
     TY, RH, CX = 388, 84, M + 26
     a(f'<line x1="{CX}" y1="{TY+RH/2}" x2="{CX}" y2="{TY+RH*7.5}" stroke="{LINE}" stroke-width="3"/>')
     for i, (name, model, desc, kind) in enumerate(rows):

@@ -43,8 +43,8 @@ flowchart TD
     D2 --> Queue
     D1 -->|Do| Queue["Task queue, one at a time<br/>factory-queue.mjs"]
     Queue -->|previous PR merged or closed| Impl["Developer implements<br/>factory-implement.yml"]
-    Impl --> QA["Checks + browser QA<br/>factory-qa.yml"]
-    QA -->|issues or failed checks: round 1, in auto mode up to 5| Rework["Developer reworks<br/>factory-rework.yml"]
+    Impl --> QA["Checks + browser QA + code review<br/>factory-qa.yml"]
+    QA -->|problems, code errors or failed checks: round 1, in auto mode up to 5| Rework["Developer reworks<br/>factory-rework.yml"]
     Rework --> QA
     QA --> D3{"Owner: Merge / Rework / Reject"}
     D3 -->|Rework, any further round| Rework
@@ -52,7 +52,8 @@ flowchart TD
     D1 -.->|auto mode: one a day| Queue
     D3 -.->|auto mode: clean checks| Merge
     D3 -->|Merge| Merge["Update with master, fix conflicts,<br/>check, merge as one commit<br/>factory-merge.yml"]
-    Merge --> Docs["Tech Writer updates docs<br/>factory-docs.yml"]
+    Merge --> Docs["Tech Writer updates docs<br/>and the knowledge base<br/>factory-docs.yml"]
+    Docs -.->|every agent reads it| Know["Knowledge base<br/>docs/knowledge/"]
 ```
 
 </details>
@@ -81,7 +82,8 @@ Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by ever
 | <img src="owls/eagle.png" width="48" alt=""><br>**PM** | Sonnet | brings small ideas, turns the owner's words into a task | daily, `/ideas`, `/task` |
 | <img src="owls/grey.png" width="48" alt=""><br>**Developer** | Opus | code, tests, translations, rework, conflicts | "Do" or auto mode |
 | <img src="owls/spectacled.png" width="48" alt=""><br>**QA** | Haiku, Sonnet, Opus | rates ideas, clicks through the change on demo mail, reads outside pull requests | after new ideas and after every change |
-| <img src="owls/barn.png" width="48" alt=""><br>**Writer** | Sonnet | docs and screenshots | after a merge, twice a day |
+| <img src="owls/tawny.png" width="48" alt=""><br>**Reviewer** | Opus | reads the diff with fresh eyes, blocks only errors it can show | at the same time as QA |
+| <img src="owls/barn.png" width="48" alt=""><br>**Writer** | Sonnet | docs, screenshots and the knowledge base | after a merge, twice a day |
 | <img src="owls/snowy.png" width="48" alt=""><br>**Bot** | no model | brings every decision to Telegram, starts what comes next | every minute |
 
 <details>
@@ -96,10 +98,11 @@ Off by default; `/auto` in Telegram switches it (`factory-auto.mjs`, run by ever
 | Developer (plan) | `factory-plan.yml` | the queue, for an L proposal | Opus | read code, return a plan |
 | Developer | `factory-implement.yml`, `factory-rework.yml`, `factory-merge.yml` | «Do», «Approve plan», QA findings, the owner's request, an outside PR taken in, merge conflicts | Opus | edit files in the runner; no git push, no `gh`, no web |
 | QA (browser) | `factory-qa.yml` | implementation and rework rounds that change the UI | Sonnet | run the branch on made-up mail in Playwright, return a verdict and up to 6 screenshots |
+| Reviewer | `factory-qa.yml` | together with QA (browser), when more than documents changed | Opus | read the diff and the code, return errors that block and advice that does not; 12 minutes, a failed review holds nothing |
 | QA (audit) | `qa-weekly.yml` | Sundays, if the app changed | Sonnet | review the week's diff; problems become one `qa-report` issue |
 | QA (outside PR) | `factory-external.yml` | «Review» on another person's PR | Opus | read the PR as text files; no shell, no edits, no web; return a verdict (`ok`, `concerns`, `unsafe`), findings and what is left to finish |
 | Cleanup | `factory-cleanup.yml` | 1st of the month | Sonnet | propose one removal of duplicated or stale code |
-| Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, README screenshots and agent guides only |
+| Tech Writer | `factory-docs.yml` | after the last merge of a series, twice a day if code changed, `/docs` | Sonnet | edit Markdown docs, the knowledge base, README screenshots and agent guides only |
 | Tests | `qa-push.yml` | every push to `master` | — | `node --test`, translation check, style-rule check |
 | Telegram buttons | `telegram-poll.yml` | every minute via `workflow_dispatch` from cron-job.org; each run then listens to Telegram until the next one | — | read the owner's presses, commands and replies, start and cancel runs, start the next queued task, refresh the progress and status messages, report failed runs |
 
@@ -158,7 +161,9 @@ Messages are Telegram HTML cards (`card()` in `.github/scripts/telegram.mjs`): a
 - **Buttons in the pinned status**: merge a PR that passed QA, open the card of one that did not, approve a plan, get the undecided proposals.
 - **Task queue**: «Do» can be pressed on several proposals; they are implemented one at a time (WIP limit of one). The next starts from a fresh `master` within a minute after the previous PR is merged or closed, so PRs rarely conflict (in the auto mode a PR that waits for the owner does not hold it). A failed or empty run does not hold the queue. Plans for L tasks wait for their turn too and hold the queue while they are written, but not while they wait for approval; a task that builds on another waits for its merge. Messages about queued tasks show their place and are updated whenever the order changes. The order lives in the "Factory state" issue.
 - **Other people's PRs**: each poll looks for open PRs to `master` by people (not bots) and tells the owner once. «Take» copies the reviewed commit into `factory/issue-N` as one commit on top of `master` and opens the factory's own PR; the Developer finishes it first, then the usual QA, rework and merge follow. The owner's replies to messages about the PR are kept in the "Factory state" issue until then and become `## Owner's request` comments on the new PR; after that a reply starts a rework at once. A conflict arrives as markers that the Developer resolves. After the merge the original PR is closed with a thank-you; if the factory's copy is rejected, the original stays open for a separate decision.
-- **Rework**: a QA verdict `issues` or failed checks starts one rework round automatically (up to five in the auto mode); every further round needs the button, with no limit. Rounds are counted by `Factory-rework: N` trailers in the branch.
+- **Knowledge base** (`docs/knowledge/`): what reviews, QA, the owner's requests and rejected proposals taught, one line per rule with its source. The Tech Writer adds to it after a merge, every agent reads the index and the topics of its task, a script keeps it short and in form.
+- **Code review**: the Reviewer reads the diff while QA is in the browser. Errors it can show go into the same rework round, advice does not start one. In the auto mode the review alone starts no rework after the second round; then the owner decides.
+- **Rework**: a QA verdict `issues`, errors found by the review or failed checks starts one rework round automatically (up to five in the auto mode); every further round needs the button, with no limit. Rounds are counted by `Factory-rework: N` trailers in the branch.
 - **Owner's request**: the «What is wrong» button opens the reply field; its answer, or a text reply to any message about a PR, becomes an `## Owner's request` comment of the bot. The Developer (in every rework round) and QA get all requests of the PR (`factory-requests.mjs`): they win over the task and the QA report, and QA says for each one whether it is done. An open Mac preview is replaced with the new version by itself. These rounds are counted apart and carry a `Factory-owner-request: 1` trailer.
 - **One-press merge**: «Merge» updates the branch with `master`; on a conflict or failed checks the Developer fixes them in the same run, and the PR is merged only when `node --test` and the translation check pass.
 - **Failures**: a note names the failed step and the reason. When Claude itself refused (usage limit, credits, token, overload), `claude-error.mjs` says which, with the reset time of a limit if Claude gave it.
@@ -187,5 +192,7 @@ GitHub runs scheduled workflows on a best-effort basis: runs may start hours lat
 | `.github/scripts/factory-limits.mjs` | takes the newest recorded limits into the factory state for the pinned message |
 | `.github/scripts/factory-take.sh` | rebuilds the agent's change as a trusted commit |
 | `.github/scripts/factory-summary.mjs` | weekly numbers |
-| `.claude/agents/*.md` | instructions for PM, QA, Developer, Tech Writer |
+| `.claude/agents/*.md` | instructions for PM, QA, Developer, Reviewer, Tech Writer |
+| `docs/knowledge/` | the knowledge base |
+| `.github/scripts/factory-lessons.mjs`, `knowledge-check.mjs` | collect the material for the knowledge base; check its form |
 | `app/tools/rules-check.mjs` | colour tokens and «Mono» style rules as a test |
