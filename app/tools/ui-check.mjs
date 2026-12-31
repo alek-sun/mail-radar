@@ -1,6 +1,7 @@
 // Layout check for Mail Radar against a running server: every width × theme × style, no console errors,
 // no horizontal overflow, screenshots for a look. Requests that change data are answered locally, so the real
-// Gmail, calendar, statistics and app icon stay untouched.
+// Gmail, calendar, statistics and app icon stay untouched. Up to 620 px also very long words in headlines, on made-up
+// letters: at 390 and 320 px, or at the width of --only.
 //
 // Playwright is not a dependency of the app. Run from a folder where it is installed:
 //   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
@@ -9,6 +10,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { demoMail, letter, openDemo } from './demo-mail.mjs';
 
 const require = createRequire(path.join(process.cwd(), 'noop.js'));
 const { chromium } = require('playwright');
@@ -85,6 +87,52 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   if (!ok) problems.push({ name, overflow, lost, errors, narrow });
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${overflow > 0 ? ` overflow ${overflow}px` : ''}${lost.length ? ` off screen: ${lost.join(', ')}` : ''}${narrow.length ? ` ${narrow.join(', ')}` : ''}${errors.length ? ` errors: ${errors.join(' | ')}` : ''}`);
   await context.close();
+}
+
+// A word longer than the headline's column breaks inside it: nothing runs under the buttons or past the column.
+// The last headline has ordinary words only: a word of up to six letters stays whole.
+const longWords = ['Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft', 'Ihre Kraftfahrzeughaftpflichtversicherungsbescheinigung für 2027', 'File quarterly_report_final_version_for_the_accounting_department_2027.pdf', 'Call to polish the talk slides'];
+const longLetters = fields => longWords.map(headline => letter({ senderName: 'Beispiel GmbH', subject: headline, headline, summary: 'A made-up letter with a very long word.', date: new Date().toISOString(), category: 'other', ...fields }));
+const longMail = { ...demoMail, messages: longLetters({ canReply: true }), marketingMessages: longLetters({ marketing: true }), newMessageIds: [], customCategories: [] };
+// The lines of the text are measured (Range), not its box: a word that does not break sticks out of the box.
+const headlineProblems = () => [...document.querySelectorAll('#cards .card')].flatMap(card => {
+  const text = card.querySelector('.mail-headline-text');
+  const column = text.parentElement.getBoundingClientRect();
+  const actions = card.querySelector('.mail-title-actions').getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  const lines = [...range.getClientRects()];
+  const name = `«${text.textContent.slice(0, 16)}…»`;
+  const split = [...text.textContent.matchAll(/\S+/g)].filter(({ 0: word, index }) => {
+    if (word.length > 6) return false;
+    const letters = document.createRange();
+    letters.setStart(text.firstChild, index);
+    letters.setEnd(text.firstChild, index + word.length);
+    return [...letters.getClientRects()].filter(rect => rect.width).length > 1;
+  }).map(([word]) => word);
+  return [
+    ...(split.length ? [`${name} splits ${split.join(', ')}`] : []),
+    ...(lines.some(line => line.width) ? [] : [`${name} is not shown`]),
+    ...(lines.some(line => line.right > column.right + 1) ? [`${name} is wider than its column`] : []),
+    ...(lines.some(line => line.right > actions.left + 1 && line.left < actions.right - 1 && line.bottom > actions.top + 1 && line.top < actions.bottom - 1) ? [`${name} overlaps the buttons`] : [])
+  ];
+});
+for (const width of (only ? widths : [390, 320]).filter(value => value <= 620)) for (const scheme of ['light', 'dark']) for (const style of ['mono', 'classic']) {
+  const page = await openDemo(browser, { base, width, height: 900, scheme, style, touch: width < 500, scale: 1, mail: longMail });
+  for (const list of ['mail', 'marketing']) {
+    if (list === 'marketing') {
+      await page.locator('#category-tab-marketing').click();
+      await page.waitForTimeout(700);
+    }
+    const name = `${width}-${scheme}-${style}-long-word-${list}.png`;
+    const found = await page.evaluate(headlineProblems);
+    const count = await page.locator('#cards .card').count();
+    if (count !== longWords.length) found.push(`${count} cards instead of ${longWords.length}`);
+    await page.screenshot({ path: path.join(out, name), fullPage: true });
+    if (found.length) problems.push({ name, found });
+    console.log(`${found.length ? 'FAIL' : 'ok  '} ${name}${found.length ? ` ${found.join(', ')}` : ''}`);
+  }
+  await page.context().close();
 }
 await browser.close();
 console.log(problems.length ? `${problems.length} problem(s); screenshots in ${out}` : `All good; screenshots in ${out}`);
