@@ -1,7 +1,9 @@
 // Layout check for Mail Radar against a running server: every width × theme × style, no console errors,
 // no horizontal overflow, screenshots for a look. Requests that change data are answered locally, so the real
 // Gmail, calendar, statistics and app icon stay untouched. Up to 620 px also very long words in headlines, on made-up
-// letters: at 390 and 320 px, or at the width of --only.
+// letters: at 390 and 320 px, or at the width of --only. With a finger (1024, 820, 700, 390 and 320 px) also the touch areas of
+// small controls, at least 44×44 px and never over another control, in --lang and, except at 1024 and 700 px, the languages
+// with the longest words.
 //
 // Playwright is not a dependency of the app. Run from a folder where it is installed:
 //   mkdir -p /tmp/pw && cd /tmp/pw && npm i playwright && npx playwright install chromium   (once)
@@ -10,7 +12,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { demoMail, letter, openDemo } from './demo-mail.mjs';
+import { day, demoMail, demoStatus, letter, openDemo } from './demo-mail.mjs';
 
 const require = createRequire(path.join(process.cwd(), 'noop.js'));
 const { chromium } = require('playwright');
@@ -54,7 +56,8 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
   });
   await page.goto(base);
   await page.waitForTimeout(1_500);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  // Not innerWidth: on a phone it grows together with a page that is too wide.
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   // The header's «⋯» stays on screen: settings and the language are only there. With --signin the button must be there too.
   const lost = await page.evaluate(selectors => selectors.filter(selector => {
     const box = document.querySelector(selector).getBoundingClientRect();
@@ -75,7 +78,7 @@ for (const width of widths) for (const scheme of ['light', 'dark']) for (const s
       // The accounts' counters: whole or not drawn at all.
       const row = document.querySelector('#account-tabs').getBoundingClientRect();
       const sliced = [...document.querySelectorAll('#account-tabs .account-count:not(:empty, .is-cut)')].map(count => count.getBoundingClientRect()).filter(box => box.width && (box.left < row.left || box.right > row.right)).length;
-      return { sliced, scrolled: scrollY > 200, height: header.height, more: more.right <= document.documentElement.clientWidth && more.left >= 0, overflow: document.documentElement.scrollWidth - innerWidth };
+      return { sliced, scrolled: scrollY > 200, height: header.height, more: more.right <= document.documentElement.clientWidth && more.left >= 0, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     });
     if (folded.scrolled && folded.height > 72) narrow.push(`scrolled header ${Math.round(folded.height)}px`);
     if (!folded.more) narrow.push('scrolled header: «⋯» off screen');
@@ -132,6 +135,152 @@ for (const width of (only ? widths : [390, 320]).filter(value => value <= 620)) 
     if (found.length) problems.push({ name, found });
     console.log(`${found.length ? 'FAIL' : 'ok  '} ${name}${found.length ? ` ${found.join(', ')}` : ''}`);
   }
+  await page.context().close();
+}
+
+// Touch: small controls answer a finger on at least 44×44 px. The area is measured as the page sees it, point by point
+// (elementFromPoint), so a neighbour that covers a part of it or a row that cuts it off counts too.
+// The header is sticky, and centring its controls would scroll the page to the top and unfold it: the page is put back at once.
+const touchSize = 44;
+const touchProblems = ([selector, size]) => {
+  const small = new Map();
+  let measured = 0;
+  for (const element of document.querySelectorAll(selector)) {
+    if (!element.checkVisibility()) continue;
+    measured += 1;
+    const top = scrollY;
+    element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    if (element.closest('main > header')) scrollTo({ top, behavior: 'instant' });
+    const box = element.getBoundingClientRect();
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+    const hit = (left, top) => element.contains(document.elementFromPoint(left, top));
+    const reach = (stepX, stepY) => { let steps = 0; while (steps < 200 && hit(x + stepX * (steps + .5), y + stepY * (steps + .5))) steps += 1; return steps; };
+    const [width, height] = [reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1)];
+    if (width >= size && height >= size) continue;
+    const name = `${element.id || element.className || element.parentElement.className} ${width}×${height}`;
+    small.set(name, (small.get(name) || 0) + 1);
+  }
+  // Nothing to measure is a failure too: a box that did not open or a renamed class.
+  const missing = measured ? selector.split(', ').filter(part => !document.querySelector(part)) : [selector];
+  return [...missing.map(part => `nothing found for ${part}`), ...[...small].map(([name, count]) => `${name}px${count > 1 ? ` (${count})` : ''}`)];
+};
+// The drawn part of a control answers itself: the invisible area of a neighbour must not take its edge. Points 1 px inside the
+// box, along its edges and in the middle; a round corner belongs to the card under it, not to another control.
+const coveredProblems = scope => {
+  const controls = 'button, a[href], input, summary, [role="button"]';
+  const nameOf = element => element.id || element.className || element.parentElement.className;
+  const covered = new Set();
+  for (const element of document.querySelectorAll(scope)) for (const control of element.querySelectorAll(controls)) {
+    if (!control.checkVisibility()) continue;
+    const before = scrollY;
+    control.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    if (control.closest('main > header')) scrollTo({ top: before, behavior: 'instant' });
+    // A long account name ends at the edge of its row: what the row cuts off is not on the screen.
+    const row = control.closest('.account-tabs')?.getBoundingClientRect();
+    for (const box of control.getClientRects()) {
+      if (box.width < 4 || box.height < 4) continue;
+      for (const x of [0, .25, .5, .75, 1]) for (const y of [0, .5, 1]) {
+        const left = box.left + 1 + x * (box.width - 2);
+        if (row && (left < row.left || left > row.right)) continue;
+        const top = document.elementFromPoint(left, box.top + 1 + y * (box.height - 2))?.closest(controls);
+        if (top && element.contains(top) && !top.contains(control) && !control.contains(top)) covered.add(`${nameOf(control)} is covered by ${nameOf(top)}`);
+      }
+    }
+  }
+  return [...covered];
+};
+// «⋯» stays on the screen without scrolling sideways, and the names of the intervals stay inside their buttons.
+const menuFit = () => {
+  const list = document.querySelector('#more-menu > .menu-list');
+  const box = list.getBoundingClientRect();
+  const cut = [...list.querySelectorAll('.frequency-option')].filter(option => {
+    const text = document.createRange();
+    text.selectNodeContents(option);
+    const [name, button] = [text.getBoundingClientRect(), option.getBoundingClientRect()];
+    return name.left < button.left - .5 || name.right > button.right + .5;
+  }).map(option => option.textContent);
+  return { left: Math.round(box.left), right: Math.round(document.documentElement.clientWidth - box.right), inside: list.scrollWidth - list.clientWidth, cut };
+};
+// The folded header under a finger: one low row with the first two accounts whole, without scrolling them.
+const foldedProblems = () => {
+  const header = document.querySelector('main > header');
+  if (!header.classList.contains('is-compact')) return ['the header is not folded'];
+  const row = document.querySelector('#account-tabs');
+  const [height, before] = [header.getBoundingClientRect().height, row.scrollLeft];
+  row.scrollLeft = 0;
+  const edge = row.getBoundingClientRect().right;
+  const cut = [...row.querySelectorAll('.account-tab')].slice(0, 2).map(tab => Math.round(tab.getBoundingClientRect().right - edge)).filter(extra => extra > 0);
+  row.scrollLeft = before;
+  return [...(height > 64 ? [`header ${Math.round(height)}px`] : []), ...cut.map(extra => `an account is cut by ${extra}px`)];
+};
+const headerControls = '.header-button, .model-status, .account-tab, .account-add';
+const touchMail = { ...demoMail, marketingMessages: longWords.slice(2).map((headline, index) => letter({ marketing: true, senderName: 'Beispiel GmbH', subject: headline, headline, summary: '', details: 'A made-up offer.', date: new Date().toISOString(), category: 'other', until: index ? '' : day(2), code: index ? '' : 'DEMO20', url: 'https://shop.example/' })) };
+const touchStatus = signIn ? { ...demoStatus, needsReauth: signIn === 'again', canModifyGmail: signIn === 'again', accounts: demoStatus.accounts.map((account, index) => ({ ...account, needsReauth: signIn === 'again' && !index })) } : demoStatus;
+// The interface languages with the longest words besides --lang. From 700 px it is a tablet: the wide layout under a finger,
+// where the actions of «Маркетинг» wrap under the promo code.
+for (const width of (only ? widths : [1024, 820, 700, 390, 320]).filter(value => value <= 1024)) for (const style of ['mono', 'classic']) for (const code of new Set([1024, 700].includes(width) ? [lang] : [lang, 'de', 'nl', 'fr', 'es'])) {
+  const page = await openDemo(browser, { base, width, height: 900, style, lang: code, touch: true, scale: 1, mail: touchMail, status: touchStatus });
+  const name = `${width}-${style}-${code}-touch${textSize ? `-text${textSize}` : ''}${signIn ? `-signin-${signIn}` : ''}`;
+  if (textSize) await page.evaluate(size => document.documentElement.style.setProperty('--text-zoom', String(size / 100)), textSize);
+  const found = [];
+  const check = async (place, selector, scope = '') => {
+    found.push(...(await page.evaluate(touchProblems, [selector, touchSize])).map(problem => `${place}: ${problem}`));
+    if (scope) found.push(...(await page.evaluate(coveredProblems, scope)).map(problem => `${place}: ${problem}`));
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 0) found.push(`${place}: overflow ${overflow}px`);
+  };
+  const shot = place => page.screenshot({ path: path.join(out, `${name}-${place}.png`) });
+  if (!await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) found.push('the browser does not emulate a finger');
+  await check('page', `${headerControls}, .mail-title-actions button`, '#cards .card');
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { document.querySelector('#more-menu').open = true; for (const section of document.querySelectorAll('#more-menu .menu-section')) section.open = true; document.querySelector('#more-menu .menu-colors').classList.add('is-open'); });
+  await page.waitForTimeout(600);
+  await shot('menu');
+  await check('menu', '#more-menu .menu-theme-options button, .menu-text-size-control button, .menu-color-toggle, .menu-swatches button, .menu-owl-swatches button', '#more-menu > .menu-list');
+  // Also with the largest text: it leaves the menu the fewest pixels.
+  for (const size of textSize ? [textSize] : [100, 115]) {
+    await page.evaluate(value => document.documentElement.style.setProperty('--text-zoom', String(value / 100)), size);
+    await page.waitForTimeout(300);
+    const menu = await page.evaluate(menuFit);
+    if (menu.left < 0 || menu.right < 0 || menu.inside > 0) found.push(`menu at ${size} %: off screen or scrolls sideways (left ${menu.left}px, right ${menu.right}px, inside ${menu.inside}px)`);
+    if (menu.cut.length) found.push(`menu at ${size} %: wider than the button: ${menu.cut.join(', ')}`);
+  }
+  if (!textSize) await page.evaluate(() => document.documentElement.style.setProperty('--text-zoom', '1'));
+  await page.evaluate(() => { document.querySelector('#more-menu').open = false; });
+  await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' }));
+  await page.waitForTimeout(400);
+  await shot('scrolled');
+  await check('scrolled', headerControls, 'main > header');
+  if (width <= 620) {
+    const folded = async place => found.push(...(await page.evaluate(foldedProblems)).map(problem => `${place}: ${problem}`));
+    await folded('scrolled');
+    // The fullest row: the key of «Войти заново» and new letters in the other account.
+    await page.evaluate(() => {
+      document.querySelector('#reauthorize').classList.remove('hidden');
+      document.querySelector('.account-tab[aria-selected="false"] .account-count').textContent = '3';
+    });
+    await page.waitForTimeout(300);
+    await shot('scrolled-key');
+    await folded('scrolled with the key');
+    await check('scrolled with the key', headerControls, 'main > header');
+    if (!signIn) await page.evaluate(() => document.querySelector('#reauthorize').classList.add('hidden'));
+  }
+  // The header unfolds before the click, not under it.
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(400);
+  // Several demo letters can be answered: the first one is enough.
+  await page.locator('.card .mail-reply-local').first().click();
+  await page.waitForTimeout(1_200);
+  await shot('reply');
+  await check('reply', '.reply-draft-icon, .reply-draft-lang button');
+  await page.evaluate(() => { document.querySelector('.reply-draft-close').click(); scrollTo({ top: 0, behavior: 'instant' }); });
+  await page.locator('#category-tab-marketing').click();
+  await page.waitForTimeout(700);
+  await shot('marketing');
+  await check('marketing', '.marketing-level-option, .mail-title-actions button', '#cards .card');
+  if (found.length) problems.push({ name, found });
+  console.log(`${found.length ? 'FAIL' : 'ok  '} ${name}${found.length ? ` ${found.join(', ')}` : ''}`);
   await page.context().close();
 }
 await browser.close();

@@ -2241,6 +2241,95 @@
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .menu-swatches button { background: var(--swatch-d); } }
     :root[data-theme="dark"] .menu-swatches button { background: var(--swatch-d); }
     .menu-swatches button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
+    /* A finger instead of a mouse: small controls keep their look and get an invisible touch area of at least 44×44 px around them.
+       Neighbours stand that far apart, so the areas do not overlap (tools/ui-check.mjs measures them). --touch is 44 px on the
+       screen at any text size: main is zoomed, the quick reply is outside it. */
+    @media (pointer: coarse) {
+      :root { --touch: 44px; }
+      main { --touch: calc(44px / var(--text-zoom, 1)); }
+      :is(.header-button, .model-status, .account-add, .mail-title-actions button, .reply-draft-icon, .reply-draft-lang button, .marketing-level-option, .menu-theme-options button, .menu-text-size-control button, .menu-color-toggle, .menu-swatches button, .menu-owl-swatches button) {
+        position: relative;
+        &::after { content: ""; position: absolute; inset: min(0px, (100% - var(--touch)) / 2); }
+      }
+      :is(.reply-draft-lang button, .marketing-level-option, .menu-theme-options button) { min-width: var(--touch); }
+      .header-actions { gap: max(8px, var(--touch) - 36px); }
+      /* The row of accounts scrolls and would cut an area around a tab, so the tabs themselves are that high. */
+      .account-tabs { padding-block: 1px; }
+      .account-tab { min-width: var(--touch); min-height: var(--touch); }
+      .mail-title-actions { gap: max(2px, var(--touch) - 34px); }
+      /* «Маркетинг»: the actions may wrap under the promo code and stand next to the offer arrow. Their areas reach past the
+         buttons and the buttons past their line (-4px), so both stay clear of them: a tap on the code must not delete the letter. */
+      .mkt-row { row-gap: calc((var(--touch) - 34px) / 2 + 6px); }
+      .mkt-row .offer-link { margin-right: 0; }
+      /* The reply box: a long title lets the icons go to the next row. */
+      .reply-draft-head { flex-wrap: wrap; }
+      .reply-draft-tools { margin-left: auto; }
+      .reply-draft-tools, .reply-draft-more { gap: calc(var(--touch) - 26px); }
+      .reply-draft-lang { margin-right: calc(11px - var(--touch) / 2); }
+      .reply-draft-actions { gap: 10px; }
+      .reply-draft-actions .reply-draft-send { min-width: min(calc(var(--question-length, 20) * 1ch + 18px), 100% - 36px - var(--touch)); }
+      .list-toolbar.is-marketing { row-gap: 8px; }
+      /* Long names of the levels wrap instead of widening the page (Spanish and French do not fit into 390 px). */
+      .marketing-level { flex-wrap: wrap; row-gap: calc(var(--touch) - 26px); max-width: 100%; height: auto; min-height: 32px; }
+      .list-toolbar.is-marketing .marketing-pause { max-width: 100%; height: auto; min-height: 32px; white-space: normal; text-align: left; }
+      /* «⋯»: one width in every language, never wider than the screen; a switch that does not fit goes under its label. */
+      #more-menu > .menu-list { min-width: min(360px, (100vw - 20px) / var(--text-zoom, 1)); max-width: calc((100vw - 20px) / var(--text-zoom, 1)); }
+      #more-menu :is(.menu-item, .menu-section-title, .menu-theme > span:first-of-type) { white-space: normal; }
+      .menu-list .menu-theme:has(> :is(.menu-theme-options, .menu-text-size-control, .menu-owl-swatches)) { flex-wrap: wrap; row-gap: 0; min-height: var(--touch); padding-block: 0; }
+      .menu-theme-options { margin-block: calc((var(--touch) - 30px) / 2); }
+      .menu-theme-options button { min-height: 24px; }
+      .menu-font-options { row-gap: calc(var(--touch) - 24px); }
+      .menu-text-size-control { margin-block: calc((var(--touch) - 28px) / 2); }
+      .menu-colors { padding-block: 0; }
+      .menu-color-toggle { margin-block: calc((var(--touch) - 26px) / 2); }
+      .menu-language .menu-theme-options { gap: 0; padding-inline: 0; }
+      :is(.menu-swatches, .menu-owl-swatches) { grid-template-columns: repeat(6, var(--touch)); grid-auto-rows: var(--touch); gap: 0 !important; place-items: center; }
+      .menu-owl-species { margin-top: 2px; }
+      /* Larger text leaves the menu fewer pixels: as many intervals in a row as fit with their longest names («15 Min.»), and a shorter volume slider. */
+      .menu-frequency .frequency-options { grid-template-columns: repeat(auto-fill, minmax(61px, 1fr)); }
+      .menu-owl .menu-range { flex: 1 1 0; width: 0; min-width: 80px; max-width: 130px; }
+      @media (max-width: 620px) {
+        .mail-title-actions { gap: max(2px, var(--touch) - 40px); margin-right: -8px; }
+        .card .mail-meta { margin-top: 10px; }
+        .mkt-row { row-gap: 14px; }
+        main > header.is-compact, .is-compact :is(.brand, .header-actions) { gap: max(4px, var(--touch) - 40px); }
+        .is-compact .account-tabs { padding-block: 1px; }
+        .is-compact .account-tab { min-width: max(var(--touch), 34px + var(--count) + var(--dot)); }
+        .is-compact .brand > .account-add { margin-inline: 5px; }
+        /* The folded model button is not positioned (its list opens from the edge of the header), so insets would measure the header:
+           without them the area stays where the flex row puts it, in the middle of the button. */
+        .is-compact .model-status { justify-content: center; }
+        .is-compact .model-status::after { inset: auto; width: var(--touch); height: var(--touch); }
+        @media (max-width: 479px) {
+          .is-compact .header-actions > .status-chip { padding: 0; }
+          .is-compact .model-status { min-width: calc(var(--touch) - 6px); padding-inline: 5px; }
+          /* No room for all of them next to «Войти заново»: «+» waits at the top of the page, so that the other account stays in sight. */
+          .is-compact:has(#reauthorize:not(.hidden)) .brand > .account-add { display: none; }
+        }
+        @media (max-width: 389px) {
+          /* A button and the gap after it take exactly one touch area at any text size: the rest is for the accounts. */
+          .is-compact .header-actions { gap: 4px; }
+          .is-compact :is(.header-button.icon-only, #reauthorize) { width: calc(var(--touch) - 4px); }
+          .is-compact .brand > .account-add { margin-right: 7px; }
+          main > header.is-compact:has(#reauthorize:not(.hidden)) { gap: 2px; }
+          .is-compact:has(#reauthorize:not(.hidden)) .account-tabs { padding-inline: 0; }
+        }
+        @media (max-width: 359px) {
+          .mail-title-actions .mail-reply-gpt { margin-left: 0; }
+          .is-compact .brand > .account-add { display: none; }
+          main > header.is-compact { gap: 2px; }
+          /* Two accounts and five buttons are seven touch areas, 308 px: the row takes a little of the page margins. */
+          main > header.is-compact:has(#reauthorize:not(.hidden)) { margin-inline: -5px; }
+          /* Six touch areas in a row (languages, colours) need the whole width at the largest text size. */
+          #more-menu > .menu-list { padding-inline: 2px; }
+        }
+        /* No room for a number next to «Войти заново»: new letters of the other account are a dot in the corner of its tab. */
+        @media (max-width: 339px) {
+          .is-compact:has(#reauthorize:not(.hidden)) .account-tab { min-width: var(--touch); }
+          .is-compact:has(#reauthorize:not(.hidden)) .account-count { position: absolute; top: 6px; right: 6px; width: 7px; min-width: 0; height: 7px; margin: 0; padding: 0; overflow: hidden; font-size: 0; }
+        }
+      }
+    }
     :root { --logo: #ef7d32; }
   </style>
 </head>
