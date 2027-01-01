@@ -14,6 +14,7 @@
 
 ## Tests
 
+- **Measure sideways overflow against `clientWidth`, not `innerWidth`.** On a phone `innerWidth` grows together with a page that is too wide, so the check finds nothing. (#107)
 - **Playwright uses the last matching route.** Register the general `**/api/**` first and the particular ones after it. (by hand)
 - **The page writes by itself.** It marks letters as read, saves statistics and changes the app icon, so a test against a real server must replace every request to `/api/**` that is not a GET. (by hand)
 - **Do not bend an existing test to the code.** Change it only when the task changes that behaviour on purpose, and say so: such a pull request always waits for the owner. (#70, #73, #78)

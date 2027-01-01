@@ -19,6 +19,7 @@
 - **An error goes away when its cause does.** If a state is fixed by itself or by a retry, clear the message it left. (#78)
 - **A message may name only a button that is on the page now.** Refresh the state that draws the button before you show the message. (#81)
 - **"Undo" covers everything the action did, retries included.** After a partly failed action and "Try again", one Undo must return all the letters. (#44)
+- **Bind a handler by id or data attribute, not by a shared style class.** The theme switch stopped working: `querySelector('.menu-theme')` now finds the auto-refresh row, which borrowed the class and stands first. (#107)
 
 ## Styles
 
@@ -26,4 +27,4 @@
 - **"Mono" sets the font size of every button with a very specific rule.** To override it, add `:root` and double the class. (by hand)
 - **The general `header` rule adds a margin and wrapping to every `<header>`.** Reset both in nested headers. (by hand)
 - **Chrome ignores the `scale` property on an SVG group while a CSS `transform` animation runs on it.** Scale a wrapper without its own animation, like `.owl-size`. (by hand)
-- **The click area of the progress strip is larger than the strip.** `.progress-bar::after` covers its neighbours: what must be clickable above it needs a `z-index`. (by hand)
+- **An invisible click or touch area can take a neighbour's taps.** On tablets the areas of wrapped card actions covered the promo code, so a tap on the code deleted the letter. Check with `elementFromPoint` what each point hits, at 621–1024 px too. Above `.progress-bar::after`, a clickable element needs a `z-index`. (#107)
