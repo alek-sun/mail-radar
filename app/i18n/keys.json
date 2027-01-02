@@ -1090,6 +1090,7 @@
  "Скопировать адрес перенаправления": "index.html",
  "Скопировать код": "page/cards.js",
  "Скопировать промокод": "page/cards.js",
+ "Скоро закончатся": "page/list.js",
  "Скорость": "page/owl-log.js",
  "Скрытые отправители": "index.html",
  "Скрытые события: {0}": "page/event-actions.js,server.js",
