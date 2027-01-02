@@ -2,8 +2,8 @@
 import './read-status.js';
 import { tr, uiLocale } from '../i18n.js';
 import {
-  awaitsReply, cleanAddress, eventCountdown, foundOnlyInSubject, mutedFilter, nearestUpcomingEvent, replyNotNeeded,
-  searchRanges, senderOf
+  addressQuery, awaitsReply, cleanAddress, eventCountdown, foundOnlyInAddress, foundOnlyInSubject, mutedFilter,
+  nearestUpcomingEvent, replyNotNeeded, searchRanges, senderOf
 } from '../mail-helpers.js';
 import { api } from './connection.js';
 import { expandedIds, setCardExpanded } from './details.js';
@@ -263,24 +263,33 @@ export function renderMailCard(item, archived = false) {
 }
 
 // Why the search found a letter: its words are marked in the sender, the headline and the summary. The CSS Custom Highlight
-// API colours the text without touching the card; a browser without it shows only the subject line.
+// API colours the text without touching the card; a browser without it shows only the added lines.
 const searchHighlight = globalThis.CSS?.highlights && typeof Highlight === 'function' ? new Highlight() : null;
 if (searchHighlight) CSS.highlights.set('search-match', searchHighlight);
 export const clearSearchMatches = () => searchHighlight?.clear();
-// The card shows the model's headline, so a word that stands only in the subject brings the subject under it.
+// The card shows the model's headline and the sender's name, so a word that stands only in the subject or in the address
+// brings that line under the headline.
 export function showSearchMatches(card, item, query) {
   const shown = [...card.querySelectorAll('.mail-sender-name, .mail-headline-text, .ai-summary')];
-  if (foundOnlyInSubject(item.subject, shown.map(element => element.textContent), query)) {
+  const shownTexts = () => shown.map(element => element.textContent);
+  let above = card.querySelector('.mail-title-row, .mkt-row');
+  const addLine = (label, text) => {
     const line = document.createElement('p');
     line.className = 'mail-subject';
-    line.innerHTML = `<span>Тема:</span> <span class="mail-subject-text">${escapeText(item.subject)}</span>`;
-    card.querySelector('.mail-title-row, .mkt-row').after(line);
-    shown.push(line.querySelector('.mail-subject-text'));
-  }
+    line.innerHTML = `<span>${label}</span> <span class="mail-subject-text">${escapeText(text)}</span>`;
+    above.after(line);
+    above = line;
+    return line.querySelector('.mail-subject-text');
+  };
+  if (foundOnlyInSubject(item.subject, shownTexts(), query)) shown.push(addLine('Тема:', item.subject));
+  const address = cleanAddress(item.senderEmail);
+  const addressText = foundOnlyInAddress(address, shownTexts(), query) ? addLine('От:', address) : null;
   // A summary with a match is not cut to four lines, so the word is on the screen whatever the width of the page.
   const summary = card.querySelector('.ai-summary');
   summary?.classList.toggle('has-match', searchRanges(summary.textContent, query).length > 0);
-  if (searchHighlight) for (const element of shown) markMatches(element, query);
+  if (!searchHighlight) return;
+  for (const element of shown) markMatches(element, query);
+  if (addressText) markMatches(addressText, addressQuery(query));
 }
 // A match may run across elements (a date in bold, a link), so its ends are looked up in the text nodes.
 function markMatches(element, query) {

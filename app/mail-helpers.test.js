@@ -4,7 +4,7 @@ import { endingSoon, eventCountdown, extractEventTime, formatNextRefresh, google
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { awaitsReply, filterMail, replyNotNeeded, senderOf } from './mail-helpers.js';
-import { foundOnlyInSubject, searchRanges } from './mail-helpers.js';
+import { addressQuery, foundOnlyInAddress, foundOnlyInSubject, searchRanges } from './mail-helpers.js';
 import { isForeignHost, isForeignOrigin } from './mail-helpers.js';
 import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
@@ -140,6 +140,34 @@ test('search matches every word in sender, subject, headline and summary', () =>
   assert.equal(matchesSearch(item, 'ВЫПИСКА карте'), true);
   assert.equal(matchesSearch(item, 'елка счет'), true);
   assert.equal(matchesSearch(item, 'выписка отпуск'), false);
+});
+
+test('search finds the sender address by words of three characters or more', () => {
+  const item = { senderName: 'Анна', senderEmail: 'Anna.Smit@Shop-Example.nl', subject: 'Счёт', headline: 'Оплатите заказ', summary: '' };
+  for (const query of ['anna.smit@shop-example.nl', 'SHOP-example', 'smi', '.nl', 'shop-example заказ']) assert.equal(matchesSearch(item, query), true, query);
+  for (const query of ['nl', 'заказ nl', 'sh', 'shop-example отпуск', 'other-example']) assert.equal(matchesSearch(item, query), false, query);
+  // A short word still counts where it always did.
+  assert.equal(matchesSearch({ ...item, subject: 'Новости NL' }, 'nl shop'), true);
+  assert.equal(matchesSearch({ ...item, senderEmail: undefined }, 'shop'), false);
+  assert.equal(addressQuery(' NL  Shop @x.'), 'shop @x.');
+  assert.equal(addressQuery('nl'), '');
+});
+
+test('the address is shown only when the card itself does not explain the match', () => {
+  const shown = ['Анна', 'Оплатите заказ в Shop'];
+  const address = 'anna@shop-example.nl';
+  assert.equal(foundOnlyInAddress(address, shown, 'example'), true);
+  assert.equal(foundOnlyInAddress(address, shown, 'shop'), false);
+  assert.equal(foundOnlyInAddress(address, shown, 'заказ nl'), false);
+  assert.equal(foundOnlyInAddress(address, [...shown, address], 'example'), false);
+  assert.equal(foundOnlyInAddress('', shown, 'example'), false);
+});
+
+test('matches by address count in the other tabs', () => {
+  const letter = (id, senderEmail) => ({ id, senderName: 'Анна', senderEmail, subject: 'Счёт' });
+  const tabs = [{ key: 'archive', items: [letter('a', 'anna@shop.example'), letter('b', 'anna@mail.example')] }, { key: 'trash', items: [letter('c', 'anna@mail.example')] }];
+  assert.deepEqual(searchElsewhere('shop.example', [], tabs), [{ key: 'archive', count: 1 }]);
+  assert.deepEqual(searchElsewhere('ex', [], tabs), []);
 });
 
 test('the words of a search are found in a text as it is written', () => {
