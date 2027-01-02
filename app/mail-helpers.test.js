@@ -10,7 +10,7 @@ import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 import { modelChecklist, startState } from './mail-helpers.js';
 import { dayAndMonth } from './mail-helpers.js';
-import { signInCode } from './mail-helpers.js';
+import { findIbans, signInCode } from './mail-helpers.js';
 import { isUndoKey } from './mail-helpers.js';
 import { gmailKey, googleSetupStep, parseGoogleClient } from './mail-helpers.js';
 
@@ -829,6 +829,38 @@ test('two different candidates or an old letter give no code', () => {
   assert.equal(codeLetter('Your code: 482913', '', 23.9), '482913');
   assert.equal(codeLetter('Your code: 482913', '', 24), '');
   assert.equal(signInCode({ subject: 'Your code: 482913' }), '');
+});
+
+test('account numbers are found as they are written in letters', () => {
+  const german = 'DE89370400440532013000';
+  for (const [text, ...ibans] of [
+    ['IBAN: DE89370400440532013000', german],
+    ['IBAN:DE89 3704 0044 0532 0130 00.', german],
+    ['Pay to DE89 3704 0044\n0532 0130 00 by Friday', german],
+    ['DE89 3704 0044  \r\n  0532 0130 00\r\nBIC COBADEFFXXX', german],
+    ['DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000', german],
+    ['DE89&#160;3704&#160;0044&#160;0532&#160;0130&#160;00', german],
+    ['DE89 3704 0044 0532 0130 0\u200b0 BIC COBADEFFXXX', german],
+    ['DE89-3704-0044-0532-0130-00', german],
+    ['Счёт *GB29 NWBK 6016 1331 9268 19*, сумма 48,20', 'GB29NWBK60161331926819'],
+    ['NL91 ABNA 0417 1643 00 t.n.v. Acme', 'NL91ABNA0417164300'],
+    ['IT60 X054 2811 1010 0000 0123 456', 'IT60X0542811101000000123456'],
+    ['NO93 8601 1117 947', 'NO9386011117947'],
+    ['MT84 MALT 0110 0001 2345 MTLC AST0 01S', 'MT84MALT011000012345MTLCAST001S'],
+    ['DE89 3704 0044 0532 0130 00, again DE89370400440532013000, or NO93 8601 1117 947', german, 'NO9386011117947'],
+    ['DE89370400440532013000\nNL91ABNA0417164300\nNO9386011117947', german, 'NL91ABNA0417164300']
+  ]) assert.deepEqual(findIbans(text), ibans, text);
+});
+
+test('other numbers are not taken for an account number', () => {
+  for (const text of [
+    'DE88 3704 0044 0532 0130 00', 'DE89 3704 0044 0532 0310 00', // checksum
+    'DE89 3704 0044 0532 0130 0', 'DE89 3704 0044 0532 0130 001', 'DE89370400440532013000BIC', 'NO93 8601 1117 94', // length
+    'XX89 3704 0044 0532 0130 00', 'XDE89370400440532013000', 'de89 3704 0044 0532 0130 00',
+    'DE89 3704 **** **** **** 00', 'DE89 3704 0044\n\n0532 0130 00',
+    'NL19 KORTING OP ALLES', // fits the length and the checksum
+    'Order 48213, tracking JD0146000012345678', '+49 30 1234 5678', '', undefined
+  ]) assert.deepEqual(findIbans(text), [], text);
 });
 
 test('a date without its day number keeps the punctuation of the language', () => {

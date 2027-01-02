@@ -795,6 +795,37 @@ export function signInCode({ subject = '', snippet = '', date = '' } = {}, now =
   return codes.size === 1 ? [...codes][0] : '';
 }
 
+// Account numbers in the text of a letter, for «Скопировать IBAN» in the details: the length of the country and the mod-97
+// checksum must fit. It says the number is written without a mistake, not whose account it is.
+const ibanLengths = Object.fromEntries((
+  'AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BI27 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DJ27 DK18 DO28 EE20 EG29 ES24 FI18 FK18 FO18 FR27 '
+  + 'GB22 GE22 GI23 GL18 GR27 GT28 HN28 HR21 HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 LC32 LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 '
+  + 'MN20 MR27 MT31 MU30 NI28 NL18 NO15 OM23 PK24 PL28 PS29 PT25 QA29 RO24 RS22 RU33 SA24 SC31 SD18 SE24 SI19 SK24 SM27 SO23 ST25 SV28 TL23 TN24 '
+  + 'TR26 UA29 VA22 VG24 XK20 YE30').split(' ').map(entry => [entry.slice(0, 2), Number(entry.slice(2))]));
+const ibanChecksum = iban => BigInt([...iban.slice(4), ...iban.slice(0, 4)].map(char => parseInt(char, 36)).join('')) % 97n === 1n;
+
+export function findIbans(value, limit = 2) {
+  const text = String(value || '').replace(/&#?\w+;/g, ' ').replace(/[\u00ad\u034f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\r\n?/g, '\n');
+  const found = new Set();
+  let end = 0;
+  for (const start of text.matchAll(/(?<![\p{L}\p{N}])([A-Z]{2})(?!00|01|99)\d{2}/gu)) {
+    const length = ibanLengths[start[1]];
+    if (!length || start.index < end) continue;
+    // Between the characters: spaces, one line break or a hyphen. After the last one the word must end.
+    const rest = new RegExp(`(?:(?:-|[^\\S\\n]*(?:\\n[^\\S\\n]*)?)[A-Z\\d]){${length - 4}}(?![\\p{L}\\p{N}])`, 'uy');
+    rest.lastIndex = start.index + 4;
+    const match = rest.exec(text);
+    if (!match) continue;
+    const iban = start[0] + match[0].replace(/[^A-Z\d]/g, '');
+    // Every country has more digits than this: words in capitals after «NL10» are not an account.
+    if (iban.replace(/\D/g, '').length < 10 || !ibanChecksum(iban)) continue;
+    found.add(iban);
+    end = rest.lastIndex;
+    if (found.size === limit) break;
+  }
+  return [...found];
+}
+
 // Cmd+Z goes by the letter: where Z is on an English keyboard, a French one has W (Cmd+W closes the tab), a German one Y.
 // A layout without Latin letters (Russian «я») goes by the place of the key.
 export function isUndoKey({ key = '', code = '', metaKey, ctrlKey, altKey, shiftKey }) {

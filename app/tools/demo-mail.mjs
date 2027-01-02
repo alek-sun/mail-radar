@@ -14,6 +14,7 @@ export const day = offset => { const date = new Date(now + offset * 864e5); retu
 const visitDay = new Date(now + 4 * 864e5).toLocaleDateString('en-US', { weekday: 'long' });
 let n = 0;
 // Ids start with "demo": assertDemo() relies on it. signInCode: '482913' shows «Скопировать код» (the server finds the code).
+// ibans: ['DE89…'] shows «Скопировать IBAN» in the details (the server finds the numbers).
 // attach: true shows the paperclip; the demo details have one attachment, so an opened letter gets it too.
 export const letter = (fields) => ({ id: `demo${String(++n).padStart(6, '0')}`, threadId: `demo${n}`, categoryVersion: 2, events: [], viewUrl: 'https://mail.google.com/', isRead: true, isNew: false, canReply: false, senderEmail: `${String(fields.senderName || 'sender').toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`, ...fields });
 
@@ -22,7 +23,7 @@ export const messages = [
   letter({ senderName: 'Möbelhaus Eiche', subject: 'Ihre Bestellung', date: at(0, 8, 40), headline: 'Swap the table or wait for delivery', summary: 'The oak table is available from 3 February. You can switch to walnut, available now, or wait for the original. A reply is needed.', category: 'finance', canReply: true, isRead: false, isNew: true }),
   letter({ senderName: 'Riverside Clinic', subject: 'Appointment reminder', date: at(0, 7, 55), headline: 'GP appointment on ' + visitDay, summary: 'Appointment with the GP on ' + visitDay + ' at 10:30, room 214. Bring your ID and insurance card and come 10 minutes early.', category: 'appointments', events: [{ date: day(4), time: '10:30', title: 'GP appointment', kind: 'appointment', location: 'Room 214' }] }),
   letter({ senderName: 'Google', subject: 'Security alert', date: at(1, 22, 5), headline: 'New sign-in from a Mac', summary: 'Your Google account was signed in on a new Mac in Berlin. If it was not you, change your password.', category: 'security' }),
-  letter({ senderName: 'City Energy', subject: 'December bill', date: at(1, 14, 20), headline: 'Electricity bill: €48.20', summary: 'The December bill is €48.20, due by the 28th. Autopay is not set up.', category: 'finance', events: [{ date: day(7), title: 'Pay the electricity bill', kind: 'deadline', location: '' }] }),
+  letter({ senderName: 'City Energy', subject: 'December bill', date: at(1, 14, 20), headline: 'Electricity bill: €48.20', summary: 'The December bill is €48.20, due by the 28th. Autopay is not set up.', category: 'finance', ibans: ['DE89370400440532013000'], events: [{ date: day(7), title: 'Pay the electricity bill', kind: 'deadline', location: '' }] }),
   letter({ senderName: 'Alex Smith', subject: 'Flat keys', date: at(1, 11, 2), headline: 'Picking up the flat keys', summary: 'Alex will leave the keys with the concierge on Friday after 18:00 and asks you to confirm that works.', category: 'appointments', events: [{ date: day(5), time: '18:00', title: 'Pick up the keys from the concierge', kind: 'reminder', location: '' }], canReply: true }),
   letter({ senderName: 'Deutsche Bahn', subject: 'Ihre Reise', date: at(2, 16, 45), headline: 'Train ticket Berlin — Munich', summary: 'ICE 1007 leaves on the 29th at 07:34 from Hauptbahnhof, coach 8, seat 45.', category: 'appointments', attach: true,events: [{ date: day(9), time: '07:34', title: 'Train to Munich', kind: 'travel', location: 'Berlin Hbf' }] }),
   letter({ senderName: 'University', subject: 'Exam', date: at(3, 10, 0), headline: 'Statistics exam moved', summary: 'The statistics exam moved to 14 January, 9:00, room 3.12. Register by 5 January.', category: 'appointments', events: [{ date: day(25), time: '09:00', title: 'Statistics exam', kind: 'deadline', location: 'Room 3.12' }] }),
@@ -174,7 +175,11 @@ export async function mockApi(page, { mail = demoMail, status = demoStatus, busy
     ? { active: true, phase: 'analyzing', status: 'Анализирую полные тексты писем…', percent: 45, total: 100, loaded: 45, analyzed: 45, newMailTotal: 3 }
     : { active: false, phase: 'complete', percent: 100, lastUpdated: mail.lastRefreshAt, prefetch: { running: false } } }));
   await page.route(/\/api\/messages\/[^/]+\/reply-draft/, route => route.fulfill({ json: draft }));
-  await page.route(/\/api\/messages\/[^/]+\/details/, route => route.fulfill({ json: details }));
+  await page.route(/\/api\/messages\/[^/]+\/details/, route => {
+    const id = decodeURIComponent(route.request().url().match(/messages\/([^/]+)\/details/)[1]);
+    const item = ['messages', 'hiddenMessages', 'marketingMessages', 'trashedMessages'].flatMap(key => mail[key] || []).find(entry => entry.id === id);
+    return route.fulfill({ json: { ...details, ibans: item?.ibans || [] } });
+  });
   await page.route(/\/api\/messages\/[^/]+\/original/, route => route.fulfill({ json: original }));
 }
 

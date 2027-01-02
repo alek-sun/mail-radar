@@ -1287,7 +1287,7 @@
     .details-box { min-width: 0; overflow-wrap: anywhere; margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
     .details-body p { margin: 0 0 10px; color: var(--text-body); font-size: 14.5px; line-height: 1.6; }
     .details-body p:last-child { margin-bottom: 0; }
-    .details-points, .details-actions, .details-attachments { margin-top: 14px; }
+    .details-points, .details-actions, .details-ibans, .details-attachments { margin-top: 14px; }
     .mail-details h4 { margin: 0 0 6px; color: var(--text-2); font-size: 13px; font-weight: 700; }
     .mail-details ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
     .mail-details li { position: relative; padding-left: 16px; color: var(--text-body); font-size: 14px; line-height: 1.5; }
@@ -1981,6 +1981,9 @@
       .owl-bubble .rate-button { width: 44px; height: 30px; }
       .owl-bubble .rate-button::after { content: ""; position: absolute; inset: -4px 0 -10px; }
     }
+    /* Account numbers in the mail details: on a phone the button goes under a long number, which wraps between its groups. */
+    .mail-details .details-ibans li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 0; }
+    .details-iban { min-width: 0; color: var(--text); font-variant-numeric: tabular-nums; }
     /* Attachments in the mail details: a chip per file that opens it in a new tab. */
     .details-attachments ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
     .details-attachments li::before { content: none !important; }
