@@ -312,6 +312,11 @@ export async function trashMail(item, { lead = '' } = {}) {
   return true;
 }
 
+// The page's current copy of a letter that can be archived now: in the list or «Маркетинг», and not on its way out.
+export function archivableMail(id) {
+  if (['archive', 'trash'].includes(leavingIds.get(id))) return null;
+  return shared.allMessages.find(mail => mail.id === id) || shared.marketingMessages.find(mail => mail.id === id) || null;
+}
 const archiveHome = item => shared.marketingMessages.some(mail => mail.id === item.id) ? 'marketing' : 'messages';
 export async function archiveMail(item, text = '') {
   const home = archiveHome(item);

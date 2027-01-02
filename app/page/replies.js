@@ -12,7 +12,7 @@ import { heldUnsent, openSender, senderMessages, syncUnsentFilter, unsentFilter 
 import { $ } from './language.js';
 import { isIdleFocus, quietRender, syncRender } from './list.js';
 import { withModelWork } from './loading.js';
-import { collapseCard, findCard, hasAttachments, moveSelectionFrom } from './moves.js';
+import { archivableMail, archiveMail, collapseCard, findCard, hasAttachments, moveSelectionFrom } from './moves.js';
 import { messageText, setMessage, showToast } from './notices.js';
 import { cards, narrowPage, reducedMotion, shared, storage } from './state.js';
 
@@ -661,7 +661,9 @@ function fillReplyBox(box, item, { compact }) {
         syncUnsentFilter();
         refreshReplyViews(item);
         markReplied(item.id);
-        showToast(`Ответ отправлен: ${result.to}.`);
+        // The letter is looked up again at the press: it may have been moved while the notice was up.
+        const archive = () => { const mail = archivableMail(item.id); if (mail) void archiveMail(mail); };
+        showToast(`Ответ отправлен: ${result.to}.`, archivableMail(item.id) ? { actionLabel: 'В архив', onAction: archive } : {});
       } catch (error) {
         send.disabled = false;
         disarm();
