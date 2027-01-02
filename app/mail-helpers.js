@@ -427,39 +427,6 @@ export function mailFacts({ messages = [], archived = [], marketing = [], catego
   return facts;
 }
 
-// Plain numbers about the mail, for the model to turn into the owl's observations (exact counts, no wording).
-const statWeekdays = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-export function mailStats({ messages = [], archived = [], marketing = [], categoryLabels = {} } = {}, now = new Date()) {
-  const all = [...messages, ...archived];
-  const dated = all.map(item => ({ item, date: new Date(item.date) })).filter(entry => !Number.isNaN(entry.date.getTime()));
-  const count = (list, key) => { const map = new Map(); for (const item of list) { const value = key(item); if (value) map.set(value, (map.get(value) || 0) + 1); } return [...map].sort((a, b) => b[1] - a[1]); };
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const perDay = count(dated, entry => entry.date.toISOString().slice(0, 10));
-  const weekdays = Object.fromEntries(statWeekdays.map(day => [day, 0]));
-  for (const entry of dated) weekdays[statWeekdays[entry.date.getDay()]]++;
-  const upcoming = messages.flatMap(item => (item.events || []).map(event => ({ event, countdown: eventCountdown(event.date, now) }))).filter(entry => entry.countdown && entry.countdown.days <= 7).sort((a, b) => a.countdown.days - b.countdown.days);
-  const first = dated.length ? Math.min(...dated.map(entry => entry.date.getTime())) : now.getTime();
-  return {
-    период_дней: Math.max(1, Math.round((now - first) / 86_400_000)),
-    важных_писем: messages.length,
-    непрочитанных: messages.filter(item => item.isRead === false).length,
-    в_архиве: archived.length,
-    пришло_сегодня: dated.filter(entry => entry.date >= startOfToday).length,
-    разных_отправителей: new Set(all.map(item => item.senderName).filter(Boolean)).size,
-    частые_отправители: count(all, item => item.senderName).slice(0, 3).map(([name, letters]) => ({ имя: name, писем: letters })),
-    по_дням_недели: weekdays,
-    рекордный_день: perDay[0] ? { дата: perDay[0][0], писем: perDay[0][1] } : null,
-    ночных_с_0_до_4: dated.filter(entry => entry.date.getHours() < 4).length,
-    ранних_с_4_до_8: dated.filter(entry => entry.date.getHours() >= 4 && entry.date.getHours() < 8).length,
-    в_выходные: dated.filter(entry => entry.date.getDay() === 0 || entry.date.getDay() === 6).length,
-    по_категориям: Object.fromEntries(count(messages, item => categoryLabels[item.category]).slice(0, 5)),
-    событий_на_неделе: upcoming.length,
-    ближайшее_событие: upcoming[0] ? { название: upcoming[0].event.title, когда: upcoming[0].countdown.label } : null,
-    рекламных_писем: marketing.length,
-    рекламу_шлют: count(marketing, item => item.senderName).slice(0, 3).map(([name]) => name)
-  };
-}
-
 // The language of a letter in Latin script, by its most common short words; '' when unsure or when it is mostly Cyrillic.
 // A check on the model, which sometimes names Russian (the language of its prompt) for a foreign letter.
 const languageWords = {
