@@ -31,7 +31,7 @@ The local model marks appointments, meetings, invitations, reminders, tasks, dea
 
 ## One-time codes
 
-A letter received less than 24 hours ago with a sign-in or confirmation code gets a **Copy code** button on its card. `signInCode()` in `mail-helpers.js` finds the code by fixed rules in the subject and Gmail excerpt, without the model, each time `GET /api/messages` answers; the code is not stored separately. Nothing is shown when there is more than one candidate, and **Deleted** letters and **Marketing** offers have no button.
+A letter received less than 24 hours ago with a sign-in or confirmation code gets a **Copy code** button on its card. `signInCode()` in `mail-helpers.js` finds the code by fixed rules in the subject and Gmail excerpt, without the model, each time `GET /api/messages` answers; the code is not stored separately. The macOS notification about such a new letter starts with the code (`mailNotice()`). Nothing is shown when there is more than one candidate, and **Deleted** letters and **Marketing** offers have no button.
 
 ## Hidden calendar events
 
