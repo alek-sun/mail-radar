@@ -722,9 +722,9 @@ export function googleSetupStep(error) {
 export const hideCategoryTabs = (html, hidden) => html.replace(/(<button class="category-tab" id="category-tab-([a-z]+)")(?: hidden)?/g,
   (match, tab, category) => tab + (hidden.includes(category) ? ' hidden' : ''));
 
-// A one-time code (signing in, confirming) in the subject or Gmail's excerpt, for «Скопировать код» on the card. Only next
-// to clear words in the interface languages: «code is 123456», «Код: 1234», «123456 is your … code». Better none than a wrong
-// one: order numbers, years, amounts and two different candidates give ''.
+// A one-time code (signing in, confirming) in the subject or Gmail's excerpt, for «Скопировать код» on the card and
+// for the macOS notification. Only next to clear words in the interface languages: «code is 123456», «Код: 1234»,
+// «123456 is your … code». Better none than a wrong one: order numbers, years, amounts and two different candidates give ''.
 const signInCodeMs = 24 * 60 * 60_000;
 const wholeWords = (...parts) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.map(part => part.source).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
 // Always a one-time code.
@@ -793,6 +793,22 @@ export function signInCode({ subject = '', snippet = '', date = '' } = {}, now =
   const plainAllowed = !otherCodeLetter.test(`${subject} ${snippet}`);
   const codes = new Set([subject, snippet].flatMap(text => codesIn(text, plainAllowed)));
   return codes.size === 1 ? [...codes][0] : '';
+}
+
+// The macOS notification about new letters. Only who wrote and a short summary: the sender as the title («и ещё N» for
+// several letters), the first sentence of the summary as the text, after a one-time code if there is one. Of several
+// letters the first one with a code is shown. No account address and no «Новое важное письмо» — the notice itself says it.
+// `tr` translates an interface text (may be async); the label goes alone, so the words of the letter stay as they are.
+export async function mailNotice(letters, tr = text => text, now = Date.now()) {
+  const codes = letters.map(letter => signInCode(letter, now));
+  const shown = Math.max(0, codes.findIndex(Boolean));
+  const letter = letters[shown];
+  const sender = letter.senderName || 'Mail Radar';
+  const title = letters.length > 1 ? await tr(`${sender} и ещё ${letters.length - 1}`) : sender;
+  const firstSentence = (String(letter.summary || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
+  const text = firstSentence || letter.headline || letter.subject || '';
+  const label = codes[shown] && await tr(`Код ${codes[shown]}`);
+  return { title, text: [label, text].filter(Boolean).join(' · ') };
 }
 
 // Cmd+Z goes by the letter: where Z is on an English keyboard, a French one has W (Cmd+W closes the tab), a German one Y.

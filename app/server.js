@@ -11,7 +11,7 @@ import { createTranslator, isLanguage, languageInfo } from './i18n.js';
 import { createGmailApi } from './gmail-api.js';
 import { createGmailImap } from './gmail-imap.js';
 import { examplesForModel, feedbackLimits, feedbackSources, feedbackStore, feedbackTopics, isRejected, orderByWeight, rateText, ratingOf, topicList, topicOf, topicWeight } from './feedback.js';
-import { answeredInThread, busyEvents, cleanAddress, gmailKey, googleSetupStep, hideCategoryTabs, isForeignHost, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
+import { answeredInThread, busyEvents, cleanAddress, gmailKey, googleSetupStep, hideCategoryTabs, isForeignHost, isForeignOrigin, isOtherLanguage, latinLetterLanguage, mailNotice, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { createOllamaSetup } from './ollama-setup.js';
@@ -777,15 +777,11 @@ async function serverTr(text) {
   return serverTranslator.tr(text);
 }
 
-async function notifyNewImportantMail(items) {
+// `cache`: the summary cache of the check, where Gmail's excerpts are (the saved letters have none).
+async function notifyNewImportantMail(items, cache) {
   if (!items.length || !notifyEnabled || notifyDisabledAccounts.includes(acct().id)) return;
-  // Only who wrote and a short summary: the sender as the title («и ещё N» for several letters), the first sentence of
-  // the summary as the text. No account address and no «Новое важное письмо» — the notice itself says it.
-  const [first, ...rest] = items;
-  const firstSentence = text => (String(text || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
-  const sender = first.senderName || 'Mail Radar';
-  const title = rest.length ? await serverTr(`${sender} и ещё ${rest.length}`) : sender;
-  await sendMacNotification(title, '', firstSentence(first.summary) || first.headline || first.subject || '');
+  const { title, text } = await mailNotice(items.map(item => ({ ...item, snippet: cache[item.id]?.snippet })), serverTr);
+  await sendMacNotification(title, '', text);
 }
 
 async function ollamaStatus() {
@@ -1438,7 +1434,7 @@ async function refreshImportantMail() {
       if (fresh.length) {
         try {
           const unread = await getUnreadMessageIds(mail, { forceRefresh: true });
-          await notifyNewImportantMail(fresh.filter(item => unread.has(item.id)));
+          await notifyNewImportantMail(fresh.filter(item => unread.has(item.id)), cache);
         } catch (error) { console.error(`Уведомление не отправлено: ${error.message}`); }
       }
     }

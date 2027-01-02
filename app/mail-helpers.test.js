@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createTranslator } from './i18n.js';
 import { endingSoon, eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
@@ -10,7 +12,7 @@ import { cleanAddress, mutedFilter } from './mail-helpers.js';
 import { createActiveTime, formatMinutes, mailTimeLimits } from './mail-helpers.js';
 import { modelChecklist, startState } from './mail-helpers.js';
 import { dayAndMonth } from './mail-helpers.js';
-import { signInCode } from './mail-helpers.js';
+import { mailNotice, signInCode } from './mail-helpers.js';
 import { isUndoKey } from './mail-helpers.js';
 import { gmailKey, googleSetupStep, parseGoogleClient } from './mail-helpers.js';
 
@@ -829,6 +831,37 @@ test('two different candidates or an old letter give no code', () => {
   assert.equal(codeLetter('Your code: 482913', '', 23.9), '482913');
   assert.equal(codeLetter('Your code: 482913', '', 24), '');
   assert.equal(signInCode({ subject: 'Your code: 482913' }), '');
+});
+
+const noticeLetter = (change = {}) => ({ senderName: 'Anna', subject: 'Lunch', headline: 'Lunch on Friday', summary: 'Anna asks about lunch. She suggests Friday.', snippet: 'Hi, lunch on Friday?', date: new Date(now - 3_600_000).toISOString(), ...change });
+const codeLetterParts = { senderName: 'Acme', subject: 'Sign in to Acme', headline: 'Sign-in code', summary: 'Acme sent a code to sign in. It works for 10 minutes.', snippet: 'Your sign-in code is 482913.' };
+const notice = (...letters) => mailNotice(letters, undefined, now.getTime());
+
+test('a notification without a code names the sender and the first sentence', async () => {
+  assert.deepEqual(await notice(noticeLetter()), { title: 'Anna', text: 'Anna asks about lunch.' });
+  assert.deepEqual(await notice(noticeLetter(), noticeLetter({ senderName: 'Ben' })), { title: 'Anna и ещё 1', text: 'Anna asks about lunch.' });
+  assert.deepEqual(await notice(noticeLetter({ senderName: '', summary: '' })), { title: 'Mail Radar', text: 'Lunch on Friday' });
+  assert.deepEqual(await notice(noticeLetter({ summary: '', headline: '' })), { title: 'Anna', text: 'Lunch' });
+  // Too old for a code, or two candidates.
+  assert.equal((await notice(noticeLetter({ ...codeLetterParts, date: new Date(now - 25 * 3_600_000).toISOString() }))).text, 'Acme sent a code to sign in.');
+  assert.equal((await notice(noticeLetter({ ...codeLetterParts, snippet: 'Your code: 482913 or 591827' }))).text, 'Acme sent a code to sign in.');
+});
+
+test('a notification starts with the one-time code of the first letter that has one', async () => {
+  assert.deepEqual(await notice(noticeLetter(codeLetterParts)), { title: 'Acme', text: 'Код 482913 · Acme sent a code to sign in.' });
+  assert.equal((await notice(noticeLetter({ ...codeLetterParts, subject: 'Your code: 482913', snippet: undefined }))).text, 'Код 482913 · Acme sent a code to sign in.');
+  assert.equal((await notice(noticeLetter({ ...codeLetterParts, summary: '', headline: '', subject: '' }))).text, 'Код 482913');
+  const other = noticeLetter({ ...codeLetterParts, senderName: 'Other', snippet: 'Your sign-in code is 591827.' });
+  assert.deepEqual(await notice(noticeLetter(), noticeLetter(codeLetterParts), other), { title: 'Acme и ещё 2', text: 'Код 482913 · Acme sent a code to sign in.' });
+});
+
+test('the code label of a notification is translated, the words of the letter are not', async () => {
+  for (const [code, label] of Object.entries({ en: 'Code', de: 'Code', es: 'Código', fr: 'Code', nl: 'Code' })) {
+    const { tr } = createTranslator(code, JSON.parse(readFileSync(new URL(`./i18n/${code}.json`, import.meta.url), 'utf8')));
+    // «Календарь» is an interface text too.
+    const { text } = await mailNotice([noticeLetter({ ...codeLetterParts, summary: 'Календарь' })], async value => tr(value), now.getTime());
+    assert.equal(text, `${label} 482913 · Календарь`, code);
+  }
 });
 
 test('a date without its day number keeps the punctuation of the language', () => {
