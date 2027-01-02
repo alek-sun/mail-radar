@@ -121,12 +121,17 @@ export function normalizeSearch(value) {
 }
 const searchWords = query => normalizeSearch(query).split(' ').filter(Boolean);
 
-// Все слова запроса должны встретиться в отправителе, теме, заголовке или саммари.
+// The words that are looked for in the sender's address too: from three characters, or «nl» would match every .nl mailbox.
+const fitsAddress = word => word.length >= 3;
+export const addressQuery = query => searchWords(query).filter(fitsAddress).join(' ');
+
+// Все слова запроса должны встретиться в отправителе, его адресе, теме, заголовке или саммари.
 export function matchesSearch(item, query) {
   const words = searchWords(query);
   if (!words.length) return true;
   const haystack = normalizeSearch([item.senderName, item.subject, item.headline, item.summary].join(' '));
-  return words.every(word => haystack.includes(word));
+  const address = normalizeSearch(item.senderEmail);
+  return words.every(word => haystack.includes(word) || (fitsAddress(word) && address.includes(word)));
 }
 
 // Where the words of the query stand in a text, compared like matchesSearch() does: [start, end] pairs in the text as it
@@ -163,14 +168,15 @@ export function foundOnlyInSubject(subject, shownTexts, query) {
   const shown = normalizeSearch(shownTexts.join(' '));
   return searchWords(query).some(word => hidden.includes(word) && !shown.includes(word));
 }
+// The same for the sender's address.
+export const foundOnlyInAddress = (address, shownTexts, query) => foundOnlyInSubject(address, shownTexts, addressQuery(query));
 
 // «Ждут ответа»: the letter can be answered (`canReply`), is not answered yet and not marked «Ответ не нужен».
 export const awaitsReply = item => Boolean(item.canReply && !item.replied && !item.replyDismissed);
 // The mark itself shows only where it means something: an answer takes precedence over it.
 export const replyNotNeeded = item => Boolean(item.canReply && !item.replied && item.replyDismissed);
 
-// The sender's name as the list compares it. Listed letters carry the name only, not the address: two senders with the
-// very same name count as one.
+// The sender's name as the list compares it: two senders with the very same name count as one.
 export const senderOf = item => String(item.senderName || '').replace(/\s+/g, ' ').trim();
 
 // A sender's address as muted senders are compared: the exact address, letter case aside.

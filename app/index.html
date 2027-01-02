@@ -1266,7 +1266,7 @@
     /* A word longer than the column breaks inside it instead of running under the buttons. */
     .mail-headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; color: var(--text-2); font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; overflow-wrap: anywhere; transition: color .5s ease-out; }
     .mail-headline-text { min-width: 0; }
-    /* While searching: the matched words, and the subject when only it has one of them (showSearchMatches() in page/cards.js). */
+    /* While searching: the matched words, and the subject or the sender's address when only it has one of them (showSearchMatches() in page/cards.js). */
     ::highlight(search-match) { background-color: var(--match-bg); color: var(--match-text); }
     .mail-subject { margin: 0 0 8px; color: var(--text-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
     .card.is-marketing .mail-subject { margin: 4px 0 0; }
@@ -2567,7 +2567,7 @@
         <div class="custom-rule hidden" id="custom-rule"><span id="custom-rule-text"></span></div>
         <div class="list-search" role="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <input type="search" id="mail-search" placeholder="Поиск по письмам" title="Ищет по отправителю, теме, заголовку и саммари" aria-label="Поиск по письмам: отправитель, тема, заголовок и саммари" autocomplete="off" spellcheck="false">
+          <input type="search" id="mail-search" placeholder="Поиск по письмам" title="Ищет по отправителю и его адресу, теме, заголовку и саммари" aria-label="Поиск по письмам: отправитель и его адрес, тема, заголовок и саммари" autocomplete="off" spellcheck="false">
           <kbd aria-hidden="true">/</kbd>
         </div>
         <div class="list-toolbar" id="list-toolbar">
