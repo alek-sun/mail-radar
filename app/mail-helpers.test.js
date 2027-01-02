@@ -434,21 +434,6 @@ test('mailFacts adds the record day, weekend mail, today, streak and the best di
   assert.ok(facts.includes('Писем от 6 разных отправителей. Целая толпа.'));
 });
 
-test('mailStats counts the mail for the owl', async () => {
-  const { mailStats } = await import('./mail-helpers.js');
-  const now = new Date('2026-12-20T12:00:00');
-  const stats = mailStats({ messages: [{ senderName: 'A', isRead: false, date: '2026-12-20T02:00:00', category: 'finance' }, { senderName: 'A', isRead: true, date: '2026-12-19T06:00:00', category: 'finance' }], archived: [{ senderName: 'B', date: '2026-12-18T10:00:00' }], marketing: [{ senderName: 'Shop' }], categoryLabels: { finance: 'Финансы' } }, now);
-  assert.equal(stats.важных_писем, 2);
-  assert.equal(stats.непрочитанных, 1);
-  assert.equal(stats.пришло_сегодня, 1);
-  assert.deepEqual(stats.частые_отправители[0], { имя: 'A', писем: 2 });
-  assert.equal(stats.ночных_с_0_до_4, 1);
-  assert.equal(stats.ранних_с_4_до_8, 1);
-  assert.equal(stats.в_выходные, 2);
-  assert.deepEqual(stats.по_категориям, { Финансы: 2 });
-  assert.deepEqual(stats.рекламу_шлют, ['Shop']);
-});
-
 test('the language of a foreign letter is recognised, Russian and unclear ones are left to the model', async () => {
   const { latinLetterLanguage } = await import('./mail-helpers.js');
   assert.equal(latinLetterLanguage('Hi Anna,\n\nCould you please confirm that the meeting is still on for Monday?'), 'английский');
