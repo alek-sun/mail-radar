@@ -124,7 +124,7 @@
  "В {0} ночи пришло письмо{1}. Вот это я понимаю — совиный режим.": "mail-helpers.js",
  "В {0} письмо прислал {1}. Ни свет ни заря — и не спится же людям!": "mail-helpers.js",
  "в архив": "mail-stats.js",
- "В архив": "page/cards.js,page/details.js,index.html",
+ "В архив": "page/cards.js,page/details.js,page/replies.js,index.html",
  "В архив перемещено писем: {0}.": "page/moves.js",
  "В архив Gmail перемещено прочитанных писем: {0}.": "page/list.js",
  "В архив Mail Radar перемещено прочитанных писем: {0}.": "page/list.js",
