@@ -16,7 +16,7 @@ import { capitalize, escapeText, linkifyText } from './event-row.js';
 import { $ } from './language.js';
 import { listSignature, render } from './list.js';
 import { archiveMail, findCard, restoreMails, trashMail } from './moves.js';
-import { setMessage } from './notices.js';
+import { setMessage, showToast } from './notices.js';
 import { getMailById } from './read-status.js';
 import { cards, reducedMotion, shared } from './state.js';
 
@@ -166,6 +166,14 @@ async function toggleOriginal(id) {
   refill();
 }
 
+// The account numbers of a letter that asks for a payment, in full, to compare with the invoice. Not in mailings: a number
+// there is seldom a bill. The hint says that nobody checked whose account it is.
+const ibanRows = ibans => ibans.length ? `<section class="details-ibans"><h4>IBAN</h4><ul>${ibans.map(iban => `<li><span class="details-iban">${escapeText(iban.replace(/(.{4})(?=.)/g, '$1 '))}</span><button type="button" class="details-link" data-copy-iban="${escapeText(iban)}" title="Номер взят из текста письма. Mail Radar не проверяет, чей это счёт">Скопировать IBAN</button></li>`).join('')}</ul></section>` : '';
+async function copyIban(iban) {
+  try { await navigator.clipboard.writeText(iban); showToast('IBAN скопирован.'); }
+  catch { setMessage('Не удалось скопировать IBAN. Попробуйте ещё раз.', 'error'); }
+}
+
 export function fillDetails(card) {
   const id = card.dataset.messageId;
   const state = detailsById.get(id);
@@ -184,13 +192,14 @@ export function fillDetails(card) {
     fillCalendarSlots(inner, getMailById(id));
     return;
   }
-  const { summary, points, actions, attachments = [] } = state.data;
+  const { summary, points, actions, ibans = [], attachments = [] } = state.data;
   // Attachments open from Gmail in a new tab (PDF, pictures, text) or download (anything else); nothing is stored.
   const sizeText = bytes => bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`;
   const attachmentList = attachments.length ? `<section class="details-attachments"><h4>Вложения</h4><ul>${attachments.map(file => `<li><a class="details-attachment" href="/api/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.id)}?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type)}&account=${encodeURIComponent(shared.currentAccountId)}" target="_blank" rel="noopener" title="Открыть «${escapeText(file.name)}»">${attachmentIcon}<span class="details-attachment-name">${escapeText(file.name)}</span><span class="details-attachment-size">${sizeText(file.size)}</span></a></li>`).join('')}</ul></section>` : '';
   const paragraphs = summary.split(/\n\s*\n/).map(text => `<p>${linkifyText(text.trim())}</p>`).join('');
   const list = (title, items, className) => items.length ? `<section class="${className}"><h4>${title}</h4><ul>${items.map(text => `<li>${linkifyText(text)}</li>`).join('')}</ul></section>` : '';
-  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${attachmentList}${originalSlot}${navigation}</div>`;
+  inner.innerHTML = `<div class="details-box"><div class="details-body">${paragraphs}</div>${list('Главное', points, 'details-points')}${list('Что сделать', actions, 'details-actions')}${ibanRows(getMailById(id)?.marketing ? [] : ibans)}${attachmentList}${originalSlot}${navigation}</div>`;
+  for (const button of inner.querySelectorAll('[data-copy-iban]')) button.addEventListener('click', () => void copyIban(button.dataset.copyIban));
   renderOriginal(inner, id);
   fillCalendarSlots(inner, getMailById(id));
 }

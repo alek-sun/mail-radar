@@ -11,7 +11,7 @@ import { createTranslator, isLanguage, languageInfo } from './i18n.js';
 import { createGmailApi } from './gmail-api.js';
 import { createGmailImap } from './gmail-imap.js';
 import { examplesForModel, feedbackLimits, feedbackSources, feedbackStore, feedbackTopics, isRejected, orderByWeight, rateText, ratingOf, topicList, topicOf, topicWeight } from './feedback.js';
-import { answeredInThread, busyEvents, cleanAddress, gmailKey, googleSetupStep, hideCategoryTabs, isForeignHost, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
+import { answeredInThread, busyEvents, cleanAddress, findIbans, gmailKey, googleSetupStep, hideCategoryTabs, isForeignHost, isForeignOrigin, isOtherLanguage, latinLetterLanguage, matchCalendarEvent, mutedFilter, parseListUnsubscribe, plainFact, replyTextLanguage, signInCode } from './mail-helpers.js';
 import { addMailTime, isMailTimeReport, mailTimeStore, mailTimeWeek } from './mail-time.js';
 import { activityLabels, compact, countWords, localDay, mailMetaOf, prune, statsForModel } from './mail-stats.js';
 import { createOllamaSetup } from './ollama-setup.js';
@@ -2546,7 +2546,8 @@ async function messageDetails(id) {
   if (state.detailsPending.has(id)) return state.detailsPending.get(id);
   const job = (async () => {
     const full = await (await mailbox()).full(id);
-    const body = (decodeBody(full.payload || {}) || full.snippet || '').slice(0, 12_000);
+    const text = decodeBody(full.payload || {}) || full.snippet || '';
+    const body = text.slice(0, 12_000);
     const schema = {
       type: 'object',
       properties: {
@@ -2576,7 +2577,7 @@ async function messageDetails(id) {
       const share = set => own.filter(word => set.has(word)).length / own.length;
       return share(summaryWords) >= 0.7 || actionWords.some(set => share(set) >= 0.6);
     };
-    const result = { summary: data.summary.trim().slice(0, 2_000), points: clean(data.points).filter(point => !repeats(point)).slice(0, 4), actions, places: clean(data.places).slice(0, 3), attachments: listAttachments(full.payload || {}) };
+    const result = { summary: data.summary.trim().slice(0, 2_000), points: clean(data.points).filter(point => !repeats(point)).slice(0, 4), actions, places: clean(data.places).slice(0, 3), ibans: findIbans(text), attachments: listAttachments(full.payload || {}) };
     state.detailsCache.set(id, result);
     return result;
   })();
