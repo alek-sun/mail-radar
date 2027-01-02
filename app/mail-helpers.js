@@ -101,6 +101,11 @@ export function groupByDay(items, now = new Date()) {
   return groups;
 }
 
+// Offers whose last day is today or tomorrow: by last day, those of one day in the order of the list (newest first).
+export function endingSoon(items, now = new Date()) {
+  return items.filter(item => eventCountdown(item.until, now)?.soon).sort((a, b) => a.until.localeCompare(b.until));
+}
+
 // Unread mail is pinned to the top section; it leaves only when the pin set is rebuilt after a mail check.
 export function updatePinnedNew(pinned, items, { reset = false, knownIds = null } = {}) {
   const unread = items.filter(item => item.isRead !== true).map(item => item.id);

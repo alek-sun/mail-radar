@@ -1,7 +1,7 @@
 // First: the page starts in this order.
 import { deleteCategory, hiddenCategories, renderCustomRule, setCustomCategories } from './categories.js';
 import { tr } from '../i18n.js';
-import { filterMail, groupByDay } from '../mail-helpers.js';
+import { endingSoon, filterMail, groupByDay } from '../mail-helpers.js';
 import { renderCalendar } from './calendar.js';
 import { clearSearchMatches, renderMailCard, showSearchMatches } from './cards.js';
 import { api, renderStartBlock } from './connection.js';
@@ -85,11 +85,15 @@ function restoreCardFocus(focusedId, hadIdleFocus) {
   if (card && document.activeElement !== card) card.focus({ preventScroll: true });
 }
 
+// The offers «Маркетинг» gathers above its day groups.
+const soonOffers = visible => (shared.activeCategory === 'marketing' ? endingSoon(visible) : []);
+
 // What the list shows: the visible letters in order, their read state and the tab counts. Answers from the server
 // after a deletion often change nothing of it — then the list is not rebuilt (each rebuild made it twitch).
 const mailKeys = list => list.map(mail => `${mail.id}:${mail.isRead ? 1 : 0}:${mail.category || ''}:${mail.canReply ? 1 : 0}:${mail.replied ? 1 : 0}:${mail.replyDismissed ? 1 : 0}:${mail.signInCode || ''}:${hasAttachments(mail.id) ? 1 : 0}`);
 export function listSignature() {
-  return JSON.stringify([shared.activeCategory, shared.messagesLoaded, shared.searchQuery, shared.replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(shared.pinnedNewIds || [])], mailKeys(visibleMessages())]);
+  const visible = visibleMessages();
+  return JSON.stringify([shared.activeCategory, shared.messagesLoaded, shared.searchQuery, shared.replyFilter, unsentFilter, openSender(), [...hiddenCategories], [...(shared.pinnedNewIds || [])], mailKeys(visible), soonOffers(visible).map(item => item.id)]);
 }
 // Everything else the counters (tabs, summary, title) are made of: a change here only updates them in place.
 function countsSignature() {
@@ -212,10 +216,12 @@ export function render() {
   } else {
     const animateNew = shared.knownMessageIds && !reducedMotion.matches;
     const pinned = showingArchive || shared.activeCategory === 'marketing' || !shared.pinnedNewIds ? [] : visible.filter(item => shared.pinnedNewIds.has(item.id));
-    const pinnedIds = new Set(pinned.map(item => item.id));
+    const soon = soonOffers(visible);
+    const topIds = new Set([...pinned, ...soon].map(item => item.id));
     const groups = [
       ...(pinned.length ? [{ key: 'new', label: 'Новые', items: pinned }] : []),
-      ...groupByDay(visible.filter(item => !pinnedIds.has(item.id)))
+      ...(soon.length ? [{ key: 'soon', label: 'Скоро закончатся', items: soon }] : []),
+      ...groupByDay(visible.filter(item => !topIds.has(item.id)))
     ];
     for (const group of groups) {
       const heading = document.createElement('h3');

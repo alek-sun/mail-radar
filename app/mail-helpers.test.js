@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
+import { endingSoon, eventCountdown, extractEventTime, formatNextRefresh, googleCalendarUrl, groupByDay, linkifyParts, matchCalendarEvent, matchesSearch, updatePinnedNew, nearestUpcomingEvent, plainFact } from './mail-helpers.js';
 import { busyEvents, busyTimeText, calendarOverlaps, mailFacts, parseListUnsubscribe, searchElsewhere } from './mail-helpers.js';
 import { readReplyDraft, removeReplyDraft, savedReplyDrafts, saveReplyDraft, settleReplyDrafts } from './mail-helpers.js';
 import { awaitsReply, filterMail, replyNotNeeded, senderOf } from './mail-helpers.js';
@@ -117,6 +117,20 @@ test('grouping by day keeps order', () => {
   assert.deepEqual(groupByDay(items, now).map(group => [group.label, group.items.map(item => item.id).join('')]), [
     ['Сегодня', 'ab'], ['Вчера', 'c'], ['Ранее', 'd']
   ]);
+});
+
+test('offers that end today or tomorrow come first, by last day, then newest first', () => {
+  const offers = [ // newest first, like the list
+    { id: 'a', until: '2026-12-20' }, { id: 'b', until: '2026-12-21' }, { id: 'c', until: '2026-12-19' }, { id: 'd', until: '' },
+    { id: 'e', until: '2026-12-18' }, { id: 'f', until: '2026-12-20' }, { id: 'g' }, { id: 'h', until: '2026-12-19' }
+  ];
+  const ids = (list, day) => endingSoon(list, day).map(item => item.id).join('');
+  assert.equal(ids(offers, now), 'chaf');
+  assert.equal(offers.map(item => item.id).join(''), 'abcdefgh'); // the list itself is not reordered
+  // The day is the local one, up to its last minute.
+  assert.equal(ids(offers, new Date(2026, 11, 19, 23, 59)), 'chaf');
+  assert.equal(ids(offers, new Date(2026, 11, 20, 0, 1)), 'afb');
+  assert.equal(ids(offers, new Date(2026, 11, 25)), '');
 });
 
 test('search matches every word in sender, subject, headline and summary', () => {
