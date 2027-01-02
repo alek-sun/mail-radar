@@ -75,6 +75,7 @@ If a letter does not need an answer, press **No reply needed**: on the card whil
 5. **Improve** fixes mistakes and matches your earlier letters to this person. **Restore** brings your text back.
 6. If your answer is not in the letter's language, the app offers to translate it.
 7. Press **Send**, then press the same button again to confirm. By then it says **Confirm send**, or asks about the language if your answer is not in the letter's language. The reply goes into the same Gmail thread.
+8. If you are done with the letter, press **Archive** in the **Reply sent** notice at the bottom. It works like **Archive** on the card, with **Undo**. The notice stays for about 6 seconds; if you do not press the button, the letter stays in the list. A letter that is already in the archive or the bin has no such button.
 
 You can stop and come back later. Once you change the text, it is saved in your browser for up to 14 days, and the letter gets an **Unsent reply** label. To find such letters, press **Unsent reply** above the list: it shows only them, and it is there only when the open tab has at least one. The pencil or **Reply** opens your text again, even after you reload the page or switch accounts. If you archive or delete the letter, the saved text goes too; **Undo** brings it back.
 
